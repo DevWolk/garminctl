@@ -1,4 +1,4 @@
-.PHONY: all build build-linux-usb build-windows build-desktop build-desktop-windows install update clean
+.PHONY: all build build-linux-usb build-windows build-desktop build-desktop-windows login install update clean
 
 all: build build-windows build-desktop build-desktop-windows ## Build CLI and desktop binaries for Linux and Windows
 
@@ -16,6 +16,9 @@ build-desktop: up ## Build the native Linux application
 
 build-desktop-windows: assets ## Build the native Windows application
 	$(DOCKER_EXEC) env GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags desktop,production -ldflags "-H windowsgui $(LDFLAGS)" -o bin/garmin-desktop.exe ./cmd/garmin-desktop
+
+login: build ## Rebuild the CLI and sign it in to Garmin Connect
+	./bin/garminctl cloud login
 
 install: all ## Rebuild and update the development server and Windows autostart copy
 	./scripts/install.sh
