@@ -71,6 +71,7 @@ func (s *resolverTask) run(c Change, view *View) (ResolvedChange, error) {
 
 	if view != nil {
 		rc.Previous = previousValue(view, rc)
+		rc.AlreadySet = sameRaw(previousRaw(view, rc), raw)
 	}
 
 	return rc, nil
@@ -210,6 +211,37 @@ func previousValue(view *View, rc ResolvedChange) any {
 	}
 
 	return f.Value
+}
+
+// previousRaw reads the field's current unscaled value from the settings
+// view: the array element for an array change, otherwise the field's raw value.
+func previousRaw(view *View, rc ResolvedChange) any {
+	f := viewField(view, rc)
+	if f == nil {
+		return nil
+	}
+
+	if arr, isArr := f.Raw.([]any); isArr {
+		if rc.ArrayIndex == nil || *rc.ArrayIndex >= len(arr) {
+			return nil
+		}
+
+		return arr[*rc.ArrayIndex]
+	}
+
+	return f.Raw
+}
+
+// sameRaw reports whether a decoded raw value is the integer a change sends.
+// Invalid (nil), string, float and array values never match.
+func sameRaw(prev any, raw int64) bool {
+	switch prev.(type) {
+	case int64, uint64:
+		n, err := toInt64(prev)
+		return err == nil && n == raw
+	}
+
+	return false
 }
 
 func toInt64(v any) (int64, error) {

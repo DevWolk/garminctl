@@ -77,7 +77,16 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 	return tw.Flush()
 }
 
-func (c *Command) set(ctx context.Context, sess *watchsession.Session, specs []string) error {
+func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []string) error {
+	fs := flag.NewFlagSet("settings set", flag.ContinueOnError)
+	fs.SetOutput(c.ErrOut)
+	dryRun := fs.Bool("dry-run", false, "show the changes and previous values without writing anything")
+
+	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+		return err
+	}
+
+	specs := fs.Args()
 	changes := make([]settings.Change, 0, len(specs))
 
 	for _, spec := range specs {
@@ -89,7 +98,14 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, specs []s
 		changes = append(changes, ch)
 	}
 
-	res, err := settings.NewApplyAction(c.Profile).Run(ctx, sess, changes)
+	action := settings.NewApplyAction(c.Profile)
+	run := action.Run
+
+	if *dryRun {
+		run = action.Plan
+	}
+
+	res, err := run(ctx, sess, changes)
 	if err != nil {
 		return err
 	}
@@ -105,7 +121,18 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, specs []s
 			c.Out.Printf("[%d]", *ch.ArrayIndex)
 		}
 
-		c.Out.Printf(": %v -> %v (raw %d)\n", ch.Previous, ch.Value, ch.Raw)
+		c.Out.Printf(": %v -> %v (raw %d)", ch.Previous, ch.Value, ch.Raw)
+
+		if ch.AlreadySet {
+			c.Out.Printf(" already set")
+		}
+
+		c.Out.Printf("\n")
+	}
+
+	if res.DryRun {
+		c.Out.Printf("%s\n", res.Note)
+		return nil
 	}
 
 	c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note)

@@ -87,7 +87,7 @@ app-list changes take effect after you unplug the watch. See
 | --- | --- |
 | `GET /api/settings` | Read settings as `rows`. |
 | `GET /api/schema?mesg=M` | Describe the fields of one settings message, by name or number. |
-| `POST /api/settings/apply` | Queue changes. Body: `{"changes": [{"mesg": "deviceSettings", "field": "backlightMode", "value": "manual"}]}`. Optional `index` selects a repeated message and `arrayIndex` an array element. |
+| `POST /api/settings/apply` | Queue changes. Body: `{"changes": [{"mesg": "deviceSettings", "field": "backlightMode", "value": "manual"}]}`. Optional `index` selects a repeated message and `arrayIndex` an array element. With `"dryRun": true` nothing is written and `path` is empty. |
 
 ## Apps
 

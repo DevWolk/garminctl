@@ -51,10 +51,35 @@ func TestSettingsCLIApplyContract(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	if err := run([]string{rootFlag, root, settingsJSONFlag, settingsContractCommand, "set", "2.58=1500"}, &out, &errOut); err != nil || errOut.Len() != 0 {
+	if err := run([]string{rootFlag, root, settingsJSONFlag, settingsContractCommand, setSubcommand, "2.58=1500"}, &out, &errOut); err != nil || errOut.Len() != 0 {
 		t.Fatalf("apply error=%v stderr=%s", err, errOut.String())
 	}
 
 	data := testdump.NormalizePendingPath(t, out.Bytes())
 	testdump.CheckDigest(t, data, "f51bebe61f75eeaccf26320c6a5dc38952897e300e5842433e4ac326bf50c6f6")
+}
+
+func TestSettingsCLIDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.Root(t)
+
+	newFiles := filepath.Join(root, "GARMIN", "NewFiles")
+	if err := os.Mkdir(newFiles, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	if err := run([]string{rootFlag, root, settingsContractCommand, setSubcommand, "2.58=1500", "-dry-run"}, &out, &errOut); err != nil || errOut.Len() != 0 {
+		t.Fatalf("dry run error=%v stderr=%s", err, errOut.String())
+	}
+
+	if !bytes.Contains(out.Bytes(), []byte("Dry run: nothing was written")) || bytes.Contains(out.Bytes(), []byte("wrote ")) {
+		t.Fatalf("dry run output:\n%s", out.String())
+	}
+
+	entries, err := os.ReadDir(newFiles)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("dry run left %d files in NewFiles, error=%v", len(entries), err)
+	}
 }

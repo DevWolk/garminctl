@@ -39,6 +39,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Changes []settings.Change `json:"changes"`
+		DryRun  bool              `json:"dryRun"`
 	}
 
 	if !httpx.DecodeBody(w, r, &body) {
@@ -46,7 +47,12 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return settings.NewApplyAction(h.Profile).Run(ctx, lease.Session(), body.Changes)
+		action := settings.NewApplyAction(h.Profile)
+		if body.DryRun {
+			return action.Plan(ctx, lease.Session(), body.Changes)
+		}
+
+		return action.Run(ctx, lease.Session(), body.Changes)
 	})
 }
 
