@@ -32,7 +32,8 @@ App installations and updates can arrive through the Connect queue or a .PRG fil
 
 Use IDs returned by the tools: watch_apps for app tools; watch_check_updates software partNumber for
 watch_install_update; activities_list.file for activity_detail; workouts_list.id for workout_send;
-music_list track paths for music_playlist; store_search.id for store_app.`
+workout_exercises.id for a workout step's exercise; music_list track paths for music_playlist;
+store_search.id for store_app.`
 
 // ServeRuntime runs the supplied MCP transport with process owners from app wiring.
 // It closes the supplied runtime before returning.

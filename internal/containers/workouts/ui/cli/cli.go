@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -46,6 +47,35 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 	}
 
 	return clix.UsageErrorf("unknown workouts command %q", args[0])
+}
+
+// Exercises lists the exercise ids a workout step may name. It needs neither
+// the watch nor Garmin Connect, so the entry point calls it without a watch
+// session.
+func (c *Command) Exercises(args []string) error {
+	fs := flag.NewFlagSet("workouts exercises", flag.ContinueOnError)
+	fs.SetOutput(c.ErrOut)
+	catalog := fs.String("catalog", "", "only one Garmin Connect list: yoga, pilates, mobility or strength")
+	muscle := fs.String("muscle", "", "only exercises with this primary muscle, such as glutes or shoulders")
+
+	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+		return err
+	}
+
+	found, err := workouts.FindExercises(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, found)
+	}
+
+	for _, e := range found {
+		c.Out.Printf("%-48s %-36s %-24s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","), strings.Join(workouts.MuscleNames(e.Muscles), ", "))
+	}
+
+	return nil
 }
 
 func (c *Command) workoutsList(ctx context.Context) error {
@@ -96,6 +126,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 		}
 
 		c.Out.Println("written to", p, "- unplug the watch to load the workout")
+		c.printExercises(&spec)
 
 		return nil
 	}
@@ -106,12 +137,20 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 	}
 
 	c.Out.Printf("saved in Garmin Connect as workout %d\n", wk.ID)
+	c.printExercises(&spec)
 
 	if !*send {
 		return nil
 	}
 
 	return c.reportPulled(c.send(ctx, wk.ID, wk.Name))
+}
+
+// printExercises names the exercises the saved workout's steps show.
+func (c *Command) printExercises(spec *workouts.WorkoutSpec) {
+	for _, e := range spec.Exercises() {
+		c.Out.Printf("exercise: %s  %s  %s\n", e.ID, e.Title, strings.Join(workouts.MuscleNames(e.Muscles), ", "))
+	}
 }
 
 // reportPulled prints what Connect wrote to the watch after queuing a workout.

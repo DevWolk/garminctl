@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
@@ -108,11 +109,18 @@ type SendAction struct {
 	Queue  Delivery
 }
 
-// Run performs the workout operation with the caller context.
+// Run queues the workout for the watch and pulls it. Garmin Connect refuses a
+// queue message without a name, so an empty name is read from the workout.
 func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFile, error) {
 	dx, err := a.Queue.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	if strings.TrimSpace(name) == "" {
+		if name, err = a.workoutName(ctx, id); err != nil {
+			return nil, err
+		}
 	}
 
 	body := []map[string]any{{"deviceId": dx.UnitID, "messageUrl": fmt.Sprintf("workout-service/workout/FIT/%d", id), "messageType": "workouts", "groupName": nil, "messageName": name, "priority": 1, "fileType": "FIT", "metaDataId": id}}
@@ -126,6 +134,23 @@ func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFil
 	}
 
 	return pulled, nil
+}
+
+// workoutName reads the name Garmin Connect stores for a workout.
+func (a SendAction) workoutName(ctx context.Context, id int64) (string, error) {
+	var w struct {
+		Name string `json:"workoutName"`
+	}
+
+	if err := a.Client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &w); err != nil {
+		return "", err
+	}
+
+	if strings.TrimSpace(w.Name) == "" {
+		return "", fmt.Errorf("workout %d has no name in Garmin Connect", id)
+	}
+
+	return w.Name, nil
 }
 
 // DeleteAction preserves the existing DeleteWorkout scenario.

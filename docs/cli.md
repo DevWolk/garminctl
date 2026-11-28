@@ -229,6 +229,8 @@ Details of the `health` ranges:
 workouts                        List Garmin Connect workouts.
 workouts create FILE.json [-send] [-local]
 workouts send ID                Queue a Connect workout and fetch it to the watch.
+workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [WORDS]
+                                Find exercise ids for workout steps.
 ```
 
 | Command | Result |
@@ -237,7 +239,16 @@ workouts send ID                Queue a Connect workout and fetch it to the watc
 | `workouts create FILE.json -send` | Saves it in Connect and fetches the queued workout to the watch. |
 | `workouts create FILE.json -local` | Writes the workout to `GARMIN/NewFiles` without Connect. |
 
-Connect workouts need [sign-in](#garmin-connect).
+Connect workouts need [sign-in](#garmin-connect). `workouts create` also prints
+the exercises the workout's steps name.
+
+`workouts exercises` needs neither the watch nor Connect. It lists the
+exercises whose id or title holds every word, with the Garmin Connect lists
+that hold each one and the primary muscles Connect gives for it. `-muscle`
+keeps the exercises with that primary muscle, such as `glutes` or
+`"lower back"`. A word of one or two characters must be a whole word. The
+list has the exercises the FIT format can encode; a few Garmin Connect
+exercises, such as the plain deadlift and bench press, are not among them.
 
 ### Workout specification
 
@@ -253,10 +264,13 @@ A workout is a JSON file with a name, a sport and steps:
 
 | Part | Values |
 | --- | --- |
+| `sport` | `running`, `cycling`, `swimming`, `walking`, `hiking`, `strength`, `cardio`, `hiit`, `yoga`, `pilates`, `mobility`, `other`. A watch loads a workout only when it has an activity for the sport; one without a mobility activity discards a `mobility` workout. |
 | Step `type` | `warmup`, `cooldown`, `interval`, `recovery`, `rest`, `main`, `other` |
 | How a step ends | `duration` (`10:00`, `90s`, `1h`), `distance` (`400m`, `2km`, `1mi`), `calories`, or `lap: true` |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | Repeats | `{"repeat": N, "steps": [...]}` |
+| Step `name` | A note for the step, at most 254 bytes; the watch shows it with the step and with the next-step preview. |
+| `exercise` | A `CATEGORY/NAME` id from `workouts exercises`, such as `POSE/DOWNWARD_FACING_DOG`; case, spaces and hyphens do not matter. The watch titles the step with the exercise and, on a model with muscle maps, shows the muscles it works. Only `strength`, `cardio`, `hiit`, `yoga`, `pilates` and `mobility` workouts take exercises, and a repeat group cannot name one. |
 
 ## Music
 

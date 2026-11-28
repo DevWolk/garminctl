@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -254,8 +256,16 @@ func checkDeliveredWorkout(t *testing.T, root string) {
 func checkWorkoutQueueBody(t *testing.T, req *http.Request) {
 	t.Helper()
 
+	data, err := io.ReadAll(req.Body)
+	if err != nil {
+		t.Errorf("queue payload: %v", err)
+		return
+	}
+
+	req.Body = io.NopCloser(bytes.NewReader(data)) // the fixture reads it again
+
 	var rows []map[string]any
-	if err := json.NewDecoder(req.Body).Decode(&rows); err != nil || len(rows) != 1 {
+	if err := json.Unmarshal(data, &rows); err != nil || len(rows) != 1 {
 		t.Errorf("queue payload=%v error=%v", rows, err)
 		return
 	}

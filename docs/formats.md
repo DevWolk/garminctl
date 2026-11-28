@@ -192,8 +192,25 @@ an `IN.BIN` entry.
 ## Workout FIT
 
 [`WorkoutSpec.FIT`](../internal/containers/workouts/codec.go) writes type-5 FIT with
-`workout` (26) and `workout_step` (27) messages. The encoding uses:
+`workout` (26) and `workout_step` (27) messages, with `memo_glob` (145) for
+step names and `exercise_title` (264) for exercises. The encoding uses:
 
+- Sport: the gym sports use the `sport`/`sub_sport` pairs Garmin Connect
+  writes: strength `training`/`strength_training`, cardio
+  `training`/`cardio_training`, yoga `training`/`yoga`, Pilates
+  `fitness_equipment`/`pilates`, HIIT `hiit`/`generic`, mobility
+  `mobility`/`generic`.
+- Step name: stored as the step's `notes` (8), followed by a `memo_glob` (145)
+  message with the same text addressed to that field, as Garmin Connect
+  writes it; the watch shows notes with the step and the next-step preview.
+  Both fields are sized to the step's own text, which validation limits to
+  254 bytes without control characters. `wkt_step_name` (0) keeps the first
+  15 bytes. A step without a name has neither `notes` nor `memo_glob`.
+- Exercise: a step that names an exercise carries `exercise_category` (10) and
+  `exercise_name` (11), and the file ends with one `exercise_title` per
+  distinct exercise, with its English title. The watch titles the step with
+  the exercise and, on a model with muscle maps, shows the muscles it works.
+  Workouts without exercises do not carry these fields.
 - Duration: time 0 in milliseconds, distance 1 in centimetres, calories 4,
   open 5, repeat 6. A repeat stores the first step index as `duration_value`
   and the repetition count as `target_value`.
@@ -202,6 +219,12 @@ an `IN.BIN` entry.
   with heart rate encoded as bpm + 100 and power as watts + 1000.
 - Intensity: main 0, rest 1, warmup 2, cooldown 3, recovery 4, interval 5,
   other 6.
+
+The exercises a step may name, with their titles and muscles, are
+[`knowledge/exercises.json`](../internal/containers/workouts/knowledge/exercises.json):
+Garmin Connect's strength, yoga, Pilates and mobility lists, limited to the
+exercises the FIT profile can encode. `go run ./tools/exercisecatalog`
+refreshes it from Connect.
 
 Workout validation checks duration, distance and target units before converting
 them to unsigned FIT slots; existing fractional-unit truncation is retained.

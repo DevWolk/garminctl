@@ -144,6 +144,7 @@ make image-build   # build the toolchain image, once
 make all           # CLI and desktop binaries in bin/
 make check         # the quality gate: linters, tests, vulnerability checks
 make install       # rebuild, and restart ./bin/garminctl serve if it is running
+make login         # rebuild the CLI and sign it in to Garmin Connect
 make help          # every target
 ```
 

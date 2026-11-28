@@ -15,3 +15,10 @@ func (c *cli) workouts(ctx context.Context, sess *watchsession.Session, args []s
 
 	return command.Run(ctx, sess, args)
 }
+
+// workoutExercises lists exercise ids for workout steps without opening the watch.
+func (c *cli) workoutExercises(args []string) error {
+	command := &workoutscli.Command{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}
+
+	return command.Exercises(args)
+}

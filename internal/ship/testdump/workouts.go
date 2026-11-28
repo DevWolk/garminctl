@@ -78,10 +78,14 @@ func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if f.mode == "zero" {
 			body = `{"workoutId":0}`
 		}
+	case "GET /workout-service/workout/42":
+		body = `{"workoutId":42,"workoutName":"Fixture workout"}`
 	case "DELETE /workout-service/workout/42":
 	case "POST /device-service/devicemessage/messages":
 		if f.mode == "queue failure" {
 			status, body = http.StatusConflict, `fixture queue rejected`
+		} else if !queueMessagesNamed(req) {
+			status, body = http.StatusBadRequest, `{"message":"Missing messageName","error":"BadRequestException"}` // as Garmin Connect answers
 		}
 	case "GET /device-service/devicemessage/messages":
 		body = `{"messages":[{"messageId":99,"messageType":"settings-change","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/forbidden","messageName":"Leave queued"}},{"messageId":42,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Fixture workout"}}]}`
@@ -100,6 +104,25 @@ func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+// queueMessagesNamed reports whether every queued message carries a name.
+func queueMessagesNamed(req *http.Request) bool {
+	var messages []struct {
+		Name string `json:"messageName"`
+	}
+
+	if req.Body == nil || json.NewDecoder(req.Body).Decode(&messages) != nil || len(messages) == 0 {
+		return false
+	}
+
+	for _, m := range messages {
+		if strings.TrimSpace(m.Name) == "" {
+			return false
+		}
+	}
+
+	return true
 }
 
 // WorkoutCLIEnvironment isolates CLI account paths and its default transport.
