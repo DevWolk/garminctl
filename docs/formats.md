@@ -192,8 +192,18 @@ an `IN.BIN` entry.
 ## Workout FIT
 
 [`WorkoutSpec.FIT`](../internal/containers/workouts/codec.go) writes type-5 FIT with
-`workout` (26) and `workout_step` (27) messages. The encoding uses:
+`workout` (26) and `workout_step` (27) messages and, when steps name
+exercises, `exercise_title` (264) messages. The encoding uses:
 
+- Sport: the gym sports use the `sport`/`sub_sport` pairs Garmin Connect
+  writes: strength `training`/`strength_training`, cardio
+  `training`/`cardio_training`, yoga `training`/`yoga`, Pilates
+  `fitness_equipment`/`pilates`, HIIT `hiit`/`generic`.
+- Exercise: a step that names an exercise carries `exercise_category` (10) and
+  `exercise_name` (11), and the file ends with one `exercise_title` per
+  distinct exercise, with its English title. The watch shows the exercise's
+  animation during the step. Workouts without exercises keep the shorter step
+  layout.
 - Duration: time 0 in milliseconds, distance 1 in centimetres, calories 4,
   open 5, repeat 6. A repeat stores the first step index as `duration_value`
   and the repetition count as `target_value`.
@@ -202,6 +212,12 @@ an `IN.BIN` entry.
   with heart rate encoded as bpm + 100 and power as watts + 1000.
 - Intensity: main 0, rest 1, warmup 2, cooldown 3, recovery 4, interval 5,
   other 6.
+
+The exercises a step may name, with their titles, are
+[`knowledge/exercises.json`](../internal/containers/workouts/knowledge/exercises.json):
+Garmin Connect's strength, yoga, Pilates and mobility lists, limited to the
+exercises the FIT profile can encode. `go run ./tools/exercisecatalog`
+refreshes it from Connect.
 
 Workout validation checks duration, distance and target units before converting
 them to unsigned FIT slots; existing fractional-unit truncation is retained.

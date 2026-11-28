@@ -229,6 +229,8 @@ Details of the `health` ranges:
 workouts                        List Garmin Connect workouts.
 workouts create FILE.json [-send] [-local]
 workouts send ID                Queue a Connect workout and fetch it to the watch.
+workouts exercises [-catalog yoga|pilates|mobility|strength] [WORDS]
+                                Find exercise ids for workout steps.
 ```
 
 | Command | Result |
@@ -237,7 +239,14 @@ workouts send ID                Queue a Connect workout and fetch it to the watc
 | `workouts create FILE.json -send` | Saves it in Connect and fetches the queued workout to the watch. |
 | `workouts create FILE.json -local` | Writes the workout to `GARMIN/NewFiles` without Connect. |
 
-Connect workouts need [sign-in](#garmin-connect).
+Connect workouts need [sign-in](#garmin-connect). `workouts create` also prints
+the exercises the workout's steps name.
+
+`workouts exercises` needs neither the watch nor Connect. It lists the
+exercises whose id or title holds every word, with the Garmin Connect lists
+that hold each one. A word of one or two characters must be a whole word. The
+list has the exercises the FIT format can encode; a few Garmin Connect
+exercises, such as the plain deadlift and bench press, are not among them.
 
 ### Workout specification
 
@@ -257,6 +266,7 @@ A workout is a JSON file with a name, a sport and steps:
 | How a step ends | `duration` (`10:00`, `90s`, `1h`), `distance` (`400m`, `2km`, `1mi`), `calories`, or `lap: true` |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | Repeats | `{"repeat": N, "steps": [...]}` |
+| `exercise` | A `CATEGORY/NAME` id from `workouts exercises`, such as `POSE/DOWNWARD_FACING_DOG`; case, spaces and hyphens do not matter. The watch shows the exercise's animation and title during the step. Only `strength`, `cardio`, `hiit`, `yoga` and `pilates` workouts take exercises, and a repeat group cannot name one. |
 
 ## Music
 

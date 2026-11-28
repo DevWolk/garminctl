@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,9 +35,10 @@ type StepSpec struct {
 	Duration string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
 	Distance string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
 	Calories int        `json:"calories,omitempty"`
-	Lap      bool       `json:"lap,omitempty"`    // end with the lap button
-	Target   string     `json:"target,omitempty"` // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
-	Repeat   int        `json:"repeat,omitempty"` // >0: a repeat group of Steps
+	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
+	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
+	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch shows its animation
+	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps
 	Steps    []StepSpec `json:"steps,omitempty"`
 }
 
@@ -55,16 +57,28 @@ const (
 const (
 	stepInterval = "interval"
 	sportRunning = "running"
+	sportHIIT    = "hiit"
+	sportPilates = "pilates"
+	sportYoga    = "yoga"
 	kindOther    = "other" // both a sport and a step type
 )
+
+// exerciseSports are the sports whose steps may name an exercise: the ones
+// Garmin Connect builds from its exercise lists.
+var exerciseSports = []string{"strength", "cardio", sportHIIT, sportYoga, sportPilates}
 
 // maxStepCalories bounds a calorie step so it fits the FIT uint32 slot with room to spare.
 const maxStepCalories = 100000
 
 var (
-	sportIDs   = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, "yoga": {7, "yoga"}, "pilates": {8, "pilates"}, "hiit": {9, "hiit"}, "walking": {17, "walking"}, "hiking": {18, "hiking"}}
-	stepIDs    = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
-	fitSport   = map[string]int{sportRunning: 1, "cycling": 2, kindOther: 0, "swimming": 5, "strength": 10, "cardio": 4, "yoga": 10, "pilates": 10, "hiit": 10, "walking": 11, "hiking": 17}
+	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, "walking": {17, "walking"}, "hiking": {18, "hiking"}}
+	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
+	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
+	// use the pairs Garmin Connect writes into its own workout files.
+	fitSport = map[string][2]int{
+		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, "swimming": {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
+		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0},
+	}
 	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, "rest": 1, kindOther: 6, "main": 0}
 	reRange    = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
 	reDuration = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
@@ -285,6 +299,10 @@ func (w *WorkoutSpec) Validate() error {
 		return err
 	}
 
+	if hasExercises(w.Steps) && !slices.Contains(exerciseSports, w.Sport) {
+		return fmt.Errorf("a %s workout cannot name exercises; use %s", w.Sport, strings.Join(exerciseSports, ", "))
+	}
+
 	return validateFITStepCount(w.Steps)
 }
 
@@ -303,6 +321,10 @@ func validateSteps(steps []StepSpec, depth int) error {
 
 			if len(st.Steps) == 0 {
 				return errors.New("a repeat group needs steps")
+			}
+
+			if st.Exercise != "" {
+				return errors.New("a repeat group cannot name an exercise; name it on a step inside the group")
 			}
 
 			if err := validateSteps(st.Steps, depth+1); err != nil {
@@ -329,6 +351,15 @@ func validateStep(st *StepSpec) error {
 
 	if _, ok := stepIDs[st.Type]; !ok {
 		return fmt.Errorf("unknown step type %q", st.Type)
+	}
+
+	if st.Exercise != "" {
+		e, err := resolveExercise(st.Exercise)
+		if err != nil {
+			return err
+		}
+
+		st.Exercise = e.ID
 	}
 
 	if st.Calories < 0 || st.Calories > maxStepCalories {
@@ -410,6 +441,12 @@ func (b *connectSteps) step(st StepSpec) map[string]any {
 	e := map[string]any{"type": "ExecutableStepDTO", "stepOrder": b.order, "stepType": map[string]any{"stepTypeId": id[0], "stepTypeKey": id[1]}}
 	if st.Name != "" {
 		e["description"] = st.Name
+	}
+
+	// Connect keeps an exerciseName only when it is one of its own keys, so
+	// Validate has already checked it against the catalog.
+	if ex := stepExercise(st); ex != nil {
+		e["category"], e["exerciseName"] = ex.category, ex.name
 	}
 
 	b.end(e, st)
@@ -525,10 +562,16 @@ func flattenSteps(in []StepSpec) []flatStep {
 	return steps
 }
 
+// maxFITString is the longest text a FIT string field holds: 255 bytes
+// with the closing NUL.
+const maxFITString = 254
+
 // fitName fits a label into a 16-byte FIT string field (15 bytes plus NUL),
 // cutting on a character boundary.
-func fitName(s string) string {
-	const maxBytes = 15
+func fitName(s string) string { return fitString(s, 15) }
+
+// fitString cuts s to at most maxBytes bytes on a character boundary.
+func fitString(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
 		return s
 	}
@@ -545,6 +588,10 @@ var (
 	fitFileIDDefs  = []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseUint32z}}
 	fitWorkoutDefs = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 1, BaseType: fit.BaseEnum}, {Num: 11, Size: 1, BaseType: fit.BaseEnum}, {Num: 6, Size: 2, BaseType: fit.BaseUint16}, {Num: 8, Size: 16, BaseType: fit.BaseString}}
 	fitStepDefs    = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 16, BaseType: fit.BaseString}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 1, BaseType: fit.BaseEnum}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 6, Size: 4, BaseType: fit.BaseUint32}, {Num: 7, Size: 1, BaseType: fit.BaseEnum}}
+	// fitExerciseStepDefs adds exercise_category (10) and exercise_name (11)
+	// for workouts whose steps name exercises; other workouts keep the
+	// shorter layout.
+	fitExerciseStepDefs = append(slices.Clone(fitStepDefs), fit.FieldDef{Num: 10, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 11, Size: 2, BaseType: fit.BaseUint16})
 )
 
 // FIT renders the spec as a workout file the watch reads from NewFiles.
@@ -559,17 +606,58 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	}
 
 	steps := flattenSteps(w.Steps)
-	if err := b.Write(26, fitWorkoutDefs, map[uint8]any{254: 0, 4: fitSport[w.Sport], 11: 0, 6: len(steps), 8: fitName(w.Name)}); err != nil {
+	sport := fitSport[w.Sport]
+
+	if err := b.Write(26, fitWorkoutDefs, map[uint8]any{254: 0, 4: sport[0], 11: sport[1], 6: len(steps), 8: fitName(w.Name)}); err != nil {
 		return nil, err
 	}
 
+	stepDefs := fitStepDefs
+	if hasExercises(w.Steps) {
+		stepDefs = fitExerciseStepDefs
+	}
+
 	for i, f := range steps {
-		if err := b.Write(27, fitStepDefs, fitStepValues(i, f)); err != nil {
+		if err := b.Write(27, stepDefs, fitStepValues(i, f)); err != nil {
 			return nil, err
 		}
 	}
 
+	if err := writeExerciseTitles(b, steps); err != nil {
+		return nil, err
+	}
+
 	return b.Bytes(), nil
+}
+
+// writeExerciseTitles appends one exercise_title message per exercise the
+// steps name, as Garmin Connect does; the watch shows the title with the
+// exercise's animation. One definition sizes the title field to the longest
+// title.
+func writeExerciseTitles(b *fit.Builder, steps []flatStep) error {
+	var titled []*Exercise
+
+	size := 0
+
+	for _, f := range steps {
+		ex := stepExercise(f.st)
+		if f.repeatN > 0 || ex == nil || ex.Title == "" || slices.Contains(titled, ex) {
+			continue
+		}
+
+		titled = append(titled, ex)
+		size = max(size, len(fitString(ex.Title, maxFITString))+1)
+	}
+
+	defs := []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 2, BaseType: fit.BaseUint16}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: uint8(size), BaseType: fit.BaseString}}
+
+	for i, ex := range titled {
+		if err := b.Write(264, defs, map[uint8]any{254: i, 0: ex.fitCategory, 1: ex.fitName, 2: fitString(ex.Title, maxFITString)}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // fitStepValues fills one workout_step message (see docs/formats.md for the
@@ -591,6 +679,10 @@ func fitStepValues(i int, f flatStep) map[uint8]any {
 	fitTarget(v, st.Target)
 
 	v[7] = fitIntens[st.Type]
+
+	if ex := stepExercise(st); ex != nil {
+		v[10], v[11] = ex.fitCategory, ex.fitName
+	}
 
 	return v
 }

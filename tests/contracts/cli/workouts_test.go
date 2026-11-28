@@ -15,6 +15,8 @@ const (
 	workoutSendCommand   = "send"
 )
 
+const exercisesCommand = "exercises"
+
 func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
 	for _, test := range []struct { //nolint:paralleltest // subtests replace process account paths and HTTP transport
 		name                  string
@@ -35,6 +37,11 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: workoutSendCommand, args: []string{workoutSendCommand, "42"}, normalize: true, hash: "0b94d4ec570b2e28299a91798415d6ba46138738d97b1c9853c2186bbfe0fdda"},
 		{name: "missing send id", args: []string{workoutSendCommand}, code: 2, hash: "85836e234740b2d056e2c411517e8cd4fd3501ba70e6cf2c37621586bc9f3ae9"},
 		{name: "invalid id", args: []string{workoutSendCommand, "x"}, code: 1, hash: "d1e6fece5b7a110343fb38259666069bdd0a7ae41695ba96128c5f3c6d1e0995"},
+		{name: "exercises", args: []string{exercisesCommand, "-catalog", "yoga", "downward", "dog"}, hash: "58ccfddf56f19a5b56eeb440da96ab8ab941edd7ed44c9539b1e67067a6017c1"},
+		{name: "exercises JSON", args: []string{exercisesCommand, "neck", "tilts"}, json: true, hash: "21d41040ef67563073123e8ee8f2c8dbcceaa9c14fdff6fc85fbe6fde2e33fa5"},
+		{name: "unknown exercise catalog", args: []string{exercisesCommand, "-catalog", "running"}, code: 1, hash: "f53e6ef0feb4d8c06756a66d35fcaf00fe051693889d31bb29d914c0709110fc"},
+		{name: "exercises by title", args: []string{exercisesCommand, "child's", "pose"}, hash: "f567b4d186cd89c74894511e81b55cb3dc8cb5dbf3a69627ce19d58da7f4afd8"},
+		{name: "exercises short words", args: []string{exercisesCommand, "-catalog", "strength", "v", "up"}, hash: "c19bce8b605c5afcdc174265ae67cb0134da718fbf215985c1da5bea9a43a4dc"},
 		{name: "unknown", args: []string{"other"}, code: 2, hash: "c24c718b0cb6e40824b1ab9e68c06aa16fb1d1e88ac1321e06c0ba0e77d16758"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -77,5 +84,20 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 			data = []byte(strings.ReplaceAll(string(data), root, "<root>"))
 			testdump.CheckDigest(t, data, test.hash)
 		})
+	}
+}
+
+func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
+	t.Parallel()
+
+	var output, diagnostics bytes.Buffer
+
+	missing := filepath.Join(t.TempDir(), "no-watch")
+	if err := run([]string{rootFlag, missing, "workouts", exercisesCommand, "thread", "needle"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
+		t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
+	}
+
+	if !strings.HasPrefix(output.String(), "POSE/THREAD_THE_NEEDLE ") {
+		t.Fatalf("output = %q", &output)
 	}
 }

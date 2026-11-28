@@ -1,0 +1,187 @@
+package workouts
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	dogID    = "POSE/DOWNWARD_FACING_DOG"
+	yoga     = sportYoga
+	pilates  = sportPilates
+	mobility = "mobility"
+)
+
+func TestParseExercises(t *testing.T) {
+	t.Parallel()
+
+	c, err := loadExercises()
+	if err != nil {
+		t.Fatalf("embedded catalog: %v", err)
+	}
+
+	if want := []string{mobility, pilates, "strength", yoga}; !slices.Equal(c.names, want) {
+		t.Fatalf("catalogs = %v, want %v", c.names, want)
+	}
+
+	if len(c.all) < 1500 {
+		t.Fatalf("only %d exercises", len(c.all))
+	}
+
+	dog := c.byID[dogID]
+	if dog == nil || dog.fitCategory != 36 || dog.fitName != 21 || !slices.Equal(dog.Catalogs, []string{mobility, pilates, yoga}) {
+		t.Fatalf("downward dog = %+v", dog)
+	}
+
+	if !slices.IsSortedFunc(c.all, func(a, b *Exercise) int { return strings.Compare(a.ID, b.ID) }) {
+		t.Fatal("exercises are not sorted by id")
+	}
+}
+
+func TestParseExercisesRejectsBadKnowledge(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, data, want string }{
+		{name: "not JSON", data: `catalogs`, want: "invalid character"},
+		{name: "no exercises", data: `{"catalogs":{}}`, want: "catalog is empty"},
+		{name: "no FIT value", data: `{"catalogs":{"yoga":{"POSE":["FLYING_DOG"]}}}`, want: "no FIT value for POSE/FLYING_DOG"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c, err := parseExercises([]byte(tt.data))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("parseExercises() = %+v, %v; want an error containing %q", c, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindExercises(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name, catalog, query string
+		want                 []string
+	}{
+		{name: "words in any order, id or title", catalog: yoga, query: "dog downward", want: []string{dogID, "POSE/ONE_LEGGED_DOWNWARD_FACING_POSE_OPEN_HIP_BENT_KNEE"}},
+		{name: "catalog case", catalog: " Mobility ", query: "neck tilts", want: []string{"WARM_UP/NECK_TILTS"}},
+		{name: "all catalogs", query: "clams", want: []string{"HIP_RAISE/CLAMS"}},
+		{name: "catalog excludes", catalog: yoga, query: "neck tilts", want: []string{}},
+		{name: "id spelling", query: "pose/thread_the_needle", want: []string{"POSE/THREAD_THE_NEEDLE"}},
+		{name: "title words and apostrophe", catalog: yoga, query: "child's pose", want: []string{"POSE/CHILDS"}},
+		{name: "short words are whole words", query: "v up", want: []string{"SIT_UP/BENT_KNEE_V_UP", "SIT_UP/MEDICINE_BALL_ALTERNATING_V_UP", "SIT_UP/MEDICINE_BALL_V_UP", "SIT_UP/V_UP", "SIT_UP/WEIGHTED_BENT_KNEE_V_UP", "SIT_UP/WEIGHTED_V_UP"}},
+		{name: "repeated number", catalog: mobility, query: "90/90 stretch", want: []string{"WARM_UP/STRETCH_90_90"}},
+		{name: "part of a word", catalog: yoga, query: "hamstr stretch", want: []string{"MOVE/HAMSTRING_STRETCH"}},
+		{name: "no letter or digit", query: " ' / ", want: []string{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			found, err := FindExercises(tt.catalog, tt.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			ids := []string{}
+			for _, e := range found {
+				ids = append(ids, e.ID)
+			}
+
+			if !slices.Equal(ids, tt.want) {
+				t.Fatalf("FindExercises(%q, %q) = %v, want %v", tt.catalog, tt.query, ids, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindExercisesListsCatalogs(t *testing.T) {
+	t.Parallel()
+
+	all, err := FindExercises("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	yoga, err := FindExercises(yoga, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(yoga) < 150 || len(yoga) >= len(all) {
+		t.Fatalf("yoga=%d all=%d", len(yoga), len(all))
+	}
+
+	if _, err := FindExercises(sportRunning, ""); err == nil || !strings.Contains(err.Error(), "mobility, pilates, strength, yoga") {
+		t.Fatalf("unknown catalog error = %v", err)
+	}
+}
+
+func TestFindExercisesReturnsCopies(t *testing.T) {
+	t.Parallel()
+
+	found, err := FindExercises("", "thread needle")
+	if err != nil || len(found) != 1 {
+		t.Fatalf("found=%v error=%v", found, err)
+	}
+
+	found[0].Catalogs[0] = "changed"
+
+	again, err := FindExercises("", "thread needle")
+	if err != nil || again[0].Catalogs[0] != mobility {
+		t.Fatalf("catalog changed through a result: %v, %v", again, err)
+	}
+}
+
+func TestResolveExercise(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, ref, want string }{
+		{name: "id", ref: dogID, want: dogID},
+		{name: "words", ref: " pose / downward-facing dog ", want: dogID},
+		{name: "apostrophe", ref: "pose/child's", want: "POSE/CHILDS"},
+		{name: "name that starts with a digit", ref: "plank/45 degree plank", want: "PLANK/_45_DEGREE_PLANK"},
+		{name: "two numbers", ref: "warm up/stretch 90 90", want: "WARM_UP/STRETCH_90_90"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e, err := resolveExercise(tt.ref)
+			if err != nil || e.ID != tt.want {
+				t.Fatalf("resolveExercise(%q) = %v, %v; want %s", tt.ref, e, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveExerciseExplainsFailures(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, ref, want string }{
+		{name: "name in two categories", ref: "arm circles", want: `needs its category, as CATEGORY/NAME; did you mean: LATERAL_RAISE/ARM_CIRCLES (Arm Circles), WARM_UP/ARM_CIRCLES (Arm Circles)`},
+		{name: "name unique only with equipment", ref: "deadlift", want: `needs its category, as CATEGORY/NAME; did you mean: BANDED_EXERCISES/DEADLIFT (Banded Deadlift), `},
+		{name: "title words", ref: "child's pose", want: "did you mean: POSE/CHILDS (Child’s Pose)"},
+		{name: "unknown name", ref: "POSE/FLYING_DOG", want: `unknown exercise "POSE/FLYING_DOG"; similar: POSE/DOWNWARD_FACING_DOG (Downward Facing Dog Pose), `},
+		{name: "no similar id", ref: "zzz", want: `exercise "zzz" needs its category, as CATEGORY/NAME`},
+		{name: "empty", ref: " ", want: `unknown exercise " "`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e, err := resolveExercise(tt.ref)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("resolveExercise(%q) = %v, %v; want an error containing %q", tt.ref, e, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestHasExercises(t *testing.T) {
+	t.Parallel()
+
+	inGroup := []StepSpec{{Lap: true}, {Repeat: 2, Steps: []StepSpec{{Lap: true}, {Exercise: "POSE/CAT", Lap: true}}}}
+	if !hasExercises(inGroup) || hasExercises(sampleSpec().Steps) {
+		t.Fatal("hasExercises misread the steps")
+	}
+}

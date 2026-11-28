@@ -77,6 +77,8 @@ Commands:
   workouts create FILE.json [-send] [-local]
                                   save in Connect; -send attempts USB delivery, -local saves only to the watch
   workouts send ID                send an existing Connect workout to the watch
+  workouts exercises [-catalog yoga|pilates|mobility|strength] [WORDS]
+                                  exercise ids for workout steps; the watch animates them
   music ls | music add [-folder Music] FILE... | music rm PATH | music playlist NAME TRACK...
   store search WORDS [-type T] [-sort S]
                                   search the Connect IQ store for this watch
@@ -163,6 +165,10 @@ func (c *cli) run(args []string) error {
 
 	if cmd == cloudCommand && len(rest) > 0 && (rest[0] == "login" || rest[0] == "mfa" || rest[0] == "logout") {
 		return c.cloudAccount(ctx, rest) // account commands need no watch
+	}
+
+	if cmd == "workouts" && len(rest) > 0 && rest[0] == "exercises" {
+		return c.workoutExercises(rest[1:]) // the exercise list needs no watch
 	}
 
 	if fn, ok := c.plainCommands()[cmd]; ok {

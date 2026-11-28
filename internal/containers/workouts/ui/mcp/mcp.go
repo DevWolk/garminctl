@@ -4,6 +4,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
@@ -45,6 +46,23 @@ type leafStepIn struct {
 	Calories int    `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
 	Lap      bool   `json:"lap,omitempty" jsonschema:"end with the lap button"`
 	Target   string `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
+	Exercise string `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch shows that exercise's animation during the step; only in strength, cardio, hiit, yoga and pilates workouts"`
+}
+
+// maxExercises bounds one workout_exercises answer; a query narrows it and
+// offset reads on.
+const maxExercises = 100
+
+type exercisesIn struct {
+	Query   string `json:"query,omitempty" jsonschema:"words to find in the exercise id or title, e.g. 'downward dog', 'clam', 'hamstring stretch'; empty lists everything"`
+	Catalog string `json:"catalog,omitempty" jsonschema:"limit to one Garmin Connect list: yoga, pilates, mobility or strength (also used for cardio and HIIT); empty searches all"`
+	Offset  int    `json:"offset,omitempty" jsonschema:"skip this many matches; use it to read past the first 100"`
+}
+
+type exercisesResult struct {
+	Exercises []workouts.Exercise `json:"exercises" jsonschema:"up to 100 matches from offset, ordered by id"`
+	Total     int                 `json:"total" jsonschema:"number of matches before offset and the 100 limit"`
+	Truncated bool                `json:"truncated,omitempty" jsonschema:"true when matches remain after these; call again with offset raised by 100"`
 }
 
 // spec converts matching JSON fields without duplicating the field mapping.
@@ -84,9 +102,10 @@ type workoutResult struct {
 	SendError string                 `json:"sendError,omitempty"`
 	Path      string                 `json:"path,omitempty"`
 	Note      string                 `json:"note,omitempty"`
+	Exercises []workouts.Exercise    `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
 }
 
-// RegisterTools preserves the three workout schemas and annotations.
+// RegisterTools registers the four workout tools.
 func (t *Tools) RegisterTools(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "workouts_list",
@@ -99,7 +118,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "workout_create",
-		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout.",
+		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises shows that exercise's animation on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in wkIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
@@ -113,7 +132,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 				return workoutResult{}, err
 			}
 
-			return workoutResult{Path: p, Note: "written to GARMIN/NewFiles; unplug the watch to see it"}, nil
+			return workoutResult{Path: p, Note: "written to GARMIN/NewFiles; unplug the watch to see it", Exercises: stepExercises(&spec)}, nil
 		}
 
 		wk, err := (workouts.CreateAction{Client: t.Client}).Run(ctx, &spec)
@@ -121,7 +140,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 			return workoutResult{}, err
 		}
 
-		out := workoutResult{Workout: wk}
+		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
 
 		pulled, err := t.send(ctx, lease.Session(), wk.ID, wk.Name)
 		if err != nil {
@@ -134,6 +153,28 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 	}))
 
 	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "workout_exercises",
+		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises. Put an id into a step's exercise field and the watch shows that exercise's animation. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
+		Annotations: mcpx.ReadOnly("Find workout exercises", false),
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in exercisesIn) (*mcp.CallToolResult, exercisesResult, error) {
+		found, err := workouts.FindExercises(in.Catalog, in.Query)
+		if err != nil {
+			return nil, exercisesResult{}, err
+		}
+
+		if in.Offset < 0 {
+			return nil, exercisesResult{}, errors.New("offset must not be negative")
+		}
+
+		out := exercisesResult{Exercises: found[min(in.Offset, len(found)):], Total: len(found)}
+		if len(out.Exercises) > maxExercises {
+			out.Exercises, out.Truncated = out.Exercises[:maxExercises], true
+		}
+
+		return nil, out, nil
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
@@ -141,6 +182,16 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		pulled, err := t.send(ctx, lease.Session(), in.ID, "")
 		return pulledResult{Pulled: pulled}, err
 	}))
+}
+
+// stepExercises returns the workout's exercises, or nil so the result omits
+// the field when no step names one.
+func stepExercises(spec *workouts.WorkoutSpec) []workouts.Exercise {
+	if found := spec.Exercises(); len(found) > 0 {
+		return found
+	}
+
+	return nil
 }
 
 func (t *Tools) send(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]workouts.PulledFile, error) {

@@ -1279,7 +1279,7 @@ async function previewWorkout() {
   catch (e) { $('#wk-preview').textContent = e.message; }
 }
 function describeSteps(steps, depth) {
-  return steps.map((s) => s.repeat ? `${'  '.repeat(depth)}${s.repeat}×\n${describeSteps(s.steps, depth + 1)}` : `${'  '.repeat(depth)}${s.type || 'interval'}: ${s.duration || s.distance || (s.calories ? s.calories + ' kcal' : 'lap button')}${s.target ? ' @ ' + s.target : ''}`).join('\n');
+  return steps.map((s) => s.repeat ? `${'  '.repeat(depth)}${s.repeat}×\n${describeSteps(s.steps, depth + 1)}` : `${'  '.repeat(depth)}${s.type || 'interval'}: ${s.duration || s.distance || (s.calories ? s.calories + ' kcal' : 'lap button')}${s.target ? ' @ ' + s.target : ''}${s.exercise ? ' · ' + s.exercise : ''}`).join('\n');
 }
 async function createWorkout(local) {
   const spec = wkSpec(); if (!spec) return;

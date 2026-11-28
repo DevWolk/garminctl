@@ -80,8 +80,9 @@ installed CLI to the client's MCP settings, for example:
 ## Tools
 
 "Changes" marks tools that write to the watch or to Garmin Connect. "Sign-in"
-marks tools that need Garmin Connect. Every tool except `cloud_status` needs
-the watch to be connected, including the store and workout tools.
+marks tools that need Garmin Connect. Every tool except `cloud_status` and
+`workout_exercises` needs the watch to be connected, including the store and
+other workout tools.
 
 | Tool | What it does | Changes | Sign-in |
 | --- | --- | --- | --- |
@@ -116,6 +117,7 @@ the watch to be connected, including the store and workout tools.
 | `workouts_list` | List Connect workouts. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
+| `workout_exercises` | Find exercise ids for workout steps by id or title; the watch shows the exercise's animation. Returns up to 100 matches per call, with `offset` for the rest. Works without a watch. | | |
 | `music_list` | List audio files, playlists and streaming-app cache sizes. | | |
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
 

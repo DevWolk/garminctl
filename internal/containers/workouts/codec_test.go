@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,6 +143,7 @@ func TestFitName(t *testing.T) {
 		{name: "short ascii", input: "4x400 test", expected: "4x400 test"},
 		{name: "long ascii is cut to 15 bytes", input: "a very long workout name", expected: "a very long wor"},
 		{name: "multibyte cut on a character boundary", input: "ääääääääää", expected: "äääääää"},
+		{name: "four-byte character is not split", input: "abcdefghijklm😀", expected: "abcdefghijklm"},
 	}
 
 	for _, tt := range tests {
@@ -189,6 +191,204 @@ func TestValidateRejectsCalorieOverflow(t *testing.T) {
 	w := &WorkoutSpec{Name: "x", Steps: []StepSpec{{Calories: maxStepCalories + 1}}}
 	if err := w.Validate(); err == nil {
 		t.Fatal("expected an error for calories above the limit")
+	}
+}
+
+func exerciseSpec() *WorkoutSpec {
+	return &WorkoutSpec{Name: "flow", Sport: yoga, Steps: []StepSpec{
+		{Exercise: "pose/downward facing dog", Duration: "30s"},
+		{Repeat: 2, Steps: []StepSpec{{Exercise: "hip raise/clams", Duration: "20s"}, {Type: "rest", Duration: "10s"}}},
+		{Exercise: dogID, Duration: "30s"},
+		{Name: "breathe", Duration: "1m"},
+	}}
+}
+
+func TestWorkoutValidateNamesExercisesByID(t *testing.T) {
+	t.Parallel()
+
+	w := exerciseSpec()
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	if w.Steps[0].Exercise != dogID || w.Steps[1].Steps[0].Exercise != "HIP_RAISE/CLAMS" {
+		t.Fatalf("exercises not normalised: %+v", w.Steps)
+	}
+}
+
+func TestWorkoutValidateRejectsExercises(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		step StepSpec
+		want string
+	}{
+		{name: "unknown", step: StepSpec{Exercise: "POSE/FLYING_DOG", Lap: true}, want: "unknown exercise"},
+		{name: "name without a category", step: StepSpec{Exercise: "deadlift", Lap: true}, want: "needs its category"},
+		{name: "on a repeat group", step: StepSpec{Exercise: "POSE/CAT", Repeat: 2, Steps: []StepSpec{{Lap: true}}}, want: "repeat group cannot name an exercise"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{tt.step}}
+			if err := w.Validate(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Validate() = %v, want an error containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWorkoutValidateLimitsExercisesToGymSports(t *testing.T) {
+	t.Parallel()
+
+	for _, sport := range []string{"strength", "cardio", sportHIIT, yoga, pilates} {
+		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}
+		if err := w.Validate(); err != nil {
+			t.Errorf("%s: %v", sport, err)
+		}
+	}
+
+	for _, sport := range []string{sportRunning, "cycling", "swimming", "walking", "hiking", kindOther, ""} {
+		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}}}
+		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "cannot name exercises; use strength, cardio, hiit, yoga, pilates") {
+			t.Errorf("%q: Validate() = %v, want the sport refused", sport, err)
+		}
+	}
+}
+
+func TestWorkoutExercises(t *testing.T) {
+	t.Parallel()
+
+	w := exerciseSpec()
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := w.Exercises()
+	if len(got) != 2 || got[0].ID != dogID || got[0].Title != "Downward Facing Dog Pose" || got[1].ID != "HIP_RAISE/CLAMS" {
+		t.Fatalf("Exercises() = %+v", got)
+	}
+
+	if none := sampleSpec().Exercises(); none == nil || len(none) != 0 {
+		t.Fatalf("a workout without exercises lists %v", none)
+	}
+}
+
+func TestWorkoutConnectJSONNamesExercises(t *testing.T) {
+	t.Parallel()
+
+	doc, err := exerciseSpec().ConnectJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	steps := asMaps(t, asMaps(t, doc["workoutSegments"])[0]["workoutSteps"])
+	inner := asMaps(t, steps[1]["workoutSteps"])
+
+	for _, tt := range []struct {
+		step           map[string]any
+		category, name any
+	}{
+		{step: steps[0], category: "POSE", name: "DOWNWARD_FACING_DOG"},
+		{step: inner[0], category: "HIP_RAISE", name: "CLAMS"},
+		{step: inner[1]},
+		{step: steps[2], category: "POSE", name: "DOWNWARD_FACING_DOG"},
+		{step: steps[3]},
+	} {
+		if tt.step["category"] != tt.category || tt.step["exerciseName"] != tt.name {
+			t.Errorf("step %v: category=%v exerciseName=%v, want %v %v", tt.step["stepOrder"], tt.step["category"], tt.step["exerciseName"], tt.category, tt.name)
+		}
+	}
+}
+
+func TestWorkoutFITNamesExercises(t *testing.T) {
+	t.Parallel()
+
+	data, err := exerciseSpec().FIT(1234567890, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p := fit.MustProfile()
+	steps := f.MessagesByNum(27)
+
+	for i, want := range []struct {
+		category string
+		name     float64
+	}{
+		{category: "pose", name: 21},
+		{category: "hipRaise", name: 44},
+		{}, // rest
+		{}, // repeat
+		{category: "pose", name: 21},
+		{}, // breathe
+	} {
+		m := p.DescribeMessage(steps[i])
+
+		got := fieldStr(&m, "exerciseCategory")
+		if got != want.category {
+			t.Errorf("step %d exerciseCategory = %q, want %q", i, got, want.category)
+		}
+
+		if want.category != "" && fieldNum(&m, "exerciseName") != want.name {
+			t.Errorf("step %d exerciseName = %v, want %v", i, fieldNum(&m, "exerciseName"), want.name)
+		}
+	}
+
+	titles := f.MessagesByNum(264)
+	if len(titles) != 2 { // the pose is named twice and titled once
+		t.Fatalf("got %d exercise titles, want 2", len(titles))
+	}
+
+	for i, want := range []struct{ category, title string }{
+		{category: "pose", title: "Downward Facing Dog Pose"},
+		{category: "hipRaise", title: "Clams"},
+	} {
+		m := p.DescribeMessage(titles[i])
+		if fieldStr(&m, "exerciseCategory") != want.category || fieldStr(&m, "wktStepName") != want.title || fieldNum(&m, "messageIndex") != float64(i) {
+			t.Errorf("exercise title %d = %+v, want %s %q", i, m.Fields, want.category, want.title)
+		}
+	}
+}
+
+func TestWorkoutFITSport(t *testing.T) {
+	t.Parallel()
+
+	// The pairs Garmin Connect writes into its own workout files.
+	for _, tt := range []struct{ sport, fitSport, fitSubSport string }{
+		{sport: sportRunning, fitSport: "running", fitSubSport: "generic"},
+		{sport: yoga, fitSport: "training", fitSubSport: yoga},
+		{sport: pilates, fitSport: "fitnessEquipment", fitSubSport: pilates},
+		{sport: "strength", fitSport: "training", fitSubSport: "strengthTraining"},
+		{sport: "cardio", fitSport: "training", fitSubSport: "cardioTraining"},
+		{sport: sportHIIT, fitSport: "hiit", fitSubSport: "generic"},
+	} {
+		t.Run(tt.sport, func(t *testing.T) {
+			t.Parallel()
+
+			w := &WorkoutSpec{Name: "x", Sport: tt.sport, Steps: []StepSpec{{Lap: true}}}
+
+			data, err := w.FIT(1, time.Unix(1700000000, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			f, err := fit.Decode(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			m := fit.MustProfile().DescribeMessage(f.MessagesByNum(26)[0])
+			if got, gotSub := fieldStr(&m, "sport"), fieldStr(&m, "subSport"); got != tt.fitSport || gotSub != tt.fitSubSport {
+				t.Fatalf("sport = %s/%s, want %s/%s", got, gotSub, tt.fitSport, tt.fitSubSport)
+			}
+		})
 	}
 }
 
