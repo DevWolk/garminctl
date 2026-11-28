@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,8 +195,10 @@ func TestValidateRejectsCalorieOverflow(t *testing.T) {
 	}
 }
 
-// fitPose is the FIT name of the yoga pose category.
-const fitPose = "pose"
+const (
+	fitPose  = "pose" // the FIT name of the yoga pose category
+	restNote = "Rest" // a step name used as a note
+)
 
 func exerciseSpec() *WorkoutSpec {
 	return &WorkoutSpec{Name: "flow", Sport: yoga, Steps: []StepSpec{
@@ -366,7 +369,7 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 	long := "A step name longer than fifteen bytes"
 	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{
 		{Name: long, Exercise: dogID, Duration: "30s"},
-		{Repeat: 2, Steps: []StepSpec{{Duration: "20s"}, {Type: "rest", Name: "Rest", Duration: "10s"}}},
+		{Repeat: 2, Steps: []StepSpec{{Duration: "20s"}, {Type: "rest", Name: restNote, Duration: "10s"}}},
 	}}
 
 	data, err := w.FIT(1, time.Unix(1700000000, 0))
@@ -381,7 +384,7 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 
 	p := fit.MustProfile()
 
-	for i, want := range []string{long, "", "Rest", ""} { // named, unnamed, named rest, repeat
+	for i, want := range []string{long, "", restNote, ""} { // named, unnamed, named rest, repeat
 		m := p.DescribeMessage(f.MessagesByNum(27)[i])
 		if got := fieldStr(&m, "notes"); got != want {
 			t.Errorf("step %d notes = %q, want %q", i, got, want)
@@ -400,7 +403,7 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 	for i, want := range []struct {
 		parent float64
 		text   string
-	}{{parent: 0, text: long}, {parent: 2, text: "Rest"}} {
+	}{{parent: 0, text: long}, {parent: 2, text: restNote}} {
 		m := p.DescribeMessage(memos[i])
 
 		if memoText(t, &m) != want.text || fieldNum(&m, "parentIndex") != want.parent || fieldStr(&m, "mesgNum") != "workoutStep" || fieldNum(&m, "fieldNum") != 8 {
@@ -428,6 +431,97 @@ func memoText(t *testing.T, m *fit.NamedMessage) string {
 	}
 
 	return string(text)
+}
+
+// A note follows its step, sized to its own text, and a step without a name
+// keeps the layout it had before notes existed, as in Garmin Connect's files.
+func TestWorkoutFITLaysNotesOutPerStep(t *testing.T) {
+	t.Parallel()
+
+	longest := strings.Repeat("a", 252) + "é" // 254 bytes
+	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{{Name: longest, Lap: true}, {Lap: true}, {Name: "\x00 Rest\t\x00 ", Type: "rest", Lap: true}}}
+
+	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []noteRecord{{num: 27, notes: 255}, {num: 145, bytes: 255}, {num: 27}, {num: 27, notes: 5}, {num: 145, bytes: 5}}
+	if got := noteRecords(f); !slices.Equal(got, want) {
+		t.Fatalf("records = %+v, want %+v", got, want)
+	}
+
+	if w.Steps[2].Name != restNote {
+		t.Fatalf("name not cleaned: %q", w.Steps[2].Name)
+	}
+}
+
+func TestWorkoutValidateRefusesALongStepName(t *testing.T) {
+	t.Parallel()
+
+	wide := strings.Repeat("a", 253) + "é" // 255 bytes: one over the limit
+
+	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{{Name: wide, Lap: true}}}
+	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "longer than 254 bytes") {
+		t.Fatalf("Validate() = %v, want the long name refused", err)
+	}
+}
+
+// noteRecord is a workout_step or memo_glob record with the size of its
+// notes field or of its memo data.
+type noteRecord struct {
+	num          uint16
+	notes, bytes int
+}
+
+// noteRecords lists the step and memo records of a file in file order.
+func noteRecords(f *fit.File) []noteRecord {
+	var out []noteRecord
+
+	for _, r := range f.Records {
+		if r.Kind != fit.RecData || r.Msg.Def.GlobalNum != 27 && r.Msg.Def.GlobalNum != 145 {
+			continue
+		}
+
+		rec := noteRecord{num: r.Msg.Def.GlobalNum}
+
+		for _, fd := range r.Msg.Def.Fields {
+			switch {
+			case rec.num == 27 && fd.Num == 8:
+				rec.notes = int(fd.Size)
+			case rec.num == 145 && fd.Num == 4:
+				rec.bytes = int(fd.Size)
+			}
+		}
+
+		out = append(out, rec)
+	}
+
+	return out
+}
+
+func TestWorkoutConnectJSONSport(t *testing.T) {
+	t.Parallel()
+
+	// Garmin Connect's sport ids, read from workouts it stores.
+	for sport, want := range map[string][2]any{mobility: {11, mobility}, yoga: {7, yoga}, pilates: {8, pilates}} {
+		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Lap: true}}}
+
+		doc, err := w.ConnectJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := asMap(t, doc["sportType"])
+		if got["sportTypeId"] != want[0] || got["sportTypeKey"] != want[1] {
+			t.Errorf("%s: sportType = %v, want %v", sport, got, want)
+		}
+	}
 }
 
 func TestWorkoutFITWithoutNamesKeepsTheBaseStepLayout(t *testing.T) {

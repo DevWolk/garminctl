@@ -10,11 +10,17 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
+// Values used across the tests.
+const (
+	abs   = "ABS"
+	catID = "POSE/CAT"
+)
+
 func TestEncodable(t *testing.T) {
 	t.Parallel()
 
 	data := []byte(`{"categories":{
-		"POSE":{"exercises":{"TREE":{},"CAT":{"primaryMuscles":["ABS","ADDDUCTORS","ADDUCTORS"],"secondaryMuscles":[]},"FLYING_DOG":{}}},
+		"POSE":{"exercises":{"TREE":{},"CAT":{"primaryMuscles":["ABS","ADDDUCTORS","ADDUCTORS"],"secondaryMuscles":["ABS","HIPS","HIPS"]},"FLYING_DOG":{}}},
 		"BENCH_PRESS":{"exercises":{"BENCH_PRESS":{"primaryMuscles":["CHEST"]}}}}}`)
 
 	kept, dropped, worked, err := encodable(data, fit.MustProfile())
@@ -22,7 +28,7 @@ func TestEncodable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := map[string]muscles{"POSE/CAT": {Primary: []string{"ABS", "ADDUCTORS"}, Secondary: []string{}}}; !reflect.DeepEqual(worked, want) {
+	if want := map[string]muscles{catID: {Primary: []string{abs, "ADDUCTORS"}, Secondary: []string{"HIPS"}}}; !reflect.DeepEqual(worked, want) {
 		t.Errorf("worked = %v, want %v", worked, want)
 	}
 
@@ -42,6 +48,41 @@ func TestEncodableRejectsAnEmptyFile(t *testing.T) {
 		if _, _, _, err := encodable([]byte(data), fit.MustProfile()); err == nil {
 			t.Errorf("encodable(%s) accepted", data)
 		}
+	}
+}
+
+func TestMergeMusclesKeepsTheFirstList(t *testing.T) {
+	t.Parallel()
+
+	all := map[string]muscles{}
+	mergeMuscles(all, map[string]muscles{catID: {Primary: []string{abs}}})
+	mergeMuscles(all, map[string]muscles{catID: {Primary: []string{"HIPS"}}, "POSE/TREE": {Primary: []string{"CALVES"}}})
+
+	want := map[string]muscles{catID: {Primary: []string{abs}}, "POSE/TREE": {Primary: []string{"CALVES"}}}
+	if !reflect.DeepEqual(all, want) {
+		t.Fatalf("merged = %v, want %v", all, want)
+	}
+}
+
+func TestMusclesMarshalAsOneLine(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		m    muscles
+		want string
+	}{
+		{name: "primary and secondary", m: muscles{Primary: []string{"GLUTES", "HIPS"}, Secondary: []string{"ABS"}}, want: `"GLUTES HIPS; ABS"`},
+		{name: "primary only", m: muscles{Primary: []string{abs}}, want: `"ABS"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := tt.m.MarshalJSON()
+			if err != nil || string(got) != tt.want {
+				t.Fatalf("MarshalJSON() = %s, %v; want %s", got, err, tt.want)
+			}
+		})
 	}
 }
 

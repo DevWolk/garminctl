@@ -80,6 +80,7 @@ func TestFindExercises(t *testing.T) {
 		{name: "part of a word", catalog: yoga, query: "hamstr stretch", want: []string{"MOVE/HAMSTRING_STRETCH"}},
 		{name: "no letter or digit", query: " ' / ", want: []string{}},
 		{name: "primary muscle", catalog: yoga, muscle: " Lower  back ", query: "cat", want: []string{"CORE/CAT_COW", "POSE/CAT"}},
+		{name: "muscle with a hyphen", catalog: yoga, muscle: "lower-back", query: "cat cow", want: []string{"CORE/CAT_COW"}},
 		{name: "secondary muscle does not count", catalog: yoga, muscle: "hips", query: "childs", want: []string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,8 +124,10 @@ func TestFindExercisesListsCatalogs(t *testing.T) {
 		t.Fatalf("unknown catalog error = %v", err)
 	}
 
-	if _, err := FindExercises(ExerciseQuery{Muscle: "wings"}); err == nil || !strings.Contains(err.Error(), `unknown muscle "wings" (abductors, abs, adductors, `) {
-		t.Fatalf("unknown muscle error = %v", err)
+	for _, muscle := range []string{"wings", "_", " "} {
+		if _, err := FindExercises(ExerciseQuery{Muscle: muscle}); err == nil || !strings.Contains(err.Error(), "unknown muscle") || !strings.Contains(err.Error(), "hips, lats, lower back, obliques") {
+			t.Fatalf("muscle %q: error = %v", muscle, err)
+		}
 	}
 }
 

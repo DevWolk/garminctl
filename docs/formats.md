@@ -203,8 +203,9 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
 - Step name: stored as the step's `notes` (8), followed by a `memo_glob` (145)
   message with the same text addressed to that field, as Garmin Connect
   writes it; the watch shows notes with the step and the next-step preview.
-  `wkt_step_name` (0) keeps the first 15 bytes. Workouts without step names
-  have neither `notes` nor `memo_glob`.
+  Both fields are sized to the step's own text, which validation limits to
+  254 bytes without control characters. `wkt_step_name` (0) keeps the first
+  15 bytes. A step without a name has neither `notes` nor `memo_glob`.
 - Exercise: a step that names an exercise carries `exercise_category` (10) and
   `exercise_name` (11), and the file ends with one `exercise_title` per
   distinct exercise, with its English title. The watch titles the step with

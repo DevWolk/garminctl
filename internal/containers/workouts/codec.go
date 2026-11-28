@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -23,7 +24,7 @@ import (
 //	  {"type":"cooldown","duration":"5:00"}]}
 type WorkoutSpec struct {
 	Name        string     `json:"name"`
-	Sport       string     `json:"sport"` // running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, other
+	Sport       string     `json:"sport"` // running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility, other
 	Description string     `json:"description,omitempty"`
 	Steps       []StepSpec `json:"steps"`
 }
@@ -31,7 +32,7 @@ type WorkoutSpec struct {
 // StepSpec is one step or a repeat group.
 type StepSpec struct {
 	Type     string     `json:"type,omitempty"`     // warmup, cooldown, interval, recovery, rest, other
-	Name     string     `json:"name,omitempty"`     // optional label
+	Name     string     `json:"name,omitempty"`     // a note the watch shows with the step, at most 254 bytes
 	Duration string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
 	Distance string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
 	Calories int        `json:"calories,omitempty"`
@@ -354,6 +355,11 @@ func validateStep(st *StepSpec) error {
 		return fmt.Errorf("unknown step type %q", st.Type)
 	}
 
+	st.Name = cleanStepName(st.Name)
+	if len(st.Name) > maxFITString {
+		return fmt.Errorf("step name %q is longer than %d bytes", fitString(st.Name, 40)+"…", maxFITString)
+	}
+
 	if st.Exercise != "" {
 		e, err := resolveExercise(st.Exercise)
 		if err != nil {
@@ -591,14 +597,15 @@ var (
 	fitStepDefs    = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 16, BaseType: fit.BaseString}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 1, BaseType: fit.BaseEnum}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 6, Size: 4, BaseType: fit.BaseUint32}, {Num: 7, Size: 1, BaseType: fit.BaseEnum}}
 )
 
-// fitStepLayout returns the workout_step fields: the base layout, notes (8)
-// when a step has a name, and exercise_category (10) and exercise_name (11)
-// when a step names an exercise. A workout with neither keeps the base
-// layout.
-func fitStepLayout(noteSize int, exercises bool) []fit.FieldDef {
+// fitStepLayout returns the workout_step fields of one step, as Garmin
+// Connect lays them out: the base layout, notes (8) sized to the step's name
+// when it has one, and exercise_category (10) and exercise_name (11) when the
+// workout names exercises. A step without a name in a workout without
+// exercises keeps the base layout.
+func fitStepLayout(name string, exercises bool) []fit.FieldDef {
 	defs := slices.Clone(fitStepDefs)
-	if noteSize > 0 {
-		defs = append(defs, fit.FieldDef{Num: 8, Size: uint8(noteSize), BaseType: fit.BaseString}) //nolint:gosec // G115: stepNoteSize is at most maxFITString+1
+	if name != "" {
+		defs = append(defs, fit.FieldDef{Num: 8, Size: noteSize(name), BaseType: fit.BaseString})
 	}
 
 	if exercises {
@@ -608,23 +615,27 @@ func fitStepLayout(noteSize int, exercises bool) []fit.FieldDef {
 	return defs
 }
 
-// stepNoteSize returns the size of the notes field that holds the longest
-// step name with its closing NUL, or 0 when no step has a name.
-func stepNoteSize(steps []flatStep) int {
-	size := 0
+// noteSize returns the size of a field that holds a validated step name with
+// its closing NUL.
+func noteSize(name string) uint8 {
+	return uint8(len(fitString(name, maxFITString)) + 1) //nolint:gosec // G115: at most maxFITString+1, which is 255
+}
 
-	for _, f := range steps {
-		if f.repeatN == 0 && f.st.Name != "" {
-			size = max(size, len(fitString(f.st.Name, maxFITString))+1)
+// cleanStepName drops control characters, which would end the text early in
+// a FIT string, and the spaces around the name.
+func cleanStepName(name string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
 		}
-	}
 
-	return size
+		return r
+	}, name))
 }
 
 // writeStepNote appends the memo_glob message Garmin Connect writes after a
 // step with notes: the same text, addressed to the step's notes field.
-func writeStepNote(b *fit.Builder, index int, f flatStep, noteSize int) error {
+func writeStepNote(b *fit.Builder, index int, f flatStep) error {
 	if f.repeatN > 0 || f.st.Name == "" {
 		return nil
 	}
@@ -636,7 +647,7 @@ func writeStepNote(b *fit.Builder, index int, f flatStep, noteSize int) error {
 		data = append(data, int(c))
 	}
 
-	defs := []fit.FieldDef{{Num: 250, Size: 4, BaseType: fit.BaseUint32}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 3, Size: 1, BaseType: fit.BaseUint8}, {Num: 4, Size: uint8(noteSize), BaseType: fit.BaseUint8z}} //nolint:gosec // G115: stepNoteSize is at most maxFITString+1
+	defs := []fit.FieldDef{{Num: 250, Size: 4, BaseType: fit.BaseUint32}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 3, Size: 1, BaseType: fit.BaseUint8}, {Num: 4, Size: noteSize(note), BaseType: fit.BaseUint8z}}
 
 	return b.Write(145, defs, map[uint8]any{250: 0, 1: 27, 2: index, 3: 8, 4: data})
 }
@@ -659,15 +670,19 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 		return nil, err
 	}
 
-	noteSize := stepNoteSize(steps)
-	stepDefs := fitStepLayout(noteSize, hasExercises(w.Steps))
+	exercises := hasExercises(w.Steps)
 
 	for i, f := range steps {
-		if err := b.Write(27, stepDefs, fitStepValues(i, f)); err != nil {
+		name := ""
+		if f.repeatN == 0 {
+			name = f.st.Name
+		}
+
+		if err := b.Write(27, fitStepLayout(name, exercises), fitStepValues(i, f)); err != nil {
 			return nil, err
 		}
 
-		if err := writeStepNote(b, i, f, noteSize); err != nil {
+		if err := writeStepNote(b, i, f); err != nil {
 			return nil, err
 		}
 	}

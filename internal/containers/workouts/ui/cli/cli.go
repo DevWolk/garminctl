@@ -72,7 +72,7 @@ func (c *Command) Exercises(args []string) error {
 	}
 
 	for _, e := range found {
-		c.Out.Printf("%-48s %-36s %-24s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","), strings.ToLower(strings.Join(e.Muscles, ",")))
+		c.Out.Printf("%-48s %-36s %-24s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","), strings.Join(workouts.MuscleNames(e.Muscles), ", "))
 	}
 
 	return nil
@@ -149,7 +149,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 // printExercises names the exercises the saved workout's steps show.
 func (c *Command) printExercises(spec *workouts.WorkoutSpec) {
 	for _, e := range spec.Exercises() {
-		c.Out.Printf("exercise: %s  %s  %s\n", e.ID, e.Title, strings.ToLower(strings.Join(e.Muscles, ",")))
+		c.Out.Printf("exercise: %s  %s  %s\n", e.ID, e.Title, strings.Join(workouts.MuscleNames(e.Muscles), ", "))
 	}
 }
 

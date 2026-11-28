@@ -113,12 +113,7 @@ func run(ctx context.Context, out string) error {
 			return fmt.Errorf("%s: %w", catalogFiles[name], err)
 		}
 
-		// One list may leave out the muscles another gives; keep the first.
-		for id, m := range worked {
-			if _, known := k.Muscles[id]; !known {
-				k.Muscles[id] = m
-			}
-		}
+		mergeMuscles(k.Muscles, worked)
 
 		for _, id := range dropped {
 			fmt.Fprintf(os.Stderr, "%s: no FIT value for %s\n", name, id)
@@ -171,7 +166,8 @@ func encodable(data []byte, p *fit.Profile) (kept map[string][]string, dropped [
 			kept[category] = append(kept[category], name)
 
 			if len(e.PrimaryMuscles) > 0 {
-				worked[category+"/"+name] = muscles{Primary: muscleNames(e.PrimaryMuscles), Secondary: muscleNames(e.SecondaryMuscles)}
+				primary := muscleNames(e.PrimaryMuscles)
+				worked[category+"/"+name] = muscles{Primary: primary, Secondary: muscleNames(e.SecondaryMuscles, primary...)} // Connect repeats some primary muscles as secondary
 			}
 		}
 
@@ -183,9 +179,20 @@ func encodable(data []byte, p *fit.Profile) (kept map[string][]string, dropped [
 	return kept, dropped, worked, nil
 }
 
-// muscleNames copies a muscle list, correcting a misspelling in Garmin
-// Connect's Pilates list.
-func muscleNames(list []string) []string {
+// mergeMuscles adds one list's muscles to those collected so far. Lists are
+// read in name order, and the first one that gives an exercise muscles wins,
+// since another list may leave them out.
+func mergeMuscles(all, list map[string]muscles) {
+	for id, m := range list {
+		if _, known := all[id]; !known {
+			all[id] = m
+		}
+	}
+}
+
+// muscleNames copies a muscle list without repeats and without the muscles
+// in skip, correcting a misspelling in Garmin Connect's Pilates list.
+func muscleNames(list []string, skip ...string) []string {
 	out := make([]string, 0, len(list))
 
 	for _, m := range list {
@@ -193,7 +200,7 @@ func muscleNames(list []string) []string {
 			m = "ADDUCTORS"
 		}
 
-		if !slices.Contains(out, m) {
+		if !slices.Contains(out, m) && !slices.Contains(skip, m) {
 			out = append(out, m)
 		}
 	}

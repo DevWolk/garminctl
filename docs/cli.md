@@ -269,7 +269,7 @@ A workout is a JSON file with a name, a sport and steps:
 | How a step ends | `duration` (`10:00`, `90s`, `1h`), `distance` (`400m`, `2km`, `1mi`), `calories`, or `lap: true` |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | Repeats | `{"repeat": N, "steps": [...]}` |
-| Step `name` | A note for the step; the watch shows it with the step and with the next-step preview. |
+| Step `name` | A note for the step, at most 254 bytes; the watch shows it with the step and with the next-step preview. |
 | `exercise` | A `CATEGORY/NAME` id from `workouts exercises`, such as `POSE/DOWNWARD_FACING_DOG`; case, spaces and hyphens do not matter. The watch titles the step with the exercise and, on a model with muscle maps, shows the muscles it works. Only `strength`, `cardio`, `hiit`, `yoga`, `pilates` and `mobility` workouts take exercises, and a repeat group cannot name one. |
 
 ## Music

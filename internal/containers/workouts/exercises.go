@@ -153,9 +153,9 @@ func FindExercises(q ExerciseQuery) ([]Exercise, error) {
 		return nil, fmt.Errorf("unknown exercise catalog %q (%s)", catalog, strings.Join(c.names, ", "))
 	}
 
-	muscle := strings.Join(strings.Fields(strings.ToUpper(strings.ReplaceAll(q.Muscle, "_", " "))), "_")
-	if muscle != "" && !slices.Contains(c.muscles, muscle) {
-		return nil, fmt.Errorf("unknown muscle %q (%s)", q.Muscle, strings.ToLower(strings.Join(c.muscles, ", ")))
+	muscle := strings.Join(strings.Fields(strings.ToUpper(muscleSpaces.Replace(q.Muscle))), "_")
+	if q.Muscle != "" && !slices.Contains(c.muscles, muscle) {
+		return nil, fmt.Errorf("unknown muscle %q (%s)", q.Muscle, strings.Join(MuscleNames(c.muscles), ", "))
 	}
 
 	words := searchWords(q.Words)
@@ -175,6 +175,32 @@ func FindExercises(q ExerciseQuery) ([]Exercise, error) {
 	}
 
 	return out, nil
+}
+
+// muscleSpaces turns the separators a muscle name may be written with into
+// spaces.
+var muscleSpaces = strings.NewReplacer("_", " ", "-", " ")
+
+// Muscles lists the primary muscles FindExercises can filter by, as
+// MuscleNames writes them.
+func Muscles() ([]string, error) {
+	c, err := loadExercises()
+	if err != nil {
+		return nil, err
+	}
+
+	return MuscleNames(c.muscles), nil
+}
+
+// MuscleNames writes catalog muscle ids for people: LOWER_BACK is "lower
+// back".
+func MuscleNames(ids []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, strings.ToLower(strings.ReplaceAll(id, "_", " ")))
+	}
+
+	return out
 }
 
 func (e *Exercise) clone() Exercise {
