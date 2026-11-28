@@ -32,6 +32,7 @@ type schemaIn struct {
 
 type setIn struct {
 	Changes []settings.Change `json:"changes" jsonschema:"field changes: mesg and field (name or number), value (enum name, number or scaled value), optional index for repeated messages and arrayIndex for array fields"`
+	DryRun  bool              `json:"dryRun,omitempty" jsonschema:"check the changes and return them with previous values without writing anything"`
 }
 
 type settingsResult struct {
@@ -68,10 +69,15 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "watch_set_settings",
-		Description: "Queue watch settings changes and return their previous values. Tell the user to unplug the watch to apply them.",
+		Description: "Queue watch settings changes and return their previous values; alreadySet marks values the watch already has. With dryRun nothing is written. Tell the user to unplug the watch to apply queued changes.",
 		Annotations: mcpx.Writes("Change watch settings", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in setIn) (*settings.ApplyResult, error) {
-		return settings.NewApplyAction(t.Profile).Run(ctx, lease.Session(), in.Changes)
+		action := settings.NewApplyAction(t.Profile)
+		if in.DryRun {
+			return action.Plan(ctx, lease.Session(), in.Changes)
+		}
+
+		return action.Run(ctx, lease.Session(), in.Changes)
 	}))
 }
 

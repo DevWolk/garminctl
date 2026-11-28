@@ -92,7 +92,7 @@ other workout tools.
 | `watch_delete_file` | Delete one file. There is no undo. | Yes | |
 | `watch_settings` | Read watch settings with values, options and notes. | | |
 | `watch_settings_schema` | List the documented settings fields, units and options. | | |
-| `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. | Yes | |
+| `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
 | `watch_apps` | List installed apps, watch faces, glances and activities. | | |
 | `watch_app_settings` | Read a Connect IQ app's settings. | | |
 | `watch_app_settings_schema` | Labels, options and ranges of an app's settings, from the store. | | |

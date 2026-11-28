@@ -137,7 +137,7 @@ garminctl backup ./watch-backup
 
 ```text
 settings [-all]                 Show watch settings; -all includes undocumented fields.
-settings set M.F=V [...]        Queue watch settings changes.
+settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only shows them.
 apps                            List installed apps, watch faces, glances and activities.
 app-settings APP                Read a Connect IQ app's settings.
 app-settings set APP K=V [...]  Change app settings; option labels are accepted.
@@ -161,6 +161,10 @@ accepted too:
 garminctl settings set deviceSettings.backlightMode=manual
 garminctl settings set 'hrZone[5].highBpm=180' 'deviceSettings.104[4]=8'
 ```
+
+The output shows each change with the watch's current value and marks values
+the watch already has. `-dry-run` shows the same list without writing
+anything.
 
 ### Apps
 

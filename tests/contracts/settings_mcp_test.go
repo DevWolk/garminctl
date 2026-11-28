@@ -48,7 +48,7 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	schemas := map[string]string{
 		settingsReadTool:   "e746301cea849ea243ec563b1e207b13a6981544120d32e1e52f373705f24a2b",
 		settingsSchemaTool: "899386e1fb7892873a91c03e84268a5fd489f0bd2a97474a44df676a32e4c3c3",
-		settingsApplyTool:  "4e2ed3f5efa5096c7d254c3c07013dd414c6987690efc1e3e751ee4c827a9d24",
+		settingsApplyTool:  "fc3b38aae2138dea9d521949357630b60b20466a5d9206715c85307e85d7e499",
 	}
 
 	tools, err := client.ListTools(t.Context(), nil)
@@ -86,4 +86,44 @@ func TestSettingsMCPApplyContract(t *testing.T) { //nolint:paralleltest // the p
 
 	data = testdump.NormalizePendingPath(t, data)
 	testdump.CheckDigest(t, data, "2b57d744282eaaf1801f0b8951518344b58ab9cad51ab260613decc0337577e3")
+}
+
+func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	root := testdump.Root(t)
+
+	newFiles := filepath.Join(root, "GARMIN", "NewFiles")
+	if err := os.Mkdir(newFiles, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	isolateContractAccount(t)
+	client := newMCPContractClientForRoot(t, root)
+
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: settingsApplyTool, Arguments: map[string]any{
+		"changes": []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
+		"dryRun":  true,
+	}})
+	if err != nil || result.IsError {
+		t.Fatalf("dry run result=%+v error=%v", result, err)
+	}
+
+	var got struct {
+		DryRun  bool   `json:"dryRun"`
+		Path    string `json:"path"`
+		Changes []any  `json:"changes"`
+	}
+
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := json.Unmarshal(data, &got); err != nil || !got.DryRun || got.Path != "" || len(got.Changes) != 1 {
+		t.Fatalf("dry run content=%s error=%v", data, err)
+	}
+
+	entries, err := os.ReadDir(newFiles)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("dry run left %d files in NewFiles, error=%v", len(entries), err)
+	}
 }

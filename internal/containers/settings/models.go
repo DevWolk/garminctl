@@ -52,10 +52,14 @@ type ResolvedChange struct {
 	FieldNum uint8  `json:"fieldNum"`
 	Raw      int64  `json:"raw"`
 	Previous any    `json:"previous,omitempty"`
+	// AlreadySet marks a change whose raw value the watch already has.
+	AlreadySet bool `json:"alreadySet,omitempty"`
 }
 
-// ApplyResult reports what was written to the watch.
+// ApplyResult reports what was written to the watch, or for a dry run what
+// would be written; a dry run leaves Path empty.
 type ApplyResult struct {
+	DryRun  bool             `json:"dryRun,omitempty"`
 	Path    string           `json:"path"`
 	Bytes   int              `json:"bytes"`
 	Changes []ResolvedChange `json:"changes"`
