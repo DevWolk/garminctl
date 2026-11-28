@@ -29,6 +29,10 @@ func TestParseExercises(t *testing.T) {
 		t.Fatalf("only %d exercises", len(c.all))
 	}
 
+	if child := c.byID["POSE/CHILDS"]; !slices.Equal(child.Muscles, []string{"SHOULDERS"}) || !slices.Equal(child.SecondaryMuscles, []string{"LOWER_BACK", "HIPS"}) {
+		t.Fatalf("child's pose muscles = %v, %v", child.Muscles, child.SecondaryMuscles)
+	}
+
 	dog := c.byID[dogID]
 	if dog == nil || dog.fitCategory != 36 || dog.fitName != 21 || !slices.Equal(dog.Catalogs, []string{mobility, pilates, yoga}) {
 		t.Fatalf("downward dog = %+v", dog)
@@ -62,8 +66,8 @@ func TestFindExercises(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
-		name, catalog, query string
-		want                 []string
+		name, catalog, muscle, query string
+		want                         []string
 	}{
 		{name: "words in any order, id or title", catalog: yoga, query: "dog downward", want: []string{dogID, "POSE/ONE_LEGGED_DOWNWARD_FACING_POSE_OPEN_HIP_BENT_KNEE"}},
 		{name: "catalog case", catalog: " Mobility ", query: "neck tilts", want: []string{"WARM_UP/NECK_TILTS"}},
@@ -75,11 +79,13 @@ func TestFindExercises(t *testing.T) {
 		{name: "repeated number", catalog: mobility, query: "90/90 stretch", want: []string{"WARM_UP/STRETCH_90_90"}},
 		{name: "part of a word", catalog: yoga, query: "hamstr stretch", want: []string{"MOVE/HAMSTRING_STRETCH"}},
 		{name: "no letter or digit", query: " ' / ", want: []string{}},
+		{name: "primary muscle", catalog: yoga, muscle: " Lower  back ", query: "cat", want: []string{"CORE/CAT_COW", "POSE/CAT"}},
+		{name: "secondary muscle does not count", catalog: yoga, muscle: "hips", query: "childs", want: []string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			found, err := FindExercises(tt.catalog, tt.query)
+			found, err := FindExercises(ExerciseQuery{Catalog: tt.catalog, Muscle: tt.muscle, Words: tt.query})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +96,7 @@ func TestFindExercises(t *testing.T) {
 			}
 
 			if !slices.Equal(ids, tt.want) {
-				t.Fatalf("FindExercises(%q, %q) = %v, want %v", tt.catalog, tt.query, ids, tt.want)
+				t.Fatalf("FindExercises(%q, %q, %q) = %v, want %v", tt.catalog, tt.muscle, tt.query, ids, tt.want)
 			}
 		})
 	}
@@ -99,12 +105,12 @@ func TestFindExercises(t *testing.T) {
 func TestFindExercisesListsCatalogs(t *testing.T) {
 	t.Parallel()
 
-	all, err := FindExercises("", "")
+	all, err := FindExercises(ExerciseQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	yoga, err := FindExercises(yoga, "")
+	yoga, err := FindExercises(ExerciseQuery{Catalog: yoga})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,24 +119,28 @@ func TestFindExercisesListsCatalogs(t *testing.T) {
 		t.Fatalf("yoga=%d all=%d", len(yoga), len(all))
 	}
 
-	if _, err := FindExercises(sportRunning, ""); err == nil || !strings.Contains(err.Error(), "mobility, pilates, strength, yoga") {
+	if _, err := FindExercises(ExerciseQuery{Catalog: sportRunning}); err == nil || !strings.Contains(err.Error(), "mobility, pilates, strength, yoga") {
 		t.Fatalf("unknown catalog error = %v", err)
+	}
+
+	if _, err := FindExercises(ExerciseQuery{Muscle: "wings"}); err == nil || !strings.Contains(err.Error(), `unknown muscle "wings" (abductors, abs, adductors, `) {
+		t.Fatalf("unknown muscle error = %v", err)
 	}
 }
 
 func TestFindExercisesReturnsCopies(t *testing.T) {
 	t.Parallel()
 
-	found, err := FindExercises("", "thread needle")
+	found, err := FindExercises(ExerciseQuery{Words: "thread needle"})
 	if err != nil || len(found) != 1 {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
 
-	found[0].Catalogs[0] = "changed"
+	found[0].Catalogs[0], found[0].Muscles[0] = "changed", "changed"
 
-	again, err := FindExercises("", "thread needle")
-	if err != nil || again[0].Catalogs[0] != mobility {
-		t.Fatalf("catalog changed through a result: %v, %v", again, err)
+	again, err := FindExercises(ExerciseQuery{Words: "thread needle"})
+	if err != nil || again[0].Catalogs[0] != mobility || again[0].Muscles[0] == "changed" {
+		t.Fatalf("catalog or muscles changed through a result: %v, %v", again, err)
 	}
 }
 

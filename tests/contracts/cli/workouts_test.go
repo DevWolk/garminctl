@@ -15,7 +15,10 @@ const (
 	workoutSendCommand   = "send"
 )
 
-const exercisesCommand = "exercises"
+const (
+	exercisesCommand = "exercises"
+	catalogFlag      = "-catalog"
+)
 
 func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
 	for _, test := range []struct { //nolint:paralleltest // subtests replace process account paths and HTTP transport
@@ -37,11 +40,13 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: workoutSendCommand, args: []string{workoutSendCommand, "42"}, normalize: true, hash: "0b94d4ec570b2e28299a91798415d6ba46138738d97b1c9853c2186bbfe0fdda"},
 		{name: "missing send id", args: []string{workoutSendCommand}, code: 2, hash: "85836e234740b2d056e2c411517e8cd4fd3501ba70e6cf2c37621586bc9f3ae9"},
 		{name: "invalid id", args: []string{workoutSendCommand, "x"}, code: 1, hash: "d1e6fece5b7a110343fb38259666069bdd0a7ae41695ba96128c5f3c6d1e0995"},
-		{name: "exercises", args: []string{exercisesCommand, "-catalog", "yoga", "downward", "dog"}, hash: "58ccfddf56f19a5b56eeb440da96ab8ab941edd7ed44c9539b1e67067a6017c1"},
+		{name: "exercises", args: []string{exercisesCommand, catalogFlag, "yoga", "downward", "dog"}, hash: "9f3ef0afcd07b46d539047730907bfa727e040889859c661a0c01d2967f07fa5"},
 		{name: "exercises JSON", args: []string{exercisesCommand, "neck", "tilts"}, json: true, hash: "21d41040ef67563073123e8ee8f2c8dbcceaa9c14fdff6fc85fbe6fde2e33fa5"},
-		{name: "unknown exercise catalog", args: []string{exercisesCommand, "-catalog", "running"}, code: 1, hash: "f53e6ef0feb4d8c06756a66d35fcaf00fe051693889d31bb29d914c0709110fc"},
-		{name: "exercises by title", args: []string{exercisesCommand, "child's", "pose"}, hash: "f567b4d186cd89c74894511e81b55cb3dc8cb5dbf3a69627ce19d58da7f4afd8"},
-		{name: "exercises short words", args: []string{exercisesCommand, "-catalog", "strength", "v", "up"}, hash: "c19bce8b605c5afcdc174265ae67cb0134da718fbf215985c1da5bea9a43a4dc"},
+		{name: "unknown exercise catalog", args: []string{exercisesCommand, catalogFlag, "running"}, code: 1, hash: "f53e6ef0feb4d8c06756a66d35fcaf00fe051693889d31bb29d914c0709110fc"},
+		{name: "exercises by title", args: []string{exercisesCommand, "child's", "pose"}, hash: "8dadad281b3043e1e3cc672d269582649968b2435bc4976559e707933a6b6acf"},
+		{name: "exercises short words", args: []string{exercisesCommand, catalogFlag, "strength", "v", "up"}, hash: "784e66a2d7c9f7d30eea499aa3bad33f5e836897ece70365fe1dfee2a93f9770"},
+		{name: "exercises by muscle", args: []string{exercisesCommand, catalogFlag, "mobility", "-muscle", "shoulders", "shoulder"}, hash: "2c68de372d5813d2acacec9cea9b9c8908e5aa4c20d0ac69a64cbea138ba2a01"},
+		{name: "unknown exercise muscle", args: []string{exercisesCommand, "-muscle", "wings"}, code: 1, hash: "f35892d5685fe1d12b3f6604e1e2db520aa6670298eb8bbf3668365fe4a2266f"},
 		{name: "unknown", args: []string{"other"}, code: 2, hash: "c24c718b0cb6e40824b1ab9e68c06aa16fb1d1e88ac1321e06c0ba0e77d16758"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

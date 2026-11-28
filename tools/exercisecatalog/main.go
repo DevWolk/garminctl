@@ -42,13 +42,33 @@ var catalogFiles = map[string]string{
 type knowledge struct {
 	Source   string                         `json:"source"`
 	Catalogs map[string]map[string][]string `json:"catalogs"`
-	Titles   map[string]string              `json:"titles"` // CATEGORY/NAME → English title
+	Titles   map[string]string              `json:"titles"`  // CATEGORY/NAME → English title
+	Muscles  map[string]muscles             `json:"muscles"` // CATEGORY/NAME → the muscles it works
+}
+
+// muscles are the muscle groups Garmin Connect lists for an exercise. In the
+// file they are one line, "PRIMARY PRIMARY; SECONDARY SECONDARY".
+type muscles struct {
+	Primary, Secondary []string
+}
+
+// MarshalJSON writes the muscles as one string.
+func (m muscles) MarshalJSON() ([]byte, error) {
+	line := strings.Join(m.Primary, " ")
+	if len(m.Secondary) > 0 {
+		line += "; " + strings.Join(m.Secondary, " ")
+	}
+
+	return json.Marshal(line)
 }
 
 // connectCatalog is the shape of one Garmin Connect exercise file.
 type connectCatalog struct {
 	Categories map[string]struct {
-		Exercises map[string]json.RawMessage `json:"exercises"`
+		Exercises map[string]struct {
+			PrimaryMuscles   []string `json:"primaryMuscles"`
+			SecondaryMuscles []string `json:"secondaryMuscles"`
+		} `json:"exercises"`
 	} `json:"categories"`
 }
 
@@ -73,7 +93,7 @@ func run(ctx context.Context, out string) error {
 	}
 
 	client := &http.Client{Timeout: time.Minute}
-	k := knowledge{Source: baseURL, Catalogs: map[string]map[string][]string{}, Titles: map[string]string{}}
+	k := knowledge{Source: baseURL, Catalogs: map[string]map[string][]string{}, Titles: map[string]string{}, Muscles: map[string]muscles{}}
 
 	props, err := get(ctx, client, titlesURL)
 	if err != nil {
@@ -88,9 +108,16 @@ func run(ctx context.Context, out string) error {
 			return fmt.Errorf("%s: %w", catalogFiles[name], err)
 		}
 
-		kept, dropped, err := encodable(body, profile)
+		kept, dropped, worked, err := encodable(body, profile)
 		if err != nil {
 			return fmt.Errorf("%s: %w", catalogFiles[name], err)
+		}
+
+		// One list may leave out the muscles another gives; keep the first.
+		for id, m := range worked {
+			if _, known := k.Muscles[id]; !known {
+				k.Muscles[id] = m
+			}
 		}
 
 		for _, id := range dropped {
@@ -120,26 +147,31 @@ func run(ctx context.Context, out string) error {
 }
 
 // encodable splits one Garmin Connect file into the exercises the FIT
-// profile can encode, by category, and the CATEGORY/NAME ids it cannot.
-func encodable(data []byte, p *fit.Profile) (map[string][]string, []string, error) {
+// profile can encode, by category, and the CATEGORY/NAME ids it cannot. worked
+// holds the muscles of the kept exercises that list a primary one.
+func encodable(data []byte, p *fit.Profile) (kept map[string][]string, dropped []string, worked map[string]muscles, err error) {
 	var c connectCatalog
 	if err := json.Unmarshal(data, &c); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	if len(c.Categories) == 0 {
-		return nil, nil, errors.New("no exercise categories")
+		return nil, nil, nil, errors.New("no exercise categories")
 	}
 
-	kept := map[string][]string{}
-	dropped := []string{}
+	kept, dropped, worked = map[string][]string{}, []string{}, map[string]muscles{}
 
 	for category, list := range c.Categories {
-		for name := range list.Exercises {
-			if _, _, ok := p.Exercise(category, name); ok {
-				kept[category] = append(kept[category], name)
-			} else {
+		for name, e := range list.Exercises {
+			if _, _, ok := p.Exercise(category, name); !ok {
 				dropped = append(dropped, category+"/"+name)
+				continue
+			}
+
+			kept[category] = append(kept[category], name)
+
+			if len(e.PrimaryMuscles) > 0 {
+				worked[category+"/"+name] = muscles{Primary: muscleNames(e.PrimaryMuscles), Secondary: muscleNames(e.SecondaryMuscles)}
 			}
 		}
 
@@ -148,7 +180,25 @@ func encodable(data []byte, p *fit.Profile) (map[string][]string, []string, erro
 
 	slices.Sort(dropped)
 
-	return kept, dropped, nil
+	return kept, dropped, worked, nil
+}
+
+// muscleNames copies a muscle list, correcting a misspelling in Garmin
+// Connect's Pilates list.
+func muscleNames(list []string) []string {
+	out := make([]string, 0, len(list))
+
+	for _, m := range list {
+		if m == "ADDDUCTORS" {
+			m = "ADDUCTORS"
+		}
+
+		if !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+
+	return out
 }
 
 // parseTitles reads Garmin Connect's exercise_types.properties, whose lines

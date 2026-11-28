@@ -14,12 +14,16 @@ func TestEncodable(t *testing.T) {
 	t.Parallel()
 
 	data := []byte(`{"categories":{
-		"POSE":{"exercises":{"TREE":{},"CAT":{},"FLYING_DOG":{}}},
+		"POSE":{"exercises":{"TREE":{},"CAT":{"primaryMuscles":["ABS","ADDDUCTORS","ADDUCTORS"],"secondaryMuscles":[]},"FLYING_DOG":{}}},
 		"BENCH_PRESS":{"exercises":{"BENCH_PRESS":{"primaryMuscles":["CHEST"]}}}}}`)
 
-	kept, dropped, err := encodable(data, fit.MustProfile())
+	kept, dropped, worked, err := encodable(data, fit.MustProfile())
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if want := map[string]muscles{"POSE/CAT": {Primary: []string{"ABS", "ADDUCTORS"}, Secondary: []string{}}}; !reflect.DeepEqual(worked, want) {
+		t.Errorf("worked = %v, want %v", worked, want)
 	}
 
 	if want := map[string][]string{"POSE": {"CAT", "TREE"}}; !reflect.DeepEqual(kept, want) {
@@ -35,7 +39,7 @@ func TestEncodableRejectsAnEmptyFile(t *testing.T) {
 	t.Parallel()
 
 	for _, data := range []string{`{}`, `{"categories":{}}`, `not json`} {
-		if _, _, err := encodable([]byte(data), fit.MustProfile()); err == nil {
+		if _, _, _, err := encodable([]byte(data), fit.MustProfile()); err == nil {
 			t.Errorf("encodable(%s) accepted", data)
 		}
 	}

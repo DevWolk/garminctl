@@ -56,12 +56,13 @@ func (c *Command) Exercises(args []string) error {
 	fs := flag.NewFlagSet("workouts exercises", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	catalog := fs.String("catalog", "", "only one Garmin Connect list: yoga, pilates, mobility or strength")
+	muscle := fs.String("muscle", "", "only exercises with this primary muscle, such as glutes or shoulders")
 
 	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
 		return err
 	}
 
-	found, err := workouts.FindExercises(*catalog, strings.Join(fs.Args(), " "))
+	found, err := workouts.FindExercises(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
 	if err != nil {
 		return err
 	}
@@ -71,7 +72,7 @@ func (c *Command) Exercises(args []string) error {
 	}
 
 	for _, e := range found {
-		c.Out.Printf("%-48s %-36s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","))
+		c.Out.Printf("%-48s %-36s %-24s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","), strings.ToLower(strings.Join(e.Muscles, ",")))
 	}
 
 	return nil
@@ -148,7 +149,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 // printExercises names the exercises the saved workout's steps show.
 func (c *Command) printExercises(spec *workouts.WorkoutSpec) {
 	for _, e := range spec.Exercises() {
-		c.Out.Printf("exercise: %s  %s\n", e.ID, e.Title)
+		c.Out.Printf("exercise: %s  %s  %s\n", e.ID, e.Title, strings.ToLower(strings.Join(e.Muscles, ",")))
 	}
 }
 

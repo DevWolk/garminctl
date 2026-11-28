@@ -15,18 +15,20 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
-// exerciseKnowledge holds Garmin Connect's exercise lists and English
-// titles, written by tools/exercisecatalog.
+// exerciseKnowledge holds Garmin Connect's exercise lists, English titles and
+// muscles, written by tools/exercisecatalog.
 //
 //go:embed knowledge/exercises.json
 var exerciseKnowledge []byte
 
-// Exercise is a Garmin exercise a workout step can name; the watch shows its
-// animation during the step.
+// Exercise is a Garmin exercise a workout step can name. The watch titles the
+// step with it and, on a model with muscle maps, shows the muscles it works.
 type Exercise struct {
-	ID       string   `json:"id"`              // CATEGORY/NAME, the value of a step's exercise
-	Title    string   `json:"title,omitempty"` // Garmin Connect's English name
-	Catalogs []string `json:"catalogs"`        // the Garmin Connect lists that hold it
+	ID               string   `json:"id"`                         // CATEGORY/NAME, the value of a step's exercise
+	Title            string   `json:"title,omitempty"`            // Garmin Connect's English name
+	Catalogs         []string `json:"catalogs"`                   // the Garmin Connect lists that hold it
+	Muscles          []string `json:"muscles,omitempty"`          // the primary muscles Garmin Connect lists for it
+	SecondaryMuscles []string `json:"secondaryMuscles,omitempty"` // the secondary ones
 
 	category, name       string
 	fitCategory, fitName uint16
@@ -37,10 +39,11 @@ type Exercise struct {
 
 // exerciseCatalog indexes the embedded exercise lists.
 type exerciseCatalog struct {
-	byID   map[string]*Exercise
-	byName map[string][]*Exercise // one NAME may appear in several categories
-	all    []*Exercise            // sorted by ID
-	names  []string               // catalog names, sorted
+	byID    map[string]*Exercise
+	byName  map[string][]*Exercise // one NAME may appear in several categories
+	all     []*Exercise            // sorted by ID
+	names   []string               // catalog names, sorted
+	muscles []string               // primary muscle names, sorted
 }
 
 var loadExercises = sync.OnceValues(func() (*exerciseCatalog, error) {
@@ -51,6 +54,7 @@ func parseExercises(data []byte) (*exerciseCatalog, error) {
 	var k struct {
 		Catalogs map[string]map[string][]string `json:"catalogs"`
 		Titles   map[string]string              `json:"titles"`
+		Muscles  map[string]string              `json:"muscles"` // "PRIMARY PRIMARY; SECONDARY"
 	}
 
 	if err := json.Unmarshal(data, &k); err != nil {
@@ -86,7 +90,18 @@ func parseExercises(data []byte) (*exerciseCatalog, error) {
 		e.Title = k.Titles[e.ID]
 		e.categoryWords = searchWords(e.category)
 		e.nameWords = searchWords(e.name + " " + e.Title)
+
+		primary, secondary, _ := strings.Cut(k.Muscles[e.ID], ";")
+		e.Muscles, e.SecondaryMuscles = strings.Fields(primary), strings.Fields(secondary)
+
+		for _, m := range e.Muscles {
+			if !slices.Contains(c.muscles, m) {
+				c.muscles = append(c.muscles, m)
+			}
+		}
 	}
+
+	slices.Sort(c.muscles)
 
 	return c, nil
 }
@@ -116,35 +131,45 @@ func (c *exerciseCatalog) add(p *fit.Profile, catalog, category, name string) er
 	return nil
 }
 
-// FindExercises lists the exercises whose id or title holds every word of
-// query, from one catalog (strength, yoga, pilates or mobility) or, when
-// catalog is empty, from all of them. An empty query lists them all. A word of
-// one or two characters must be a whole word of the id or title; a longer
-// word may be part of one.
-func FindExercises(catalog, query string) ([]Exercise, error) {
+// ExerciseQuery narrows FindExercises; an empty field does not narrow.
+type ExerciseQuery struct {
+	Catalog string // one Garmin Connect list: strength, yoga, pilates or mobility
+	Muscle  string // a primary muscle, such as glutes or lower back
+	Words   string // words of the id or title
+}
+
+// FindExercises lists the exercises that match the query: every word in the
+// id or title, the catalog and the primary muscle. A word of one or two
+// characters must be a whole word of the id or title; a longer word may be
+// part of one.
+func FindExercises(q ExerciseQuery) ([]Exercise, error) {
 	c, err := loadExercises()
 	if err != nil {
 		return nil, err
 	}
 
-	catalog = strings.ToLower(strings.TrimSpace(catalog))
+	catalog := strings.ToLower(strings.TrimSpace(q.Catalog))
 	if catalog != "" && !slices.Contains(c.names, catalog) {
 		return nil, fmt.Errorf("unknown exercise catalog %q (%s)", catalog, strings.Join(c.names, ", "))
 	}
 
-	words := searchWords(query)
+	muscle := strings.Join(strings.Fields(strings.ToUpper(strings.ReplaceAll(q.Muscle, "_", " "))), "_")
+	if muscle != "" && !slices.Contains(c.muscles, muscle) {
+		return nil, fmt.Errorf("unknown muscle %q (%s)", q.Muscle, strings.ToLower(strings.Join(c.muscles, ", ")))
+	}
+
+	words := searchWords(q.Words)
 	out := []Exercise{}
 
-	if len(words) == 0 && strings.TrimSpace(query) != "" {
+	if len(words) == 0 && strings.TrimSpace(q.Words) != "" {
 		return out, nil // a query without a letter or digit matches nothing
 	}
 
 	for _, e := range c.all {
-		if catalog != "" && !slices.Contains(e.Catalogs, catalog) {
-			continue
-		}
+		inCatalog := catalog == "" || slices.Contains(e.Catalogs, catalog)
+		works := muscle == "" || slices.Contains(e.Muscles, muscle)
 
-		if matched, _ := e.match(words); matched == len(words) {
+		if matched, _ := e.match(words); inCatalog && works && matched == len(words) {
 			out = append(out, e.clone())
 		}
 	}
@@ -155,6 +180,7 @@ func FindExercises(catalog, query string) ([]Exercise, error) {
 func (e *Exercise) clone() Exercise {
 	out := *e
 	out.Catalogs = slices.Clone(e.Catalogs)
+	out.Muscles, out.SecondaryMuscles = slices.Clone(e.Muscles), slices.Clone(e.SecondaryMuscles)
 	out.categoryWords, out.nameWords = nil, nil
 
 	return out

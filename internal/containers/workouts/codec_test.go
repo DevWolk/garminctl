@@ -194,6 +194,9 @@ func TestValidateRejectsCalorieOverflow(t *testing.T) {
 	}
 }
 
+// fitPose is the FIT name of the yoga pose category.
+const fitPose = "pose"
+
 func exerciseSpec() *WorkoutSpec {
 	return &WorkoutSpec{Name: "flow", Sport: yoga, Steps: []StepSpec{
 		{Exercise: "pose/downward facing dog", Duration: "30s"},
@@ -242,7 +245,7 @@ func TestWorkoutValidateRejectsExercises(t *testing.T) {
 func TestWorkoutValidateLimitsExercisesToGymSports(t *testing.T) {
 	t.Parallel()
 
-	for _, sport := range []string{"strength", "cardio", sportHIIT, yoga, pilates} {
+	for _, sport := range []string{"strength", "cardio", sportHIIT, yoga, pilates, mobility} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}
 		if err := w.Validate(); err != nil {
 			t.Errorf("%s: %v", sport, err)
@@ -251,7 +254,7 @@ func TestWorkoutValidateLimitsExercisesToGymSports(t *testing.T) {
 
 	for _, sport := range []string{sportRunning, "cycling", "swimming", "walking", "hiking", kindOther, ""} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}}}
-		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "cannot name exercises; use strength, cardio, hiit, yoga, pilates") {
+		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "cannot name exercises; use strength, cardio, hiit, yoga, pilates, mobility") {
 			t.Errorf("%q: Validate() = %v, want the sport refused", sport, err)
 		}
 	}
@@ -322,11 +325,11 @@ func TestWorkoutFITNamesExercises(t *testing.T) {
 		category string
 		name     float64
 	}{
-		{category: "pose", name: 21},
+		{category: fitPose, name: 21},
 		{category: "hipRaise", name: 44},
 		{}, // rest
 		{}, // repeat
-		{category: "pose", name: 21},
+		{category: fitPose, name: 21},
 		{}, // breathe
 	} {
 		m := p.DescribeMessage(steps[i])
@@ -347,13 +350,105 @@ func TestWorkoutFITNamesExercises(t *testing.T) {
 	}
 
 	for i, want := range []struct{ category, title string }{
-		{category: "pose", title: "Downward Facing Dog Pose"},
+		{category: fitPose, title: "Downward Facing Dog Pose"},
 		{category: "hipRaise", title: "Clams"},
 	} {
 		m := p.DescribeMessage(titles[i])
 		if fieldStr(&m, "exerciseCategory") != want.category || fieldStr(&m, "wktStepName") != want.title || fieldNum(&m, "messageIndex") != float64(i) {
 			t.Errorf("exercise title %d = %+v, want %s %q", i, m.Fields, want.category, want.title)
 		}
+	}
+}
+
+func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
+	t.Parallel()
+
+	long := "A step name longer than fifteen bytes"
+	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{
+		{Name: long, Exercise: dogID, Duration: "30s"},
+		{Repeat: 2, Steps: []StepSpec{{Duration: "20s"}, {Type: "rest", Name: "Rest", Duration: "10s"}}},
+	}}
+
+	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p := fit.MustProfile()
+
+	for i, want := range []string{long, "", "Rest", ""} { // named, unnamed, named rest, repeat
+		m := p.DescribeMessage(f.MessagesByNum(27)[i])
+		if got := fieldStr(&m, "notes"); got != want {
+			t.Errorf("step %d notes = %q, want %q", i, got, want)
+		}
+	}
+
+	if m := p.DescribeMessage(f.MessagesByNum(27)[0]); fieldStr(&m, "wktStepName") != "A step name lon" || fieldStr(&m, "exerciseCategory") != fitPose {
+		t.Errorf("step 0 = %+v", m.Fields)
+	}
+
+	memos := f.MessagesByNum(145)
+	if len(memos) != 2 {
+		t.Fatalf("got %d memo_glob messages, want 2", len(memos))
+	}
+
+	for i, want := range []struct {
+		parent float64
+		text   string
+	}{{parent: 0, text: long}, {parent: 2, text: "Rest"}} {
+		m := p.DescribeMessage(memos[i])
+
+		if memoText(t, &m) != want.text || fieldNum(&m, "parentIndex") != want.parent || fieldStr(&m, "mesgNum") != "workoutStep" || fieldNum(&m, "fieldNum") != 8 {
+			t.Errorf("memo %d = %+v, want %q for step %v", i, m.Fields, want.text, want.parent)
+		}
+	}
+}
+
+// memoText reads the text a memo_glob message carries in its data bytes.
+func memoText(t *testing.T, m *fit.NamedMessage) string {
+	t.Helper()
+
+	field, ok := m.FieldByName("data")
+	if !ok {
+		t.Fatal("memo_glob has no data")
+	}
+
+	raw, _ := field.Value.([]any)
+	text := []byte{}
+
+	for _, b := range raw {
+		if b != nil {
+			text = append(text, byte(num(b)))
+		}
+	}
+
+	return string(text)
+}
+
+func TestWorkoutFITWithoutNamesKeepsTheBaseStepLayout(t *testing.T) {
+	t.Parallel()
+
+	data, err := sampleSpec().FIT(1, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := len(f.MessagesByNum(145)); n != 0 {
+		t.Fatalf("%d memo_glob messages in a workout without step names", n)
+	}
+
+	if got, want := len(f.MessagesByNum(27)[0].Fields), len(fitStepDefs); got != want {
+		t.Fatalf("step has %d fields, want the base %d", got, want)
 	}
 }
 
@@ -368,6 +463,7 @@ func TestWorkoutFITSport(t *testing.T) {
 		{sport: "strength", fitSport: "training", fitSubSport: "strengthTraining"},
 		{sport: "cardio", fitSport: "training", fitSubSport: "cardioTraining"},
 		{sport: sportHIIT, fitSport: "hiit", fitSubSport: "generic"},
+		{sport: mobility, fitSport: mobility, fitSubSport: "generic"},
 	} {
 		t.Run(tt.sport, func(t *testing.T) {
 			t.Parallel()

@@ -77,8 +77,8 @@ Commands:
   workouts create FILE.json [-send] [-local]
                                   save in Connect; -send attempts USB delivery, -local saves only to the watch
   workouts send ID                send an existing Connect workout to the watch
-  workouts exercises [-catalog yoga|pilates|mobility|strength] [WORDS]
-                                  exercise ids for workout steps; the watch animates them
+  workouts exercises [-catalog LIST] [-muscle MUSCLE] [WORDS]
+                                  exercise ids for workout steps, with their muscles
   music ls | music add [-folder Music] FILE... | music rm PATH | music playlist NAME TRACK...
   store search WORDS [-type T] [-sort S]
                                   search the Connect IQ store for this watch

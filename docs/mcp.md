@@ -117,7 +117,7 @@ other workout tools.
 | `workouts_list` | List Connect workouts. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
-| `workout_exercises` | Find exercise ids for workout steps by id or title; the watch shows the exercise's animation. Returns up to 100 matches per call, with `offset` for the rest. Works without a watch. | | |
+| `workout_exercises` | Find exercise ids for workout steps by id, title or primary muscle; the watch titles the step with the exercise. Returns up to 100 matches per call, with `offset` for the rest. Works without a watch. | | |
 | `music_list` | List audio files, playlists and streaming-app cache sizes. | | |
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
 

@@ -25,7 +25,7 @@ type empty struct{}
 // because a schema for a recursive type cannot be inferred.
 type workoutIn struct {
 	Name        string   `json:"name" jsonschema:"workout name as it will appear on the watch"`
-	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates or other"`
+	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other"`
 	Description string   `json:"description,omitempty"`
 	Steps       []stepIn `json:"steps" jsonschema:"the steps in order; a step is either one executable step or a repeat group (repeat > 0 with its own steps)"`
 }
@@ -40,13 +40,13 @@ type stepIn struct {
 // optional target.
 type leafStepIn struct {
 	Type     string `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
-	Name     string `json:"name,omitempty" jsonschema:"optional label shown on the watch"`
+	Name     string `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
 	Duration string `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
 	Distance string `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
 	Calories int    `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
 	Lap      bool   `json:"lap,omitempty" jsonschema:"end with the lap button"`
 	Target   string `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
-	Exercise string `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch shows that exercise's animation during the step; only in strength, cardio, hiit, yoga and pilates workouts"`
+	Exercise string `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
 }
 
 // maxExercises bounds one workout_exercises answer; a query narrows it and
@@ -56,6 +56,7 @@ const maxExercises = 100
 type exercisesIn struct {
 	Query   string `json:"query,omitempty" jsonschema:"words to find in the exercise id or title, e.g. 'downward dog', 'clam', 'hamstring stretch'; empty lists everything"`
 	Catalog string `json:"catalog,omitempty" jsonschema:"limit to one Garmin Connect list: yoga, pilates, mobility or strength (also used for cardio and HIIT); empty searches all"`
+	Muscle  string `json:"muscle,omitempty" jsonschema:"limit to exercises with this primary muscle: abductors, abs, adductors, biceps, calves, chest, forearm, glutes, hamstrings, hips, lats, lower back, obliques, quads, shoulders, traps or triceps"`
 	Offset  int    `json:"offset,omitempty" jsonschema:"skip this many matches; use it to read past the first 100"`
 }
 
@@ -118,7 +119,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "workout_create",
-		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises shows that exercise's animation on the watch.",
+		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in wkIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
@@ -154,10 +155,10 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "workout_exercises",
-		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises. Put an id into a step's exercise field and the watch shows that exercise's animation. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
+		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises, with the muscles each works. Put an id into a step's exercise field: the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Find workout exercises", false),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in exercisesIn) (*mcp.CallToolResult, exercisesResult, error) {
-		found, err := workouts.FindExercises(in.Catalog, in.Query)
+		found, err := workouts.FindExercises(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
 		if err != nil {
 			return nil, exercisesResult{}, err
 		}

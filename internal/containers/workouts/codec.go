@@ -37,7 +37,7 @@ type StepSpec struct {
 	Calories int        `json:"calories,omitempty"`
 	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
 	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
-	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch shows its animation
+	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch titles the step with it
 	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps
 	Steps    []StepSpec `json:"steps,omitempty"`
 }
@@ -55,29 +55,30 @@ const (
 
 // Step types and sports that appear in several tables.
 const (
-	stepInterval = "interval"
-	sportRunning = "running"
-	sportHIIT    = "hiit"
-	sportPilates = "pilates"
-	sportYoga    = "yoga"
-	kindOther    = "other" // both a sport and a step type
+	stepInterval  = "interval"
+	sportRunning  = "running"
+	sportHIIT     = "hiit"
+	sportPilates  = "pilates"
+	sportYoga     = "yoga"
+	sportMobility = "mobility"
+	kindOther     = "other" // both a sport and a step type
 )
 
 // exerciseSports are the sports whose steps may name an exercise: the ones
 // Garmin Connect builds from its exercise lists.
-var exerciseSports = []string{"strength", "cardio", sportHIIT, sportYoga, sportPilates}
+var exerciseSports = []string{"strength", "cardio", sportHIIT, sportYoga, sportPilates, sportMobility}
 
 // maxStepCalories bounds a calorie step so it fits the FIT uint32 slot with room to spare.
 const maxStepCalories = 100000
 
 var (
-	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, "walking": {17, "walking"}, "hiking": {18, "hiking"}}
+	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}, "walking": {17, "walking"}, "hiking": {18, "hiking"}}
 	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
 	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
 	// use the pairs Garmin Connect writes into its own workout files.
 	fitSport = map[string][2]int{
 		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, "swimming": {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
-		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0},
+		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0}, sportMobility: {86, 0},
 	}
 	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, "rest": 1, kindOther: 6, "main": 0}
 	reRange    = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
@@ -588,11 +589,57 @@ var (
 	fitFileIDDefs  = []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseUint32z}}
 	fitWorkoutDefs = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 1, BaseType: fit.BaseEnum}, {Num: 11, Size: 1, BaseType: fit.BaseEnum}, {Num: 6, Size: 2, BaseType: fit.BaseUint16}, {Num: 8, Size: 16, BaseType: fit.BaseString}}
 	fitStepDefs    = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 16, BaseType: fit.BaseString}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 1, BaseType: fit.BaseEnum}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 6, Size: 4, BaseType: fit.BaseUint32}, {Num: 7, Size: 1, BaseType: fit.BaseEnum}}
-	// fitExerciseStepDefs adds exercise_category (10) and exercise_name (11)
-	// for workouts whose steps name exercises; other workouts keep the
-	// shorter layout.
-	fitExerciseStepDefs = append(slices.Clone(fitStepDefs), fit.FieldDef{Num: 10, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 11, Size: 2, BaseType: fit.BaseUint16})
 )
+
+// fitStepLayout returns the workout_step fields: the base layout, notes (8)
+// when a step has a name, and exercise_category (10) and exercise_name (11)
+// when a step names an exercise. A workout with neither keeps the base
+// layout.
+func fitStepLayout(noteSize int, exercises bool) []fit.FieldDef {
+	defs := slices.Clone(fitStepDefs)
+	if noteSize > 0 {
+		defs = append(defs, fit.FieldDef{Num: 8, Size: uint8(noteSize), BaseType: fit.BaseString}) //nolint:gosec // G115: stepNoteSize is at most maxFITString+1
+	}
+
+	if exercises {
+		defs = append(defs, fit.FieldDef{Num: 10, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 11, Size: 2, BaseType: fit.BaseUint16})
+	}
+
+	return defs
+}
+
+// stepNoteSize returns the size of the notes field that holds the longest
+// step name with its closing NUL, or 0 when no step has a name.
+func stepNoteSize(steps []flatStep) int {
+	size := 0
+
+	for _, f := range steps {
+		if f.repeatN == 0 && f.st.Name != "" {
+			size = max(size, len(fitString(f.st.Name, maxFITString))+1)
+		}
+	}
+
+	return size
+}
+
+// writeStepNote appends the memo_glob message Garmin Connect writes after a
+// step with notes: the same text, addressed to the step's notes field.
+func writeStepNote(b *fit.Builder, index int, f flatStep, noteSize int) error {
+	if f.repeatN > 0 || f.st.Name == "" {
+		return nil
+	}
+
+	note := fitString(f.st.Name, maxFITString)
+	data := make([]any, 0, len(note))
+
+	for _, c := range []byte(note) {
+		data = append(data, int(c))
+	}
+
+	defs := []fit.FieldDef{{Num: 250, Size: 4, BaseType: fit.BaseUint32}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 3, Size: 1, BaseType: fit.BaseUint8}, {Num: 4, Size: uint8(noteSize), BaseType: fit.BaseUint8z}} //nolint:gosec // G115: stepNoteSize is at most maxFITString+1
+
+	return b.Write(145, defs, map[uint8]any{250: 0, 1: 27, 2: index, 3: 8, 4: data})
+}
 
 // FIT renders the spec as a workout file the watch reads from NewFiles.
 func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
@@ -612,13 +659,15 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 		return nil, err
 	}
 
-	stepDefs := fitStepDefs
-	if hasExercises(w.Steps) {
-		stepDefs = fitExerciseStepDefs
-	}
+	noteSize := stepNoteSize(steps)
+	stepDefs := fitStepLayout(noteSize, hasExercises(w.Steps))
 
 	for i, f := range steps {
 		if err := b.Write(27, stepDefs, fitStepValues(i, f)); err != nil {
+			return nil, err
+		}
+
+		if err := writeStepNote(b, i, f, noteSize); err != nil {
 			return nil, err
 		}
 	}
@@ -631,9 +680,8 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 }
 
 // writeExerciseTitles appends one exercise_title message per exercise the
-// steps name, as Garmin Connect does; the watch shows the title with the
-// exercise's animation. One definition sizes the title field to the longest
-// title.
+// steps name, as Garmin Connect does; the watch titles the step with it. One
+// definition sizes the title field to the longest title.
 func writeExerciseTitles(b *fit.Builder, steps []flatStep) error {
 	var titled []*Exercise
 
@@ -670,9 +718,12 @@ func fitStepValues(i int, f flatStep) map[uint8]any {
 		return v
 	}
 
+	// The watch shows a step's name from its notes, as in Garmin Connect's
+	// files; wkt_step_name keeps the short form.
 	st := f.st
 	if st.Name != "" {
 		v[0] = fitName(st.Name)
+		v[8] = fitString(st.Name, maxFITString)
 	}
 
 	fitDuration(v, st)
