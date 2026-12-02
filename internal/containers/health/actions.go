@@ -2,6 +2,7 @@ package health
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
@@ -22,16 +23,29 @@ type AccountAccess struct {
 	DisplayName func(context.Context) (string, error)
 	DeviceXML   func(context.Context) (*deviceinfo.DeviceXML, error)
 	CacheDir    string
+	// ProfileID returns the account's numeric profile id, which hydration
+	// and gear requests take; it is never shown.
+	ProfileID func(context.Context) (int64, error)
 }
 type accountReader struct {
 	gc          Account
 	displayName func(context.Context) (string, error)
 	deviceXML   func(context.Context) (*deviceinfo.DeviceXML, error)
 	cacheDir    string
+	profileID   func(context.Context) (int64, error)
 }
 
 func newAccountReader(access AccountAccess) *accountReader {
-	return &accountReader{gc: access.Client, displayName: access.DisplayName, deviceXML: access.DeviceXML, cacheDir: access.CacheDir}
+	return &accountReader{gc: access.Client, displayName: access.DisplayName, deviceXML: access.DeviceXML, cacheDir: access.CacheDir, profileID: access.ProfileID}
+}
+
+// profile returns the account's profile id.
+func (c *accountReader) profile(ctx context.Context) (int64, error) {
+	if c.profileID == nil {
+		return 0, errors.New("the Garmin Connect profile id is not available")
+	}
+
+	return c.profileID(ctx)
 }
 
 // ReadActivityAction decodes one activity using the caller's FIT profile.

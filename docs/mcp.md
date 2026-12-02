@@ -143,8 +143,20 @@ the store tools.
 | `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. | | Yes |
 | `health_history` | Up to a year of daily health. | | Yes |
 | `health_extras` | Fitness metrics, records, badges and weight history. | | Yes |
-| `health_day` | One day's heart rate, stress, body battery and sleep stages. | | Yes |
+| `health_day` | One day's heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep stages and water. | | Yes |
 | `health_log_weight` | Add a weigh-in to Connect. | Yes | Yes |
+| `health_delete_weight` | Delete a weight entry from Connect. Without `confirm` it lists the day's entries. | Yes | Yes |
+| `health_log_hydration` | Add water to a day's intake; a negative amount takes it away. | Yes | Yes |
+| `health_goals` | Connect goals that are active, future or past. | | Yes |
+| `health_challenges` | Badge, ad hoc and virtual challenges. | | Yes |
+| `connect_activities` | Activities stored in Connect, including ones the watch has deleted; filter by days, type or name. | | Yes |
+| `connect_activity` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. | | Yes |
+| `connect_activity_update` | Change an activity's name, description, type, effort (1-10) or feel. | Yes | Yes |
+| `connect_activity_sets` | Replace the strength sets of an activity. | Yes | Yes |
+| `connect_activity_delete` | Delete an activity from Connect. Without `confirm` it only names the activity. The watch's file is not touched. | Yes | Yes |
+| `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. | Yes | Yes |
+| `gear_list` | Gear with total distance, activity count and retirement distance. | | Yes |
+| `gear_link` | Add gear to an activity, or remove it with `unlink`. | Yes | Yes |
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
@@ -179,8 +191,9 @@ the store tools.
 ### Deleting
 
 `watch_delete_file`, `watch_remove_app`, `music_remove`, `navigation_remove`, `workout_delete`,
-`workout_unschedule`, `training_plan_remove`, `watch_free_space` and
-`watch_remove_update_file` are marked destructive. Called without `confirm`, they only describe what they
+`workout_unschedule`, `training_plan_remove`, `watch_free_space`,
+`watch_remove_update_file`, `connect_activity_delete` and
+`health_delete_weight` are marked destructive. Called without `confirm`, they only describe what they
 would delete; the server's instructions tell the assistant to ask you and call
 again with `confirm=true`. Primary firmware installed with
 `watch_install_update` restarts the watch; the assistant is told to ask you
@@ -188,7 +201,7 @@ first.
 
 ### Files
 
-- `music_add`, `navigation_send_gpx` and `watch_install_app` take the file as standard base64 in
+- `music_add`, `navigation_send_gpx`, `watch_install_app` and `connect_import` take the file as standard base64 in
   `data`, up to 32 MB. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
 - `watch_backup`, `watch_settings_snapshot`, `activity_export` and

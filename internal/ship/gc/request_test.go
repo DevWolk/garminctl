@@ -1,0 +1,86 @@
+package gc
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDoRetriesTooManyRequests(t *testing.T) {
+	t.Parallel()
+
+	var bodies []string
+
+	client := profileTestClient(t, func(req *http.Request) (*http.Response, error) {
+		buf := make([]byte, 16)
+		n, _ := req.Body.Read(buf)
+		bodies = append(bodies, string(buf[:n]))
+
+		if req.Header.Get("Sec-Fetch-Site") != "same-origin" {
+			t.Errorf("header missing on attempt %d", len(bodies))
+		}
+
+		if len(bodies) < 3 {
+			r := profileResponse("slow down", http.StatusTooManyRequests)
+			r.Header.Set("Retry-After", "0")
+
+			return r, nil
+		}
+
+		return profileResponse(`{}`, http.StatusOK), nil
+	})
+
+	ctx := WithHeader(t.Context(), "Sec-Fetch-Site", "same-origin")
+
+	st, _, err := client.Do(ctx, http.MethodPost, "/x", "text/plain", strings.NewReader("payload"))
+	if err != nil || st != http.StatusOK || len(bodies) != 3 || bodies[2] != "payload" {
+		t.Fatalf("status %d, %v after %q", st, err, bodies)
+	}
+}
+
+func TestDoWithoutRetrySendsOnce(t *testing.T) {
+	t.Parallel()
+
+	requests := 0
+	client := profileTestClient(t, func(*http.Request) (*http.Response, error) {
+		requests++
+		r := profileResponse("", http.StatusTooManyRequests)
+		r.Header.Set("Retry-After", "0")
+
+		return r, nil
+	})
+
+	st, _, err := client.Do(WithoutRetry(t.Context()), http.MethodGet, "/x", "", nil)
+	if err != nil || st != http.StatusTooManyRequests || requests != 1 {
+		t.Fatalf("status %d, %v after %d requests", st, err, requests)
+	}
+}
+
+func TestRetryWait(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	resp := &http.Response{Header: http.Header{}}
+
+	if d, ok := retryWait(context.Background(), resp.Header, 1, now); !ok || d != 4*time.Second {
+		t.Fatalf("default = %v %v", d, ok)
+	}
+
+	resp.Header.Set("Retry-After", now.Add(30*time.Second).Format(http.TimeFormat))
+
+	if d, ok := retryWait(context.Background(), resp.Header, 0, now); !ok || d != 30*time.Second {
+		t.Fatalf("date = %v %v", d, ok)
+	}
+
+	resp.Header.Set("Retry-After", "3600")
+
+	if _, ok := retryWait(context.Background(), resp.Header, 0, now); ok {
+		t.Fatal("an hour's wait was retried")
+	}
+
+	if _, ok := retryWait(context.Background(), http.Header{}, maxRetries, now); ok {
+		t.Fatal("retried past the limit")
+	}
+}

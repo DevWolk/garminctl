@@ -186,6 +186,8 @@ func HealthCLIEnvironment(t *testing.T, mode string) {
 
 type healthTransport struct{ mode string }
 
+const healthChallenges = "challenges"
+
 type healthEndpoint struct {
 	method string
 	path   string
@@ -222,16 +224,23 @@ func healthPathMatches(pattern, actual string) bool {
 	}
 
 	for i, part := range want {
-		if part != "{date}" {
+		switch part {
+		case "{date}":
+			if _, err := time.Parse(time.DateOnly, got[i]); err != nil {
+				return false
+			}
+		case "{n}":
+			if got[i] == "" || strings.Trim(got[i], "0123456789") != "" {
+				return false
+			}
+		case "{any}":
+			if got[i] == "" {
+				return false
+			}
+		default:
 			if part != got[i] {
 				return false
 			}
-
-			continue
-		}
-
-		if _, err := time.Parse(time.DateOnly, got[i]); err != nil {
-			return false
 		}
 	}
 
@@ -278,7 +287,7 @@ func healthFails(mode, kind string) bool {
 
 func healthEndpoints() []healthEndpoint {
 	return []healthEndpoint{
-		{http.MethodGet, "/userprofile-service/socialProfile", "profile", `{"displayName":"fixture-health","fullName":"Fixture Person"}`, `{"displayName":"fixture-health","fullName":"Fixture Person"}`},
+		{http.MethodGet, "/userprofile-service/socialProfile", "profile", `{"displayName":"fixture-health","fullName":"Fixture Person","profileId":4242}`, `{"displayName":"fixture-health","fullName":"Fixture Person","profileId":4242}`},
 		{http.MethodGet, "/usersummary-service/usersummary/daily/fixture-health", "daily", healthDailyJSON, `{}`},
 		{http.MethodGet, "/usersummary-service/stats/steps/daily/{date}/{date}", "history steps", "", `[]`},
 		{http.MethodGet, "/userstats-service/wellness/daily/fixture-health", "history resting", "", `{"allMetrics":{"metricsMap":{}}}`},
@@ -295,8 +304,40 @@ func healthEndpoints() []healthEndpoint {
 		{http.MethodGet, "/badge-service/badge/earned", "badges", `[{"badgeName":"Fixture older","badgeKey":"older","badgeEarnedDate":"2000-01-01T12:00:00","badgePoints":1,"badgeEarnedNumber":1},{"badgeName":"Fixture newer","badgeKey":"newer","badgeEarnedDate":"2000-01-02T12:00:00","badgePoints":2,"badgeEarnedNumber":3}]`, `[]`},
 		{http.MethodGet, "/weight-service/weight/dateRange", "weight", `{"dateWeightList":[{"calendarDate":"2000-01-02","weight":71.25,"bmi":22.5,"bodyFat":15.5,"sourceType":"MANUAL"},{"calendarDate":"2000-01-01","weight":72000,"sourceType":"SCALE"}]}`, `{"dateWeightList":[]}`},
 		{http.MethodPost, "/weight-service/user-weight", "weight write", `{}`, `{}`},
+		{http.MethodGet, "/wellness-service/wellness/daily/spo2/{date}", "spo2", `{"averageSpO2":95,"lowestSpO2":89,"latestSpO2":96,"avgSleepSpO2":94,"spO2HourlyAverages":[[946771200000,95],[946774800000,94]]}`, `{}`},
+		{http.MethodGet, "/wellness-service/wellness/daily/respiration/{date}", "respiration", `{"lowestRespirationValue":11,"highestRespirationValue":19,"avgWakingRespirationValue":15,"avgSleepRespirationValue":13,"respirationValuesArray":[[946771200000,14],[946771320000,-1],[946771440000,15]]}`, `{}`},
+		{http.MethodGet, "/wellness-service/wellness/dailySummaryChart/fixture-health", "steps", `[{"startGMT":"2000-01-02T08:00:00.0","endGMT":"2000-01-02T08:15:00.0","steps":120,"primaryActivityLevel":"active"},{"startGMT":"2000-01-02T08:15:00.0","endGMT":"2000-01-02T08:30:00.0","steps":0,"primaryActivityLevel":"sedentary"}]`, `[]`},
+		{http.MethodGet, "/usersummary-service/usersummary/hydration/daily/{date}", "hydration", `{"calendarDate":"2000-01-02","valueInML":750,"goalInML":2000}`, `{}`},
+		{http.MethodPut, "/usersummary-service/usersummary/hydration/log", "hydration write", `{}`, `{}`},
+		{http.MethodGet, "/activitylist-service/activities/search/activities", "connect activities", healthConnectListJSON, `[]`},
+		{http.MethodGet, "/activity-service/activity/activityTypes", "activity types", `[{"typeId":13,"typeKey":"strength_training","parentTypeId":29},{"typeId":1,"typeKey":"running","parentTypeId":17}]`, `[]`},
+		{http.MethodGet, "/activity-service/activity/{n}", "connect activity", healthConnectActivityJSON, `{"activityId":1001}`},
+		{http.MethodPut, "/activity-service/activity/{n}", "activity write", `{}`, `{}`},
+		{http.MethodDelete, "/activity-service/activity/{n}", "activity delete", ``, ``},
+		{http.MethodGet, "/activity-service/activity/{n}/splits", "splits", `{"lapDTOs":[{"lapIndex":1,"startTimeGMT":"2000-01-02T12:00:00.0","duration":600,"distance":1500,"calories":90,"averageHR":120,"maxHR":140}]}`, `{}`},
+		{http.MethodGet, "/activity-service/activity/{n}/hrTimeInZones", "zones", `[{"zoneNumber":1,"secsInZone":300,"zoneLowBoundary":95},{"zoneNumber":2,"secsInZone":1500,"zoneLowBoundary":114}]`, `[]`},
+		{http.MethodGet, "/activity-service/activity/{n}/weather", "weather", `{"temp":61,"apparentTemp":59,"relativeHumidity":70,"windSpeed":5,"windDirectionCompassPoint":"nw","weatherTypeDTO":{"desc":"Cloudy"},"latitude":1.5,"longitude":2.5}`, `{}`},
+		{http.MethodGet, "/activity-service/activity/{n}/exerciseSets", "sets", `{"activityId":1001,"exerciseSets":[{"setType":"ACTIVE","repetitionCount":10,"weight":40000,"duration":45,"exercises":[{"category":"BENCH_PRESS","name":"BARBELL_BENCH_PRESS","probability":100}]},{"setType":"REST","repetitionCount":0,"weight":-1,"duration":90,"exercises":[]}]}`, `{"activityId":1001,"exerciseSets":null}`},
+		{http.MethodPut, "/activity-service/activity/{n}/exerciseSets", "sets write", `{}`, `{}`},
+		{http.MethodPost, "/upload-service/upload/{any}", "import", `{"detailedImportResult":{"successes":[{"internalId":1002}],"failures":[]}}`, `{"detailedImportResult":{"successes":[],"failures":[]}}`},
+		{http.MethodGet, "/weight-service/weight/dayview/{date}", "weigh-ins", `{"dateWeightList":[{"samplePk":5001,"date":946814400000,"calendarDate":"2000-01-02","weight":71250,"sourceType":"MANUAL"}],"totalAverage":{}}`, `{"dateWeightList":[]}`},
+		{http.MethodDelete, "/weight-service/weight/{date}/byversion/{n}", "weigh-in delete", ``, ``},
+		{http.MethodGet, "/goal-service/goal/goals", "goals", `[{"goalType":"STEPS","goalValue":10000,"startDate":"2000-01-01","endDate":"2000-01-31","userProfilePk":4242}]`, `[]`},
+		{http.MethodGet, "/badgechallenge-service/badgeChallenge/non-completed", healthChallenges, `[]`, `[]`},
+		{http.MethodGet, "/badgechallenge-service/badgeChallenge/available", healthChallenges, `[{"uuid":"c1","badgeChallengeName":"Fixture Steps","startDate":"2000-01-01T00:00:00.0","endDate":"2000-01-31T23:59:59.0","badgePoints":4,"badgeProgressValue":12000,"badgeTargetValue":70000,"userJoined":false,"joinable":true}]`, `[]`},
+		{http.MethodGet, "/badgechallenge-service/badgeChallenge/completed", healthChallenges, `[]`, `[]`},
+		{http.MethodGet, "/adhocchallenge-service/adHocChallenge/historical", healthChallenges, `[]`, `[]`},
+		{http.MethodGet, "/badgechallenge-service/virtualChallenge/inProgress", healthChallenges, `[]`, `[]`},
+		{http.MethodGet, "/gear-service/gear/filterGear", "gear", `[{"uuid":"g1","displayName":"Fixture Shoes","gearTypeName":"Shoes","gearStatusName":"active","gearMakeName":"Fixture","dateBegin":"2000-01-01T00:00:00.0","maximumMeters":800000,"userProfilePk":4242}]`, `[]`},
+		{http.MethodGet, "/gear-service/gear/stats/{any}", "gear stats", `{"uuid":"g1","totalDistance":123400,"totalActivities":17}`, `{}`},
+		{http.MethodPut, "/gear-service/gear/link/{any}/activity/{n}", "gear link", `{}`, `{}`},
+		{http.MethodPut, "/gear-service/gear/unlink/{any}/activity/{n}", "gear link", `{}`, `{}`},
 	}
 }
+
+const healthConnectListJSON = `[{"activityId":1001,"activityName":"Fixture Strength","startTimeLocal":"2000-01-02 12:00:00","distance":0,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"activityType":{"typeKey":"strength_training"}},{"activityId":1000,"activityName":"Fixture Run","startTimeLocal":"2000-01-01 08:00:00","distance":5000,"duration":1500,"calories":350,"averageHR":150,"maxHR":172,"activityType":{"typeKey":"running"}}]`
+
+const healthConnectActivityJSON = `{"activityId":1001,"activityName":"Fixture Strength","description":"fixture notes","activityTypeDTO":{"typeId":13,"typeKey":"strength_training","parentTypeId":29},"summaryDTO":{"startTimeLocal":"2000-01-02T12:00:00.0","distance":0,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"aerobicTrainingEffect":2.1,"anaerobicTrainingEffect":1.4,"trainingEffectLabel":"BASE","activityTrainingLoad":35.5,"directWorkoutRpe":70,"directWorkoutFeel":75,"moderateIntensityMinutes":10,"vigorousIntensityMinutes":5}}`
 
 const healthDailyJSON = `{"totalSteps":1234.6,"dailyStepGoal":8000,"totalDistanceMeters":901,"restingHeartRate":55,"minHeartRate":44,"maxHeartRate":144,"averageStressLevel":23,"bodyBatteryHighestValue":90,"bodyBatteryLowestValue":25,"sleepingSeconds":25200,"totalKilocalories":2200,"activeKilocalories":450,"floorsAscended":7,"moderateIntensityMinutes":12,"vigorousIntensityMinutes":8,"activeSeconds":3000,"highlyActiveSeconds":600}`
 

@@ -164,6 +164,12 @@ func (c *Command) Health(ctx context.Context, args []string) error {
 		return c.healthDay(ctx, cloud, args[1])
 	}
 
+	if sub != "" {
+		if ok, err := c.connect(ctx, sub, args[1:]); ok {
+			return err
+		}
+	}
+
 	return c.healthDaily(ctx, dailyReader{access: cloud}, args)
 }
 
@@ -296,6 +302,27 @@ func (c *Command) healthDay(ctx context.Context, cloud health.AccountAccess, dat
 	if s := d.Sleep; s != nil {
 		c.Out.Printf("sleep: deep %s, light %s, REM %s, awake %s, score %d %s\n",
 			health.FormatDuration(float64(s.DeepSec)), health.FormatDuration(float64(s.LightSec)), health.FormatDuration(float64(s.RemSec)), health.FormatDuration(float64(s.AwakeSec)), s.Score, s.Quality)
+	}
+
+	if s := d.SpO2; s != nil {
+		c.Out.Printf("SpO2: average %.0f%%, lowest %.0f%%, during sleep %.0f%%\n", s.Average, s.Lowest, s.Sleep)
+	}
+
+	if r := d.Respiration; r != nil {
+		c.Out.Printf("respiration: %.0f-%.0f breaths/min, waking %.0f, sleep %.0f\n", r.Lowest, r.Highest, r.Waking, r.Sleep)
+	}
+
+	if len(d.Steps) > 0 {
+		total := 0.0
+		for _, s := range d.Steps {
+			total += s[1]
+		}
+
+		c.Out.Printf("steps: %.0f in %d 15-minute blocks\n", total, len(d.Steps))
+	}
+
+	if h := d.Hydration; h != nil {
+		c.Out.Printf("water: %.0f ml of %.0f ml\n", h.ML, h.GoalML)
 	}
 
 	for _, e := range d.Errors {

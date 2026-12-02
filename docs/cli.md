@@ -239,10 +239,26 @@ activity -export gpx|tcx|csv [-o OUT] FILE
                                 Write every record of an activity as GPX 1.1, TCX or CSV,
                                 to OUT or standard output. GPX needs GPS positions.
 health [-days N]                Read daily health from Garmin Connect; N defaults to 14.
-health day YYYY-MM-DD           Read intraday health.
+health day YYYY-MM-DD           Read intraday health, SpO2, respiration, steps and water.
 health history [DAYS]           Read daily history; the default is 90 days.
 health extras                   Read fitness metrics, records, badges and weight.
 health weight KG                Log a weigh-in in Garmin Connect.
+health weigh-ins DAY            List a day's weight entries with their ids.
+health rm-weight DAY ID         Delete a weight entry.
+health water ML [DAY]           Add water to a day's intake; a negative ML takes it away.
+health goals [STATUS]           List Connect goals: active (default), future or past.
+health challenges               List badge, ad hoc and virtual challenges.
+health activities [-n N] [-start N] [-from DAY] [-to DAY] [-type KEY] [-search WORDS]
+                                List activities stored in Garmin Connect, newest first.
+health activity ID              Show a Connect activity with effort, laps, zones and sets.
+health edit ID [-name TEXT] [-description TEXT] [-type KEY] [-rpe 1-10] [-feel FEEL]
+                                Change the given fields of a Connect activity.
+health sets ID SETS.json        Replace the strength sets of a Connect activity.
+health rm-activity ID           Delete an activity from Garmin Connect.
+health import FILE              Import a FIT, GPX or TCX file into Garmin Connect.
+health gear                     List gear with distance and activity totals.
+health gear-link [-unlink] GEAR ACTIVITY
+                                Add gear to an activity, or remove it.
 ```
 
 Activities are decoded from the watch's files and cached; they need no

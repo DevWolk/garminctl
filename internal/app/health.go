@@ -13,6 +13,8 @@ func HealthAccess(runtime *process.Runtime, account *gc.Client) func(*watchsessi
 
 	return func(sess *watchsession.Session) health.AccountAccess {
 		cloud := cloudFor(sess)
-		return health.AccountAccess{Client: cloud.Client(), DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory()}
+		client := cloud.Client()
+
+		return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
 	}
 }

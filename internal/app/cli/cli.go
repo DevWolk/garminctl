@@ -75,10 +75,23 @@ Commands:
   activity -export gpx|tcx|csv [-o OUT] FILE
                                   write the whole track as GPX, TCX or CSV
   health [-days N]                daily health from Garmin Connect
-  health day YYYY-MM-DD           intraday heart rate, stress, body battery and sleep stages
+  health day YYYY-MM-DD           intraday heart rate, stress, body battery, SpO2, respiration, steps, sleep and water
   health history [DAYS]           health history for up to a year
   health extras                   fitness metrics, records, badges and weight history
   health weight KG                log a weigh-in in Garmin Connect
+  health weigh-ins DAY            a day's weight entries with their ids
+  health rm-weight DAY ID         delete a weight entry from Garmin Connect
+  health water ML [DAY]           add water to a day's intake (negative takes it away)
+  health activities [-n N ...]    activities stored in Garmin Connect (-from, -to, -type, -search, -start)
+  health activity ID              one Connect activity with effort, laps, zones, weather and sets
+  health edit ID [-name ...]      change name, description, type, effort (-rpe) or feel of an activity
+  health sets ID SETS.json        replace the strength sets of a Connect activity
+  health rm-activity ID           delete an activity from Garmin Connect
+  health import FILE              import a FIT, GPX or TCX file into Garmin Connect
+  health goals [STATUS]           Connect goals: active, future or past
+  health challenges               badge, ad hoc and virtual challenges
+  health gear                     gear with distance and activity totals
+  health gear-link [-unlink] GEAR ACTIVITY  add gear to an activity, or remove it
   workouts                        workouts stored in Garmin Connect
   workouts create FILE.json [-send] [-local]
                                   save in Connect; -send attempts USB delivery, -local saves only to the watch
