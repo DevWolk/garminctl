@@ -1,13 +1,17 @@
 {
-  "version": "7.29.1",
-  "thread": "https://forums.garmin.com/apps-software/mac-windows-software/f/garmin-express-windows/440292/garmin-express-release-notes",
+  "version": "8.0",
+  "thread": "https://forums.garmin.com/apps-software/mac-windows-software/f/garmin-express-windows/449221/garmin-express-release-notes",
   "notes": [
-    "Added support for the CIRQA Smart Band."
+    "Updated to use Net 10 Framework.",
+    "Modernized the Installer and install process.",
+    "Fixed an issue with Express not displaying the correct amount of space available when managing music.",
+    "Fixed an issue with users getting an error banner for not being able to communicate with the servers.",
+    "Other minor bug fixes and improvements."
   ],
   "installer": {
-    "etag": "\"11cfdab8-6606c92b10cf0\"",
-    "modified": "Mon, 16 Nov 2026 22:48:14 GMT",
-    "bytes": 298834616
+    "etag": "\"11cfe9e0-66196cde09c6b\"",
+    "modified": "Tue, 01 Dec 2026 18:36:27 GMT",
+    "bytes": 298838496
   },
-  "seen": "2026-11-17"
+  "seen": "2026-12-02"
 }
