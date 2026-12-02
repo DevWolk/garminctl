@@ -1,0 +1,360 @@
+package navigation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+// Device XML data types this feature uses.
+const (
+	gpxDataType      = "GPSData"
+	courseDataType   = "FIT_TYPE_6"
+	locationDataType = "FIT_TYPE_8"
+	gpxExt           = "gpx"
+)
+
+// FIT messages and fields read here.
+const (
+	fileIDMesg      = 0
+	courseMesg      = 31
+	locationMesg    = 29
+	fieldMfr        = 1
+	fieldProduct    = 2
+	fieldCourseName = 5
+	fieldLocName    = 0
+	garminMfr       = 1
+	connectProduct  = 65534
+	gpxProduct      = 20119
+	maxCopies       = 99
+)
+
+// Origins of a course or locations file.
+const (
+	OriginConnect = "connect"
+	OriginGPX     = "gpx"
+	OriginWatch   = "watch"
+	OriginOther   = "other"
+)
+
+// ErrNoGPXInput reports a watch that declares no GPX input.
+var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
+
+// File is one file on the watch.
+type File struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+// Course is a course FIT file.
+type Course struct {
+	File
+	Name   string `json:"name,omitempty"`
+	Origin string `json:"origin"`
+}
+
+// Locations is a saved-locations FIT file. Names are listed, positions are not.
+type Locations struct {
+	File
+	Origin string   `json:"origin"`
+	Names  []string `json:"names"`
+}
+
+// Library is what the watch holds for navigation.
+type Library struct {
+	GPXInput  string      `json:"gpxInput,omitempty"` // where GPX files go; empty when the watch takes none
+	Waiting   []File      `json:"waiting"`            // GPX files the watch has not taken in yet
+	Courses   []Course    `json:"courses"`
+	Locations []Locations `json:"locations"`
+}
+
+// SentGPX is a GPX file written to the watch.
+type SentGPX struct {
+	GPXSummary
+	Path  string `json:"path"`
+	Bytes int    `json:"bytes"`
+	Note  string `json:"note"`
+}
+
+// SendGPXAction writes a GPX file unchanged into the folder the watch
+// declares for GPX input. It never replaces a file.
+type SendGPXAction struct{}
+
+// Run validates data and writes it as name, or name_2 … on a clash.
+func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentGPX, error) {
+	sum, err := ValidateGPX(data)
+	if err != nil {
+		return nil, err
+	}
+
+	dx, err := sess.DeviceXML(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	folder, ok := dx.InputFolder(gpxDataType, gpxExt)
+	if !ok {
+		return nil, ErrNoGPXInput
+	}
+
+	target, err := freeName(ctx, sess, folder, SafeName(name, gpxExt))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := sess.WriteFile(ctx, target, data); err != nil {
+		return nil, err
+	}
+
+	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch to let it take the file in."}, nil
+}
+
+// freeName returns folder/name, or folder/base_2.ext … when that is taken.
+func freeName(ctx context.Context, sess *watchsession.Session, folder, name string) (string, error) {
+	entries, err := sess.List(ctx, folder)
+	if err != nil && !errors.Is(err, device.ErrNotFound) {
+		return "", err
+	}
+
+	taken := func(n string) bool {
+		return slices.ContainsFunc(entries, func(e device.Entry) bool { return strings.EqualFold(e.Name, n) })
+	}
+
+	ext := path.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+
+	for i := 1; i <= maxCopies; i++ {
+		n := name
+
+		if i > 1 {
+			suffix := fmt.Sprintf("_%d", i)
+			n = base[:min(len(base), maxNameLen-len(ext)-len(suffix))] + suffix + ext
+		}
+
+		if !taken(n) {
+			return folder + "/" + n, nil
+		}
+	}
+
+	return "", fmt.Errorf("%s already holds %d copies of %s; remove some first", folder, maxCopies, name)
+}
+
+// ListAction lists GPX files waiting for the watch, courses and saved
+// locations, in the folders the device XML declares.
+type ListAction struct{}
+
+// Run reads the folders; a folder that does not exist is empty.
+func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library, error) {
+	dx, err := sess.DeviceXML(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	lib := &Library{Waiting: []File{}, Courses: []Course{}, Locations: []Locations{}}
+
+	if folder, ok := dx.InputFolder(gpxDataType, gpxExt); ok {
+		lib.GPXInput = folder
+
+		lib.Waiting, err = listFiles(ctx, sess, []string{folder}, "."+gpxExt)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	courses, err := listFiles(ctx, sess, dx.Folders(courseDataType), ".fit")
+	if err != nil {
+		return nil, err
+	}
+
+	for _, f := range courses {
+		lib.Courses = append(lib.Courses, readCourse(ctx, sess, f))
+	}
+
+	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), ".fit")
+	if err != nil {
+		return nil, err
+	}
+
+	for _, f := range locations {
+		lib.Locations = append(lib.Locations, readLocations(ctx, sess, f))
+	}
+
+	return lib, nil
+}
+
+// listFiles lists the files with extension ext in folders, sorted by path.
+func listFiles(ctx context.Context, sess *watchsession.Session, folders []string, ext string) ([]File, error) {
+	out := []File{}
+
+	for _, folder := range folders {
+		entries, err := sess.List(ctx, folder)
+		if errors.Is(err, device.ErrNotFound) {
+			continue
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		for _, e := range entries {
+			if !e.Dir && strings.EqualFold(path.Ext(e.Name), ext) {
+				out = append(out, File{Path: folder + "/" + e.Name, Size: e.Size})
+			}
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+
+	return out, nil
+}
+
+// decodeAt reads and decodes a FIT file; a file that does not decode yields nil.
+func decodeAt(ctx context.Context, sess *watchsession.Session, p string) *fit.File {
+	data, err := sess.ReadFile(ctx, p)
+	if err != nil {
+		return nil
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		return nil
+	}
+
+	return f
+}
+
+func readCourse(ctx context.Context, sess *watchsession.Session, file File) Course {
+	c := Course{File: file, Origin: OriginOther}
+
+	f := decodeAt(ctx, sess, file.Path)
+	if f == nil {
+		return c
+	}
+
+	for _, m := range f.Messages() {
+		switch m.Def.GlobalNum {
+		case fileIDMesg:
+			c.Origin = origin(m)
+		case courseMesg:
+			if s, ok := m.Value(fieldCourseName).(string); ok {
+				c.Name = s
+			}
+		}
+	}
+
+	return c
+}
+
+func readLocations(ctx context.Context, sess *watchsession.Session, file File) Locations {
+	l := Locations{File: file, Origin: OriginOther, Names: []string{}}
+
+	f := decodeAt(ctx, sess, file.Path)
+	if f == nil {
+		return l
+	}
+
+	for _, m := range f.Messages() {
+		switch m.Def.GlobalNum {
+		case fileIDMesg:
+			l.Origin = origin(m)
+		case locationMesg:
+			name, _ := m.Value(fieldLocName).(string)
+			l.Names = append(l.Names, name)
+		}
+	}
+
+	return l
+}
+
+// origin names who made a file from its file_id manufacturer and product.
+func origin(m *fit.Message) string {
+	if asUint(m.Value(fieldMfr)) != garminMfr {
+		return OriginOther
+	}
+
+	switch asUint(m.Value(fieldProduct)) {
+	case connectProduct:
+		return OriginConnect
+	case gpxProduct:
+		return OriginGPX
+	default:
+		return OriginWatch
+	}
+}
+
+func asUint(v any) uint64 {
+	switch n := v.(type) {
+	case uint64:
+		return n
+	case int64:
+		if n >= 0 {
+			return uint64(n)
+		}
+	}
+
+	return 0
+}
+
+// RemoveAction deletes one file that ListAction lists, only while its size
+// still matches what the caller saw.
+type RemoveAction struct{}
+
+// Preview finds the listed file without deleting it.
+func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (*Removable, error) {
+	lib, err := (ListAction{}).Run(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, f := range lib.Waiting {
+		if f.Path == p {
+			return &Removable{File: f, What: "GPX file waiting for the watch"}, nil
+		}
+	}
+
+	for _, c := range lib.Courses {
+		if c.Path == p {
+			return &Removable{File: c.File, What: "course " + c.Name}, nil
+		}
+	}
+
+	for _, l := range lib.Locations {
+		if l.Path == p {
+			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses all of them", len(l.Names))}, nil
+		}
+	}
+
+	return nil, fmt.Errorf("%w: %s is not a GPX file, course or saved-locations file that navigation lists", device.ErrInvalidArgument, p)
+}
+
+// Removable is a listed file and what deleting it removes.
+type Removable struct {
+	File
+	What string `json:"what"`
+}
+
+// Run deletes p when it is listed and still has size bytes.
+func (a RemoveAction) Run(ctx context.Context, sess *watchsession.Session, p string, size int64) (*Removable, error) {
+	r, err := a.Preview(ctx, sess, p)
+	if err != nil {
+		return nil, err
+	}
+
+	if r.Size != size {
+		return nil, fmt.Errorf("%s is %d bytes now, not %d; list again before removing it", p, r.Size, size)
+	}
+
+	if err := sess.DeleteFile(ctx, p); err != nil {
+		return nil, err
+	}
+
+	return r, nil
+}

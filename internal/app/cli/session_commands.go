@@ -16,6 +16,7 @@ func (c *cli) sessionCommands() map[string]sessionCommand {
 		"settings":     c.settings,
 		cloudCommand:   c.cloud,
 		"activity":     c.activity,
+		"gpx":          c.gpx,
 		"health":       c.health,
 		"workouts":     c.workouts,
 		"store":        c.store,

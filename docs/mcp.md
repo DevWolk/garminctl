@@ -84,8 +84,8 @@ installed CLI to the client's MCP settings, for example:
 limit what an assistant gets:
 
 - `-tools LIST` offers only the tools of the named features, comma-separated:
-  `apps`, `connect`, `health`, `music`, `settings`, `store`, `updates`, `watch`,
-  `workouts`. The default is every feature.
+  `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`,
+  `updates`, `watch`, `workouts`. The default is every feature.
 - `-read-only` leaves out every tool that changes the watch or Garmin Connect.
 
 ```sh
@@ -166,10 +166,13 @@ the store tools.
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
 | `music_add` | Copy an audio file to the watch. | Yes | |
 | `music_remove` | Delete a track or playlist. Without `confirm` it only names the file. | Yes | |
+| `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names. | | |
+| `navigation_send_gpx` | Copy a GPX file to the watch; it takes the file in when unplugged. | Yes | |
+| `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |
 
 ### Deleting
 
-`watch_delete_file`, `watch_remove_app`, `music_remove`, `workout_delete`,
+`watch_delete_file`, `watch_remove_app`, `music_remove`, `navigation_remove`, `workout_delete`,
 `workout_unschedule` and `training_plan_remove` are marked destructive. Called without `confirm`, they only describe what they
 would delete; the server's instructions tell the assistant to ask you and call
 again with `confirm=true`. Primary firmware installed with
@@ -178,7 +181,7 @@ first.
 
 ### Files
 
-- `music_add` and `watch_install_app` take the file as standard base64 in
+- `music_add`, `navigation_send_gpx` and `watch_install_app` take the file as standard base64 in
   `data`, up to 32 MB. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
 - `watch_backup`, `watch_settings_snapshot` and `activity_export` write only

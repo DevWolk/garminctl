@@ -5,6 +5,8 @@ package deviceinfo
 import (
 	"encoding/xml"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // DeviceXML is the subset of GARMIN/GarminDevice.xml the tool uses.
@@ -104,4 +106,50 @@ func ParseDeviceXML(b []byte) (*DeviceXML, error) {
 // SoftwareVersionString formats the version in hundredths (1234 becomes "12.34").
 func (d *DeviceXML) SoftwareVersionString() string {
 	return fmt.Sprintf("%d.%02d", d.SoftwareVersion/100, d.SoftwareVersion%100)
+}
+
+// Transfer directions of a data type location.
+const (
+	DirectionInput  = "InputToUnit"
+	DirectionOutput = "OutputFromUnit"
+	DirectionBoth   = "InputOutput"
+)
+
+// InputFolder is the folder the watch reads files of data type name with
+// extension ext from, compared without case. ok is false when the watch
+// declares no such input.
+func (d *DeviceXML) InputFolder(name, ext string) (folder string, ok bool) {
+	for _, f := range d.files(name) {
+		if (f.Direction == DirectionInput || f.Direction == DirectionBoth) && strings.EqualFold(strings.TrimPrefix(f.Extension, "."), ext) {
+			return strings.TrimRight(f.Path, "/"), true
+		}
+	}
+
+	return "", false
+}
+
+// Folders lists the distinct folders of data type name in either direction.
+func (d *DeviceXML) Folders(name string) []string {
+	var out []string
+
+	for _, f := range d.files(name) {
+		p := strings.TrimRight(f.Path, "/")
+		if p != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, p) }) {
+			out = append(out, p)
+		}
+	}
+
+	return out
+}
+
+func (d *DeviceXML) files(name string) []DataTypeFile {
+	var out []DataTypeFile
+
+	for _, t := range d.DataTypes {
+		if strings.EqualFold(t.Name, name) {
+			out = append(out, t.Files...)
+		}
+	}
+
+	return out
 }
