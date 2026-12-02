@@ -99,3 +99,58 @@ func TestCheckAppsMatchesRegistryIDsWithoutCase(t *testing.T) { //nolint:paralle
 		t.Fatalf("checked=%+v error=%v", out, err)
 	}
 }
+
+func TestUpdateFileOnWatchAndRemoval(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
+	config := Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, "")}
+
+	dev, err := device.NewDirFS(testdump.UpdateRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	sess := watchsession.New(dev)
+
+	if _, err := (RemoveUpdateFileAction{Config: config}).Run(t.Context(), sess, testdump.UpdatePart); err == nil || !strings.Contains(err.Error(), "not on the watch") {
+		t.Fatalf("missing file: %v", err)
+	}
+
+	if _, err := NewInstallSoftwareAction(config, nil).Run(t.Context(), sess, testdump.UpdatePart); err != nil {
+		t.Fatal(err)
+	}
+
+	offered, err := NewCheckSoftwareAction(config).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, u := range offered {
+		if u.OnWatch != (u.PartNumber == testdump.UpdatePart) {
+			t.Fatalf("%s on watch = %v", u.PartNumber, u.OnWatch)
+		}
+	}
+
+	r, err := (RemoveUpdateFileAction{Config: config}).Run(t.Context(), sess, testdump.UpdatePart)
+	if err != nil || r.Path != "Garmin/RemoteSW/GUPDATE.GCD" || r.Bytes != int64(len(testdump.UpdatePayload)) {
+		t.Fatalf("removed = %+v, %v", r, err)
+	}
+
+	if _, err := sess.Stat(t.Context(), r.Path); !errors.Is(err, device.ErrNotFound) {
+		t.Fatalf("file still there: %v", err)
+	}
+}
+
+func TestRemovableRefusesProtectedFiles(t *testing.T) {
+	t.Parallel()
+
+	for _, p := range []string{"Garmin/GUPDATE.GCD", "Garmin/SID/x.bin", "Garmin/GPS/GPS.bin", "Garmin/RemoteSW/a.sid"} {
+		if removable(p) == nil {
+			t.Errorf("%s is removable", p)
+		}
+	}
+
+	if err := removable("Garmin/RemoteSW/GUPDATE.GCD"); err != nil {
+		t.Fatal(err)
+	}
+}

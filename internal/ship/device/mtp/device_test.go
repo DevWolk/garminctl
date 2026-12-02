@@ -189,6 +189,15 @@ func TestHiddenFiles(t *testing.T) {
 		t.Fatalf("read after replace: %q %v", got, err)
 	}
 
+	got, err = d.ReadHidden(t.Context(), "GARMIN/Apps/Media", "OLD.PRG")
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("hidden read: %q %v", got, err)
+	}
+
+	if _, err := d.ReadHidden(t.Context(), "GARMIN/Apps/Media", "../x"); err == nil {
+		t.Fatal("hidden read accepted a path as the name")
+	}
+
 	if err := d.DeleteHidden(t.Context(), "GARMIN/Apps/Media", "OLD.PRG"); err != nil {
 		t.Fatal(err)
 	}

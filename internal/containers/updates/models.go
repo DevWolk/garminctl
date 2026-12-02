@@ -40,6 +40,7 @@ type (
 		EulaURL            string   `json:"eulaUrl,omitempty"`
 		ReleaseNotes       []string `json:"releaseNotes,omitempty"`
 		ReleaseDate        string   `json:"releaseDate,omitempty"`
+		OnWatch            bool     `json:"onWatch,omitempty"` // the file is already on the watch: it waits for an unplug, or the watch did not install it
 	}
 )
 

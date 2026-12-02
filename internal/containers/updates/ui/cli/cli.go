@@ -21,7 +21,7 @@ type Command struct {
 	JSON        bool
 }
 
-const updatesUsage = "updates [install PART]"
+const updatesUsage = "updates [install PART | rm PART]"
 
 // Updates preserves check/install dispatch and partial-check exit behavior.
 // Arguments are checked first: the check sends the watch's device description
@@ -36,8 +36,12 @@ func (c *Command) Updates(ctx context.Context, sess *watchsession.Session, args 
 	}
 
 	args = fs.Args()
-	if len(args) != 0 && (len(args) != 2 || args[0] != "install") {
+	if len(args) != 0 && (len(args) != 2 || args[0] != "install" && args[0] != "rm") {
 		return clix.UsageErrorf("usage: %s", updatesUsage)
+	}
+
+	if len(args) == 2 && args[0] == "rm" {
+		return c.removeFile(ctx, sess, args[1])
 	}
 
 	if len(args) == 2 {
@@ -157,4 +161,20 @@ func updateCheckErrors(swErr, appErr error, apps []updates.AppUpdate) (map[strin
 	}
 
 	return out, errors.Join(checks...)
+}
+
+// removeFile deletes an offered update's file that stayed on the watch.
+func (c *Command) removeFile(ctx context.Context, sess *watchsession.Session, part string) error {
+	r, err := (updates.RemoveUpdateFileAction{Config: c.Config}).Run(ctx, sess, part)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, r)
+	}
+
+	c.Out.Printf("removed %s (%d bytes)\n", r.Path, r.Bytes)
+
+	return nil
 }

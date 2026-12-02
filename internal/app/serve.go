@@ -27,6 +27,8 @@ import (
 	storemcp "github.com/DevWolk/garminctl/internal/containers/store/ui/mcp"
 	updateshttp "github.com/DevWolk/garminctl/internal/containers/updates/ui/http"
 	updatesmcp "github.com/DevWolk/garminctl/internal/containers/updates/ui/mcp"
+	upkeephttp "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/http"
+	upkeepmcp "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/mcp"
 	watchhttp "github.com/DevWolk/garminctl/internal/containers/watch/ui/http"
 	watchmcp "github.com/DevWolk/garminctl/internal/containers/watch/ui/mcp"
 	workoutshttp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/http"
@@ -36,12 +38,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
 
 // ToolProfiles names the MCP tool profiles, one per feature.
-var ToolProfiles = []string{"apps", "connect", "health", "music", "navigation", "settings", "store", "updates", "watch", "workouts"}
+var ToolProfiles = []string{"apps", "connect", "health", "music", "navigation", "settings", "store", "updates", "upkeep", "watch", "workouts"}
 
 // ParseToolPolicy reads the -tools and -read-only options.
 func ParseToolPolicy(tools string, readOnly bool) (mcpx.Policy, error) {
@@ -116,6 +119,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
 			&storehttp.Handler{Manager: runtime.Manager(), Registry: StoreRegistry},
 			&updateshttp.Handler{Manager: runtime.Manager(), Config: WatchUpdateConfig, Registry: UpdatesRegistry, InvalidateFor: updateInvalidator(runtime)},
+			&upkeephttp.Handler{Manager: runtime.Manager(), Satellite: SatelliteConfig, CacheDir: paths.Cache},
 		},
 		MCP:             mcpTools(runtime, account),
 		MCPPolicy:       policy,
@@ -148,7 +152,7 @@ func serveMCPTransport(ctx context.Context, open watchsession.Opener, version st
 }
 
 func mcpTools(runtime *process.Runtime, account *gc.Client) []mcpx.ToolRegistrar {
-	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, account), healthTools(runtime, account), connectTools(runtime, account)}
+	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, account), healthTools(runtime, account), connectTools(runtime, account)}
 }
 
 func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
@@ -175,6 +179,10 @@ func updatesTools(runtime *process.Runtime) *updatesmcp.Tools {
 		InvalidateFor: updateInvalidator(runtime),
 		BindContext:   runtime.RequestContext,
 	}
+}
+
+func upkeepTools(runtime *process.Runtime) *upkeepmcp.Tools {
+	return &upkeepmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext, Satellite: SatelliteConfig, CacheDir: paths.Cache}
 }
 
 func musicTools(runtime *process.Runtime) *musicmcp.Tools {

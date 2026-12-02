@@ -119,6 +119,20 @@ func (s *Session) ListHidden(ctx context.Context, dir string) ([]device.Entry, e
 	return hidden.ListHidden(ctx, dir)
 }
 
+// ReadHidden reads a file that the ordinary listing may hide.
+func (s *Session) ReadHidden(ctx context.Context, dir, name string) ([]byte, error) {
+	hidden, ok := s.dev.(device.HiddenReader)
+	if !ok {
+		return nil, capabilityError("hidden file reads")
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	return hidden.ReadHidden(ctx, dir, name)
+}
+
 // WriteHidden invalidates raw caches around a hidden-file write attempt.
 func (s *Session) WriteHidden(ctx context.Context, dir, name string, data []byte) error {
 	hidden, ok := s.dev.(device.HiddenFS)

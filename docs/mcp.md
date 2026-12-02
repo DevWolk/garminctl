@@ -85,7 +85,7 @@ limit what an assistant gets:
 
 - `-tools LIST` offers only the tools of the named features, comma-separated:
   `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`,
-  `updates`, `watch`, `workouts`. The default is every feature.
+  `updates`, `upkeep`, `watch`, `workouts`. The default is every feature.
 - `-read-only` leaves out every tool that changes the watch or Garmin Connect.
 
 ```sh
@@ -127,6 +127,7 @@ the store tools.
 | `watch_install_app` | Copy a `.prg` file to the watch; it installs the app after you unplug. | Yes | |
 | `watch_check_updates` | Check for watch software and app updates. Installs nothing. | | |
 | `watch_install_update` | Download, verify and write one software update; the watch installs it after you unplug. | Yes | |
+| `watch_remove_update_file` | Delete an offered update's file that stayed on the watch after an unplug. Never touches the main Garmin folder, `Garmin/SID` or `Garmin/GPS`. Without `confirm` it only names the file. | Yes | Yes |
 | `watch_software` | List the installed software parts and versions. | | |
 | `cloud_status` | Sign-in and account status. Works without a watch. | | |
 | `cloud_sync` | Upload recordings, then download queued files to the watch. | Yes | Yes |
@@ -169,11 +170,17 @@ the store tools.
 | `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names. | | |
 | `navigation_send_gpx` | Copy a GPX file to the watch; it takes the file in when unplugged. | Yes | |
 | `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |
+| `watch_crash_reports` | The watch's error log with time, cause and software version, and the files in `Garmin/Debug`. Unit IDs and backtraces are left out. | | |
+| `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |
+| `watch_free_space` | Copy old memory dumps to the computer, then delete them from the watch. The newest stays. Without `confirm` it only lists them. | Yes | |
+| `satellite_data` | Which satellite prediction file the watch holds and whether it can be refreshed. | | |
+| `satellite_data_update` | Download satellite prediction data from Garmin and write it over the watch's file. | Yes | Yes |
 
 ### Deleting
 
 `watch_delete_file`, `watch_remove_app`, `music_remove`, `navigation_remove`, `workout_delete`,
-`workout_unschedule` and `training_plan_remove` are marked destructive. Called without `confirm`, they only describe what they
+`workout_unschedule`, `training_plan_remove`, `watch_free_space` and
+`watch_remove_update_file` are marked destructive. Called without `confirm`, they only describe what they
 would delete; the server's instructions tell the assistant to ask you and call
 again with `confirm=true`. Primary firmware installed with
 `watch_install_update` restarts the watch; the assistant is told to ask you
@@ -184,9 +191,10 @@ first.
 - `music_add`, `navigation_send_gpx` and `watch_install_app` take the file as standard base64 in
   `data`, up to 32 MB. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
-- `watch_backup`, `watch_settings_snapshot` and `activity_export` write only
-  into folders that garminctl chooses in its cache: `garminctl/backups`,
-  `garminctl/settings` and `garminctl/exports` under `%LOCALAPPDATA%` on
+- `watch_backup`, `watch_settings_snapshot`, `activity_export` and
+  `watch_free_space` write only into folders that garminctl chooses in its
+  cache: `garminctl/backups`, `garminctl/settings`, `garminctl/exports` and
+  `garminctl/dumps` under `%LOCALAPPDATA%` on
   Windows or `~/.cache` on Linux. `watch_backup` returns the folder it
   created and `activity_export` the file. An export never replaces a file;
   a second export of the same activity gets `_2`, `_3` and so on.

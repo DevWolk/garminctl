@@ -563,6 +563,15 @@ func (c *Cloud) pullMessage(ctx context.Context, dx *deviceinfo.DeviceXML, m Dev
 		return pf
 	}
 
+	if isCheckBack(data) {
+		pf.Skipped = "a TrueUp check_back file for aligning several devices; not written"
+		if err := c.ack(ctx, m.MessageID); err != nil {
+			pf.Error = "not written, and Connect was not told: " + err.Error()
+		}
+
+		return pf
+	}
+
 	target := targetFor(dx, m)
 	if target == "" {
 		pf.Error = fmt.Sprintf("no place on the watch for %s files (%s); left in Connect's queue", m.MetaData.FileType, m.DeviceXMLDataType)
@@ -980,9 +989,12 @@ func reportPulled(progress Progress, pulled []PulledFile) {
 	}
 
 	for _, p := range pulled {
-		if p.Error != "" {
+		switch {
+		case p.Error != "":
 			progress(fmt.Sprintf("%s (%s): %s", p.Name, p.Type, p.Error))
-		} else {
+		case p.Skipped != "":
+			progress(fmt.Sprintf("%s (%s): skipped, %s", p.Name, p.Type, p.Skipped))
+		default:
 			progress(fmt.Sprintf("%s (%s) -> %s", p.Name, p.Type, p.Path))
 		}
 	}

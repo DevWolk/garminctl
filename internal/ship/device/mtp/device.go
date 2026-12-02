@@ -23,7 +23,10 @@ type Device struct {
 	abort    context.CancelFunc
 }
 
-var _ device.Aborter = (*Device)(nil)
+var (
+	_ device.Aborter      = (*Device)(nil)
+	_ device.HiddenReader = (*Device)(nil)
+)
 
 func newDevice(ctx context.Context, w wire, info device.Info) (*Device, error) {
 	lifetime, abort := context.WithCancel(context.Background())
@@ -383,6 +386,16 @@ func (d *Device) Delete(ctx context.Context, path string) error {
 	_, _, err = d.protocol.exchange(ctx, 0x100b, []uint32{obj.handle, 0}, nil)
 
 	return err
+}
+
+// ReadHidden reads a file in a Garmin hidden directory; path resolution
+// already includes hidden objects.
+func (d *Device) ReadHidden(ctx context.Context, dir, name string) ([]byte, error) {
+	if !validName(name) {
+		return nil, errors.New("invalid file name")
+	}
+
+	return d.Read(ctx, dir+"/"+name)
 }
 
 // DeleteHidden removes an object in a Garmin hidden directory.
