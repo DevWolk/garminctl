@@ -789,6 +789,25 @@ func (c *Client) SendJSON(ctx context.Context, method, p string, in, out any) er
 	return nil
 }
 
+// SendForm sends a form-encoded body with the given method and decodes the
+// JSON answer.
+func (c *Client) SendForm(ctx context.Context, method, p string, body io.Reader, out any) error {
+	st, b, err := c.Do(ctx, method, p, "application/x-www-form-urlencoded", body)
+	if err != nil {
+		return err
+	}
+
+	if st < 200 || st > 299 {
+		return &HTTPError{Status: st, Body: string(b), URL: p}
+	}
+
+	if out != nil && len(b) > 0 {
+		return json.Unmarshal(b, out)
+	}
+
+	return nil
+}
+
 // Download fetches bytes from a connectapi path or absolute URL.
 func (c *Client) Download(ctx context.Context, p string) ([]byte, error) {
 	st, b, err := c.Do(ctx, http.MethodGet, p, "", nil)

@@ -4,6 +4,7 @@ package workouts
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -36,10 +37,12 @@ type StepSpec struct {
 	Duration string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
 	Distance string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
 	Calories int        `json:"calories,omitempty"`
+	Reps     int        `json:"reps,omitempty"`     // end after this many repetitions; gym sports only
 	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
+	WeightKg float64    `json:"weightKg,omitempty"` // the weight to lift, in kilograms; gym sports only
 	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
 	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch titles the step with it
-	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps
+	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps; groups nest up to MaxRepeatDepth
 	Steps    []StepSpec `json:"steps,omitempty"`
 }
 
@@ -72,8 +75,25 @@ var exerciseSports = []string{"strength", "cardio", sportHIIT, sportYoga, sportP
 // maxStepCalories bounds a calorie step so it fits the FIT uint32 slot with room to spare.
 const maxStepCalories = 100000
 
+// maxStepReps bounds a repetition step.
+const maxStepReps = 10000
+
+// maxWeightKg bounds a step's weight: FIT stores it in hundredths of a
+// kilogram in a uint16.
+const maxWeightKg = 650
+
+// MaxRepeatDepth is how deep repeat groups may nest: a group inside a group
+// inside a group.
+const MaxRepeatDepth = 3
+
+// weightUnitKilogram is the unit Connect tags a step's weight with; the value
+// itself is in grams.
+var weightUnitKilogram = map[string]any{"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
+
 var (
-	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}, "walking": {17, "walking"}, "hiking": {18, "hiking"}}
+	// sportIDs are Connect's workout sport types. Connect has none for walking
+	// or hiking; those workouts go to the watch as FIT only.
+	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
 	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
 	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
 	// use the pairs Garmin Connect writes into its own workout files.
@@ -289,7 +309,7 @@ func (w *WorkoutSpec) Validate() error {
 		w.Sport = sportRunning
 	}
 
-	if _, ok := sportIDs[w.Sport]; !ok {
+	if _, ok := fitSport[w.Sport]; !ok {
 		return fmt.Errorf("unknown sport %q", w.Sport)
 	}
 
@@ -305,10 +325,14 @@ func (w *WorkoutSpec) Validate() error {
 		return fmt.Errorf("a %s workout cannot name exercises; use %s", w.Sport, strings.Join(exerciseSports, ", "))
 	}
 
+	if hasStrengthSets(w.Steps) && !slices.Contains(exerciseSports, w.Sport) {
+		return fmt.Errorf("a %s workout cannot count reps or set weights; use %s", w.Sport, strings.Join(exerciseSports, ", "))
+	}
+
 	return validateFITStepCount(w.Steps)
 }
 
-// validateSteps checks a step list; repeat groups may not nest.
+// validateSteps checks a step list; repeat groups nest up to MaxRepeatDepth.
 func validateSteps(steps []StepSpec, depth int) error {
 	for i := range steps {
 		st := &steps[i]
@@ -317,19 +341,7 @@ func validateSteps(steps []StepSpec, depth int) error {
 		}
 
 		if st.Repeat > 0 {
-			if depth > 0 {
-				return errors.New("repeat groups cannot be nested")
-			}
-
-			if len(st.Steps) == 0 {
-				return errors.New("a repeat group needs steps")
-			}
-
-			if st.Exercise != "" {
-				return errors.New("a repeat group cannot name an exercise; name it on a step inside the group")
-			}
-
-			if err := validateSteps(st.Steps, depth+1); err != nil {
+			if err := validateGroup(st, depth); err != nil {
 				return err
 			}
 
@@ -342,6 +354,22 @@ func validateSteps(steps []StepSpec, depth int) error {
 	}
 
 	return nil
+}
+
+// validateGroup checks a repeat group at depth and the steps inside it.
+func validateGroup(st *StepSpec, depth int) error {
+	switch {
+	case depth >= MaxRepeatDepth:
+		return fmt.Errorf("repeat groups nest at most %d deep", MaxRepeatDepth)
+	case len(st.Steps) == 0:
+		return errors.New("a repeat group needs steps")
+	case st.Exercise != "":
+		return errors.New("a repeat group cannot name an exercise; name it on a step inside the group")
+	case st.Reps != 0 || st.WeightKg != 0:
+		return errors.New("a repeat group cannot have reps or a weight; set them on a step inside the group")
+	}
+
+	return validateSteps(st.Steps, depth+1)
 }
 
 // validateStep normalises one executable step and checks its parts parse.
@@ -369,13 +397,13 @@ func validateStep(st *StepSpec) error {
 		st.Exercise = e.ID
 	}
 
-	if st.Calories < 0 || st.Calories > maxStepCalories {
-		return fmt.Errorf("step %q: calories must be between 1 and %d", st.Type, maxStepCalories)
+	if err := validateAmounts(st); err != nil {
+		return err
 	}
 
 	n := 0
 
-	for _, has := range []bool{st.Duration != "", st.Distance != "", st.Calories > 0, st.Lap} {
+	for _, has := range []bool{st.Duration != "", st.Distance != "", st.Calories > 0, st.Reps > 0, st.Lap} {
 		if has {
 			n++
 		}
@@ -385,10 +413,24 @@ func validateStep(st *StepSpec) error {
 	case n == 0:
 		st.Lap = true
 	case n > 1:
-		return fmt.Errorf("step %q: give one of duration, distance, calories or lap", st.Type)
+		return fmt.Errorf("step %q: give one of duration, distance, calories, reps or lap", st.Type)
 	}
 
 	return validateStepNumbers(*st)
+}
+
+// validateAmounts checks a step's calories, reps and weight.
+func validateAmounts(st *StepSpec) error {
+	switch {
+	case st.Calories < 0 || st.Calories > maxStepCalories:
+		return fmt.Errorf("step %q: calories must be between 1 and %d", st.Type, maxStepCalories)
+	case st.Reps < 0 || st.Reps > maxStepReps:
+		return fmt.Errorf("step %q: reps must be between 1 and %d", st.Type, maxStepReps)
+	case math.IsNaN(st.WeightKg) || st.WeightKg < 0 || st.WeightKg > maxWeightKg:
+		return fmt.Errorf("step %q: weightKg must be between 0 and %d", st.Type, maxWeightKg)
+	}
+
+	return nil
 }
 
 // endCondition and targetType build the small enum objects of Connect's
@@ -456,6 +498,10 @@ func (b *connectSteps) step(st StepSpec) map[string]any {
 		e["category"], e["exerciseName"] = ex.category, ex.name
 	}
 
+	if st.WeightKg > 0 {
+		e["weightValue"], e["weightUnit"] = st.WeightKg*1000, maps.Clone(weightUnitKilogram)
+	}
+
 	b.end(e, st)
 	connectTarget(e, st.Target)
 
@@ -479,6 +525,10 @@ func (b *connectSteps) end(e map[string]any, st StepSpec) {
 		e["endCondition"] = endCondition(4, "calories")
 		e["endConditionValue"] = float64(st.Calories)
 		b.est += float64(st.Calories) * 6
+	case st.Reps > 0:
+		e["endCondition"] = endCondition(10, "reps")
+		e["endConditionValue"] = float64(st.Reps)
+		b.est += float64(st.Reps) * 3
 	default:
 		e["endCondition"] = endCondition(1, "lap.button")
 		b.est += 300
@@ -519,7 +569,11 @@ func (w *WorkoutSpec) ConnectJSON() (map[string]any, error) {
 		return nil, err
 	}
 
-	sp := sportIDs[w.Sport]
+	sp, ok := sportIDs[w.Sport]
+	if !ok {
+		return nil, fmt.Errorf("no Garmin Connect workout type for %s; write it to the watch with local=true, or use sport other", w.Sport)
+	}
+
 	sport := map[string]any{"sportTypeId": sp[0], "sportTypeKey": sp[1]}
 	b := &connectSteps{}
 
@@ -547,17 +601,18 @@ type flatStep struct {
 	repeatN  int
 }
 
-// flattenSteps lays repeat groups out the way the FIT file wants them.
+// flattenSteps lays repeat groups out the way the FIT file wants them: the
+// body of a group, then a marker that repeats from the body's first step. A
+// nested group is flattened inside its parent's body.
 func flattenSteps(in []StepSpec) []flatStep {
-	var steps []flatStep
+	return appendFlat(nil, in)
+}
 
+func appendFlat(steps []flatStep, in []StepSpec) []flatStep {
 	for _, st := range in {
 		if st.Repeat > 0 {
 			from := len(steps)
-			for _, s2 := range st.Steps {
-				steps = append(steps, flatStep{st: s2})
-			}
-
+			steps = appendFlat(steps, st.Steps)
 			steps = append(steps, flatStep{repeatTo: from, repeatN: st.Repeat})
 
 			continue
@@ -599,10 +654,11 @@ var (
 
 // fitStepLayout returns the workout_step fields of one step, as Garmin
 // Connect lays them out: the base layout, notes (8) sized to the step's name
-// when it has one, and exercise_category (10) and exercise_name (11) when the
-// workout names exercises. A step without a name in a workout without
-// exercises keeps the base layout.
-func fitStepLayout(name string, exercises bool) []fit.FieldDef {
+// when it has one, exercise_category (10) and exercise_name (11) when the
+// workout names exercises, and exercise_weight (12) and weight_display_unit
+// (13) when it sets weights. A step without a name in a workout without
+// exercises or weights keeps the base layout.
+func fitStepLayout(name string, exercises, weights bool) []fit.FieldDef {
 	defs := slices.Clone(fitStepDefs)
 	if name != "" {
 		defs = append(defs, fit.FieldDef{Num: 8, Size: noteSize(name), BaseType: fit.BaseString})
@@ -610,6 +666,10 @@ func fitStepLayout(name string, exercises bool) []fit.FieldDef {
 
 	if exercises {
 		defs = append(defs, fit.FieldDef{Num: 10, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 11, Size: 2, BaseType: fit.BaseUint16})
+	}
+
+	if weights {
+		defs = append(defs, fit.FieldDef{Num: 12, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 13, Size: 1, BaseType: fit.BaseEnum})
 	}
 
 	return defs
@@ -670,7 +730,7 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 		return nil, err
 	}
 
-	exercises := hasExercises(w.Steps)
+	exercises, weights := hasExercises(w.Steps), hasWeights(w.Steps)
 
 	for i, f := range steps {
 		name := ""
@@ -678,7 +738,7 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 			name = f.st.Name
 		}
 
-		if err := b.Write(27, fitStepLayout(name, exercises), fitStepValues(i, f)); err != nil {
+		if err := b.Write(27, fitStepLayout(name, exercises, weights), fitStepValues(i, f)); err != nil {
 			return nil, err
 		}
 
@@ -750,7 +810,33 @@ func fitStepValues(i int, f flatStep) map[uint8]any {
 		v[10], v[11] = ex.fitCategory, ex.fitName
 	}
 
+	if st.WeightKg > 0 {
+		v[12], v[13] = uint16(math.Round(st.WeightKg*100)), 1 // hundredths of a kilogram, shown in kilograms
+	}
+
 	return v
+}
+
+// hasWeights reports whether any step sets a weight.
+func hasWeights(steps []StepSpec) bool {
+	for _, st := range steps {
+		if st.WeightKg > 0 || hasWeights(st.Steps) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// hasStrengthSets reports whether any step counts reps or sets a weight.
+func hasStrengthSets(steps []StepSpec) bool {
+	for _, st := range steps {
+		if st.Reps > 0 || st.WeightKg > 0 || hasStrengthSets(st.Steps) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func fitDuration(v map[uint8]any, st StepSpec) {
@@ -763,6 +849,8 @@ func fitDuration(v map[uint8]any, st StepSpec) {
 		v[1], v[2] = 1, uint32(m*100)
 	case st.Calories > 0:
 		v[1], v[2] = 4, uint32(st.Calories) //nolint:gosec // Validate bounds calories to maxStepCalories
+	case st.Reps > 0:
+		v[1], v[2] = 29, uint32(st.Reps) //nolint:gosec // Validate bounds reps to maxStepReps
 	default:
 		v[1] = 5 // open: lap button
 	}

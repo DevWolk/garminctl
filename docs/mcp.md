@@ -101,9 +101,9 @@ only when it was started with the same options.
 ## Tools
 
 "Changes" marks tools that write to the watch or to Garmin Connect. "Sign-in"
-marks tools that need Garmin Connect. Every tool except `cloud_status`,
-`cloud_sync_status`, `workout_exercises` and `workout_preview` needs the watch
-to be connected, including the store and other workout tools.
+marks tools that need Garmin Connect. Tools marked "Works without a watch"
+run with the watch unplugged; every other tool needs it connected, including
+the store tools.
 
 | Tool | What it does | Changes | Sign-in |
 | --- | --- | --- | --- |
@@ -143,11 +143,23 @@ to be connected, including the store and other workout tools.
 | `health_extras` | Fitness metrics, records, badges and weight history. | | Yes |
 | `health_day` | One day's heart rate, stress, body battery and sleep stages. | | Yes |
 | `health_log_weight` | Add a weigh-in to Connect. | Yes | Yes |
-| `workouts_list` | List Connect workouts. | | Yes |
+| `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
 | `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
-| `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. | Yes | Yes |
+| `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. Works without a watch. | Yes | Yes |
+| `workout_get` | Read one Connect workout with all its steps. Works without a watch. | | Yes |
+| `workout_update` | Replace a Connect workout with a new spec under the same id. Works without a watch. | Yes | Yes |
+| `workout_calendar` | List the Connect calendar of a month or a Monday-to-Sunday week. Works without a watch. | | Yes |
+| `workout_schedule` | Put a workout on a calendar day; a workout already on that day is not added again. Works without a watch. | Yes | Yes |
+| `workout_reschedule` | Move a calendar entry to another day. Works without a watch. | Yes | Yes |
+| `workout_unschedule` | Remove a calendar entry; the workout stays. Without `confirm` it only describes the entry. Works without a watch. | Yes | Yes |
+| `workout_send_scheduled` | Queue the scheduled workouts in Connect; `cloud_sync` downloads them. Works without a watch. | Yes | Yes |
+| `training_plans` | List the training plans active on a day. Works without a watch. | | Yes |
+| `training_plan_tasks` | List the workouts of a training plan. Works without a watch. | | Yes |
+| `training_plan_search` | Browse Connect's catalogue of training plans. Works without a watch. | | Yes |
+| `training_plan_schedule` | Start a catalogue plan on a day. garminctl never repeats this request on its own. Works without a watch. | Yes | Yes |
+| `training_plan_remove` | Remove a scheduled training plan from the calendar. Without `confirm` it only names the plan. Works without a watch. | Yes | Yes |
 | `workout_exercises` | Find exercise ids for workout steps by id, title or primary muscle; the watch titles the step with the exercise. Returns up to 100 matches per call, with `offset` for the rest. Works without a watch. | | |
 | `music_list` | List audio files, playlists and streaming-app cache sizes. | | |
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
@@ -156,8 +168,8 @@ to be connected, including the store and other workout tools.
 
 ### Deleting
 
-`watch_delete_file`, `watch_remove_app`, `music_remove` and `workout_delete`
-are marked destructive. Called without `confirm`, they only describe what they
+`watch_delete_file`, `watch_remove_app`, `music_remove`, `workout_delete`,
+`workout_unschedule` and `training_plan_remove` are marked destructive. Called without `confirm`, they only describe what they
 would delete; the server's instructions tell the assistant to ask you and call
 again with `confirm=true`. Primary firmware installed with
 `watch_install_update` restarts the watch; the assistant is told to ask you

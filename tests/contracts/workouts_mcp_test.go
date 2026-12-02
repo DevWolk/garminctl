@@ -3,6 +3,7 @@ package contracts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -20,14 +21,26 @@ const workoutExercisesTool = "workout_exercises"
 
 // exerciseWorkoutJSON names exercises in a top-level step and a repeat group.
 const (
-	workoutSendTool  = "workout_send"
-	workoutsListTool = "workouts_list"
+	workoutSendTool        = "workout_send"
+	workoutsListTool       = "workouts_list"
+	workoutCalendarTool    = "workout_calendar"
+	trainingPlanRemoveTool = "training_plan_remove"
+	workoutScheduleTool    = "workout_schedule"
+	workoutUnscheduleTool  = "workout_unschedule"
+	workoutUpdateTool      = "workout_update"
 )
 
 const exerciseWorkoutJSON = `{"name":"Flow","sport":"yoga","steps":[{"exercise":"pose/downward facing dog","duration":"30s"},{"repeat":2,"steps":[{"exercise":"HIP_RAISE/CLAMS","duration":"20s"},{"type":"rest","duration":"10s"}]}]}`
 
 func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "12b7d9bea24b31d3b4fae6cfb8a57ea913071ab5b37c2cb2107033e36bac218e", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "d926e6bd5b25676ec1d36b80d34c182a93550db8d25a8a9e89bf03c7723cc64c", "workout_preview": "fc21b62a0f13fa49cd3889b333cbfd854bad263ec11319e1ec1cec1c1b3cf220", "workout_delete": "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
+	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "8d01f8cfc6df04952b97b060862436630e80f85a195c944dbdc967121c10d866", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "d926e6bd5b25676ec1d36b80d34c182a93550db8d25a8a9e89bf03c7723cc64c", "workout_preview": "3dcb209d50e14e72295092a4e9fbe59a1dee435bc69c734e10146c20a8a34594", "workout_delete": "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
+}
+
+func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	checkToolContracts(t, map[string]string{
+		"workout_get": "208cd60706ffed701e1569e7b7960eb9dc487238d8a064875db03bb358a24f88", workoutUpdateTool: "6dbcc1fb73b6cd7b5f57716990a78dd8c8dbdc8462421300147f6e1901a3183e", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
+		"training_plans": "9ed3e95bac2b590eba4e63b54b5b18deec69bce9366dde286cc49ad8fdd4389f", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "01c88dd54e78af470e89eed7018bd4cd28e167a71ff392bd246210898f9186af", "training_plan_schedule": "7924f6c5b8cd36e32bc262ab829d2b8e94095c1c28ca1e5670cb09e35392421d", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
+	})
 }
 
 func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
@@ -84,3 +97,48 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		})
 	}
 }
+
+func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
+		name, tool, args, hash string
+	}{
+		{name: "get", tool: "workout_get", args: `{"id":42}`, hash: "11313254dc7a3dd2e37bd3ec9b37808d025a7d93ca7b8a74267e3c9fa4712b88"},
+		{name: "update", tool: workoutUpdateTool, args: `{"id":42,"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "d8d321a2e8bc640d7dc53de8c81cea3fa211d322c8463e7188475619e8723d60"},
+		{name: "update walking", tool: workoutUpdateTool, args: `{"id":42,"spec":{"name":"Walk","sport":"walking","steps":[{"duration":"30m"}]}}`, hash: "40be7a7d45d303e85d6ab4b3302e770b55429bbc5ef51c162a731d07946b1d5b"},
+		{name: "month", tool: workoutCalendarTool, args: `{"month":"2000-01"}`, hash: "d86206b633bffe47b054e6e9130ea31316a2893a22c8f5b7854ff00b5168e340"},
+		{name: "week", tool: workoutCalendarTool, args: `{"week":"2000-01-05"}`, hash: "7a5de1d60796269e5804b5925ad743ee29091327cab78d13a13fb375b9492f35"},
+		{name: "month and week", tool: workoutCalendarTool, args: `{"month":"2000-01","week":"2000-01-05"}`, hash: "2fa2db76b92678cd45c7f55064cefccf40772e38a6478b67ed8357acc30d4322"},
+		{name: "schedule", tool: workoutScheduleTool, args: `{"id":42,"date":"2000-01-05"}`, hash: "281778c9cec5603853c4c8186cbbabf74db0ad171f8378375685bdfdfef86495"},
+		{name: "schedule again", tool: workoutScheduleTool, args: `{"id":42,"date":"2000-01-03"}`, hash: "8784bb4bd7ef11a1062b890e0a5406de23bc56bbf5b1f749c89efbb218ab99b7"},
+		{name: "reschedule", tool: "workout_reschedule", args: `{"scheduleId":9001,"date":"2000-01-06"}`, hash: "a17f67fc3c4d5c7edf828b53e7a670e268011e29b0ba1b8347951c957486ba27"},
+		{name: "unschedule preview", tool: workoutUnscheduleTool, args: `{"scheduleId":9001}`, hash: "c618691ae847cb2d651b7f821f519c341587228ea821859aa587eae043b42790"},
+		{name: "unschedule", tool: workoutUnscheduleTool, args: `{"scheduleId":9001,"confirm":true}`, hash: "9c22146be49436555f6962027ef75f45a6473ff73c83b88911ce57c09b9d307b"},
+		{name: "send scheduled", tool: "workout_send_scheduled", args: `{}`, hash: "f0b0aef57157e8f38a268cd12ac3a4e6f3981afcdf4fc6285543aa59c7245f0a"},
+		{name: "plans", tool: "training_plans", args: `{"date":"2000-01-05"}`, hash: "b508a1d6ec1d14323d579711937014ce777f4836dd699c3d9c3c554e1e661e51"},
+		{name: "plan tasks", tool: "training_plan_tasks", args: `{"planId":70}`, hash: "b82910955a5e327c9a77a66b5680e45f8036da782a98b311f6f191f7c3539601"},
+		{name: "plan search", tool: "training_plan_search", args: `{}`, hash: "ee79ac18dc61f2774d6958738a702621b123f4cdcb00c18047c52167e6706c66"},
+		{name: "plan schedule", tool: "training_plan_schedule", args: `{"planId":7,"date":"2000-01-10"}`, hash: "a8f3392d0b7aee6fdfc4b54e0cc55731266907069e992d98d1bddd20e12001ef"},
+		{name: "plan remove preview", tool: trainingPlanRemoveTool, args: `{"planId":70}`, hash: "737709fc91111cfc83c9627c694476b84277a16fcd4c3606400fec7708c6233d"},
+		{name: "plan remove", tool: trainingPlanRemoveTool, args: `{"planId":70,"confirm":true}`, hash: "c073e95a066a4eb0395bbd271870ca317f7762133fe5485648670020687ed552"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testdump.WorkoutCLIEnvironment(t, "")
+			// Connect-only tools must not need the watch.
+			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return nil, errNoWatch })
+
+			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			data, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			testdump.CheckDigest(t, data, test.hash)
+		})
+	}
+}
+
+var errNoWatch = errors.New("no watch connected")

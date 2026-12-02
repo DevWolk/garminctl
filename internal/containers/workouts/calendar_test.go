@@ -1,0 +1,277 @@
+package workouts
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+)
+
+// fakeAccount answers Connect paths with canned JSON and records each call.
+type fakeAccount struct {
+	answers map[string]string // "METHOD path" → JSON
+	calls   []string
+	sent    map[string]any // "METHOD path" → decoded body
+}
+
+func newFakeAccount(answers map[string]string) *fakeAccount {
+	return &fakeAccount{answers: answers, sent: map[string]any{}}
+}
+
+func (f *fakeAccount) answer(key string, out any) error {
+	f.calls = append(f.calls, key)
+
+	body, ok := f.answers[key]
+	if !ok {
+		return fmt.Errorf("unexpected request %s", key)
+	}
+
+	if out == nil || body == "" {
+		return nil
+	}
+
+	return json.Unmarshal([]byte(body), out)
+}
+
+func (f *fakeAccount) GetJSON(_ context.Context, path string, out any) error {
+	return f.answer(http.MethodGet+" "+path, out)
+}
+
+func (f *fakeAccount) SendJSON(_ context.Context, method, path string, in, out any) error {
+	key := method + " " + path
+
+	if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+
+		var v any
+		if err := json.Unmarshal(data, &v); err != nil {
+			return err
+		}
+
+		f.sent[key] = v
+	}
+
+	return f.answer(key, out)
+}
+
+func (f *fakeAccount) SendForm(_ context.Context, method, path string, body io.Reader, out any) error {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+
+	key := method + " " + path
+	f.sent[key] = string(data)
+
+	return f.answer(key, out)
+}
+
+// december2026 holds a workout on the 1st, an activity and a workout on the
+// 30th, and the first days of January as the month view shows them.
+const decemberPath = "GET /calendar-service/year/2026/month/11"
+
+const december2026 = `{"calendarItems":[
+  {"itemType":"workout","date":"2026-12-01","id":501,"workoutId":42,"title":"Intervals"},
+  {"itemType":"activity","date":"2026-12-30","id":7001,"title":"Morning run"},
+  {"itemType":"workout","date":"2026-12-30","id":502,"workoutId":43,"title":"Long run"},
+  {"itemType":"workout","date":"2027-01-02","id":503,"workoutId":44}]}`
+
+func TestCalendarMonthKeepsItsOwnDays(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{decemberPath: december2026})
+
+	cal, err := (CalendarAction{Client: acct}).Month(t.Context(), 2026, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cal.From != "2026-12-01" || cal.To != "2026-12-31" || len(cal.Items) != 3 {
+		t.Fatalf("month = %+v", cal)
+	}
+
+	if cal.Items[0].WorkoutID != 42 || cal.Items[1].WorkoutID != 0 || cal.Items[1].Type != "activity" {
+		t.Fatalf("items = %+v", cal.Items)
+	}
+
+	if _, err := (CalendarAction{Client: acct}).Month(t.Context(), 2026, 13); err == nil {
+		t.Fatal("month 13 accepted")
+	}
+}
+
+func TestCalendarWeekSpansTwoMonths(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{
+		decemberPath: december2026,
+		"GET /calendar-service/year/2027/month/0": `{"calendarItems":[{"itemType":"workout","date":"2027-01-02","id":503,"workoutId":44},{"itemType":"workout","date":"2027-01-04","id":504,"workoutId":45}]}`,
+	})
+
+	week, err := (CalendarAction{Client: acct}).Week(t.Context(), time.Date(2027, 1, 1, 15, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if week.From != "2026-12-28" || week.To != "2027-01-03" {
+		t.Fatalf("week = %s..%s, want Monday 2026-12-28 to Sunday 2027-01-03", week.From, week.To)
+	}
+
+	var ids []int64
+	for _, it := range week.Items {
+		ids = append(ids, it.ID)
+	}
+
+	// 503 appears in both month answers but belongs to January only.
+	if !slices.Equal(ids, []int64{7001, 502, 503}) {
+		t.Fatalf("week items = %v", ids)
+	}
+}
+
+func TestScheduleReturnsAnEntryAlreadyThere(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{decemberPath: december2026})
+
+	got, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 43, "2026-12-30")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !got.Existing || got.ScheduleID != 502 || got.Title != "Long run" {
+		t.Fatalf("schedule = %+v", got)
+	}
+
+	if len(acct.calls) != 1 {
+		t.Fatalf("calls = %v, want only the month read", acct.calls)
+	}
+}
+
+func TestScheduleAddsAnEntry(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{
+		decemberPath:                        december2026,
+		"POST /workout-service/schedule/42": `{"workoutScheduleId":9001,"calendarDate":"2026-12-30"}`,
+	})
+
+	got, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 42, "2026-12-30")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Existing || got.ScheduleID != 9001 || got.Date != "2026-12-30" {
+		t.Fatalf("schedule = %+v", got)
+	}
+
+	if body, ok := acct.sent["POST /workout-service/schedule/42"].(map[string]any); !ok || body["date"] != "2026-12-30" {
+		t.Fatalf("schedule body = %v", acct.sent)
+	}
+
+	if _, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 42, "30.12.2026"); err == nil {
+		t.Fatal("a date that is not YYYY-MM-DD was accepted")
+	}
+}
+
+func TestRescheduleSendsTheEntryBack(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{
+		"GET /workout-service/schedule/9001": `{"workoutScheduleId":9001,"calendarDate":"2026-12-30","ownerId":1,"workout":{"workoutId":42,"workoutName":"Intervals","workoutSegments":[]}}`,
+		"PUT /workout-service/schedule/9001": ``,
+	})
+
+	got, err := (ScheduleAction{Client: acct}).Reschedule(t.Context(), 9001, "2027-01-05")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.WorkoutID != 42 || got.Date != "2027-01-05" || got.Title != "Intervals" {
+		t.Fatalf("reschedule = %+v", got)
+	}
+
+	body, ok := acct.sent["PUT /workout-service/schedule/9001"].(map[string]any)
+	if !ok || body["calendarDate"] != "2027-01-05" || body["ownerId"] != 1.0 {
+		t.Fatalf("PUT body = %v", body)
+	}
+
+	if w, ok := body["workout"].(map[string]any); !ok || len(w) != 1 || w["workoutId"] != 42.0 {
+		t.Fatalf("PUT workout = %v, want only the id", body["workout"])
+	}
+}
+
+func TestUnscheduleAndSend(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{
+		"DELETE /workout-service/schedule/9001":       ``,
+		"PUT /workout-service/schedule/sendtodevices": ``,
+	})
+
+	a := ScheduleAction{Client: acct}
+	if err := a.Unschedule(t.Context(), 9001); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.SendToDevices(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(acct.calls, []string{"DELETE /workout-service/schedule/9001", "PUT /workout-service/schedule/sendtodevices"}) {
+		t.Fatalf("calls = %v", acct.calls)
+	}
+}
+
+func TestPlans(t *testing.T) {
+	t.Parallel()
+
+	acct := newFakeAccount(map[string]string{
+		"GET /trainingplan-service/trainingplan/active-plans?startDate=2026-12-02":   `{"trainingPlanList":null}`,
+		"POST /trainingplan-service/trainingplan/search?limit=100&locale=en&start=1": `{"trainingPlanList":[{"trainingPlanId":7}]}`,
+		"GET /trainingplan-service/trainingplan/tasks/7?localeKey=en":                `{"taskList":[]}`,
+		"GET /trainingplan-service/trainingplan/schedule/7?startDate=2027-01-04":     `{"trainingPlanId":70}`,
+		"DELETE /trainingplan-service/trainingplan/trainingplan/70":                  ``,
+	})
+
+	a := PlansAction{Client: acct}
+
+	active, err := a.Active(t.Context(), "2026-12-02")
+	if err != nil || active == nil || len(active) != 0 {
+		t.Fatalf("active = %v, %v; want an empty list", active, err)
+	}
+
+	found, err := a.Search(t.Context(), 0, 500)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("search = %v, %v", found, err)
+	}
+
+	if acct.sent["POST /trainingplan-service/trainingplan/search?limit=100&locale=en&start=1"] != "" {
+		t.Fatalf("search body = %q, want empty", acct.sent)
+	}
+
+	if _, err := a.Tasks(t.Context(), 7); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := a.Schedule(t.Context(), 7, "2027-01-04"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.Remove(t.Context(), 70); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := a.Schedule(t.Context(), 7, "tomorrow"); err == nil {
+		t.Fatal("a date that is not YYYY-MM-DD was accepted")
+	}
+
+	if n := len(acct.calls); n != 5 {
+		t.Fatalf("calls = %v, want 5", acct.calls)
+	}
+}
