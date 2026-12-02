@@ -90,9 +90,12 @@ other workout tools.
 | `watch_list_files` | List a directory on the watch. | | |
 | `watch_decode_fit` | Decode a FIT file; returns up to 400 messages. | | |
 | `watch_delete_file` | Delete one file. There is no undo. | Yes | |
-| `watch_settings` | Read watch settings with values, options and notes. | | |
+| `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_settings_schema` | List the documented settings fields, units and options. | | |
 | `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
+| `watch_settings_verify` | After the watch was unplugged and connected again, check that it took the queued changes. | | |
+| `watch_settings_snapshot` | Save the watch's settings files on the computer. | | |
+| `watch_settings_diff` | Compare two snapshots, or a snapshot with the watch now. | | |
 | `watch_apps` | List installed apps, watch faces, glances and activities. | | |
 | `watch_app_settings` | Read a Connect IQ app's settings. | | |
 | `watch_app_settings_schema` | Labels, options and ranges of an app's settings, from the store. | | |

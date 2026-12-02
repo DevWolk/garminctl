@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -81,5 +82,42 @@ func TestSettingsCLIDryRunWritesNothing(t *testing.T) {
 	entries, err := os.ReadDir(newFiles)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("dry run left %d files in NewFiles, error=%v", len(entries), err)
+	}
+}
+
+func TestSettingsCLISnapshotDiffVerifyAndFind(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.Root(t)
+
+	settings := func(args ...string) string {
+		t.Helper()
+
+		var out, errOut bytes.Buffer
+		if err := run(append([]string{rootFlag, root, settingsContractCommand}, args...), &out, &errOut); err != nil || errOut.Len() != 0 {
+			t.Fatalf("settings %v error=%v stderr=%s", args, err, errOut.String())
+		}
+
+		return out.String()
+	}
+
+	if out := settings("snapshot"); !strings.HasPrefix(out, "saved snapshot ") {
+		t.Fatalf("snapshot output: %s", out)
+	}
+
+	if out := settings("snapshots"); out == "" {
+		t.Fatal("no snapshots listed")
+	}
+
+	if out := settings("diff"); !strings.Contains(out, "-> watch\nno differences\n") {
+		t.Fatalf("diff output: %s", out)
+	}
+
+	if out := settings("verify"); out == "" {
+		t.Fatal("verify printed nothing")
+	}
+
+	if out := settings("-find", "backlight"); !strings.Contains(strings.ToLower(out), "backlight") {
+		t.Fatalf("find output: %s", out)
 	}
 }

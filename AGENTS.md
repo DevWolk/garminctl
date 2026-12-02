@@ -210,10 +210,13 @@ Module map:
 - `internal/containers/settings` owns settings models, read/apply/schema Actions,
   private resolver/read tasks, FIT patch encoding (`BuildChangeFile`) and
   immutable settings Knowledge (`knowledge/device_settings.json`). Actions use
-  watchsession directly and import no transport package.
+  watchsession directly and import no transport package. SnapshotStore keeps
+  raw settings snapshots and the applied-plan record under `<cache>/settings`;
+  Diff keys FIT values by message, index, field and element numbers, and
+  Verify checks recorded plans against Settings.fit after unplug.
   `ui/cli` owns CLI settings flags/output and uses the entry point's leased
-  Session. `ui/http` registers the settings/schema/apply API through the shared
-  Manager. `ui/mcp` registers the three typed settings tools through mcpx.
+  Session. `ui/http` registers the settings, schema, apply, snapshot, diff and verify routes through the shared
+  Manager. `ui/mcp` registers the six typed settings tools through mcpx.
   App supplies route/tool registrars to HTTP and stdio shells with the same
   runtime owners.
 - `internal/containers/apps` owns App/AppChange, registry (OUT.BIN protobuf)

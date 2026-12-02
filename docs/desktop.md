@@ -194,6 +194,17 @@ cache directory and reads the copy back:
 - Nothing removes the copies automatically. Deleting the cache directory
   deletes them too.
 
+### Settings snapshots and applied changes
+
+`<cache>/settings` holds the settings snapshots and the record of applied
+settings changes:
+
+- `snapshots/<timestamp>-<suffix>/` holds one snapshot: the raw files under
+  `files/`, as on the watch, and `snapshot.json` with their sizes and SHA-256
+  digests. garminctl keeps the newest 50 snapshots.
+- `applied.json` records the newest 20 settings changes written to the watch,
+  for `settings verify` and `watch_settings_verify`.
+
 The files kept for updating garminctl are listed in
 [what garminctl keeps for updates](updating.md#what-garminctl-keeps-for-updates).
 

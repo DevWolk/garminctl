@@ -85,9 +85,13 @@ app-list changes take effect after you unplug the watch. See
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/settings` | Read settings as `rows`. |
+| `GET /api/settings` | Read settings as `rows`. `?find=TEXT` keeps the rows that contain the text. |
 | `GET /api/schema?mesg=M` | Describe the fields of one settings message, by name or number. |
 | `POST /api/settings/apply` | Queue changes. Body: `{"changes": [{"mesg": "deviceSettings", "field": "backlightMode", "value": "manual"}]}`. Optional `index` selects a repeated message and `arrayIndex` an array element. With `"dryRun": true` nothing is written and `path` is empty. |
+| `GET /api/settings/verify` | Check each recorded settings change against the watch. |
+| `POST /api/settings/snapshots` | Save a snapshot of the watch's settings files. |
+| `GET /api/settings/snapshots` | List the saved snapshots, newest first. |
+| `GET /api/settings/diff?from=ID&to=ID` | Compare two snapshots; by default the newest snapshot with the watch (`to=watch`). |
 
 ## Apps
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"path"
 	"strings"
 	"text/tabwriter"
 
@@ -17,21 +18,25 @@ import (
 // Command uses the entry point's output writers and an already leased Session.
 // Run never opens, closes or retains the Session.
 type Command struct {
-	Profile *fit.Profile
-	Out     *clix.Printer
-	ErrOut  *clix.Printer
-	JSON    bool
+	Profile   *fit.Profile
+	Snapshots *settings.SnapshotStore
+	Out       *clix.Printer
+	ErrOut    *clix.Printer
+	JSON      bool
 }
 
 // Run reads settings or queues one settings-change file for the set subcommand.
 func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) > 0 && args[0] == "set" {
-		return c.set(ctx, sess, args[1:])
+	if len(args) > 0 {
+		if sub, ok := c.subcommands()[args[0]]; ok {
+			return sub(ctx, sess, args[1:])
+		}
 	}
 
 	fs := flag.NewFlagSet("settings", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	all := fs.Bool("all", false, "include undocumented fields")
+	find := fs.String("find", "", "show only rows that contain this text, ignoring case")
 
 	if err := clix.ParseFlags(fs, args); err != nil {
 		return err
@@ -42,7 +47,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		return err
 	}
 
-	rows := view.Rows()
+	rows := settings.FindRows(view.Rows(), *find)
 	if c.JSON {
 		return clix.PrintJSON(c.Out, rows)
 	}
@@ -51,7 +56,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 	last := ""
 
 	for _, r := range rows {
-		if !*all && !r.Known && r.Note == "" {
+		if !*all && *find == "" && !r.Known && r.Note == "" {
 			continue
 		}
 
@@ -77,6 +82,17 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 	return tw.Flush()
 }
 
+// subcommands maps the settings subcommands to their handlers.
+func (c *Command) subcommands() map[string]func(context.Context, *watchsession.Session, []string) error {
+	return map[string]func(context.Context, *watchsession.Session, []string) error{
+		"set":       c.set,
+		"snapshot":  c.snapshot,
+		"snapshots": func(_ context.Context, _ *watchsession.Session, args []string) error { return c.snapshots(args) },
+		"diff":      c.diff,
+		"verify":    c.verify,
+	}
+}
+
 func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("settings set", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
@@ -98,7 +114,7 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 		changes = append(changes, ch)
 	}
 
-	action := settings.NewApplyAction(c.Profile)
+	action := settings.NewApplyAction(c.Profile).RecordPlans(c.Snapshots)
 	run := action.Run
 
 	if *dryRun {
@@ -138,4 +154,148 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 	c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note)
 
 	return nil
+}
+
+func (c *Command) snapshot(ctx context.Context, sess *watchsession.Session, args []string) error {
+	if err := noArgs("settings snapshot", args); err != nil {
+		return err
+	}
+
+	snap, err := settings.NewSnapshotAction(c.Snapshots).Run(ctx, sess)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, snap)
+	}
+
+	c.Out.Printf("saved snapshot %s (%d files)\n", snap.ID, len(snap.Files))
+
+	return nil
+}
+
+// snapshots lists the saved snapshots. It reads only the computer's files.
+func (c *Command) snapshots(args []string) error {
+	if err := noArgs("settings snapshots", args); err != nil {
+		return err
+	}
+
+	snaps, err := c.Snapshots.Snapshots()
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		if snaps == nil {
+			snaps = []settings.Snapshot{}
+		}
+
+		return clix.PrintJSON(c.Out, snaps)
+	}
+
+	for _, s := range snaps {
+		c.Out.Printf("%s  %s  %d files\n", s.ID, s.Created.Local().Format("2006-01-02 15:04:05"), len(s.Files))
+	}
+
+	return nil
+}
+
+func (c *Command) diff(ctx context.Context, sess *watchsession.Session, args []string) error {
+	if len(args) > 2 {
+		return clix.UsageErrorf("settings diff takes at most two snapshot ids")
+	}
+
+	from, to := "", ""
+	if len(args) > 0 {
+		from = args[0]
+	}
+
+	if len(args) > 1 {
+		to = args[1]
+	}
+
+	diff, err := settings.NewDiffAction(c.Profile, c.Snapshots).Run(ctx, sess, from, to)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, diff)
+	}
+
+	c.Out.Printf("%s -> %s\n", diff.From, diff.To)
+
+	if len(diff.Files) == 0 {
+		c.Out.Printf("no differences\n")
+		return nil
+	}
+
+	for _, f := range diff.Files {
+		c.Out.Printf("%s %s (%d -> %d bytes)\n", f.Change, f.Path, f.Before, f.After)
+	}
+
+	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
+
+	for _, d := range diff.Fields {
+		where := fmt.Sprintf("%s %d[%d].%d", path.Base(d.File), d.MesgNum, d.Index, d.FieldNum)
+		name := fmt.Sprintf("%s[%d].%s", d.Mesg, d.Index, d.Field)
+
+		if d.Element != nil {
+			where += fmt.Sprintf("[%d]", *d.Element)
+			name += fmt.Sprintf("[%d]", *d.Element)
+		}
+
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s -> %s\n", where, name, d.Change, show(d.Before), show(d.After))
+	}
+
+	return tw.Flush()
+}
+
+func (c *Command) verify(ctx context.Context, sess *watchsession.Session, args []string) error {
+	if err := noArgs("settings verify", args); err != nil {
+		return err
+	}
+
+	res, err := settings.NewVerifyAction(c.Profile, c.Snapshots).Run(ctx, sess)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, res)
+	}
+
+	for _, p := range res.Plans {
+		c.Out.Printf("%s %s\n", p.Applied, p.Path)
+
+		for _, ch := range p.Changes {
+			field := ch.Mesg + "." + ch.Field
+			if ch.ArrayIndex != nil {
+				field += fmt.Sprintf("[%d]", *ch.ArrayIndex)
+			}
+
+			c.Out.Printf("  %s: %s (wanted %v, watch has %s)\n", field, ch.Status, ch.Value, show(ch.Current))
+		}
+	}
+
+	c.Out.Printf("%s\n", res.Note)
+
+	return nil
+}
+
+func noArgs(command string, args []string) error {
+	if len(args) > 0 {
+		return clix.UsageErrorf("%s takes no arguments", command)
+	}
+
+	return nil
+}
+
+func show(v any) string {
+	if v == nil {
+		return "-"
+	}
+
+	return fmt.Sprint(v)
 }

@@ -27,10 +27,20 @@ func (a *ReadAction) Run(ctx context.Context, sess *watchsession.Session) (*View
 }
 
 // ApplyAction resolves edits and queues one new FIT file per invocation.
-type ApplyAction struct{ profile *fit.Profile }
+type ApplyAction struct {
+	profile *fit.Profile
+	plans   *SnapshotStore
+}
 
 // NewApplyAction uses the supplied FIT profile for explicit edits.
 func NewApplyAction(profile *fit.Profile) *ApplyAction { return &ApplyAction{profile: profile} }
+
+// RecordPlans makes Run record each applied plan in the store, for
+// VerifyAction to check after the watch applies it. A nil store records none.
+func (a *ApplyAction) RecordPlans(store *SnapshotStore) *ApplyAction {
+	a.plans = store
+	return a
+}
 
 // SchemaAction describes one message through the supplied FIT profile.
 type SchemaAction struct{ profile *fit.Profile }
@@ -97,6 +107,12 @@ func (a *ApplyAction) run(ctx context.Context, sess *watchsession.Session, chang
 	sess.Invalidate(PathSettings)
 
 	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
+
+	if a.plans != nil {
+		if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
+			note += " The change could not be recorded for a later check: " + err.Error()
+		}
+	}
 
 	return &ApplyResult{Path: name, Bytes: len(data), Changes: resolved, Note: note}, nil
 }

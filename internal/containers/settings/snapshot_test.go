@@ -1,0 +1,344 @@
+package settings
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+const (
+	sportsFile = "GARMIN/Sports/RUN.FIT"
+	appSetFile = "GARMIN/Apps/SETTINGS/APP.SET"
+	walkFile   = "GARMIN/Sports/WALK.FIT"
+)
+
+func TestSnapshotStoreSavesLoadsAndListsNewestFirst(t *testing.T) {
+	t.Parallel()
+
+	store := &SnapshotStore{Dir: t.TempDir()}
+	first := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	old, err := store.Save(first, map[string][]byte{PathSettings: []byte("one")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newer, err := store.Save(first.Add(time.Hour), map[string][]byte{PathSettings: []byte("two"), sportsFile: []byte("run")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snaps, err := store.Snapshots()
+	if err != nil || len(snaps) != 2 || snaps[0].ID != newer.ID || snaps[1].ID != old.ID {
+		t.Fatalf("snapshots = %+v, error = %v", snaps, err)
+	}
+
+	snap, files, err := store.Load(newer.ID)
+	if err != nil || len(snap.Files) != 2 || string(files[sportsFile]) != "run" || string(files[PathSettings]) != "two" {
+		t.Fatalf("load = %+v %q, error = %v", snap, files, err)
+	}
+
+	stored := filepath.Join(store.Dir, snapshotsDir, newer.ID, snapshotFilesDir, filepath.FromSlash(sportsFile))
+	if err := os.WriteFile(stored, []byte("ran"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := store.Load(newer.ID); err == nil {
+		t.Fatal("a changed snapshot file was loaded")
+	}
+
+	for _, id := range []string{"", "..", "../x", `a\b`, "missing"} {
+		if _, _, err := store.Load(id); err == nil {
+			t.Fatalf("Load(%q) succeeded", id)
+		}
+	}
+}
+
+func TestSnapshotStoreRefusesPathsOutsideGarmin(t *testing.T) {
+	t.Parallel()
+
+	store := &SnapshotStore{Dir: t.TempDir()}
+
+	for _, p := range []string{"Settings.fit", "GARMIN/../x", "GARMIN//x", "GARMIN/./x", `GARMIN/a\b`, "GARMIN/a:b", "/GARMIN/x"} {
+		if _, err := store.Save(time.Now(), map[string][]byte{p: nil}); err == nil {
+			t.Fatalf("Save accepted %q", p)
+		}
+	}
+
+	if snaps, err := store.Snapshots(); err != nil || len(snaps) != 0 {
+		t.Fatalf("refused saves left snapshots: %+v, error = %v", snaps, err)
+	}
+}
+
+func TestSnapshotStoreKeepsTheNewestSnapshots(t *testing.T) {
+	t.Parallel()
+
+	store := &SnapshotStore{Dir: t.TempDir()}
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	for i := range snapshotKeep + 2 {
+		if _, err := store.Save(start.Add(time.Duration(i)*time.Second), map[string][]byte{PathSettings: {byte(i)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	snaps, err := store.Snapshots()
+	if err != nil || len(snaps) != snapshotKeep {
+		t.Fatalf("kept %d snapshots, error = %v", len(snaps), err)
+	}
+
+	if want := start.Add(2 * time.Second); !snaps[len(snaps)-1].Created.Equal(want) {
+		t.Fatalf("oldest kept snapshot = %v, want %v", snaps[len(snaps)-1].Created, want)
+	}
+}
+
+func TestSnapshotAndDiffWithTheWatch(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.Root(t)
+	writeFixture(t, root, sportsFile, sportsFIT(t, 12, 1))
+	writeFixture(t, root, appSetFile, []byte("settings"))
+
+	sess := dirSession(t, root)
+	store := &SnapshotStore{Dir: t.TempDir()}
+
+	snap, err := NewSnapshotAction(store).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkSnapshotPaths(t, snap, watchsession.PathAppsConfig, appSetFile, PathSettings, sportsFile)
+
+	same, err := NewDiffAction(fit.MustProfile(), store).Run(t.Context(), sess, "", "")
+	if err != nil || len(same.Files) != 0 || len(same.Fields) != 0 || same.From != snap.ID || same.To != CurrentWatch {
+		t.Fatalf("unchanged diff = %+v, error = %v", same, err)
+	}
+
+	writeFixture(t, root, sportsFile, sportsFIT(t, 12, 2))
+	writeFixture(t, root, walkFile, sportsFIT(t, 12, 1))
+
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(appSetFile))); err != nil {
+		t.Fatal(err)
+	}
+
+	diff, err := NewDiffAction(fit.MustProfile(), store).Run(t.Context(), sess, snap.ID, CurrentWatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkFileChanges(t, diff, map[string]string{appSetFile: "removed", sportsFile: "changed", walkFile: "added"})
+
+	want := []FieldDiff{{File: sportsFile, MesgNum: 12, Mesg: "sport", FieldNum: 0, Field: "sport", Change: "changed", Before: "running", After: "cycling"}}
+	if changed := fieldsOf(diff, sportsFile); !reflect.DeepEqual(changed, want) {
+		t.Fatalf("changed sports fields = %+v, want %+v", changed, want)
+	}
+
+	if added := fieldsOf(diff, walkFile); len(added) == 0 || added[0].Change != "added" {
+		t.Fatalf("added sports fields = %+v", added)
+	}
+}
+
+func dirSession(t *testing.T, root string) *watchsession.Session {
+	t.Helper()
+
+	d, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = d.Close() })
+
+	return watchsession.New(d)
+}
+
+func checkSnapshotPaths(t *testing.T, snap *Snapshot, want ...string) {
+	t.Helper()
+
+	got := make([]string, 0, len(snap.Files))
+	for _, f := range snap.Files {
+		got = append(got, f.Path)
+	}
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("snapshot files = %v, want %v", got, want)
+	}
+}
+
+func checkFileChanges(t *testing.T, diff *SnapshotDiff, want map[string]string) {
+	t.Helper()
+
+	got := map[string]string{}
+	for _, f := range diff.Files {
+		got[f.Path] = f.Change
+	}
+
+	if !maps.Equal(got, want) {
+		t.Fatalf("file changes = %v, want %v", got, want)
+	}
+}
+
+func TestFITDiffKeysArrayElementsByNumber(t *testing.T) {
+	t.Parallel()
+
+	fields := []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 3, BaseType: fit.BaseUint8}}
+
+	build := func(values ...any) []byte {
+		b := fit.NewBuilder(2100, true)
+		if err := b.Write(2, fields, map[uint8]any{0: 1, 1: values}); err != nil {
+			t.Fatal(err)
+		}
+
+		return b.Bytes()
+	}
+
+	out := NewDiffAction(fit.MustProfile(), nil).fitDiff("GARMIN/Settings/Settings.fit", build(1, 2, 3), build(1, 5, 3))
+	if len(out) != 1 || out[0].Element == nil || *out[0].Element != 1 || out[0].FieldNum != 1 || out[0].Before == out[0].After {
+		t.Fatalf("array diff = %+v", out)
+	}
+}
+
+func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
+	t.Parallel()
+
+	sess, d := actionFixture(t)
+	profile := fit.MustProfile()
+	store := &SnapshotStore{Dir: t.TempDir()}
+
+	view, err := NewReadAction(profile).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fields := undocumentedScalars(t, view, 2)
+	f, g := fields[0], fields[1]
+	apply := NewApplyAction(profile).RecordPlans(store)
+
+	first := applyChanges(t, apply, sess, Change{Mesg: "2", Field: f.field, Value: f.raw + 1}, Change{Mesg: "2", Field: g.field, Value: g.raw + 1})
+	second := applyChanges(t, apply, sess, Change{Mesg: "2", Field: f.field, Value: f.raw})
+	verify := NewVerifyAction(profile, store)
+
+	pending, err := verify.Run(t.Context(), sess)
+	if err != nil || len(pending.Plans) != 2 || !pending.Plans[0].Pending || pending.Plans[0].Changes[0].Status != StatusPending {
+		t.Fatalf("pending = %+v, error = %v", pending, err)
+	}
+
+	for _, p := range []string{first, second} {
+		if err := d.Delete(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res, err := verify.Run(t.Context(), sess)
+	if err != nil || len(res.Plans) != 2 {
+		t.Fatalf("verify = %+v, error = %v", res, err)
+	}
+
+	newest, oldest := res.Plans[0], res.Plans[1]
+	if newest.Path != second || newest.Pending || newest.Changes[0].Status != StatusApplied {
+		t.Fatalf("newest plan = %+v", newest)
+	}
+
+	if oldest.Changes[0].Status != StatusReplaced || oldest.Changes[1].Status != StatusNotApplied {
+		t.Fatalf("oldest plan statuses = %s, %s", oldest.Changes[0].Status, oldest.Changes[1].Status)
+	}
+}
+
+// applyChanges applies the changes and returns the queued file's path.
+func applyChanges(t *testing.T, apply *ApplyAction, sess *watchsession.Session, changes ...Change) string {
+	t.Helper()
+
+	res, err := apply.Run(t.Context(), sess, changes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return res.Path
+}
+
+func TestVerifyWithoutPlans(t *testing.T) {
+	t.Parallel()
+
+	sess, _ := actionFixture(t)
+
+	res, err := NewVerifyAction(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Run(t.Context(), sess)
+	if err != nil || len(res.Plans) != 0 || res.Note == "" {
+		t.Fatalf("verify = %+v, error = %v", res, err)
+	}
+}
+
+func TestFindRowsMatchesNamesValuesNotesAndOptions(t *testing.T) {
+	t.Parallel()
+
+	rows := []Row{
+		{Mesg: "deviceSettings", Field: "backlightMode", Value: "manual"},
+		{Mesg: "userProfile", Field: "weight", Units: "kg", Value: 80.5},
+		{Mesg: "mesg300", Field: "field4", Note: "Sleep mode start"},
+		{Mesg: "deviceSettings", Field: "timeMode", Options: []string{"hour12", "hour24"}},
+	}
+
+	for _, test := range []struct {
+		query string
+		want  int
+	}{
+		{query: "", want: 4},
+		{query: "BACKLIGHT", want: 1},
+		{query: "Manual", want: 1},
+		{query: "80.5", want: 1},
+		{query: "kg", want: 1},
+		{query: "sleep", want: 1},
+		{query: "hour24", want: 1},
+		{query: "devicesettings", want: 2},
+		{query: "nothing", want: 0},
+	} {
+		if got := FindRows(rows, test.query); len(got) != test.want {
+			t.Fatalf("FindRows(%q) = %d rows, want %d", test.query, len(got), test.want)
+		}
+	}
+}
+
+// sportsFIT builds a small FIT file with one message whose field 0 holds
+// value.
+func sportsFIT(t *testing.T, mesg uint16, value int) []byte {
+	t.Helper()
+
+	b := fit.NewBuilder(2100, true)
+	if err := b.Write(mesg, []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseUint8}}, map[uint8]any{0: value}); err != nil {
+		t.Fatal(err)
+	}
+
+	return b.Bytes()
+}
+
+func writeFixture(t *testing.T, root, watchPath string, data []byte) {
+	t.Helper()
+
+	name := filepath.Join(root, filepath.FromSlash(watchPath))
+	if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(name, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fieldsOf(diff *SnapshotDiff, file string) []FieldDiff {
+	var out []FieldDiff
+
+	for _, f := range diff.Fields {
+		if f.File == file {
+			out = append(out, f)
+		}
+	}
+
+	return out
+}

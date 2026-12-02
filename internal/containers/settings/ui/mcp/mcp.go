@@ -18,12 +18,24 @@ import (
 type Tools struct {
 	Manager     *watchsession.Manager
 	Profile     *fit.Profile
+	Snapshots   *settings.SnapshotStore
 	BindContext func(context.Context) (context.Context, context.CancelFunc)
 }
 
 type settingsIn struct {
 	IncludeUnknown bool   `json:"includeUnknown,omitempty" jsonschema:"also return undocumented fields (numbers only)"`
 	Message        string `json:"message,omitempty" jsonschema:"restrict to one message, e.g. deviceSettings or userProfile"`
+	Find           string `json:"find,omitempty" jsonschema:"return only rows whose message, field, value, units, note or option names contain this text, ignoring case; undocumented fields are searched too"`
+}
+
+type diffIn struct {
+	From string `json:"from,omitempty" jsonschema:"snapshot id to compare from; default the newest snapshot"`
+	To   string `json:"to,omitempty" jsonschema:"snapshot id to compare to, or watch; default watch, the watch now"`
+}
+
+type snapshotResult struct {
+	Snapshot *settings.Snapshot `json:"snapshot"`
+	Saved    []string           `json:"saved" jsonschema:"ids of all saved snapshots, newest first"`
 }
 
 type schemaIn struct {
@@ -77,15 +89,55 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 			return action.Plan(ctx, lease.Session(), in.Changes)
 		}
 
-		return action.Run(ctx, lease.Session(), in.Changes)
+		return action.RecordPlans(t.Snapshots).Run(ctx, lease.Session(), in.Changes)
+	}))
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "watch_settings_snapshot",
+		Description: "Save the watch's settings files (Settings.fit, activity profiles, app list, app settings) on the computer, to compare later with watch_settings_diff.",
+		Annotations: mcpx.ReadOnly("Save a settings snapshot", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ struct{}) (snapshotResult, error) {
+		snap, err := settings.NewSnapshotAction(t.Snapshots).Run(ctx, lease.Session())
+		if err != nil {
+			return snapshotResult{}, err
+		}
+
+		saved, err := t.Snapshots.Snapshots()
+		res := snapshotResult{Snapshot: snap, Saved: make([]string, 0, len(saved))}
+
+		for _, s := range saved {
+			res.Saved = append(res.Saved, s.ID)
+		}
+
+		return res, err
+	}))
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "watch_settings_diff",
+		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers.",
+		Annotations: mcpx.ReadOnly("Compare settings snapshots", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in diffIn) (*settings.SnapshotDiff, error) {
+		return settings.NewDiffAction(t.Profile, t.Snapshots).Run(ctx, lease.Session(), in.From, in.To)
+	}))
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "watch_settings_verify",
+		Description: "After the watch was unplugged and connected again, check whether it took the settings changes queued by watch_set_settings.",
+		Annotations: mcpx.ReadOnly("Check applied settings", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ struct{}) (*settings.VerifyResult, error) {
+		return settings.NewVerifyAction(t.Profile, t.Snapshots).Run(ctx, lease.Session())
 	}))
 }
 
 func filterRows(rows []settings.Row, in settingsIn) []settings.Row {
+	if in.Find != "" {
+		rows = settings.FindRows(rows, in.Find)
+	}
+
 	out := make([]settings.Row, 0, len(rows))
 
 	for _, r := range rows {
-		if !in.IncludeUnknown && !r.Known && r.Note == "" {
+		if in.Find == "" && !in.IncludeUnknown && !r.Known && r.Note == "" {
 			continue
 		}
 

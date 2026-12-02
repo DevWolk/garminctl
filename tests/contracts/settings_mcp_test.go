@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,6 +18,10 @@ const (
 	settingsSchemaTool = "watch_settings_schema"
 	settingsApplyTool  = "watch_set_settings"
 	settingsMessage    = "deviceSettings"
+	settingsSnapTool   = "watch_settings_snapshot"
+	settingsDiffTool   = "watch_settings_diff"
+	settingsVerifyTool = "watch_settings_verify"
+	settingsChangesKey = "changes"
 )
 
 func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
@@ -33,7 +38,7 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		{name: "message case", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "DEVICESETTINGS"}, hash: "498f1e8b975f4ae9496188a40a34a7088467f1458d55572cea4faf2a9717d516"},
 		{name: "settings schema", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "fcf4dbf35ce94bca4aae499a365b1448705bf7708fd1781872c280bece33d032"},
 		{name: "schema error", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: contractMissing}, hash: "deb119063faeefac3af4d5f9a51c291777de3a271f056c37c4f577b2e1518eb4"},
-		{name: "empty apply", tool: settingsApplyTool, args: map[string]any{"changes": []any{}}, hash: "24a17f542817b9155900f527cac1f51d544818b179d03c77f195469f6a448fc8"},
+		{name: "empty apply", tool: settingsApplyTool, args: map[string]any{settingsChangesKey: []any{}}, hash: "24a17f542817b9155900f527cac1f51d544818b179d03c77f195469f6a448fc8"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: test.args})
@@ -46,9 +51,12 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 
 	schemas := map[string]string{
-		settingsReadTool:   "e746301cea849ea243ec563b1e207b13a6981544120d32e1e52f373705f24a2b",
+		settingsReadTool:   "535fd2db1a499e404cdd1760867e86b7028f1ff25cc71e655586bd32e1890fa6",
 		settingsSchemaTool: "899386e1fb7892873a91c03e84268a5fd489f0bd2a97474a44df676a32e4c3c3",
 		settingsApplyTool:  "fc3b38aae2138dea9d521949357630b60b20466a5d9206715c85307e85d7e499",
+		settingsSnapTool:   "c21756b4d0e35083d8ed345f46e4e7979784b73ffb43e077725467585edd26ed",
+		settingsDiffTool:   "c7b19c8251eca88c71b4e92a85f43ace5570722e3c4be46a606d3b87c1346554",
+		settingsVerifyTool: "d889e156303a25130f129f843ed2da3cca8869f456f1567c6c477188c60aa781",
 	}
 
 	tools, err := client.ListTools(t.Context(), nil)
@@ -57,7 +65,7 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 
 	for _, tool := range tools.Tools {
-		if tool.Name == settingsReadTool || tool.Name == settingsSchemaTool || tool.Name == settingsApplyTool {
+		if _, ok := schemas[tool.Name]; ok {
 			t.Run(tool.Name+" schema", func(t *testing.T) { t.Parallel(); testdump.CheckJSON(t, tool, schemas[tool.Name]) })
 		}
 	}
@@ -73,7 +81,7 @@ func TestSettingsMCPApplyContract(t *testing.T) { //nolint:paralleltest // the p
 	client := newMCPContractClientForRoot(t, root)
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: settingsApplyTool, Arguments: map[string]any{
-		"changes": []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
+		settingsChangesKey: []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
 	}})
 	if err != nil || result.IsError {
 		t.Fatalf("apply result=%+v error=%v", result, err)
@@ -100,8 +108,8 @@ func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest //
 	client := newMCPContractClientForRoot(t, root)
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: settingsApplyTool, Arguments: map[string]any{
-		"changes": []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
-		"dryRun":  true,
+		settingsChangesKey: []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
+		"dryRun":           true,
 	}})
 	if err != nil || result.IsError {
 		t.Fatalf("dry run result=%+v error=%v", result, err)
@@ -125,5 +133,88 @@ func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest //
 	entries, err := os.ReadDir(newFiles)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("dry run left %d files in NewFiles, error=%v", len(entries), err)
+	}
+}
+
+func TestSettingsMCPSnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	root := testdump.Root(t)
+	if err := os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	isolateContractAccount(t)
+	client := newMCPContractClientForRoot(t, root)
+
+	var snap struct {
+		Snapshot struct {
+			ID string `json:"id"`
+		} `json:"snapshot"`
+		Saved []string `json:"saved"`
+	}
+
+	callSettingsTool(t, client, settingsSnapTool, map[string]any{}, &snap)
+
+	if snap.Snapshot.ID == "" || len(snap.Saved) == 0 || snap.Saved[0] != snap.Snapshot.ID {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+
+	var diff struct {
+		From  string `json:"from"`
+		To    string `json:"to"`
+		Files []any  `json:"files"`
+	}
+
+	callSettingsTool(t, client, settingsDiffTool, map[string]any{}, &diff)
+
+	if diff.From != snap.Snapshot.ID || diff.To != "watch" || len(diff.Files) != 0 {
+		t.Fatalf("diff = %+v", diff)
+	}
+
+	callSettingsTool(t, client, settingsApplyTool, map[string]any{settingsChangesKey: []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}}}, nil)
+
+	var verify struct {
+		Plans []struct {
+			Pending bool `json:"pending"`
+		} `json:"plans"`
+	}
+
+	callSettingsTool(t, client, settingsVerifyTool, map[string]any{}, &verify)
+
+	if len(verify.Plans) == 0 || !verify.Plans[0].Pending {
+		t.Fatalf("verify = %+v", verify)
+	}
+
+	var found struct {
+		Rows []struct {
+			Field string `json:"field"`
+		} `json:"rows"`
+	}
+
+	callSettingsTool(t, client, settingsReadTool, map[string]any{"find": "BACKLIGHT"}, &found)
+
+	if len(found.Rows) == 0 || !strings.Contains(strings.ToLower(found.Rows[0].Field), "backlight") {
+		t.Fatalf("find rows = %+v", found.Rows)
+	}
+}
+
+func callSettingsTool(t *testing.T, client *mcp.ClientSession, tool string, args map[string]any, out any) {
+	t.Helper()
+
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	if err != nil || result.IsError {
+		t.Fatalf("%s result=%+v error=%v", tool, result, err)
+	}
+
+	if out == nil {
+		return
+	}
+
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := json.Unmarshal(data, out); err != nil {
+		t.Fatalf("%s content=%s error=%v", tool, data, err)
 	}
 }

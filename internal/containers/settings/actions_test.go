@@ -114,12 +114,11 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	current, other := undocumentedScalar(t, view)
-	field := strconv.Itoa(int(current.FieldNum))
+	current := undocumentedScalars(t, view, 1)[0]
 
 	result, err := NewApplyAction(profile).Plan(t.Context(), sess, []Change{
-		{Mesg: "2", Field: field, Value: current.Raw},
-		{Mesg: "2", Field: field, Value: other},
+		{Mesg: "2", Field: current.field, Value: current.raw},
+		{Mesg: "2", Field: current.field, Value: current.raw + 1},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -143,11 +142,19 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 	}
 }
 
-// undocumentedScalar returns an undocumented deviceSettings field with an
-// integer value, which a change addresses by number and sends unscaled, and a
-// different value that fits the same byte.
-func undocumentedScalar(t *testing.T, view *View) (Row, int64) {
+// scalarField is an undocumented deviceSettings field with an integer value,
+// which a change addresses by number and sends unscaled.
+type scalarField struct {
+	field string
+	raw   int64
+}
+
+// undocumentedScalars returns n undocumented deviceSettings fields whose raw
+// value is an integer below 200, so raw+1 fits the same byte.
+func undocumentedScalars(t *testing.T, view *View, n int) []scalarField {
 	t.Helper()
+
+	var out []scalarField
 
 	for _, r := range view.Rows() {
 		raw, ok := r.Raw.(int64)
@@ -161,12 +168,15 @@ func undocumentedScalar(t *testing.T, view *View) (Row, int64) {
 			continue
 		}
 
-		return Row{MesgNum: r.MesgNum, FieldNum: r.FieldNum, Raw: raw}, raw + 1
+		out = append(out, scalarField{field: strconv.Itoa(int(r.FieldNum)), raw: raw})
+		if len(out) == n {
+			return out
+		}
 	}
 
-	t.Fatal("fixture has no undocumented integer deviceSettings field")
+	t.Fatalf("fixture has fewer than %d undocumented integer deviceSettings fields", n)
 
-	return Row{}, 0
+	return nil
 }
 
 func TestSameRawMatchesOnlyEqualIntegers(t *testing.T) {
