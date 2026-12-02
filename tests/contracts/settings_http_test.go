@@ -1,7 +1,9 @@
 package contracts
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -86,4 +88,38 @@ func TestSettingsHTTPApplyContract(t *testing.T) { //nolint:paralleltest // the 
 
 	data = testdump.NormalizePendingPath(t, data)
 	testdump.CheckDigest(t, data, "afae0508b7947308164da7f5c7881277a79434bc50897f0f1a4821ecf0a5a7b8")
+}
+
+func TestSettingsHTTPSnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	ts, _ := newSettingsContractServer(t)
+
+	for _, step := range []struct{ method, path, want string }{
+		{method: http.MethodPost, path: "/api/settings/snapshots", want: `"files":[`},
+		{method: http.MethodGet, path: "/api/settings/snapshots", want: `"snapshots":[{`},
+		{method: http.MethodGet, path: "/api/settings/diff", want: `"to":"watch","files":[]`},
+		{method: http.MethodGet, path: "/api/settings/verify", want: `"plans":[`},
+		{method: http.MethodGet, path: "/api/settings?find=BACKLIGHT", want: `"field":"backlight`},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), step.method, ts.URL+step.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		var compact bytes.Buffer
+		if err == nil {
+			err = json.Compact(&compact, data)
+		}
+
+		if err != nil || resp.StatusCode != http.StatusOK || !strings.Contains(compact.String(), step.want) {
+			t.Fatalf("%s %s status=%d body=%.300s error=%v", step.method, step.path, resp.StatusCode, data, err)
+		}
+	}
 }

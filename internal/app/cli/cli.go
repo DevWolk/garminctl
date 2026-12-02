@@ -41,8 +41,11 @@ Commands:
   hidden [-write-test] PATH       list hidden files through the Windows MTP bridge
   mtp OPCODE [PARAM...]           read a raw PTP operation through the Windows MTP bridge
   decode PATH                     decode any FIT file on the watch
-  settings [-all]                 show watch settings; -all includes undocumented fields
-  settings set M.F=V [...]        change settings, e.g. deviceSettings.backlightMode=manual
+  settings [-all] [-find TEXT]    show watch settings; -all includes undocumented fields
+  settings set [-dry-run] M.F=V   change settings, e.g. deviceSettings.backlightMode=manual
+  settings verify                 check that the watch took the changes after unplugging
+  settings snapshot | snapshots   save the settings files on the computer, or list the saved ones
+  settings diff [FROM [TO]]       compare snapshots, or the newest snapshot with the watch
   apps                            list apps, watch faces, glances and activities
   app-settings APP                show a Connect IQ app's settings (name or file id)
   app-settings set APP K=V [...]  change Connect IQ app settings (V may be an option label)

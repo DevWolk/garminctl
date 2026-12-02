@@ -26,8 +26,8 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "settings JSON", cmd: appsSettingsCommand, args: []string{testdump.AppRef}, json: true, hash: "2de1d2dc716317dd1f3a299950d9e8bad2669b601eee4545c31aed4515599e46"},
 		{name: "schema text", cmd: "app-schema", args: []string{testdump.AppRef}, hash: "04b9f959168e9a8bc588e9222f4afc7ce03c0028da84b3269e96fa65b9e51b10"},
 		{name: "schema JSON", cmd: "app-schema", args: []string{testdump.AppRef}, json: true, hash: "467b5594597f3a3735e58a62c1dc56e7cb7e6239653be452c29e6b8aab9f96eb"},
-		{name: "set text", cmd: appsSettingsCommand, args: []string{"set", testdump.AppRef, "Mode=Night"}, hash: "f853dbbc140fb9a782101b688619c195a208cd0e3b0055f604ae697c248d8cee"},
-		{name: "set JSON", cmd: appsSettingsCommand, args: []string{"set", testdump.AppRef, "Mode=Night"}, json: true, hash: "808f85081e709c00494a3dde9c1d23196770e5a2b11ae047018d0d6a465942e6"},
+		{name: "set text", cmd: appsSettingsCommand, args: []string{setSubcommand, testdump.AppRef, "Mode=Night"}, hash: "f853dbbc140fb9a782101b688619c195a208cd0e3b0055f604ae697c248d8cee"},
+		{name: "set JSON", cmd: appsSettingsCommand, args: []string{setSubcommand, testdump.AppRef, "Mode=Night"}, json: true, hash: "808f85081e709c00494a3dde9c1d23196770e5a2b11ae047018d0d6a465942e6"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dev, root := testdump.Apps(t)

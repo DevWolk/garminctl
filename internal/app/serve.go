@@ -17,6 +17,7 @@ import (
 	healthmcp "github.com/DevWolk/garminctl/internal/containers/health/ui/mcp"
 	musichttp "github.com/DevWolk/garminctl/internal/containers/music/ui/http"
 	musicmcp "github.com/DevWolk/garminctl/internal/containers/music/ui/mcp"
+	"github.com/DevWolk/garminctl/internal/containers/settings"
 	settingshttp "github.com/DevWolk/garminctl/internal/containers/settings/ui/http"
 	settingsmcp "github.com/DevWolk/garminctl/internal/containers/settings/ui/mcp"
 	storehttp "github.com/DevWolk/garminctl/internal/containers/store/ui/http"
@@ -85,7 +86,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account)},
 			&workoutshttp.Handler{Manager: runtime.Manager(), Client: account, DeliveryFor: WorkoutDelivery(runtime, account)},
 			&musichttp.Handler{Manager: runtime.Manager()},
-			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
+			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore()},
 			&watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
 			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
 			&storehttp.Handler{Manager: runtime.Manager(), Registry: StoreRegistry},
@@ -120,7 +121,7 @@ func mcpTools(runtime *process.Runtime, account *gc.Client) []mcpx.ToolRegistrar
 }
 
 func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
-	return &settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), BindContext: runtime.RequestContext}
+	return &settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore(), BindContext: runtime.RequestContext}
 }
 
 func watchTools(runtime *process.Runtime) *watchmcp.Tools {

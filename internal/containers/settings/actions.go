@@ -27,10 +27,20 @@ func (a *ReadAction) Run(ctx context.Context, sess *watchsession.Session) (*View
 }
 
 // ApplyAction resolves edits and queues one new FIT file per invocation.
-type ApplyAction struct{ profile *fit.Profile }
+type ApplyAction struct {
+	profile *fit.Profile
+	plans   *SnapshotStore
+}
 
 // NewApplyAction uses the supplied FIT profile for explicit edits.
 func NewApplyAction(profile *fit.Profile) *ApplyAction { return &ApplyAction{profile: profile} }
+
+// RecordPlans makes Run record each applied plan in the store, for
+// VerifyAction to check after the watch applies it. A nil store records none.
+func (a *ApplyAction) RecordPlans(store *SnapshotStore) *ApplyAction {
+	a.plans = store
+	return a
+}
 
 // SchemaAction describes one message through the supplied FIT profile.
 type SchemaAction struct{ profile *fit.Profile }
@@ -40,6 +50,16 @@ func NewSchemaAction(profile *fit.Profile) *SchemaAction { return &SchemaAction{
 
 // Run writes a settings-change file to GARMIN/NewFiles.
 func (a *ApplyAction) Run(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
+	return a.run(ctx, sess, changes, false)
+}
+
+// Plan resolves and encodes the changes as Run does and returns the same
+// result, but writes nothing to the watch.
+func (a *ApplyAction) Plan(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
+	return a.run(ctx, sess, changes, true)
+}
+
+func (a *ApplyAction) run(ctx context.Context, sess *watchsession.Session, changes []Change, dryRun bool) (*ApplyResult, error) {
 	if len(changes) == 0 {
 		return nil, errors.New("no changes given")
 	}
@@ -74,6 +94,11 @@ func (a *ApplyAction) Run(ctx context.Context, sess *watchsession.Session, chang
 		return nil, err
 	}
 
+	if dryRun {
+		note := "Dry run: nothing was written to the watch." + managedWarning(resolved)
+		return &ApplyResult{DryRun: true, Bytes: len(data), Changes: resolved, Note: note}, nil
+	}
+
 	name := fmt.Sprintf("%s/%s.FIT", PathNewFiles, watchsession.NewFileID())
 	if err := sess.WriteFile(ctx, name, data); err != nil {
 		return nil, fmt.Errorf("write %s: %w", name, err)
@@ -81,8 +106,20 @@ func (a *ApplyAction) Run(ctx context.Context, sess *watchsession.Session, chang
 
 	sess.Invalidate(PathSettings)
 
-	note := "Disconnect the watch to apply the settings."
+	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
 
+	if a.plans != nil {
+		if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
+			note += " The change could not be recorded for a later check: " + err.Error()
+		}
+	}
+
+	return &ApplyResult{Path: name, Bytes: len(data), Changes: resolved, Note: note}, nil
+}
+
+// managedWarning names the changed fields that a Garmin Connect sync may
+// overwrite, as a sentence to append to a note, or "" when there are none.
+func managedWarning(resolved []ResolvedChange) string {
 	var managed []string
 
 	for _, rc := range resolved {
@@ -91,11 +128,11 @@ func (a *ApplyAction) Run(ctx context.Context, sess *watchsession.Session, chang
 		}
 	}
 
-	if len(managed) > 0 {
-		note += " Warning: Garmin Connect may overwrite " + strings.Join(managed, ", ") + " during sync. Set the same values in Garmin Connect to keep them."
+	if len(managed) == 0 {
+		return ""
 	}
 
-	return &ApplyResult{Path: name, Bytes: len(data), Changes: resolved, Note: note}, nil
+	return " Warning: Garmin Connect may overwrite " + strings.Join(managed, ", ") + " during sync. Set the same values in Garmin Connect to keep them."
 }
 
 // Run lists the documented fields of a message.

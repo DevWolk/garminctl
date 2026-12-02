@@ -21,7 +21,8 @@ const instructions = `Manage a Garmin watch over USB and access Garmin Connect a
 
 Use watch_settings_schema before changing watch settings. Address fields by message and field name
 (deviceSettings.backlightMode) or number. watch_set_settings queues changes for the next USB disconnect;
-tell the user to unplug the watch. App settings use watch_app_settings and watch_set_app_settings,
+tell the user to unplug the watch, and after they reconnect it check with watch_settings_verify.
+watch_settings_snapshot and watch_settings_diff show what a sync, update or change on the watch altered. App settings use watch_app_settings and watch_set_app_settings,
 which save directly to the watch.
 Use cloud_set_settings for fields marked managedByConnect so future Connect syncs use the same values.
 Sign in through the web UI or "garminctl cloud login"; never ask for a password in this conversation.

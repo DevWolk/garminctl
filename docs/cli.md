@@ -136,8 +136,12 @@ garminctl backup ./watch-backup
 ## Settings and apps
 
 ```text
-settings [-all]                 Show watch settings; -all includes undocumented fields.
-settings set M.F=V [...]        Queue watch settings changes.
+settings [-all] [-find TEXT]    Show watch settings; -all includes undocumented fields.
+settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only shows them.
+settings verify                 Check that the watch took the queued changes.
+settings snapshot               Save the watch's settings files on the computer.
+settings snapshots              List the saved snapshots.
+settings diff [FROM [TO]]       Compare two snapshots, or a snapshot with the watch.
 apps                            List installed apps, watch faces, glances and activities.
 app-settings APP                Read a Connect IQ app's settings.
 app-settings set APP K=V [...]  Change app settings; option labels are accepted.
@@ -161,6 +165,31 @@ accepted too:
 garminctl settings set deviceSettings.backlightMode=manual
 garminctl settings set 'hrZone[5].highBpm=180' 'deviceSettings.104[4]=8'
 ```
+
+The output shows each change with the watch's current value and marks values
+the watch already has. `-dry-run` shows the same list without writing
+anything.
+
+`-find TEXT` shows only the rows whose message, field, value, units, note or
+option names contain the text, ignoring case, and searches undocumented
+fields too.
+
+After you unplug the watch and connect it again, `settings verify` reports for
+each recorded change whether the watch took it. A change is `pending` while its
+file is still in `GARMIN/NewFiles`, `not applied` when the watch has another
+value, and `replaced` when a later change set the same field.
+
+### Settings snapshots
+
+`settings snapshot` saves `Settings.fit`, the activity profiles in
+`GARMIN/Sports`, the app list `OUT.BIN` and the Connect IQ app settings
+(`.SET`) as they are on the watch. `settings diff` compares two snapshots by
+ID, or by default the newest snapshot with the watch now. It lists the changed
+files and, inside FIT files, every added, removed or changed value with its
+message, index and field numbers beside the names. Use it after a watch
+software update, a Garmin Connect sync or a change made on the watch itself.
+Where the snapshots are kept is described in
+[where garminctl keeps its data](desktop.md#settings-snapshots-and-applied-changes).
 
 ### Apps
 

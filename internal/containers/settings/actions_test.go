@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -97,6 +98,109 @@ func TestApplyPreservesRequiredXMLAndExistingNewFiles(t *testing.T) {
 			result, err := NewApplyAction(fit.MustProfile()).Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})
 			if result != nil || !errors.Is(err, device.ErrNotFound) {
 				t.Fatalf("missing %s changed policy: result=%+v error=%v", test.missing, result, err)
+			}
+		})
+	}
+}
+
+func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
+	t.Parallel()
+
+	sess, d := actionFixture(t)
+	profile := fit.MustProfile()
+
+	view, err := NewReadAction(profile).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	current := undocumentedScalars(t, view, 1)[0]
+
+	result, err := NewApplyAction(profile).Plan(t.Context(), sess, []Change{
+		{Mesg: "2", Field: current.field, Value: current.raw},
+		{Mesg: "2", Field: current.field, Value: current.raw + 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !result.DryRun || result.Path != "" || result.Bytes == 0 || len(result.Changes) != 2 {
+		t.Fatalf("plan result = %+v", result)
+	}
+
+	if !result.Changes[0].AlreadySet || result.Changes[1].AlreadySet {
+		t.Fatalf("alreadySet = %v, %v; want true, false", result.Changes[0].AlreadySet, result.Changes[1].AlreadySet)
+	}
+
+	entries, err := d.List(t.Context(), PathNewFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(entries) != 0 {
+		t.Fatalf("dry run wrote %d files to %s", len(entries), PathNewFiles)
+	}
+}
+
+// scalarField is an undocumented deviceSettings field with an integer value,
+// which a change addresses by number and sends unscaled.
+type scalarField struct {
+	field string
+	raw   int64
+}
+
+// undocumentedScalars returns n undocumented deviceSettings fields whose raw
+// value is an integer below 200, so raw+1 fits the same byte.
+func undocumentedScalars(t *testing.T, view *View, n int) []scalarField {
+	t.Helper()
+
+	var out []scalarField
+
+	for _, r := range view.Rows() {
+		raw, ok := r.Raw.(int64)
+		if !ok {
+			if u, isUint := r.Raw.(uint64); isUint && u < 200 {
+				raw, ok = int64(u), true
+			}
+		}
+
+		if r.MesgNum != 2 || r.Known || !ok || raw < 0 || raw >= 200 {
+			continue
+		}
+
+		out = append(out, scalarField{field: strconv.Itoa(int(r.FieldNum)), raw: raw})
+		if len(out) == n {
+			return out
+		}
+	}
+
+	t.Fatalf("fixture has fewer than %d undocumented integer deviceSettings fields", n)
+
+	return nil
+}
+
+func TestSameRawMatchesOnlyEqualIntegers(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		prev any
+		raw  int64
+		want bool
+	}{
+		{name: "signed", prev: int64(-3), raw: -3, want: true},
+		{name: "unsigned", prev: uint64(7), raw: 7, want: true},
+		{name: "different", prev: uint64(7), raw: 8},
+		{name: "invalid", prev: nil, raw: 0},
+		{name: "float", prev: 7.0, raw: 7},
+		{name: "string", prev: "7", raw: 7},
+		{name: "array", prev: []any{uint64(7)}, raw: 7},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := sameRaw(test.prev, test.raw); got != test.want {
+				t.Fatalf("sameRaw(%v, %d) = %v; want %v", test.prev, test.raw, got, test.want)
 			}
 		})
 	}
