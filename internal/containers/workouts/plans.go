@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
 // PlansAction reads and changes Garmin Connect training plans. Plans are
@@ -66,7 +68,7 @@ func (a PlansAction) Schedule(ctx context.Context, planID int64, date string) (a
 	}
 
 	var raw any
-	if err := a.Client.GetJSON(ctx, fmt.Sprintf("%s/schedule/%d?startDate=%s", plansPath, planID, date), &raw); err != nil {
+	if err := a.Client.GetJSON(gc.WithoutRetry(ctx), fmt.Sprintf("%s/schedule/%d?startDate=%s", plansPath, planID, date), &raw); err != nil {
 		return nil, err
 	}
 

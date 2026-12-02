@@ -1,0 +1,473 @@
+package health
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+)
+
+const (
+	dayOne     = "2000-01-01"
+	dayTwo     = "2000-01-02"
+	runningKey = "running"
+)
+
+type sentRequest struct {
+	Method string
+	Path   string
+	Query  string
+	Header http.Header
+	Body   string
+}
+
+// connectAccess returns fixture account access that records every request.
+func connectAccess(t *testing.T, mode string, override func(*http.Request) *http.Response) (AccountAccess, *[]sentRequest) {
+	t.Helper()
+
+	client := testdump.HealthClient(t, mode)
+	delegate := client.HTTP.Transport
+	sent := &[]sentRequest{}
+
+	client.HTTP.Transport = weightTransport(func(req *http.Request) (*http.Response, error) {
+		var body []byte
+
+		if req.Body != nil {
+			b, err := io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+
+			body = b
+			req.Body = io.NopCloser(strings.NewReader(string(b)))
+		}
+
+		*sent = append(*sent, sentRequest{req.Method, req.URL.Path, req.URL.RawQuery, req.Header.Clone(), string(body)})
+
+		if override != nil {
+			if resp := override(req); resp != nil {
+				return resp, nil
+			}
+		}
+
+		return delegate.RoundTrip(req)
+	})
+
+	access := AccountAccess{
+		Client:      client,
+		DisplayName: func(context.Context) (string, error) { return "fixture-health", nil },
+		ProfileID:   client.ProfileID,
+	}
+
+	return access, sent
+}
+
+func lastSent(t *testing.T, sent *[]sentRequest, method, prefix string) sentRequest {
+	t.Helper()
+
+	for _, r := range slices.Backward(*sent) {
+		if r.Method == method && strings.HasPrefix(r.Path, prefix) {
+			return r
+		}
+	}
+
+	t.Fatalf("no %s %s request among %d", method, prefix, len(*sent))
+
+	return sentRequest{}
+}
+
+func TestConnectActivitiesQuery(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	list, err := (ConnectActivitiesAction{Access: access}).Run(t.Context(), ConnectQuery{Limit: 500, From: dayOne, To: dayTwo, Type: runningKey, Search: "Fixture Run"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(list) != 2 || list[0].ID != 1001 || list[0].Type != "strength_training" || list[1].DistanceM != 5000 {
+		t.Fatalf("list = %+v", list)
+	}
+
+	q := lastSent(t, sent, http.MethodGet, "/activitylist-service/").Query
+	for _, want := range []string{"limit=100", "start=0", "startDate=2000-01-01", "endDate=2000-01-02", "activityType=running", "search=Fixture+Run"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("query %q lacks %q", q, want)
+		}
+	}
+
+	if _, err := (ConnectActivitiesAction{Access: access}).Run(t.Context(), ConnectQuery{From: "01.01.2000"}); err == nil {
+		t.Fatal("a bad date was accepted")
+	}
+}
+
+func TestConnectActivityDetail(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", nil)
+
+	d, err := (ConnectActivityAction{Access: access}).Run(t.Context(), 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if d.RPE != 7 || d.Feel != "strong" || d.TrainingLoad != 35.5 || d.EffectLabel != "BASE" || len(d.Errors) != 0 {
+		t.Fatalf("detail = %+v", d)
+	}
+
+	if len(d.Laps) != 1 || len(d.HRZones) != 2 || d.Weather == nil || d.Weather.Description != "Cloudy" {
+		t.Fatalf("parts = %+v %+v %+v", d.Laps, d.HRZones, d.Weather)
+	}
+
+	wantSets := []ExerciseSet{
+		{Type: "ACTIVE", Category: "BENCH_PRESS", Exercise: "BARBELL_BENCH_PRESS", Reps: 10, WeightKg: 40, DurationSec: 45},
+		{Type: "REST", DurationSec: 90},
+	}
+	if !slices.Equal(d.Sets, wantSets) {
+		t.Fatalf("sets = %+v", d.Sets)
+	}
+
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(b), "latitude") || strings.Contains(string(b), "1.5") {
+		t.Fatalf("detail carries a location: %s", b)
+	}
+}
+
+func TestConnectActivityNamesFailedParts(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
+		if strings.HasSuffix(req.URL.Path, "/weather") {
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("down")), Request: req}
+		}
+
+		return nil
+	})
+
+	d, err := (ConnectActivityAction{Access: access}).Run(t.Context(), 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if d.Weather != nil || len(d.Errors) != 1 || !strings.HasPrefix(d.Errors[0], "weather: ") {
+		t.Fatalf("weather = %+v, errors = %v", d.Weather, d.Errors)
+	}
+}
+
+func TestUpdateActivitySendsOnlyChangedFields(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+	name, rpe := "Renamed", 8
+
+	if _, err := (UpdateActivityAction{Access: access}).Run(t.Context(), 1001, ActivityChange{Name: &name, Type: runningKey, RPE: &rpe, Feel: "Weak"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var body map[string]any
+	if err := json.Unmarshal([]byte(lastSent(t, sent, http.MethodPut, "/activity-service/activity/1001").Body), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(body) != 4 || body["activityName"] != "Renamed" || body["activityId"] != float64(1001) {
+		t.Fatalf("body = %v", body)
+	}
+
+	summary, _ := body["summaryDTO"].(map[string]any)
+	if len(summary) != 2 || summary["directWorkoutRpe"] != float64(80) || summary["directWorkoutFeel"] != float64(25) {
+		t.Fatalf("summaryDTO = %v", summary)
+	}
+
+	typ, _ := body["activityTypeDTO"].(map[string]any)
+	if typ["typeId"] != float64(1) || typ["typeKey"] != runningKey {
+		t.Fatalf("activityTypeDTO = %v", typ)
+	}
+
+	bad := 11
+	for _, ch := range []ActivityChange{{}, {RPE: &bad}, {Feel: "tired"}, {Type: "no_such_type"}} {
+		if _, err := (UpdateActivityAction{Access: access}).Run(t.Context(), 1001, ch); err == nil {
+			t.Errorf("change %+v was accepted", ch)
+		}
+	}
+}
+
+func TestSetExercisesBody(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	sets := []SetSpec{{Category: "bench_press", Exercise: "barbell_bench_press", Reps: 8, WeightKg: 42.5}, {Type: "rest", DurationSec: 90}, {Reps: 12}}
+	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, sets); err != nil {
+		t.Fatal(err)
+	}
+
+	testdump.CheckDigest(t, []byte(lastSent(t, sent, http.MethodPut, "/activity-service/activity/1001/exerciseSets").Body), "cadfde599dd7d00fdf2e7ab750519610edcaf4290c22b29da94225b2fa730b2c")
+
+	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, []SetSpec{{Type: "warmup"}}); err == nil {
+		t.Fatal("an unknown set type was accepted")
+	}
+}
+
+func TestDeleteActivityReadsBeforeDeleting(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	act, err := (DeleteActivityAction{Access: access}).Run(t.Context(), 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if act.Name != "Fixture Strength" {
+		t.Fatalf("deleted = %+v", act)
+	}
+
+	lastSent(t, sent, http.MethodDelete, "/activity-service/activity/1001")
+}
+
+func TestImportChecksFormatAndHeaders(t *testing.T) {
+	t.Parallel()
+
+	duplicate := false
+	access, sent := connectAccess(t, "", func(req *http.Request) *http.Response {
+		if duplicate && strings.HasPrefix(req.URL.Path, "/upload-service/") {
+			return &http.Response{StatusCode: http.StatusConflict, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}
+		}
+
+		return nil
+	})
+
+	gpx := []byte(`<?xml version="1.0"?><gpx version="1.1"><trk><name>t</name></trk></gpx>`)
+
+	got, err := (ImportAction{Access: access}).Run(t.Context(), `C:\tracks\ride.GPX`, gpx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Format != "gpx" || len(got.Activities) != 1 || got.Activities[0] != 1002 {
+		t.Fatalf("imported = %+v", got)
+	}
+
+	r := lastSent(t, sent, http.MethodPost, "/upload-service/upload/gpx")
+	if r.Header.Get("NK") != "NT" || r.Header.Get("Origin") == "" || !strings.Contains(r.Body, `filename="ride.GPX"`) {
+		t.Fatalf("upload headers %v, body %q", r.Header, r.Body[:min(len(r.Body), 200)])
+	}
+
+	duplicate = true
+
+	got, err = (ImportAction{Access: access}).Run(t.Context(), "ride.gpx", gpx)
+	if err != nil || !got.Duplicate {
+		t.Fatalf("duplicate = %+v, %v", got, err)
+	}
+
+	for name, data := range map[string][]byte{"ride.fit": gpx, "ride.tcx": gpx, "ride.kml": gpx, "ride.gpx": nil} {
+		if _, err := (ImportAction{Access: access}).Run(t.Context(), name, data); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestDayAddsWellness(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", nil)
+
+	d, err := (DayAction{Access: access}).Run(t.Context(), dayTwo)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := &DayDetail{
+		SpO2:        &SpO2{Average: 95, Lowest: 89, Latest: 96, Sleep: 94, Hourly: Series{{946771200000, 95}, {946774800000, 94}}},
+		Respiration: &Respiration{Lowest: 11, Highest: 19, Waking: 15, Sleep: 13, Values: Series{{946771200000, 14}, {946771440000, 15}}},
+		Steps:       Series{{946800000000, 120}, {946800900000, 0}},
+		Hydration:   &Hydration{Date: dayTwo, ML: 750, GoalML: 2000},
+	}
+
+	got := &DayDetail{SpO2: d.SpO2, Respiration: d.Respiration, Steps: d.Steps, Hydration: d.Hydration, Errors: d.Errors}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("wellness = %+v, want %+v", got, want)
+	}
+
+	access, _ = connectAccess(t, "empty", nil)
+
+	d, err = (DayAction{Access: access}).Run(t.Context(), dayTwo)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if d.SpO2 != nil || d.Respiration != nil || d.Steps != nil || d.Hydration != nil {
+		t.Fatalf("empty day = %+v", d)
+	}
+}
+
+func TestLogHydration(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+	now := time.Date(2000, time.January, 2, 9, 30, 0, 0, time.Local)
+
+	h, err := (LogHydrationAction{Access: access}).Run(t.Context(), 250, dayOne, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if h.ML != 750 || h.Date != dayOne {
+		t.Fatalf("hydration = %+v", h)
+	}
+
+	testdump.CheckDigest(t, []byte(lastSent(t, sent, http.MethodPut, "/usersummary-service/usersummary/hydration/log").Body), "869c6b4a32c8e13ff3b7b587ddb59cd6b745c603c39f4c675559f98511d021cd")
+
+	for _, ml := range []float64{0, 5001, -6000} {
+		if _, err := (LogHydrationAction{Access: access}).Run(t.Context(), ml, "", now); err == nil {
+			t.Errorf("%g ml was accepted", ml)
+		}
+	}
+
+	noProfile, _ := connectAccess(t, "missing profile", nil)
+	if _, err := (LogHydrationAction{Access: noProfile}).Run(t.Context(), 250, "", now); err == nil {
+		t.Fatal("logged without a profile id")
+	}
+}
+
+func TestDeleteWeighIn(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	w, err := (DeleteWeighInAction{Access: access}).Run(t.Context(), dayTwo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if w.ID != 5001 || w.Kg != 71.25 || w.Time != "12:00" {
+		t.Fatalf("weigh-in = %+v", w)
+	}
+
+	lastSent(t, sent, http.MethodDelete, "/weight-service/weight/2000-01-02/byversion/5001")
+
+	if _, _, err := (DeleteWeighInAction{Access: access}).Preview(t.Context(), dayTwo, 9); err == nil {
+		t.Fatal("an unknown id was accepted")
+	}
+
+	empty, _ := connectAccess(t, "empty", nil)
+	if _, _, err := (DeleteWeighInAction{Access: empty}).Preview(t.Context(), dayTwo, 0); err == nil {
+		t.Fatal("a day without entries was accepted")
+	}
+}
+
+func TestGoalsSendHeaderAndDropAccountFields(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	goals, err := (GoalsAction{Access: access}).Run(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, _ := json.Marshal(goals)
+	if len(goals) != 1 || strings.Contains(string(b), "4242") || !strings.Contains(string(b), "STEPS") {
+		t.Fatalf("goals = %s", b)
+	}
+
+	r := lastSent(t, sent, http.MethodGet, "/goal-service/")
+	if r.Header.Get("Sec-Fetch-Site") != "same-origin" || !strings.Contains(r.Query, "status=active") {
+		t.Fatalf("goal request %v %q", r.Header, r.Query)
+	}
+
+	if _, err := (GoalsAction{Access: access}).Run(t.Context(), "done"); err == nil {
+		t.Fatal("an unknown status was accepted")
+	}
+
+	// The header stays on the goal request only.
+	if _, err := (ChallengesAction{Access: access}).Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if h := lastSent(t, sent, http.MethodGet, "/badgechallenge-service/").Header.Get("Sec-Fetch-Site"); h != "" {
+		t.Fatalf("challenge request carries Sec-Fetch-Site %q", h)
+	}
+}
+
+func TestChallenges(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", nil)
+
+	c, err := (ChallengesAction{Access: access}).Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := Challenge{Kind: "badge", Status: "available", Name: "Fixture Steps", Start: dayOne, End: "2000-01-31", Progress: 12000, Target: 70000, Points: 4}
+	if len(c.Challenges) != 1 || c.Challenges[0] != want || len(c.Errors) != 0 {
+		t.Fatalf("challenges = %+v", c)
+	}
+}
+
+func TestGearAndLink(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	gear, err := (GearAction{Access: access}).Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := Gear{ID: "g1", Name: "Fixture Shoes", Type: "Shoes", Status: "active", Make: "Fixture", Since: dayOne, MaxKm: 800, DistanceKm: 123.4, Activities: 17}
+	if len(gear) != 1 || gear[0] != want {
+		t.Fatalf("gear = %+v", gear)
+	}
+
+	if q := lastSent(t, sent, http.MethodGet, "/gear-service/gear/filterGear").Query; q != "userProfilePk=4242" {
+		t.Fatalf("gear query %q", q)
+	}
+
+	if err := (LinkGearAction{Access: access}).Run(t.Context(), "g1", 1001, false); err != nil {
+		t.Fatal(err)
+	}
+
+	lastSent(t, sent, http.MethodPut, "/gear-service/gear/link/g1/activity/1001")
+
+	if err := (LinkGearAction{Access: access}).Run(t.Context(), "g1", 1001, true); err != nil {
+		t.Fatal(err)
+	}
+
+	lastSent(t, sent, http.MethodPut, "/gear-service/gear/unlink/g1/activity/1001")
+}
+
+func TestImportFormat(t *testing.T) {
+	t.Parallel()
+
+	fit := make([]byte, 16)
+	copy(fit[8:], ".FIT")
+
+	for _, c := range []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{"a.fit", fit, "fit"},
+		{"a.tcx", []byte("<TrainingCenterDatabase>"), "tcx"},
+		{"dir/a.GPX", []byte("<gpx>"), "gpx"},
+	} {
+		got, err := importFormat(c.name, c.data)
+		if err != nil || got != c.want {
+			t.Errorf("%s: %q, %v", c.name, got, err)
+		}
+	}
+}

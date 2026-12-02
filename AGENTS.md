@@ -275,11 +275,15 @@ Module map:
   nested lease. HTTP note and MCP sendError policies remain adapter-specific.
 - `internal/containers/health` owns activity models/FIT decoding/cache, the shared
   ActivityCoordinator over Manager, and daily/history/day/extras/weight Actions.
-  AccountAccess borrows protocol, caller-owned Connect identity/metadata and cache
-  path. The process runtime builds the one ActivityCoordinator; no second
+  `connect_activities.go` holds Connect activity list/detail/edit/sets/delete/
+  import; `connect_wellness.go` the day's SpO2/respiration/steps/water,
+  hydration log, weight entry delete, goals, challenges and gear. Import uses
+  the client's Upload through a type assertion. AccountAccess borrows protocol,
+  caller-owned Connect identity/metadata, cache path and the profile id. The
+  process runtime builds the one ActivityCoordinator; no second
   decoder or watch owner is created. ui/cli owns health/activity output and the
   daily/history cutoff; activities keeps its initial connect/release dispatch.
-  ui/http owns six routes and ui/mcp seven typed tools over the shared decoder,
+  ui/http owns 21 routes and ui/mcp 20 typed tools over the shared decoder,
   plus the `garminctl://health/today` resource.
 - `internal/containers/connect` owns Cloud status/profile cache/Forget policy,
   cloud settings, message queue routing/delivery/ack (TrueUp `check_back`
@@ -293,8 +297,10 @@ Module map:
   coordinator into HTTP/MCP/auto. HTTP keeps 202/409; compatible MCP waiters join
   the runtime job.
 - `internal/ship/gc`: Garmin Connect protocol session (SSO/MFA, OAuth1 to OAuth2,
-  protected token state, bearer helpers). CloudProfile/SocialProfile own the
-  profile protocol and label mapping. Caller-scoped identity cache/error policy
+  protected token state, bearer helpers). `Do` retries HTTP 429 with
+  `Retry-After`; `WithoutRetry` and `WithHeader` set per-request policy through
+  the context. CloudProfile/SocialProfile/ProfileID own the profile protocol
+  and label mapping. Caller-scoped identity cache/error policy
   and queue/upload workflows belong to containers/connect.
 - `internal/containers/navigation` owns GPX checks and the GPX, course and
   saved-locations listing over Session. Folders come from the device XML
@@ -422,7 +428,7 @@ Module map:
   Contract tests in `tests/contracts` run the stdio composition through
   `app.ServeMCPTransport` over an in-memory transport and the HTTP composition
   through `app.ServeListener`. They retain
-  result/schema/annotation digests and compare all 68 tool definitions between
+  result/schema/annotation digests and compare all 80 tool definitions between
   transports; `mcp_policy_test.go` covers profiles, read-only, prompts and
   resources. Guard classification tests live beside mcpx; the shell checks
   protocol shutdown and joined runtime cleanup errors. `internal/ship/mcpx/http.go`

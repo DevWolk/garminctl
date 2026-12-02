@@ -24,7 +24,7 @@ const (
 )
 
 func TestHealthMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "ac86443894a4fc4259ca66444927c973ad2595615aa6a1af12d40ccb2ca361dd", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "a1e0f39416f1becca5f4732c5c46dfa0ccaf244b04b12e751a84ad31a9abc37e"})
+	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "ac86443894a4fc4259ca66444927c973ad2595615aa6a1af12d40ccb2ca361dd", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "74e47abc848574fd7d0781a3ceda93e15f02adb42c3040932aaaf4c93b836cce"})
 }
 
 func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
@@ -39,26 +39,14 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 		{name: "daily metrics", tool: "health_daily", args: `{"days":2}`, hash: "7c8539bb62fd0ac51508909a64aee19117cc4dc38400d512a069a6aa70a29634"},
 		{name: "range history", tool: "health_history", args: `{"days":3}`, hash: "e6366333c6e7195f7a0e4299bd3bb41ee7078f7029cf50326dff2427b83b6b21"},
 		{name: "daily errors", tool: "health_daily", args: `{"days":2}`, mode: "daily error", hash: "d56721a548ffb0527bda13b4f5588526d551beaaf471cd8ce76de3820e7fa998"},
-		{name: "intraday series", tool: "health_day", args: `{"date":"2000-01-02"}`, hash: "61c92521c14c732d5c5b394f50d6d6ff165bfda89cf1afb619cf248f973b3b19"},
-		{name: "intraday partial", tool: "health_day", args: `{"date":"2000-01-02"}`, mode: "partial day", hash: "f92be6cb361584f1f7a0a1e1a6e8281ff88b785d0cf9c32b66c9b33564136af9"},
+		{name: "intraday series", tool: "health_day", args: `{"date":"2000-01-02"}`, hash: "b83c713fe9840dd21834b5a5f030846cc0fc981f17aaf12f596a16088d76c8c9"},
+		{name: "intraday partial", tool: "health_day", args: `{"date":"2000-01-02"}`, mode: "partial day", hash: "25ad0e0ef46b60f2a70e28dc0df97cab6165125a23c60a58bc08083531657f18"},
 		{name: "fitness", tool: "health_extras", args: `{}`, hash: "7b98d439ff4951d78ebb39495f6b4304c349e69de0a5c3757393eb7a4c1daf3a"},
 		{name: "weight write", tool: "health_log_weight", args: `{"kg":70.5}`, hash: "f485dc8af15acc0aff5208f53ee06df0ecf803db28a9845c35015eccb5143464"},
 		{name: "bad weight", tool: "health_log_weight", args: `{"kg":401}`, hash: "3a024f00a7c2282d51b1c23a0c15cf4f1f26e393922a5b0f45372a03a8698622"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			client := healthContractClient(t, test.mode)
-
-			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			data, err := json.Marshal(result)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
+			testdump.CheckDigest(t, callHealthTool(t, test.mode, test.tool, test.args), test.hash)
 		})
 	}
 }
@@ -145,6 +133,24 @@ func exportedFile(t *testing.T, result *mcp.CallToolResult) []byte {
 
 // healthContractClient serves the health fixture root through an MCP client
 // with the activity index already built.
+// callHealthTool calls one tool against the health fixtures and returns the
+// result with fixture dates normalized.
+func callHealthTool(t *testing.T, mode, tool, args string) []byte {
+	t.Helper()
+
+	result, err := healthContractClient(t, mode).CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(args)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return testdump.NormalizeHealthDates(data)
+}
+
 func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	t.Helper()
 

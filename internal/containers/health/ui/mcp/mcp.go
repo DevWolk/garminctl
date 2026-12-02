@@ -98,6 +98,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	}))
 
 	t.registerExport(srv)
+	t.registerConnect(srv)
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_daily",
@@ -139,7 +140,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_day",
-		Description: "Read one day's heart rate, stress and body battery series ([Unix ms, value]), sleep stages and sleep score from Garmin Connect. Sign-in required.",
+		Description: "Read one day's heart rate, stress, body battery, SpO2, respiration and 15-minute step series ([Unix ms, value]), sleep stages, sleep score and water intake from Garmin Connect. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Intraday health", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in dayIn) (*health.DayDetail, error) {
 		return (health.DayAction{Access: t.AccessFor(lease.Session())}).Run(ctx, in.Date)

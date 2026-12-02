@@ -665,17 +665,52 @@ func (e *HTTPError) Error() string {
 // Do performs an authenticated request and returns status and body. The
 // session token is sent to Garmin hosts only: Connect hands out absolute
 // URLs (message downloads, for one), and a signed link elsewhere is
-// fetched without the credential.
+// fetched without the credential. An HTTP 429 is retried up to twice after
+// the wait Retry-After names, unless ctx comes from WithoutRetry.
 func (c *Client) Do(ctx context.Context, method, p, contentType string, body io.Reader) (int, []byte, error) {
+	var payload []byte
+
+	if body != nil {
+		b, err := io.ReadAll(body)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		payload = b
+	}
+
+	for attempt := 0; ; attempt++ {
+		st, b, header, err := c.do(ctx, method, p, contentType, payload)
+		if err != nil || st != http.StatusTooManyRequests {
+			return st, b, err
+		}
+
+		wait, retry := retryWait(ctx, header, attempt, time.Now())
+		if !retry {
+			return st, b, nil
+		}
+
+		if err := pause(ctx, wait); err != nil {
+			return 0, nil, err
+		}
+	}
+}
+
+func (c *Client) do(ctx context.Context, method, p, contentType string, payload []byte) (int, []byte, http.Header, error) {
+	var body io.Reader
+	if payload != nil {
+		body = bytes.NewReader(payload)
+	}
+
 	req, err := http.NewRequestWithContext(ctx, method, c.URL(p), body)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 
 	if c.garminHost(req.URL) {
 		auth, err := c.bearer(ctx)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 
 		req.Header.Set("Authorization", auth)
@@ -688,18 +723,20 @@ func (c *Client) Do(ctx context.Context, method, p, contentType string, body io.
 		req.Header.Set("Content-Type", contentType)
 	}
 
+	applyHeaders(ctx, req)
+
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
 
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
 	if err != nil {
-		return resp.StatusCode, nil, err
+		return resp.StatusCode, nil, resp.Header, err
 	}
 
-	return resp.StatusCode, b, nil
+	return resp.StatusCode, b, resp.Header, nil
 }
 
 // DoOAuth1 signs a request to an absolute Garmin URL with the session's OAuth1 token.

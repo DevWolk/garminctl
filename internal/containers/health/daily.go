@@ -143,6 +143,10 @@ type DayDetail struct {
 	Stress      Series        `json:"stress"`
 	BodyBattery Series        `json:"bodyBattery"`
 	Sleep       *SleepSummary `json:"sleep,omitempty"`
+	SpO2        *SpO2         `json:"spo2,omitempty"`
+	Respiration *Respiration  `json:"respiration,omitempty"`
+	Steps       Series        `json:"steps,omitempty"` // [start of 15 min, steps]
+	Hydration   *Hydration    `json:"hydration,omitempty"`
 	Errors      []string      `json:"errors,omitempty"`
 }
 
@@ -217,6 +221,8 @@ func (c *accountReader) day(ctx context.Context, date string) (*DayDetail, error
 	} else {
 		d.Sleep = sleepSummary(sl)
 	}
+
+	c.wellness(ctx, d, dn)
 
 	return d, nil
 }

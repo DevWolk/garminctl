@@ -113,8 +113,8 @@ accepts `KIND:ID` for one entry of an app, as in the
 
 ## Health and activities
 
-Activities come from the watch. The other routes read Garmin Connect and need
-sign-in.
+Activities under `/api/health/activities` come from the watch. The other
+routes use Garmin Connect and need sign-in.
 
 | Route | Purpose |
 | --- | --- |
@@ -122,9 +122,22 @@ sign-in.
 | `GET /api/health/activities/{name}` | One activity with laps and a GPS track. |
 | `GET /api/health/activities/{name}/export?format=gpx\|tcx\|csv` | Every record of one activity as a file download; `gpx` is the default. 400 for an unknown format, 422 for GPX of an activity without GPS positions. |
 | `GET /api/health/daily?days=N` | Daily health. More than 14 days uses the history data, up to 366 days. |
-| `GET /api/health/day?date=YYYY-MM-DD` | Intraday heart rate, stress, body battery and sleep. |
+| `GET /api/health/day?date=YYYY-MM-DD` | Intraday heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep and water. |
 | `GET /api/health/extras` | Fitness metrics, records, badges and weight history. |
 | `POST /api/health/weight` | Log a weigh-in. Body: `{"kg": 72.5}`. |
+| `GET /api/health/weight?date=YYYY-MM-DD` | A day's weight entries with their ids. |
+| `DELETE /api/health/weight?date=YYYY-MM-DD&id=N` | Delete one weight entry. |
+| `POST /api/health/hydration` | Add water. Body: `{"ml": 250, "date": "YYYY-MM-DD"}`; `date` defaults to today, a negative `ml` takes water away. |
+| `GET /api/health/goals?status=active\|future\|past` | Connect goals; `active` is the default. |
+| `GET /api/health/challenges` | Badge, ad hoc and virtual challenges. |
+| `GET /api/connect/activities` | Activities stored in Connect. Query: `start`, `limit` (default 20, at most 100), `from`, `to`, `type`, `search`. |
+| `GET /api/connect/activities/{id}` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. |
+| `PUT /api/connect/activities/{id}` | Change `name`, `description`, `type`, `rpe` (1-10) or `feel`; fields left out stay. |
+| `PUT /api/connect/activities/{id}/sets` | Replace the strength sets. Body: `{"sets": [{"category", "exercise", "reps", "weightKg", "type", "durationSec"}]}`. |
+| `DELETE /api/connect/activities/{id}` | Delete an activity from Connect. The watch's file is not touched. |
+| `POST /api/connect/import?name=FILE` | Import a FIT, GPX or TCX file; the body is the file, up to 25 MB. `duplicate` is true when Connect already has it. |
+| `GET /api/gear` | Gear with total distance, activity count and retirement distance. |
+| `PUT /api/gear/{id}/activities/{activity}` | Add gear to an activity. `DELETE` removes it. |
 
 ## Workouts
 

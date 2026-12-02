@@ -2,6 +2,7 @@ package gc
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -39,4 +40,22 @@ func profileName(sp CloudProfile) string {
 	default:
 		return ""
 	}
+}
+
+// ProfileID returns the account's numeric profile id, which some Connect
+// services take as a parameter. It is never shown.
+func (c *Client) ProfileID(ctx context.Context) (int64, error) {
+	var p struct {
+		ProfileID int64 `json:"profileId"`
+	}
+
+	if err := c.GetJSON(ctx, "/userprofile-service/socialProfile", &p); err != nil {
+		return 0, err
+	}
+
+	if p.ProfileID == 0 {
+		return 0, errors.New("garmin Connect returned no profile id")
+	}
+
+	return p.ProfileID, nil
 }

@@ -32,8 +32,9 @@ type connectionFailure struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// RegisterRoutes retains seven health routes and weight mutation admission.
+// RegisterRoutes adds the health, Connect activity and gear routes.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
+	h.registerConnect(mux)
 	mux.HandleFunc("GET /api/health/activities", h.healthActivities)
 	mux.HandleFunc("GET /api/health/activities/{name}", h.healthActivity)
 	mux.HandleFunc("GET /api/health/activities/{name}/export", h.healthActivityExport)
