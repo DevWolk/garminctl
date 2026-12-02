@@ -226,6 +226,10 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
   with heart rate encoded as bpm + 100 and power as watts + 1000.
 - Intensity: main 0, rest 1, warmup 2, cooldown 3, recovery 4, interval 5,
   other 6.
+- Pool swim: a swimming workout with a pool length has `sub_sport`
+  lap swimming (17), `pool_length` (14, metres × 100) and
+  `pool_length_unit` (15, metric 0 or statute 1). A 25 yd pool is stored
+  as 22.86 m. A swim pace is given per 100 m and stored as speed.
 
 The exercises a step may name, with their titles and muscles, are
 [`knowledge/exercises.json`](../internal/containers/workouts/knowledge/exercises.json):
@@ -235,7 +239,8 @@ refreshes it from Connect.
 
 Garmin Connect's workout JSON uses the same steps: reps are end condition 10
 (`reps`) and a weight is `weightValue` in grams with `weightUnit` kilogram
-(unit 8). Connect has no workout sport type for walking or hiking; those
+(unit 8). A pool swim has `poolLength` in the pool's unit with
+`poolLengthUnit` meter (unit 1) or yard (unit 230). Connect has no workout sport type for walking or hiking; those
 workouts can only be written to the watch as FIT.
 
 Workout validation checks duration, distance and target units before converting

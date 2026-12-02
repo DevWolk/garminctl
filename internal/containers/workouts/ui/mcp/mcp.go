@@ -30,6 +30,7 @@ type workoutIn struct {
 	Name        string   `json:"name" jsonschema:"workout name as it will appear on the watch"`
 	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other; walking and hiking only with workout_create local=true"`
 	Description string   `json:"description,omitempty"`
+	PoolLength  string   `json:"poolLength,omitempty" jsonschema:"swimming only: the pool, e.g. '25m', '50m' or '25yd'; the watch then counts lengths"`
 	Steps       []stepIn `json:"steps" jsonschema:"the steps in order; a step is either one executable step or a repeat group (repeat > 0 with its own steps)"`
 }
 
@@ -61,7 +62,7 @@ type leafStepIn struct {
 	Calories int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
 	Reps     int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`
 	Lap      bool    `json:"lap,omitempty" jsonschema:"end with the lap button"`
-	Target   string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
+	Target   string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km; min/100m in a swimming workout), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
 	WeightKg float64 `json:"weightKg,omitempty" jsonschema:"the weight to lift in kilograms, up to 650; the same sports as reps"`
 	Exercise string  `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
 }

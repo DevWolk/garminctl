@@ -27,6 +27,7 @@ type WorkoutSpec struct {
 	Name        string     `json:"name"`
 	Sport       string     `json:"sport"` // running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility, other
 	Description string     `json:"description,omitempty"`
+	PoolLength  string     `json:"poolLength,omitempty"` // swimming only: "25m", "50m", "25yd"
 	Steps       []StepSpec `json:"steps"`
 }
 
@@ -40,7 +41,7 @@ type StepSpec struct {
 	Reps     int        `json:"reps,omitempty"`     // end after this many repetitions; gym sports only
 	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
 	WeightKg float64    `json:"weightKg,omitempty"` // the weight to lift, in kilograms; gym sports only
-	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
+	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km; min/100m for swimming), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
 	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch titles the step with it
 	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps; groups nest up to MaxRepeatDepth
 	Steps    []StepSpec `json:"steps,omitempty"`
@@ -61,6 +62,7 @@ const (
 const (
 	stepInterval  = "interval"
 	sportRunning  = "running"
+	sportSwimming = "swimming"
 	sportHIIT     = "hiit"
 	sportPilates  = "pilates"
 	sportYoga     = "yoga"
@@ -93,12 +95,12 @@ var weightUnitKilogram = map[string]any{"unitId": 8, "unitKey": "kilogram", "fac
 var (
 	// sportIDs are Connect's workout sport types. Connect has none for walking
 	// or hiking; those workouts go to the watch as FIT only.
-	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, "swimming": {4, "swimming"}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
+	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, sportSwimming: {4, sportSwimming}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
 	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
 	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
 	// use the pairs Garmin Connect writes into its own workout files.
 	fitSport = map[string][2]int{
-		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, "swimming": {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
+		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, sportSwimming: {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
 		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0}, sportMobility: {86, 0},
 	}
 	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, "rest": 1, kindOther: 6, "main": 0}
@@ -225,6 +227,8 @@ func parseTarget(s string) (target, error) {
 		return parseZoneTarget(s, rest)
 	}
 
+	rest, per := paceUnit(rest)
+
 	m := reRange.FindStringSubmatch(rest)
 	if m == nil {
 		return target{}, fmt.Errorf("target %q needs a range like 140-160", s)
@@ -235,7 +239,7 @@ func parseTarget(s string) (target, error) {
 		return target{}, fmt.Errorf("unknown target %q (hr, hr zone, pace, speed, cadence, power)", s)
 	}
 
-	t, err := rangeTarget(tk, m[1], m[2], s)
+	t, err := rangeTarget(tk, m[1], m[2], s, per)
 	if err != nil {
 		return target{}, err
 	}
@@ -265,8 +269,28 @@ func parseZoneTarget(spec, rest string) (target, error) {
 	return target{kind: targetHRZone, zone: z}, nil
 }
 
-// rangeTarget converts the two ends of a range into the target's unit.
-func rangeTarget(kind, lo, hi, spec string) (target, error) {
+// Pace units: a pace is per kilometre, or per 100 metres with the /100m suffix.
+const (
+	paceKm      = 1000.0
+	pace100m    = 100.0
+	pace100mTag = "/100m"
+)
+
+// paceUnit strips a /km or /100m suffix from a range and returns the
+// distance the pace is per.
+func paceUnit(rest string) (string, float64) {
+	for tag, per := range map[string]float64{pace100mTag: pace100m, "/km": paceKm} {
+		if r, ok := strings.CutSuffix(rest, tag); ok {
+			return strings.TrimSpace(r), per
+		}
+	}
+
+	return rest, paceKm
+}
+
+// rangeTarget converts the two ends of a range into the target's unit; per
+// is the distance in metres a pace is given for.
+func rangeTarget(kind, lo, hi, spec string, per float64) (target, error) {
 	t := target{kind: kind}
 
 	switch kind {
@@ -275,10 +299,10 @@ func rangeTarget(kind, lo, hi, spec string) (target, error) {
 
 		b, err2 := parsePaceSec(hi)
 		if err1 != nil || err2 != nil || !validPaceDuration(a) || !validPaceDuration(b) {
-			return target{}, fmt.Errorf("bad pace in %q (use min:sec per km)", spec)
+			return target{}, fmt.Errorf("bad pace in %q (use min:sec per km, or per 100 m for swimming)", spec)
 		}
 
-		t.low, t.hi = 1000/math.Max(a, b), 1000/math.Min(a, b) // m/s, slow..fast
+		t.low, t.hi = per/math.Max(a, b), per/math.Min(a, b) // m/s, slow..fast
 	case targetSpeed:
 		a, b, err := numericTargetRange(lo, hi)
 		if err != nil {
@@ -315,6 +339,14 @@ func (w *WorkoutSpec) Validate() error {
 
 	if len(w.Steps) == 0 {
 		return errors.New("workout needs steps")
+	}
+
+	if err := w.validatePool(); err != nil {
+		return err
+	}
+
+	if w.Sport == sportSwimming {
+		swimPaces(w.Steps)
 	}
 
 	if err := validateSteps(w.Steps, 0); err != nil {
@@ -590,6 +622,10 @@ func (w *WorkoutSpec) ConnectJSON() (map[string]any, error) {
 		doc["description"] = w.Description
 	}
 
+	if p, ok := w.pool(); ok {
+		doc["poolLength"], doc["poolLengthUnit"] = p.length, maps.Clone(p.connectUnit)
+	}
+
 	return doc, nil
 }
 
@@ -726,7 +762,15 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	steps := flattenSteps(w.Steps)
 	sport := fitSport[w.Sport]
 
-	if err := b.Write(26, fitWorkoutDefs, map[uint8]any{254: 0, 4: sport[0], 11: sport[1], 6: len(steps), 8: fitName(w.Name)}); err != nil {
+	defs, values := fitWorkoutDefs, map[uint8]any{254: 0, 4: sport[0], 11: sport[1], 6: len(steps), 8: fitName(w.Name)}
+	if p, ok := w.pool(); ok {
+		// Garmin Connect writes a pool swim as lap swimming with the pool
+		// length in hundredths of a metre and the unit it is shown in.
+		defs = append(slices.Clone(defs), fit.FieldDef{Num: 14, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 15, Size: 1, BaseType: fit.BaseEnum})
+		values[11], values[14], values[15] = fitLapSwimming, uint16(math.Round(p.meters*100)), p.fitUnit
+	}
+
+	if err := b.Write(26, defs, values); err != nil {
 		return nil, err
 	}
 
