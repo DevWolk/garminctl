@@ -1,0 +1,349 @@
+package upkeep
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+func session(t *testing.T, dev device.Device) *watchsession.Session {
+	t.Helper()
+	t.Cleanup(func() { _ = dev.Close() })
+
+	return watchsession.New(dev)
+}
+
+func dirFS(t *testing.T, root string) device.Device {
+	t.Helper()
+
+	fs, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return fs
+}
+
+// hiddenFS serves GARMIN/RemoteSW through the hidden-file calls only, as
+// a watch that hides the folder's files from the ordinary listing.
+type hiddenFS struct {
+	device.Device
+
+	calls []string
+}
+
+func (h *hiddenFS) ListHidden(ctx context.Context, dir string) ([]device.Entry, error) {
+	h.calls = append(h.calls, "list")
+	return h.Device.List(ctx, dir)
+}
+
+func (h *hiddenFS) ReadHidden(ctx context.Context, dir, name string) ([]byte, error) {
+	h.calls = append(h.calls, "read "+name)
+	return h.Read(ctx, dir+"/"+name)
+}
+
+func (h *hiddenFS) WriteHidden(ctx context.Context, dir, name string, data []byte) error {
+	h.calls = append(h.calls, "write "+name)
+	return h.Write(ctx, dir+"/"+name, data)
+}
+
+func (h *hiddenFS) DeleteHidden(ctx context.Context, dir, name string) error {
+	h.calls = append(h.calls, "delete "+name)
+	return h.Delete(ctx, dir+"/"+name)
+}
+
+func (h *hiddenFS) List(ctx context.Context, dir string) ([]device.Entry, error) {
+	if strings.EqualFold(dir, remoteSWDir) {
+		return nil, nil
+	}
+
+	return h.Device.List(ctx, dir)
+}
+
+func TestCrashesMergesAndOmitsUnitData(t *testing.T) {
+	t.Parallel()
+
+	r, err := (CrashesAction{}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []Crash{
+		{Time: "2025-11-25T19:46:40Z", Cause: "Assert", SoftwareVersion: "12.34", Count: 2},
+		{Time: "2025-11-24T16:00:20Z", Cause: "RTL Trap", SoftwareVersion: "12.34", Count: 2},
+		{Time: "2025-10-09T08:53:20Z", Cause: "Abnormal Powerdown", SoftwareVersion: "12.30", Count: 1},
+	}
+
+	if len(r.Crashes) != len(want) {
+		t.Fatalf("crashes = %+v", r.Crashes)
+	}
+
+	for i := range want {
+		if r.Crashes[i] != want[i] {
+			t.Errorf("crash %d = %+v, want %+v", i, r.Crashes[i], want[i])
+		}
+	}
+
+	kinds := map[string]int{}
+	for _, f := range r.Files {
+		kinds[f.Kind]++
+	}
+
+	if kinds[kindCrashLog] != 2 || kinds[kindDump] != 3 || kinds[kindOther] != 1 {
+		t.Fatalf("files = %+v", r.Files)
+	}
+}
+
+func TestParseErrLogRefusesOtherShapes(t *testing.T) {
+	t.Parallel()
+
+	if _, err := parseErrLog([]byte(`{"error_cause":"x"}`)); err == nil {
+		t.Fatal("an object was accepted")
+	}
+
+	got, err := parseErrLog([]byte(`[{"ms_since_epoch":12345}]`))
+	if err != nil || got[0].Cause != "unknown" || got[0].Time != "" {
+		t.Fatalf("entry = %+v, %v", got, err)
+	}
+}
+
+func TestStorageByKind(t *testing.T) {
+	t.Parallel()
+
+	st, err := (StorageAction{}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]int64{}
+	for _, k := range st.Kinds {
+		got[k.Kind] = k.Bytes
+	}
+
+	logs := int64(len(testdump.UpkeepErrLog) + len(testdump.UpkeepErrBak) + len("other") + 6000)
+	if got[KindActivities] != testdump.UpkeepActivityBytes || got[KindLogs] != logs {
+		t.Fatalf("kinds = %+v, want activities %d and logs %d", st.Kinds, testdump.UpkeepActivityBytes, logs)
+	}
+
+	if st.RemovableBytes != 3000 || len(st.Dumps) != 3 || !st.Dumps[0].Newest || st.Dumps[0].Removable {
+		t.Fatalf("dumps = %+v, removable %d", st.Dumps, st.RemovableBytes)
+	}
+
+	if !strings.Contains(strings.Join(st.Notes, " "), "no capacity") {
+		t.Fatalf("notes = %q", st.Notes)
+	}
+}
+
+func TestKindOf(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		"FIT_TYPE_4": KindActivities, "IQWatchApps": KindApps, "MEDIA_TRACK": KindMusic, "ULFLogs": KindLogs,
+		"FIT_TYPE_6": KindCourses, "EphemerisData": KindUpdates, "MapData": KindMaps, "FIT_TYPE_59": "",
+	} {
+		if got := kindOf(in); got != want {
+			t.Errorf("kindOf(%s) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDumpsWithUnreliableTimesOfferNothing(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.UpkeepRoot(t)
+	same := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+	for _, name := range testdump.UpkeepDumps[:2] {
+		if err := os.Chtimes(filepath.Join(root, "GARMIN", "Debug", "dump", name), same, same); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d, err := ListDumps(t.Context(), session(t, dirFS(t, root)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if d.RemovableBytes != 0 || len(d.Notes) != 1 {
+		t.Fatalf("dumps = %+v", d)
+	}
+
+	for _, x := range d.Dumps {
+		if x.Removable || x.Newest {
+			t.Fatalf("dump offered: %+v", x)
+		}
+	}
+}
+
+func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.UpkeepRoot(t)
+	cache := t.TempDir()
+	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+
+	freed, err := (FreeSpaceAction{CacheDir: cache, Now: func() time.Time { return at }}).Run(t.Context(), session(t, dirFS(t, root)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if freed.FreedBytes != 3000 || len(freed.Removed) != 2 || len(freed.Kept) != 1 || freed.Kept[0].Path != "Garmin/Debug/dump/RAM.zip" {
+		t.Fatalf("freed = %+v", freed)
+	}
+
+	for i, name := range testdump.UpkeepDumps {
+		_, onWatch := os.Stat(filepath.Join(root, "GARMIN", "Debug", "dump", name))
+		copied, copyErr := os.ReadFile(filepath.Join(cache, "dumps", "20261202-100000", "dump_"+name)) //nolint:gosec // the test's temp dir
+
+		if i == 0 && (onWatch != nil || copyErr == nil) {
+			t.Fatalf("newest dump: on watch %v, copy %v", onWatch, copyErr)
+		}
+
+		if i > 0 && (onWatch == nil || len(copied) != testdump.UpkeepDumpSizes[i]) {
+			t.Fatalf("%s: on watch %v, copy %d bytes %v", name, onWatch, len(copied), copyErr)
+		}
+	}
+}
+
+func satelliteConfig(t *testing.T, tr testdump.SatelliteTransport, now time.Time) SatelliteConfig {
+	t.Helper()
+
+	return SatelliteConfig{BaseURL: DefaultSatelliteURL, Client: &http.Client{Transport: tr}, StateDir: t.TempDir(), Now: func() time.Time { return now }}
+}
+
+func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.UpkeepRoot(t)
+	dev := &hiddenFS{Device: dirFS(t, root)}
+	sess := session(t, dev)
+	requests := 0
+	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Requests: &requests}, time.Now())
+
+	st, err := (SatelliteStatusAction{Config: cfg}).Run(t.Context(), sess)
+	if err != nil || st.Kind != SatelliteCPE || strings.Join(st.Updatable, ",") != cpeName {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+
+	up, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(up.Files) != 1 || !up.Files[0].Changed || up.Files[0].Source != fromDownload {
+		t.Fatalf("update = %+v", up)
+	}
+
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", cpeName)) //nolint:gosec // the test's temp dir
+	if err != nil || string(got) != string(testdump.UpkeepCPE(2)) {
+		t.Fatalf("CPE.BIN = %d bytes, %v", len(got), err)
+	}
+
+	if !strings.Contains(strings.Join(dev.calls, ","), "write CPE.BIN,read CPE.BIN") {
+		t.Fatalf("calls = %q", dev.calls)
+	}
+
+	again, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess)
+	if err != nil || again.Files[0].Changed || again.Files[0].Source != fromCache || requests != 1 {
+		t.Fatalf("second update = %+v, %v after %d requests", again, err, requests)
+	}
+}
+
+func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.UpkeepRoot(t)
+	dir := filepath.Join(root, "GARMIN", "RemoteSW")
+
+	if err := os.Remove(filepath.Join(dir, cpeName)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "gpes.bin"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sess := session(t, dirFS(t, root))
+
+	up, err := (SatelliteUpdateAction{Config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if up.Kind != SatelliteRXNetworks || len(up.Files) != 1 || up.Files[0].Name != gpesName || !up.Files[0].Changed {
+		t.Fatalf("update = %+v", up)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != gpesName {
+		t.Fatalf("folder = %v, %v", entries, err)
+	}
+}
+
+func TestSatelliteHonoursRetryAfter(t *testing.T) {
+	t.Parallel()
+
+	sess := session(t, dirFS(t, testdump.UpkeepRoot(t)))
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	requests := 0
+	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
+
+	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
+		t.Fatalf("limited: %v", err)
+	}
+
+	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
+		t.Fatalf("second call: %v after %d requests", err, requests)
+	}
+
+	st, err := (SatelliteStatusAction{Config: cfg}).Run(t.Context(), sess)
+	if err != nil || st.BlockedUntil != "2026-12-02T10:02:00Z" {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+}
+
+func TestSatelliteRefusedCPE(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.UpkeepRoot(t)
+	if err := os.WriteFile(filepath.Join(root, "GARMIN", "RemoteSW", cpeBadName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())
+	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
+		t.Fatalf("refused CPE: %v", err)
+	}
+}
+
+func TestSatelliteChecks(t *testing.T) {
+	t.Parallel()
+
+	short := testdump.UpkeepCPE(1)[:26*2048]
+	if checkCPE(short) == nil || checkCPE(append(testdump.UpkeepCPE(1), 0)) == nil {
+		t.Fatal("a CPE of the wrong size was accepted")
+	}
+
+	bad := testdump.UpkeepCPE(1)
+	bad[0] = 0
+
+	if checkCPE(bad) == nil {
+		t.Fatal("a CPE without its signature was accepted")
+	}
+
+	if checkGPE(4<<10, 64<<10)(testdump.UpkeepGPE(t, 128<<10)) == nil || checkGPE(4<<10, 64<<10)([]byte("plain")) == nil {
+		t.Fatal("a GPES of the wrong size or format was accepted")
+	}
+
+	if retryAfter("", time.Now()) != time.Hour || retryAfter("30", time.Now()) != 30*time.Second || maxAge("no-cache, max-age=60") != time.Minute {
+		t.Fatal("header parsing")
+	}
+}

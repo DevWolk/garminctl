@@ -57,6 +57,7 @@ Commands:
   autostart on|off|status         manage the background server at Windows sign-in
   updates                         check Garmin for firmware/data updates and app updates
   updates install PART            download and queue a part number from updates
+  updates rm PART                 delete an update file the watch kept after an unplug
   software                        installed software components (device.fit)
   cloud login [-email X]          sign in and enter a verification code when prompted
                                   or use GARMIN_EMAIL and GARMIN_PASSWORD for credentials
@@ -88,6 +89,10 @@ Commands:
   gpx ls                          GPX files waiting for the watch, courses and saved locations
   gpx send FILE                   copy a GPX file to the watch; it is taken in on unplug
   gpx rm PATH SIZE                delete a file gpx ls listed, if its size still matches
+  upkeep crashes                  the watch's error log and the files in Garmin/Debug
+  upkeep storage                  space by kind of file, capacity and memory dumps
+  upkeep free-space [-dry-run]    copy old memory dumps to the computer, then remove them
+  upkeep satellite [update]       satellite data the watch holds; update downloads fresh data
   store search WORDS [-type T] [-sort S]
                                   search the Connect IQ store for this watch
   store list [-type watchface] [-sort mostPopular]

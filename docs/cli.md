@@ -80,9 +80,10 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | `app-rm` | Completes after you unplug the watch. |
 | `app-settings set` | Immediately. |
 | `updates install` | The watch installs the update after you unplug it. |
+| `upkeep satellite update` | The watch reads the new data after you unplug it. |
 | `workouts create -local`, `workouts send`, `cloud sync` downloads | After you unplug the watch. |
 | `gpx send` | The watch takes the file in after you unplug it. |
-| `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm` | The file is written or deleted immediately. |
+| `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm`, `updates rm`, `upkeep free-space` | The file is written or deleted immediately. |
 
 How garminctl writes each change:
 
@@ -212,7 +213,12 @@ or by sideloading a `.PRG` file in the [web UI](web-ui.md).
 ### Watch software updates
 
 `updates install` checks the download's MD5 when Garmin supplies one, then
-writes the file to the path Garmin names.
+writes the file to the path Garmin names. `updates` marks an update whose file
+is already on the watch: before an unplug it waits to be installed; if it is
+still there after an unplug, the watch did not install it and `updates rm PART`
+deletes it. Files in the main Garmin folder (`GUPDATE.GCD` and `GUPDATE.GSP`
+waiting to install), `Garmin/SID`, `Garmin/GPS` and `.sid` files are never
+deleted.
 
 `updates` keeps the results that succeeded when another check fails:
 
@@ -345,6 +351,31 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
   `gpx` (made from a GPX file), `watch` or `other`.
 
+## Upkeep
+
+```text
+upkeep crashes                  The watch's error log and the files in Garmin/Debug.
+upkeep storage                  Space by kind of file, capacity and memory dumps.
+upkeep free-space [-dry-run]    Copy old memory dumps to the computer, then delete them.
+upkeep satellite [update]       The satellite data file; update downloads fresh data.
+```
+
+- `upkeep crashes` reads `Garmin/Debug/err_log.txt` and `err_log.bak` (up to
+  1 MiB each). Entries of the same cause and software version less than a
+  minute apart are counted once. Unit IDs, program counters and backtraces are
+  left out.
+- `upkeep storage` sums the folders `GarminDevice.xml` declares, by kind:
+  activities, apps, music, courses, maps, updates and logs. System is the used
+  space no kind accounts for, shown when the connection reports capacity.
+- `upkeep free-space` keeps the newest memory dump and offers none when the
+  watch's file times cannot tell which is newest. Each dump is copied to
+  `garminctl/dumps/TIME` in the cache directory and deleted only when the copy
+  has the listed size; a dump over 100 MiB stays. `-dry-run` only lists them.
+- `upkeep satellite update` refreshes only a file the watch already holds in
+  `GARMIN/RemoteSW`, hidden files included: `CPE.BIN`, or `GPE.bin` and
+  `GPES.bin`. It refuses `CPE.BIN` when the watch renamed an earlier one to
+  `CPE_BAD.bin`. A file with the same bytes is not rewritten.
+
 ## Store
 
 ```text
@@ -401,7 +432,7 @@ autostart [on|off|status]       Manage the background server at Windows sign-in;
 | --- | --- | --- |
 | `-addr IP:PORT` | `127.0.0.1:8787` | Listen address. Keep it on loopback: the server has [no login](web-ui.md#security). |
 | `-autosync` | `true` | `-autosync=false` turns off USB detection and automatic sync. `-root` turns them off too. |
-| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`, `updates`, `watch`, `workouts`. Also for `mcp`. |
+| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`, `updates`, `upkeep`, `watch`, `workouts`. Also for `mcp`. |
 | `-read-only` | off | Leave out the MCP tools that change the watch or Garmin Connect. The web UI and HTTP API still change them. Also for `mcp`. |
 
 `autostart on` works on Windows and from WSL; see

@@ -271,6 +271,7 @@ the server. That is how it can install updates although the server cannot.
 | Garmin Connect | Sync, health data, workouts, Connect-managed settings | Yes |
 | Connect IQ store | Store browsing, app details, labels of app settings | No |
 | Garmin's update service | Watch software and data updates. The request carries the watch's `GarminDevice.xml`. | No |
+| Garmin's satellite data service (`api.gcs.garmin.com`) | Satellite prediction data for the watch's GPS, only when you ask for it. Nothing about the watch is sent. | No |
 | GitHub Releases | Updates of garminctl itself, only when you check or download | No |
 | OpenStreetMap | Map tiles, when an activity map is shown | No |
 | `thegarth.s3.amazonaws.com` | The key pair that Garmin Connect sign-in needs, in builds that do not have it built in. Local builds are such builds; see [releases](releases.md#configure-the-garmin-connect-key). | No |

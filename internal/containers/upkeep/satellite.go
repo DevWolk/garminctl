@@ -1,0 +1,503 @@
+package upkeep
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+// DefaultSatelliteURL is Garmin's satellite prediction (ephemeris) service.
+// It needs no account and receives nothing about the watch.
+const DefaultSatelliteURL = "https://api.gcs.garmin.com/ephemeris/cpe"
+
+// SatelliteHTTPClient downloads satellite data for the default config; tests
+// may replace it. It never carries the Connect account.
+var SatelliteHTTPClient = &http.Client{Timeout: 2 * time.Minute}
+
+// Satellite data kinds and the folder that holds them.
+const (
+	SatelliteCPE        = "cpe"
+	SatelliteRXNetworks = "rxnetworks"
+	remoteSWDir         = "GARMIN/RemoteSW"
+	cpeName             = "CPE.BIN"
+	cpeBadName          = "CPE_BAD.bin"
+	gpeName             = "GPE.bin"
+	gpesName            = "GPES.bin"
+	cpeBlock            = 2048
+	maxDownload         = 4 << 20
+	defaultRetryAfter   = time.Hour
+	stateFile           = "state.json"
+)
+
+// ErrNoSatelliteFile reports a watch that holds no satellite data file
+// garminctl knows how to refresh.
+var ErrNoSatelliteFile = errors.New("the watch holds no CPE.BIN, GPE.bin or GPES.bin in GARMIN/RemoteSW; garminctl refreshes only a file the watch already uses")
+
+// SatelliteConfig supplies the service, client and the folder that keeps
+// downloads and the server's rate limits between runs.
+type SatelliteConfig struct {
+	BaseURL  string
+	Client   *http.Client
+	StateDir string
+	Now      func() time.Time
+}
+
+func (c SatelliteConfig) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+
+	return time.Now()
+}
+
+// SatelliteFile is one satellite data file on the watch.
+type SatelliteFile struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// Satellite is the satellite data the watch holds.
+type Satellite struct {
+	Kind         string          `json:"kind,omitempty"` // cpe, rxnetworks or empty
+	Folder       string          `json:"folder"`
+	Files        []SatelliteFile `json:"files"`
+	Refused      bool            `json:"refused,omitempty"` // the watch renamed an earlier CPE.BIN to CPE_BAD.bin
+	Updatable    []string        `json:"updatable"`
+	BlockedUntil string          `json:"blockedUntil,omitempty"`
+	Note         string          `json:"note"`
+}
+
+// WrittenSatellite is one file an update handled.
+type WrittenSatellite struct {
+	Name    string `json:"name"`
+	Bytes   int    `json:"bytes"`
+	Changed bool   `json:"changed"` // false: the watch already had these bytes
+	Source  string `json:"source"`  // downloaded or cached (the server's max-age had not passed)
+}
+
+// SatelliteUpdate reports a refresh.
+type SatelliteUpdate struct {
+	Kind  string             `json:"kind"`
+	Files []WrittenSatellite `json:"files"`
+	Note  string             `json:"note"`
+}
+
+type satelliteSource struct {
+	name, query string
+	check       func([]byte) error
+}
+
+var sources = map[string]satelliteSource{
+	strings.ToLower(cpeName):  {name: cpeName, query: "/sony?coverage=WEEKS_1", check: checkCPE},
+	strings.ToLower(gpeName):  {name: gpeName, query: "/rxnetworks/bytes?coverage=DAYS_7", check: checkGPE(64<<10, 1<<20)},
+	strings.ToLower(gpesName): {name: gpesName, query: "/rxnetworks/bytes?coverage=HOURS_12", check: checkGPE(4<<10, 64<<10)},
+}
+
+// SatelliteStatusAction reports which satellite data the watch uses.
+type SatelliteStatusAction struct{ Config SatelliteConfig }
+
+// Run lists GARMIN/RemoteSW, hidden files included.
+func (a SatelliteStatusAction) Run(ctx context.Context, sess *watchsession.Session) (*Satellite, error) {
+	entries, err := listRemote(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	out := &Satellite{Folder: remoteSWDir, Files: []SatelliteFile{}, Updatable: []string{}}
+
+	for _, e := range entries {
+		n := strings.ToLower(e.Name)
+
+		switch {
+		case n == strings.ToLower(cpeBadName):
+			out.Refused = true
+		case n == strings.ToLower(cpeName):
+			out.Kind = SatelliteCPE
+		case n == strings.ToLower(gpeName) || n == strings.ToLower(gpesName):
+			out.Kind = SatelliteRXNetworks
+		default:
+			continue
+		}
+
+		out.Files = append(out.Files, SatelliteFile{Name: e.Name, Size: e.Size})
+
+		if src, ok := sources[n]; ok && !slices.Contains(out.Updatable, src.name) {
+			out.Updatable = append(out.Updatable, src.name)
+		}
+	}
+
+	if out.Refused {
+		out.Updatable = slices.DeleteFunc(out.Updatable, func(n string) bool { return n == cpeName })
+	}
+
+	st := loadState(a.Config.StateDir)
+	if st.BlockedUntil.After(a.Config.now()) {
+		out.BlockedUntil = st.BlockedUntil.UTC().Format(time.RFC3339)
+	}
+
+	switch {
+	case out.Refused:
+		out.Note = "The watch refused an earlier CPE.BIN (it renamed it CPE_BAD.bin); garminctl does not write CPE.BIN to it."
+	case out.Kind == "":
+		out.Note = "The watch holds no satellite data file garminctl refreshes; it gets satellite data from the phone."
+	default:
+		out.Note = "An update downloads fresh data from Garmin and writes it over this file; the watch reads it after unplug."
+	}
+
+	return out, nil
+}
+
+// SatelliteUpdateAction downloads satellite data and writes it over the
+// file the watch holds, then reads it back.
+type SatelliteUpdateAction struct{ Config SatelliteConfig }
+
+// Run refreshes every file SatelliteStatusAction lists as updatable.
+func (a SatelliteUpdateAction) Run(ctx context.Context, sess *watchsession.Session) (*SatelliteUpdate, error) {
+	status, err := SatelliteStatusAction(a).Run(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	if status.Refused && status.Kind == SatelliteCPE {
+		return nil, errors.New(status.Note)
+	}
+
+	if len(status.Updatable) == 0 {
+		return nil, ErrNoSatelliteFile
+	}
+
+	out := &SatelliteUpdate{Kind: status.Kind, Files: []WrittenSatellite{}, Note: "The watch reads the new data after you unplug it."}
+
+	for _, name := range status.Updatable {
+		src := sources[strings.ToLower(name)]
+
+		data, from, err := a.fetch(ctx, src)
+		if err != nil {
+			return out, err
+		}
+
+		w, err := writeSatellite(ctx, sess, src.name, data)
+		if err != nil {
+			return out, err
+		}
+
+		w.Source = from
+		out.Files = append(out.Files, *w)
+	}
+
+	return out, nil
+}
+
+// writeSatellite replaces every file of that name and reads the new one back.
+func writeSatellite(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*WrittenSatellite, error) {
+	entries, err := listRemote(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	var matches []string
+
+	for _, e := range entries {
+		if !e.Dir && strings.EqualFold(e.Name, name) {
+			matches = append(matches, e.Name)
+		}
+	}
+
+	if len(matches) == 1 {
+		old, err := readRemote(ctx, sess, matches[0])
+		if err == nil && sha256.Sum256(old) == sha256.Sum256(data) {
+			return &WrittenSatellite{Name: name, Bytes: len(data)}, nil
+		}
+	}
+
+	for _, m := range matches {
+		if err := deleteRemote(ctx, sess, m); err != nil && !errors.Is(err, device.ErrNotFound) {
+			return nil, fmt.Errorf("remove old %s: %w", m, err)
+		}
+	}
+
+	if err := writeRemote(ctx, sess, name, data); err != nil {
+		return nil, err
+	}
+
+	back, err := readRemote(ctx, sess, name)
+	if err != nil {
+		return nil, fmt.Errorf("read back %s: %w", name, err)
+	}
+
+	if !bytes.Equal(back, data) {
+		return nil, fmt.Errorf("read back %s: %d bytes differ from the %d written", name, len(back), len(data))
+	}
+
+	return &WrittenSatellite{Name: name, Bytes: len(data), Changed: true}, nil
+}
+
+// checkCPE accepts whole 2048-byte blocks, 27 to 36 of them, that start with
+// the CPE signature and declare a data length inside the file.
+func checkCPE(b []byte) error {
+	blocks := len(b) / cpeBlock
+	if len(b)%cpeBlock != 0 || blocks < 27 || blocks > 36 {
+		return fmt.Errorf("CPE data of %d bytes is not 27 to 36 blocks of 2048 bytes", len(b))
+	}
+
+	if !bytes.HasPrefix(b, []byte{0x2a, 0x12, 0xa0, 0x02}) {
+		return errors.New("CPE data does not start with its signature")
+	}
+
+	if n := binary.LittleEndian.Uint32(b[4:8]); n == 0 || int(n) > len(b)-8 {
+		return fmt.Errorf("CPE data declares %d bytes of data in a %d-byte file", n, len(b))
+	}
+
+	return nil
+}
+
+// checkGPE accepts gzip data whose unpacked size is within [lo, hi] and
+// whose header is the one the watch expects.
+func checkGPE(lo, hi int) func([]byte) error {
+	return func(b []byte) error {
+		zr, err := gzip.NewReader(bytes.NewReader(b))
+		if err != nil {
+			return fmt.Errorf("GPE data is not gzip: %w", err)
+		}
+
+		raw, err := io.ReadAll(io.LimitReader(zr, int64(hi)+1))
+		if err != nil {
+			return fmt.Errorf("GPE data: %w", err)
+		}
+
+		if len(raw) < lo || len(raw) > hi {
+			return fmt.Errorf("GPE data unpacks to %d bytes, expected %d to %d", len(raw), lo, hi)
+		}
+
+		if raw[0] != 1 || raw[1] != 0 || !bytes.Equal(raw[6:16], []byte{0x12, 0, 0, 0, 0, 0, 0, 0, 0x80, 0}) {
+			return errors.New("GPE data has an unknown header")
+		}
+
+		return nil
+	}
+}
+
+// satelliteState keeps the server's limits between runs.
+type satelliteState struct {
+	BlockedUntil time.Time            `json:"blockedUntil"`
+	Expires      map[string]time.Time `json:"expires"`
+}
+
+func loadState(dir string) satelliteState {
+	st := satelliteState{Expires: map[string]time.Time{}}
+	if dir == "" {
+		return st
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, stateFile)) //nolint:gosec // the cache directory garminctl chose
+	if err == nil {
+		_ = json.Unmarshal(data, &st)
+	}
+
+	if st.Expires == nil {
+		st.Expires = map[string]time.Time{}
+	}
+
+	return st
+}
+
+func saveState(dir string, st satelliteState) error {
+	if dir == "" {
+		return nil
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(filepath.Join(dir, stateFile), data, 0o600)
+}
+
+// Sources of satellite data.
+const (
+	fromDownload = "downloaded"
+	fromCache    = "cached"
+)
+
+// rateLimitError is the server's HTTP 429 with the time it asked to wait for.
+type rateLimitError struct{ until time.Time }
+
+func (e *rateLimitError) Error() string {
+	return "garmin's satellite service asked to wait until " + e.until.UTC().Format(time.RFC3339)
+}
+
+// fetch returns the cached copy while the server's max-age lasts, refuses
+// while a 429 Retry-After lasts, and downloads otherwise.
+func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) ([]byte, string, error) {
+	c := a.Config
+	now := c.now()
+	st := loadState(c.StateDir)
+
+	if st.BlockedUntil.After(now) {
+		return nil, "", &rateLimitError{until: st.BlockedUntil}
+	}
+
+	cached := filepath.Join(c.StateDir, src.name)
+	if c.StateDir != "" && st.Expires[src.name].After(now) {
+		if data, err := os.ReadFile(cached); err == nil && src.check(data) == nil { //nolint:gosec // the cache directory garminctl chose
+			return data, fromCache, nil
+		}
+	}
+
+	data, age, err := a.download(ctx, src, now)
+
+	if limited, ok := errors.AsType[*rateLimitError](err); ok {
+		st.BlockedUntil = limited.until
+		return nil, "", errors.Join(err, saveState(c.StateDir, st))
+	}
+
+	if err != nil {
+		return nil, "", err
+	}
+
+	if age > 0 && c.StateDir != "" {
+		st.Expires[src.name] = now.Add(age)
+		if err := errors.Join(saveState(c.StateDir, st), os.WriteFile(cached, data, 0o600)); err != nil {
+			return nil, "", err
+		}
+	}
+
+	return data, fromDownload, nil
+}
+
+// download sends one request and checks the answer; it returns the data and
+// the server's max-age.
+func (a SatelliteUpdateAction) download(ctx context.Context, src satelliteSource, now time.Time) ([]byte, time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(a.Config.BaseURL, "/")+src.query, http.NoBody)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("User-Agent", "garminctl")
+
+	resp, err := a.Config.Client.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("satellite service: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return nil, 0, &rateLimitError{until: now.Add(retryAfter(resp.Header.Get("Retry-After"), now))}
+	case resp.StatusCode != http.StatusOK:
+		return nil, 0, fmt.Errorf("satellite service answered %s", resp.Status)
+	}
+
+	if mt, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || mt != "application/octet-stream" {
+		return nil, 0, fmt.Errorf("satellite service sent %q, not application/octet-stream", resp.Header.Get("Content-Type"))
+	}
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload+1))
+	if err != nil {
+		return nil, 0, fmt.Errorf("satellite service: %w", err)
+	}
+
+	if len(data) > maxDownload {
+		return nil, 0, fmt.Errorf("satellite service sent more than %d bytes", maxDownload)
+	}
+
+	if err := src.check(data); err != nil {
+		return nil, 0, err
+	}
+
+	return data, maxAge(resp.Header.Get("Cache-Control")), nil
+}
+
+// retryAfter reads seconds or an HTTP date; one hour when absent or unreadable.
+func retryAfter(v string, now time.Time) time.Duration {
+	if s, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && s >= 0 {
+		return time.Duration(s) * time.Second
+	}
+
+	if t, err := http.ParseTime(v); err == nil && t.After(now) {
+		return t.Sub(now)
+	}
+
+	return defaultRetryAfter
+}
+
+func maxAge(cacheControl string) time.Duration {
+	for part := range strings.SplitSeq(cacheControl, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok || !strings.EqualFold(k, "max-age") {
+			continue
+		}
+
+		if s, err := strconv.Atoi(strings.Trim(v, `"`)); err == nil && s > 0 {
+			return time.Duration(s) * time.Second
+		}
+	}
+
+	return 0
+}
+
+// The remote helpers use hidden-file access and fall back to ordinary file
+// access on connections without it, such as a copied GARMIN folder.
+
+func listRemote(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
+	entries, err := sess.ListHidden(ctx, remoteSWDir)
+	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
+		entries, err = sess.List(ctx, remoteSWDir)
+	}
+
+	if errors.Is(err, device.ErrNotFound) {
+		return nil, nil
+	}
+
+	return entries, err
+}
+
+func readRemote(ctx context.Context, sess *watchsession.Session, name string) ([]byte, error) {
+	data, err := sess.ReadHidden(ctx, remoteSWDir, name)
+	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
+		return sess.ReadFile(ctx, remoteSWDir+"/"+name)
+	}
+
+	return data, err
+}
+
+func writeRemote(ctx context.Context, sess *watchsession.Session, name string, data []byte) error {
+	err := sess.WriteHidden(ctx, remoteSWDir, name, data)
+	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
+		return sess.WriteFile(ctx, remoteSWDir+"/"+name, data)
+	}
+
+	return err
+}
+
+func deleteRemote(ctx context.Context, sess *watchsession.Session, name string) error {
+	err := sess.DeleteHidden(ctx, remoteSWDir, name)
+	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
+		return sess.DeleteFile(ctx, remoteSWDir+"/"+name)
+	}
+
+	return err
+}

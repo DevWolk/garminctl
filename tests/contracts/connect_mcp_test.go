@@ -19,7 +19,7 @@ const (
 )
 
 func TestConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{connectStatusTool: "5039b1c3a6438d43b453bf92715076770edc43d042aa4bba078e4e09f5d05fab", connectSyncTool: "a85d9c8c9e3634d9cb16d35ed76ed0f1a8fa0979f142aed150b6d94e23847204", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "c1f4670810175cf8f1a8c1131c1cd91a9896cfd38cc89e14470cc629373c54eb", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "19ee1a3de63fc377af66b43ed8c7258893d2543f3f226757be6d4341fb64cea9"})
+	checkToolContracts(t, map[string]string{connectStatusTool: "5039b1c3a6438d43b453bf92715076770edc43d042aa4bba078e4e09f5d05fab", connectSyncTool: "07a748f14ae9d5d9155eb97b4e32dd4de1c87b34b83e548c4e1f3d258a428133", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "a8defcfc91ec0f6c3fc389c4f137c2be2487107ba87b4fcf2f254ad8642e3f0a", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "8106f681c551b69a30031557eb89bff6226bd09ee6902033657fa171401e0fa4"})
 }
 
 func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths

@@ -193,6 +193,7 @@ func TestUpdatesHelpAndIncompleteArgumentsContactNoService(t *testing.T) {
 		{name: "install without a part number", args: []string{"install"}, exit: 2},
 		{name: "install with extra arguments", args: []string{"install", "006-test", "extra"}, exit: 2},
 		{name: "unknown subcommand", args: []string{"check"}, exit: 2},
+		{name: "rm without a part number", args: []string{"rm"}, exit: 2},
 		{name: "unknown flag", args: []string{"-all"}, exit: 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,7 +231,7 @@ func TestUpdatesHelpAndIncompleteArgumentsContactNoService(t *testing.T) {
 				t.Fatalf("update service requests=%d, app registry reads=%d", requests.Load(), registryReads.Load())
 			}
 
-			if output.Len() != 0 || !strings.Contains(diagnostics.String()+err.Error(), "updates [install PART]") {
+			if output.Len() != 0 || !strings.Contains(diagnostics.String()+err.Error(), "updates [install PART | rm PART]") {
 				t.Fatalf("output=%q diagnostics=%q error=%v", &output, &diagnostics, err)
 			}
 		})

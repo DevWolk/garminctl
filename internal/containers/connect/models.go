@@ -9,6 +9,7 @@ type PulledFile struct {
 	Path      string `json:"path"`
 	Bytes     int    `json:"bytes"`
 	Error     string `json:"error,omitempty"`
+	Skipped   string `json:"skipped,omitempty"` // why a message was acknowledged without writing it
 }
 
 // Written reports how many files reached the watch and the first delivery

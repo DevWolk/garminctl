@@ -22,6 +22,7 @@ func (c *cli) sessionCommands() map[string]sessionCommand {
 		"store":        c.store,
 		"updates":      c.updates,
 		"software":     c.software,
+		"upkeep":       c.upkeep,
 		musicCommand:   c.music,
 		"apps":         c.apps,
 		"app-hide":     c.appHide,

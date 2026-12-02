@@ -169,7 +169,18 @@ results are filtered for it and show what is installed.
 | `GET /api/updates/software` | Check Garmin for watch software and data updates. |
 | `POST /api/updates/software/install` | Download, verify and write one update. Body: `{"partNumber": "..."}`. |
 | `GET /api/updates/apps` | Compare installed app versions with the store. |
+| `DELETE /api/updates/software?part=P` | Delete the file of offered update P that stayed on the watch after an unplug. |
 | `GET /api/software` | List installed software components. |
+
+## Upkeep
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/upkeep/crashes` | The watch's error log and the files in `Garmin/Debug`. |
+| `GET /api/upkeep/storage` | Space by kind of file, capacity, free space and memory dumps. |
+| `POST /api/upkeep/free-space` | Copy the removable memory dumps to the cache directory, then delete them. |
+| `GET /api/upkeep/satellite` | The satellite prediction file the watch holds. |
+| `POST /api/upkeep/satellite` | Download satellite prediction data and write it over that file. |
 
 ## Garmin Connect
 

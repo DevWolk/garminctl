@@ -179,7 +179,8 @@ Module map:
   JSON-lines client. Protocol ops: devices, open, list, stat, read, write,
   delete, mkdir, objectid, listid, mtpread, mtpwrite, mtpnodata, quit;
   payloads are base64. `wpd/raw.go` holds the raw PTP operations (hidden
-  app folder, storage info).
+  folders: list, read, write, delete; storage info). `HiddenReader` is a
+  separate optional interface beside `HiddenFS`.
 - `internal/ship/fit`: `Decode`/`Encode` keep raw records; `Profile.Describe`
   names fields; `Builder` writes new files Garmin-style (local slot 0).
 - `internal/ship/deviceinfo`: pure GarminDevice.xml models, parsing and software
@@ -281,7 +282,8 @@ Module map:
   ui/http owns six routes and ui/mcp seven typed tools over the shared decoder,
   plus the `garminctl://health/today` resource.
 - `internal/containers/connect` owns Cloud status/profile cache/Forget policy,
-  cloud settings, message queue routing/delivery/ack, uploads/ledger and the
+  cloud settings, message queue routing/delivery/ack (TrueUp `check_back`
+  files are acknowledged unwritten), uploads/ledger and the
   existing SyncCoordinator. Bounded Actions borrow Session; job Actions use the
   same Manager and epoch with per-group leases. Named PRG delivery uses apps;
   app supplies canonical schema invalidation and health/workout consumer ports.
@@ -298,6 +300,14 @@ Module map:
   saved-locations listing over Session. Folders come from the device XML
   data types (`GPSData`, `FIT_TYPE_6`, `FIT_TYPE_8`); it decodes FIT without
   the profile and never lists positions.
+- `internal/containers/upkeep` owns crash reports (err_log JSON without
+  `proprietary_info`), storage by GarminDevice.xml data-type kind, memory-dump
+  removal (newest kept, copied to the cache first) and satellite data
+  (`CPE.BIN`, `GPE.bin`, `GPES.bin` in `GARMIN/RemoteSW`) over Session. Hidden
+  calls fall back to ordinary file access when the connection has none. The
+  satellite client never carries the Connect account; app supplies its config
+  and cache folder. Update-file removal belongs to `updates`
+  (`RemoveUpdateFileAction`).
 - `internal/containers/music` owns library/track/playlist/provider DTOs, four
   stateless Actions, ID3 codecs and media path/name helpers over Session.
   It reads provider metadata from device XML, with no apps registry dependency.
@@ -313,7 +323,7 @@ Module map:
   a scoped registry reader supplies apps. Successful staging reports its
   invalidation generation to the shared app schema cache. ui/cli owns
   check/install/inventory output and partial-error exit rules; ui/http
-  registers four guarded routes and ui/mcp three typed tools. App injects
+  registers five guarded routes and ui/mcp four typed tools. App injects
   `updates.HTTPClient` (tests may replace it), the Session-scoped registry and
   the canonical cache Reset callback.
 - `internal/containers/store` owns catalog View/App/Detail, Browse/Detail Actions,
@@ -412,7 +422,7 @@ Module map:
   Contract tests in `tests/contracts` run the stdio composition through
   `app.ServeMCPTransport` over an in-memory transport and the HTTP composition
   through `app.ServeListener`. They retain
-  result/schema/annotation digests and compare all 62 tool definitions between
+  result/schema/annotation digests and compare all 68 tool definitions between
   transports; `mcp_policy_test.go` covers profiles, read-only, prompts and
   resources. Guard classification tests live beside mcpx; the shell checks
   protocol shutdown and joined runtime cleanup errors. `internal/ship/mcpx/http.go`

@@ -2,12 +2,14 @@ package updates
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -24,9 +26,120 @@ func NewCheckSoftwareAction(config Config) *CheckSoftwareAction {
 	return &CheckSoftwareAction{config: config}
 }
 
-// Run checks firmware/data updates without writing to the watch.
+// Run checks firmware/data updates without writing to the watch and marks
+// those whose file is already on it.
 func (a *CheckSoftwareAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwareUpdate, error) {
-	return checkSoftwareUpdates(ctx, sess, a.config)
+	offered, err := checkSoftwareUpdates(ctx, sess, a.config)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range offered {
+		target, ok := stagedPath(&offered[i])
+		if !ok {
+			continue
+		}
+
+		switch _, err := sess.Stat(ctx, target); {
+		case err == nil:
+			offered[i].OnWatch = true
+		case !errors.Is(err, device.ErrNotFound):
+			return nil, err
+		}
+	}
+
+	return offered, nil
+}
+
+// stagedPath is where an update's file goes on the watch.
+func stagedPath(u *SoftwareUpdate) (string, bool) {
+	dir := strings.Trim(strings.ReplaceAll(u.InstallPath, "\\", "/"), "/")
+	if dir == "" || u.FileName == "" {
+		return "", false
+	}
+
+	return path.Join(dir, u.FileName), true
+}
+
+// RemovedUpdateFile is an update file removed, or one a preview would remove.
+type RemovedUpdateFile struct {
+	PartNumber string `json:"partNumber"`
+	Path       string `json:"path"`
+	Bytes      int64  `json:"bytes"`
+}
+
+// RemoveUpdateFileAction removes an offered update's file that stayed on the
+// watch after an unplug: the watch did not install it. Files in the main
+// Garmin folder (GUPDATE.GCD/GSP waiting to install), Garmin/SID, Garmin/GPS
+// and .sid files are never touched.
+type RemoveUpdateFileAction struct{ Config Config }
+
+// Preview names the file Run would remove.
+func (a RemoveUpdateFileAction) Preview(ctx context.Context, sess *watchsession.Session, partNumber string) (*RemovedUpdateFile, error) {
+	offered, err := checkSoftwareUpdates(ctx, sess, a.Config)
+	if err != nil {
+		return nil, err
+	}
+
+	var u *SoftwareUpdate
+
+	for i := range offered {
+		if offered[i].PartNumber == partNumber {
+			u = &offered[i]
+		}
+	}
+
+	if u == nil {
+		return nil, fmt.Errorf("no update with part number %s is offered for this watch", partNumber)
+	}
+
+	target, ok := stagedPath(u)
+	if !ok {
+		return nil, fmt.Errorf("%s: Garmin gives no install location", u.ProductName)
+	}
+
+	if err := removable(target); err != nil {
+		return nil, err
+	}
+
+	e, err := sess.Stat(ctx, target)
+	if errors.Is(err, device.ErrNotFound) {
+		return nil, fmt.Errorf("%s is not on the watch", target)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &RemovedUpdateFile{PartNumber: partNumber, Path: target, Bytes: e.Size}, nil
+}
+
+// Run removes the file Preview names.
+func (a RemoveUpdateFileAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*RemovedUpdateFile, error) {
+	r, err := a.Preview(ctx, sess, partNumber)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := sess.DeleteFile(ctx, r.Path); err != nil {
+		return nil, err
+	}
+
+	return r, nil
+}
+
+func removable(target string) error {
+	dir := strings.ToLower(path.Dir(target))
+	name := strings.ToLower(path.Base(target))
+
+	switch {
+	case !strings.Contains(dir, "/"):
+		return fmt.Errorf("%s waits in the main folder for the watch to install it; it is not removed", target)
+	case dir == "garmin/sid" || strings.HasPrefix(dir, "garmin/sid/") || dir == "garmin/gps" || strings.HasPrefix(dir, "garmin/gps/") || strings.HasSuffix(name, ".sid"):
+		return fmt.Errorf("%s holds system or GPS data; it is not removed", target)
+	}
+
+	return nil
 }
 
 // InstallSoftwareAction downloads, verifies and stages one offered update.
@@ -58,12 +171,11 @@ func (a *InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Sess
 		return nil, err
 	}
 
-	dir := strings.Trim(strings.ReplaceAll(u.InstallPath, "\\", "/"), "/")
-	if err := sess.EnsureDir(ctx, dir); err != nil {
+	target, _ := stagedPath(u)
+	if err := sess.EnsureDir(ctx, path.Dir(target)); err != nil {
 		return nil, err
 	}
 
-	target := path.Join(dir, u.FileName)
 	if err := sess.WriteFile(ctx, target, data); err != nil {
 		return nil, fmt.Errorf("write %s: %w", target, err)
 	}

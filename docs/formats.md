@@ -49,6 +49,8 @@ bounded by a timeout that grows with the file size. Native MTP applies its
 timeout to each USB transfer and reads files of at most 512 MiB.
 Hidden WPD writes and native Linux writes check the reported size after transfer.
 They do not compare the downloaded bytes with the uploaded bytes.
+Hidden reads find the file by name (case-insensitive) in the combined listing
+and read it with `GetObject`; a folder or a missing name is "not found".
 See [WPD raw operations](../internal/ship/device/wpd/raw.go) and the
 [native filesystem implementation](../internal/ship/device/mtp/device.go).
 
@@ -276,6 +278,31 @@ in semicircles. The origin comes from `file_id`: manufacturer 1 with product
 65534 is Garmin Connect, product 20119 a file made from GPX, any other Garmin
 product the watch itself.
 
+## Watch upkeep
+
+[`upkeep`](../internal/containers/upkeep) reads and frees watch files:
+
+| Area | Format and rules |
+| --- | --- |
+| Error log | `Garmin/Debug/err_log.txt` and `err_log.bak`: a JSON list of objects. garminctl reads `error_cause`, `system_version` (string or number) and `ms_since_epoch` (milliseconds since 1970; smaller than 10^12 means no wall-clock time). `proprietary_info` holds the unit ID and backtrace and is not read. |
+| Memory dumps | `ram.zip`, `ram_bak<N>.zip` and `ramdump*.zip` under `Garmin/Debug/dump`, and `ramdump*.log` in `Garmin/Debug`. Their order comes from the listing's modification time; a missing, duplicate or implausible time (before 2015 or a day ahead) makes the order unknown. |
+| Storage by kind | Data type names in `GarminDevice.xml`: diagnostic types (`ErrorShutdownReports`, `ULFLogs`, `ULFConfig`, `BLELogs`, `KPI`, `RAMDump`, `IQErrorReports`, `FIT_TYPE_52`) are logs, `ephemeris*` and `update*` updates, `IQ*` apps, `MEDIA_*` music, `FIT_TYPE_4` activities, `FIT_TYPE_6` and `FIT_TYPE_8` courses, `map*` maps. `Garmin` itself and `NewFiles` folders are not counted; each file counts once. |
+| `CPE.BIN` | Satellite predictions from `https://api.gcs.garmin.com/ephemeris/cpe/sony?coverage=WEEKS_1`: whole 2048-byte blocks, 27 to 36 of them, starting `2a 12 a0 02`, bytes 4 to 7 the data length (little-endian). The watch renames a file it refuses to `CPE_BAD.bin`. |
+| `GPE.bin`, `GPES.bin` | Gzip as served by `.../ephemeris/cpe/rxnetworks/bytes?coverage=DAYS_7` (unpacked 64 KiB to 1 MiB) and `HOURS_12` (4 to 64 KiB). The unpacked data starts `01 00`, and bytes 6 to 15 are `12 00 00 00 00 00 00 00 80 00`. Every file of that name is removed before the new one is written. |
+
+Satellite requests send `Accept: application/octet-stream` and no account; the
+response must be `application/octet-stream`. Downloads and the server's limits
+are kept in `garminctl/satellite` in the cache directory: a copy is reused
+while its `Cache-Control` max-age lasts, and after HTTP 429 nothing is sent
+until `Retry-After` (one hour when absent) has passed. Files in
+`GARMIN/RemoteSW` are often hidden from the ordinary listing, so they are
+listed, read and written through the hidden-file operations; a copied
+`GARMIN` folder uses ordinary file access.
+
+Connect queues `check_back` files for its TrueUp alignment of several devices:
+FIT type 39 with message 197. garminctl acknowledges them without writing them
+to the watch.
+
 ## Network transfers and local state
 
 The implementation makes these network requests:
@@ -284,6 +311,7 @@ The implementation makes these network requests:
 | --- | --- |
 | Authentication | [`internal/ship/gc`](../internal/ship/gc/client.go) uses mobile SSO with MFA, OAuth1 preauthorization and OAuth2 bearer exchange. Token responses supply expiry times. |
 | Software updates | [`updates/tasks.go`](../internal/containers/updates/tasks.go) POSTs `{"GarminDeviceXml": "..."}` to `https://omt.garmin.com/api/device-software/v1/updates`. Downloads check supplied size and MD5 before writing the manifest's installation path. |
+| Satellite data | [`upkeep/satellite.go`](../internal/containers/upkeep/satellite.go) GETs `https://api.gcs.garmin.com/ephemeris/cpe/...` with a client that carries no account. |
 | Store | [`ciqstore/store.go`](../internal/ship/ciqstore/store.go) requests public app metadata, search, device types and reviews under `apps.garmin.com/api/appsLibraryExternalServices/api/asw`. `startPageIndex` is a record offset. Store type IDs differ from registry type IDs. |
 | Cloud sync | [`cloud.go`](../internal/containers/connect/cloud.go) reads and updates device settings, downloads device messages, and uploads supported data types using `uploadTargets`. |
 | Health and workouts | [`daily.go`](../internal/containers/health/daily.go), [`history.go`](../internal/containers/health/history.go), [`workouts/actions.go`](../internal/containers/workouts/actions.go), [`calendar.go`](../internal/containers/workouts/calendar.go) and [`plans.go`](../internal/containers/workouts/plans.go) define the Connect endpoints and payloads. The calendar month path counts months from 0. Starting a training plan is a GET that changes the calendar; garminctl sends it once and never retries it. |

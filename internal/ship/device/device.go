@@ -74,6 +74,12 @@ type HiddenFS interface {
 	DeleteHidden(ctx context.Context, dir, name string) error
 }
 
+// HiddenReader reads one file from a folder the ordinary listing may hide.
+// It is separate from HiddenFS so transports and fakes add it on their own.
+type HiddenReader interface {
+	ReadHidden(ctx context.Context, dir, name string) ([]byte, error)
+}
+
 // MTPObject is the subset of GetObjectInfo used by handle diagnostics.
 type MTPObject struct {
 	Handle uint32

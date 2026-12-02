@@ -24,6 +24,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/updates/software/install", httpx.Admit(h.Manager.Gate(), h.install))
 	mux.HandleFunc("GET /api/updates/apps", h.appUpdates)
 	mux.HandleFunc("GET /api/software", h.inventory)
+	mux.HandleFunc("DELETE /api/updates/software", httpx.Admit(h.Manager.Gate(), h.removeFile))
 }
 
 func (h *Handler) softwareUpdates(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +48,18 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		return updates.NewInstallSoftwareAction(h.Config(), h.InvalidateFor(lease.Session())).Run(ctx, lease.Session(), body.PartNumber)
+	})
+}
+
+func (h *Handler) removeFile(w http.ResponseWriter, r *http.Request) {
+	part := r.URL.Query().Get("part")
+	if part == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "part: the part number of an offered update")
+		return
+	}
+
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		return (updates.RemoveUpdateFileAction{Config: h.Config()}).Run(ctx, lease.Session(), part)
 	})
 }
 

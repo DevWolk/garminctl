@@ -57,6 +57,7 @@ type RawObject = device.MTPObject
 var (
 	_ device.MTPDiagnostics = (*Device)(nil)
 	_ device.RawMTPReader   = (*Device)(nil)
+	_ device.HiddenReader   = (*Device)(nil)
 )
 
 // Handles returns the PTP storage id and the object handle behind a visible path.
@@ -402,6 +403,25 @@ func (d *Device) WriteHidden(ctx context.Context, dir, name string, data []byte)
 	}
 
 	return nil
+}
+
+// ReadHidden reads a file from a possibly hidden folder by its handle.
+func (d *Device) ReadHidden(ctx context.Context, dir, name string) ([]byte, error) {
+	storage, handle, err := d.resolveHidden(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+
+	o, found, err := d.FindChild(ctx, storage, handle, name)
+	if err != nil {
+		return nil, err
+	}
+
+	if !found || o.IsDir() {
+		return nil, fmt.Errorf("%s/%s: %w", dir, name, device.ErrNotFound)
+	}
+
+	return d.ReadHandle(ctx, o.Handle)
 }
 
 // DeleteHidden deletes a file from a possibly hidden folder.
