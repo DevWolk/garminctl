@@ -2,6 +2,7 @@ package mcpx
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -52,6 +53,45 @@ func WithWatch[In, Out any, L WatchLease](owner WatchOwner[L], bind func(context
 
 		return nil, out, err
 	}
+}
+
+// ResourceWithWatch reads a resource under a watch lease and returns the
+// body's value as JSON text, like WithWatch does for a tool.
+func ResourceWithWatch[L WatchLease](owner WatchOwner[L], bind func(context.Context) (context.Context, context.CancelFunc), body func(context.Context, L) (any, error)) mcp.ResourceHandler {
+	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		if bind != nil {
+			bound, cancel := bind(ctx)
+			defer cancel()
+
+			ctx = bound
+		}
+
+		lease, err := owner.Acquire(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		value, err := body(lease.Context(), lease)
+		if errors.Is(err, device.ErrDisconnected) {
+			err = errors.Join(err, owner.DropAt(lease.Epoch()))
+		}
+
+		if err = errors.Join(err, lease.Release()); err != nil {
+			return nil, err
+		}
+
+		return JSONResource(req.Params.URI, value)
+	}
+}
+
+// JSONResource returns value as the JSON text of a resource.
+func JSONResource(uri string, value any) (*mcp.ReadResourceResult, error) {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: "application/json", Text: string(data)}}}, nil
 }
 
 // ReadOnly marks tools that leave watch/account data unchanged.

@@ -32,7 +32,8 @@ func TestAppsMCPContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "missing app", tool: appSettingsTool, args: map[string]any{appArgument: contractMissing}, hash: "191996b780d27504ce14eaab42db8a7c056fb27844a0c238fe8d96d81492d406"},
 		{name: "read only", tool: "watch_set_app_settings", args: map[string]any{appArgument: testdump.AppRef, "values": map[string]any{"Locked": 2}}, hash: "66fac48d0767c9e6728054c06c94853958ec30eca6b9fdd0a345c3593e1e2535"},
 		{name: "hide missing", tool: "watch_set_app_hidden", args: map[string]any{appArgument: contractMissing, "hidden": true}, hash: "f33cbd5bda52d80c4982487d9898c1253f0ee81a8d07bdb82ead297911c06ecd"},
-		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
+		{name: "remove preview", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef}, hash: "8898b9cce188d9623948017e750da40f844ad2e8d7d28e67aeb41c231e09469f"},
+		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef, "confirm": true}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dev, _ := testdump.Apps(t)
@@ -58,7 +59,8 @@ func TestAppsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the produ
 		appSchemaTool:            "7ff45b6a51cd5cc5bf2bceb4d5f0697f8c4e0ab5c69d27290c9ca3f59ce245b8",
 		"watch_set_app_settings": "539b315bcd9ed2d836153138d52219c4de9a7c7688bbec1adf9c1c60f1fa0b28",
 		"watch_set_app_hidden":   "8150262ec1f40ecbe1292efb3a7aee1b7cf24128b599b862f4a93ab988e823de",
-		"watch_remove_app":       "865320785b06e7a9bf454f2e3bd1f93e8754c7b495ea6d8c210088577162c941",
+		"watch_remove_app":       "9d8ce293062f1b1e33f82c0209bdbe74fa9f8958def69786bcfcd9245c6811a9",
+		"watch_install_app":      "673c4587ed83a3708baa6aa4bd70d661da268f0c30ca443ae9b599a786d2a0d1",
 	}
 	seen := 0
 

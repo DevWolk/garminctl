@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 )
 
 func TestHTTPFactorySharesLifetimeAndClosesProtocol(t *testing.T) {
@@ -14,7 +16,7 @@ func TestHTTPFactorySharesLifetimeAndClosesProtocol(t *testing.T) {
 	parent, cancelParent := context.WithCancel(t.Context())
 	defer cancelParent()
 
-	h := NewHTTPServer(parent, "test")
+	h := NewHTTPServer(parent, "test", mcpx.Policy{})
 
 	ts := httptest.NewServer(h)
 	defer ts.Close()

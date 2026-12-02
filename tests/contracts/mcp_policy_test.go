@@ -1,0 +1,253 @@
+package contracts
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+)
+
+func policyClient(t *testing.T, tools string, readOnly bool) *mcp.ClientSession {
+	t.Helper()
+	isolateContractAccount(t)
+
+	policy, err := app.ParseToolPolicy(tools, readOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := testdump.Root(t)
+
+	return newMCPPolicyClient(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, policy)
+}
+
+func toolNames(t *testing.T, client *mcp.ClientSession) []string {
+	t.Helper()
+
+	res, err := client.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := make([]string, 0, len(res.Tools))
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+	}
+
+	slices.Sort(names)
+
+	return names
+}
+
+func promptNames(t *testing.T, client *mcp.ClientSession) []string {
+	t.Helper()
+
+	res, err := client.ListPrompts(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, p := range res.Prompts {
+		names = append(names, p.Name)
+	}
+
+	slices.Sort(names)
+
+	return names
+}
+
+func resourceURIs(t *testing.T, client *mcp.ClientSession) []string {
+	t.Helper()
+
+	res, err := client.ListResources(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var uris []string
+	for _, r := range res.Resources {
+		uris = append(uris, r.URI)
+	}
+
+	slices.Sort(uris)
+
+	return uris
+}
+
+func TestMCPToolProfilesLimitTools(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	client := policyClient(t, "workouts, settings", false)
+
+	want := []string{
+		"watch_set_settings", settingsReadTool, "watch_settings_diff", "watch_settings_schema", "watch_settings_snapshot", "watch_settings_verify",
+		"workout_create", "workout_delete", "workout_exercises", "workout_preview", workoutSendTool, workoutsListTool,
+	}
+	slices.Sort(want)
+
+	if got := toolNames(t, client); !slices.Equal(got, want) {
+		t.Fatalf("tools=%v want %v", got, want)
+	}
+
+	if got := promptNames(t, client); !slices.Equal(got, []string{"build_workout", "change_watch_setting"}) {
+		t.Fatalf("prompts=%v", got)
+	}
+
+	if got := resourceURIs(t, client); len(got) != 0 {
+		t.Fatalf("resources of features that are off: %v", got)
+	}
+
+	instructions := client.InitializeResult().Instructions
+	if !strings.Contains(instructions, "watch_settings_verify") || strings.Contains(instructions, "cloud_sync") || strings.Contains(instructions, "watch_install_update") {
+		t.Fatalf("instructions do not follow the tools:\n%s", instructions)
+	}
+}
+
+func TestMCPReadOnlyDropsWrites(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	client := policyClient(t, "", true)
+
+	res, err := client.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := map[string]bool{}
+
+	for _, tool := range res.Tools {
+		names[tool.Name] = true
+
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Errorf("%s changes something but is offered read-only", tool.Name)
+		}
+	}
+
+	for _, name := range []string{"watch_settings", watchInfoTool, "activities_list", "workout_preview", "cloud_messages", "watch_software"} {
+		if !names[name] {
+			t.Errorf("read-only server lacks %s", name)
+		}
+	}
+
+	if got := promptNames(t, client); len(got) != 0 {
+		t.Fatalf("prompts that need write tools: %v", got)
+	}
+
+	if got := resourceURIs(t, client); !slices.Equal(got, []string{"garminctl://health/today", "garminctl://watch/summary"}) {
+		t.Fatalf("resources=%v", got)
+	}
+
+	instructions := client.InitializeResult().Instructions
+	if strings.Contains(instructions, "confirm=true") || strings.Contains(instructions, "watch_set_settings") {
+		t.Fatalf("instructions name tools that are off:\n%s", instructions)
+	}
+}
+
+func TestMCPToolProfileUnknown(t *testing.T) {
+	t.Parallel()
+
+	if _, err := app.ParseToolPolicy("settings,alarms", false); err == nil || !strings.Contains(err.Error(), "alarms") {
+		t.Fatalf("unknown profile error=%v", err)
+	}
+
+	p, err := app.ParseToolPolicy(" Workouts,settings,workouts ", true)
+	if err != nil || p.String() != "tools=settings,workouts read-only" {
+		t.Fatalf("policy=%q error=%v", p.String(), err)
+	}
+
+	if (mcpx.Policy{}).String() != "" {
+		t.Fatal("the default policy has a name")
+	}
+}
+
+func TestMCPPromptsAndResources(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	client := newMCPContractClient(t)
+
+	got, err := client.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "change_watch_setting", Arguments: map[string]string{"request": "turn the backlight down"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text, ok := got.Messages[0].Content.(*mcp.TextContent)
+	if !ok || !strings.Contains(text.Text, "turn the backlight down") || !strings.Contains(text.Text, "dryRun=true") {
+		t.Fatalf("prompt=%+v", got.Messages[0].Content)
+	}
+
+	res, err := client.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "garminctl://watch/summary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var summary map[string]any
+	if err := json.Unmarshal([]byte(res.Contents[0].Text), &summary); err != nil || res.Contents[0].MIMEType != "application/json" {
+		t.Fatalf("summary=%s error=%v", res.Contents[0].Text, err)
+	}
+
+	info, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchInfoTool})
+	if err != nil || info.IsError {
+		t.Fatalf("watch_info=%+v error=%v", info, err)
+	}
+
+	want, err := json.Marshal(info.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gotJSON, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var a, b any
+	if json.Unmarshal(want, &a) != nil || json.Unmarshal(gotJSON, &b) != nil || string(mustJSON(t, a)) != string(mustJSON(t, b)) {
+		t.Fatalf("summary resource differs from watch_info:\n%s\n%s", gotJSON, want)
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return data
+}
+
+func TestMCPFileInputs(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	client := newMCPContractClient(t)
+
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{tool: "music_add", args: map[string]any{musicNameKey: "a.mp3", "data": ""}, want: "empty"},
+		{tool: "music_add", args: map[string]any{musicNameKey: "a.mp3", "data": "not base64!"}, want: "base64"},
+		{tool: "watch_install_app", args: map[string]any{"data": "AAAA"}, want: ".PRG"},
+		{tool: "music_remove", args: map[string]any{"path": "Music/../GARMIN/Settings/Settings.fit"}, want: "plain path"},
+	} {
+		res, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		text := ""
+
+		if len(res.Content) > 0 {
+			if c, ok := res.Content[0].(*mcp.TextContent); ok {
+				text = c.Text
+			}
+		}
+
+		if !res.IsError || !strings.Contains(text, tc.want) {
+			t.Errorf("%s %v: error=%v text=%q, want %q", tc.tool, tc.args, res.IsError, text, tc.want)
+		}
+	}
+}

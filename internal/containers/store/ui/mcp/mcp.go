@@ -31,8 +31,8 @@ type storeAppIn struct {
 }
 
 // RegisterTools preserves catalog tool schemas, annotations and watch selection.
-func (t *Tools) RegisterTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{
+func (t *Tools) RegisterTools(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",
 		Description: "Find compatible Connect IQ apps with install and update status. No sign-in needed. Use a result's id with store_app.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
@@ -47,7 +47,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return store.NewBrowseAction(t.Registry(lease.Session())).Run(ctx, dx.PartNumber, q)
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_app",
 		Description: "Read app details, version, size, permissions, price, reviews and install status. Use the Connect IQ phone app to install; cloud_sync downloads queued files.",
 		Annotations: mcpx.ReadOnly("Store app details", true),
@@ -60,3 +60,6 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return store.NewDetailAction(t.Registry(lease.Session())).Run(ctx, dx.PartNumber, in.ID)
 	}))
 }
+
+// ToolProfile names these tools for the -tools option.
+func (t *Tools) ToolProfile() string { return "store" }

@@ -4,6 +4,8 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,28 +19,56 @@ type Runtime interface {
 	Close(context.Context) error
 }
 
-const instructions = `Manage a Garmin watch over USB and access Garmin Connect after sign-in.
+// instruction is one sentence group of the server instructions; it is sent
+// only when every tool in tools is on and, when anyOf is set, one of anyOf.
+type instruction struct {
+	text  string
+	tools []string
+	anyOf []string
+}
 
-Use watch_settings_schema before changing watch settings. Address fields by message and field name
-(deviceSettings.backlightMode) or number. watch_set_settings queues changes for the next USB disconnect;
-tell the user to unplug the watch, and after they reconnect it check with watch_settings_verify.
-watch_settings_snapshot and watch_settings_diff show what a sync, update or change on the watch altered. App settings use watch_app_settings and watch_set_app_settings,
-which save directly to the watch.
-Use cloud_set_settings for fields marked managedByConnect so future Connect syncs use the same values.
-Sign in through the web UI or "garminctl cloud login"; never ask for a password in this conversation.
-cloud_sync uploads recorded files and downloads queued settings, apps, workouts and courses.
-watch_install_update verifies downloads and writes them to the watch for installation on unplug.
-Primary firmware updates restart the watch; ask the user before installing them. Confirm app removal first.
-App installations and updates can arrive through the Connect queue or a .PRG file uploaded in the web UI.
+var instructions = []instruction{
+	{text: "Manage a Garmin watch over USB and access Garmin Connect after sign-in."},
+	{text: "Use watch_settings_schema before changing watch settings. Address fields by message and field name (deviceSettings.backlightMode) or number.", tools: []string{"watch_settings_schema"}},
+	{text: "watch_set_settings queues changes for the next USB disconnect; check them first with dryRun, and tell the user to unplug the watch.", tools: []string{"watch_set_settings"}},
+	{text: "After the user reconnects the watch, check the changes with watch_settings_verify.", tools: []string{"watch_settings_verify"}},
+	{text: "watch_settings_snapshot and watch_settings_diff show what a sync, update or change on the watch altered.", tools: []string{"watch_settings_snapshot", "watch_settings_diff"}},
+	{text: "App settings use watch_app_settings and watch_set_app_settings, which save directly to the watch.", tools: []string{"watch_app_settings", "watch_set_app_settings"}},
+	{text: "Use cloud_set_settings for fields marked managedByConnect so future Connect syncs use the same values.", tools: []string{"cloud_set_settings"}},
+	{text: "Sign in through the web UI or \"garminctl cloud login\"; never ask for a password in this conversation."},
+	{text: "cloud_sync uploads recorded files and downloads queued settings, apps, workouts and courses.", tools: []string{"cloud_sync"}},
+	{text: "watch_install_update verifies downloads and writes them to the watch for installation on unplug. Primary firmware updates restart the watch; ask the user before installing them.", tools: []string{"watch_install_update"}},
+	{text: "Tools that delete something only describe what they would delete; call them again with confirm=true after the user agrees.", anyOf: []string{"watch_delete_file", "watch_remove_app", "music_remove", "workout_delete"}},
+	{text: "music_add and watch_install_app take the file as base64 content in data, never a path on the computer.", anyOf: []string{"music_add", "watch_install_app"}},
+	{text: "watch_backup copies the watch into a new folder it chooses in the garminctl cache and returns that folder.", tools: []string{"watch_backup"}},
+	{text: "App installations and updates can arrive through the Connect queue, watch_install_app or a .PRG file uploaded in the web UI.", tools: []string{"watch_apps"}},
+	{text: "Use IDs returned by the tools, never guessed ones:"},
+	{text: "- watch_apps names, file ids or store ids for the app tools;", tools: []string{"watch_apps"}},
+	{text: "- a software partNumber from watch_check_updates for watch_install_update;", tools: []string{"watch_install_update"}},
+	{text: "- activities_list file for activity_detail;", tools: []string{"activity_detail"}},
+	{text: "- workouts_list id for workout_send and workout_delete;", tools: []string{"workouts_list"}},
+	{text: "- workout_exercises id for a workout step's exercise;", tools: []string{"workout_exercises"}},
+	{text: "- music_list paths for music_playlist and music_remove;", tools: []string{"music_list"}},
+	{text: "- store_search id for store_app.", tools: []string{"store_search"}},
+	{text: "A read-only tool refuses a result larger than about 80 KB and says how to ask for less."},
+}
 
-Use IDs returned by the tools: watch_apps for app tools; watch_check_updates software partNumber for
-watch_install_update; activities_list.file for activity_detail; workouts_list.id for workout_send;
-workout_exercises.id for a workout step's exercise; music_list track paths for music_playlist;
-store_search.id for store_app.`
+// instructionsFor joins the instructions whose tools are all on.
+func instructionsFor(s *mcpx.Server) string {
+	var parts []string
+
+	for _, in := range instructions {
+		if s.Has(in.tools...) && (len(in.anyOf) == 0 || slices.ContainsFunc(in.anyOf, func(t string) bool { return s.Has(t) })) {
+			parts = append(parts, in.text)
+		}
+	}
+
+	return strings.Join(parts, "\n")
+}
 
 // ServeRuntime runs the supplied MCP transport with process owners from app wiring.
 // It closes the supplied runtime before returning.
-func ServeRuntime(runtime Runtime, transport mcp.Transport, version string, registrars ...mcpx.ToolRegistrar) (err error) {
+func ServeRuntime(runtime Runtime, transport mcp.Transport, version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) (err error) {
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(runtime.Context()), 3*time.Second)
 		defer cancel()
@@ -46,17 +76,17 @@ func ServeRuntime(runtime Runtime, transport mcp.Transport, version string, regi
 		err = errors.Join(err, runtime.Close(closeCtx))
 	}()
 
-	srv := newServer(version, registrars...)
+	srv := newServer(version, policy, registrars...)
 
 	return srv.Run(runtime.Context(), transport)
 }
 
-func newServer(version string, registrars ...mcpx.ToolRegistrar) *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{Name: "garminctl", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+func newServer(version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) *mcp.Server {
+	collect := mcpx.NewServer(policy)
 
 	for _, registrar := range registrars {
-		registrar.RegisterTools(srv)
+		collect.Mount(registrar)
 	}
 
-	return srv
+	return collect.Build(&mcp.Implementation{Name: "garminctl", Version: version}, instructionsFor(collect))
 }

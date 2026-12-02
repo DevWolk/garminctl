@@ -32,9 +32,13 @@ type updatesResult struct {
 	AppsError     string                   `json:"appsError,omitempty"`
 }
 
-// RegisterTools retains both update tools and their exact schemas/annotations.
-func (t *Tools) RegisterTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{
+type softwareResult struct {
+	Parts []updates.SoftwarePart `json:"parts"`
+}
+
+// RegisterTools adds the update tools.
+func (t *Tools) RegisterTools(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_check_updates",
 		Description: "Check for watch software and Connect IQ app updates. Installs nothing. Use a software result's partNumber with watch_install_update.",
 		Annotations: mcpx.ReadOnly("Check for updates", true),
@@ -54,11 +58,27 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return out, nil
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_install_update",
 		Description: "Download and verify one software update, then write it to the watch. Unplug to install. Primary firmware restarts the watch; ask the user before installing it.",
 		Annotations: mcpx.Writes("Install update", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in installIn) (*updates.InstallResult, error) {
 		return updates.NewInstallSoftwareAction(t.Config(), t.InvalidateFor(lease.Session())).Run(ctx, lease.Session(), in.PartNumber)
 	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "watch_software",
+		Description: "List the software parts installed on the watch, with part numbers and versions, from GARMIN/Device.fit. Checks nothing online.",
+		Annotations: mcpx.ReadOnly("Installed software", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (softwareResult, error) {
+		parts, err := (updates.InventoryAction{}).Run(ctx, lease.Session())
+		if parts == nil {
+			parts = []updates.SoftwarePart{}
+		}
+
+		return softwareResult{Parts: parts}, err
+	}))
 }
+
+// ToolProfile names these tools for the -tools option.
+func (t *Tools) ToolProfile() string { return "updates" }

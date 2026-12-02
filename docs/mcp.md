@@ -73,23 +73,45 @@ installed CLI to the client's MCP settings, for example:
 
 - Use the absolute path of the executable if the client does not inherit your
   `PATH`.
-- Global flags go before `mcp`: `-device ID` or `-root DIR`.
+- Global flags go before `mcp`: `-device ID` or `-root DIR`. `-tools` and
+  `-read-only` go after it; see [Choose the tools](#choose-the-tools).
 - A stdio server opens its own watch connection, and its sessions do not
   appear in **AI & MCP**. Use HTTP to share the connection of a running app.
+
+## Choose the tools
+
+`garminctl serve`, `garminctl mcp` and the desktop app take two options that
+limit what an assistant gets:
+
+- `-tools LIST` offers only the tools of the named features, comma-separated:
+  `apps`, `connect`, `health`, `music`, `settings`, `store`, `updates`, `watch`,
+  `workouts`. The default is every feature.
+- `-read-only` leaves out every tool that changes the watch or Garmin Connect.
+
+```sh
+garminctl mcp -tools settings,workouts
+garminctl serve -read-only
+```
+
+The server's instructions and prompts mention only the tools that are on. The
+options limit MCP only: the web UI and the HTTP API of the same `serve`
+process can still change the watch. A desktop window reuses a running server
+only when it was started with the same options.
 
 ## Tools
 
 "Changes" marks tools that write to the watch or to Garmin Connect. "Sign-in"
-marks tools that need Garmin Connect. Every tool except `cloud_status` and
-`workout_exercises` needs the watch to be connected, including the store and
-other workout tools.
+marks tools that need Garmin Connect. Every tool except `cloud_status`,
+`cloud_sync_status`, `workout_exercises` and `workout_preview` needs the watch
+to be connected, including the store and other workout tools.
 
 | Tool | What it does | Changes | Sign-in |
 | --- | --- | --- | --- |
 | `watch_info` | Model, unit ID, software, app count, pending files and storage. | | |
 | `watch_list_files` | List a directory on the watch. | | |
-| `watch_decode_fit` | Decode a FIT file; returns up to 400 messages. | | |
-| `watch_delete_file` | Delete one file. There is no undo. | Yes | |
+| `watch_decode_fit` | Decode a FIT file; `message` picks one kind of message, `offset` and `limit` read up to 400 at a time. | | |
+| `watch_delete_file` | Delete one file. Without `confirm` it only names the file. There is no undo. | Yes | |
+| `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_settings_schema` | List the documented settings fields, units and options. | | |
 | `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
@@ -101,16 +123,20 @@ other workout tools.
 | `watch_app_settings_schema` | Labels, options and ranges of an app's settings, from the store. | | |
 | `watch_set_app_settings` | Save app settings to the watch at once. | Yes | |
 | `watch_set_app_hidden` | Queue hiding or showing an app; applies after you unplug. | Yes | |
-| `watch_remove_app` | Delete an app with its settings and data. | Yes | |
+| `watch_remove_app` | Delete an app with its settings and data. Without `confirm` it only names the app. | Yes | |
+| `watch_install_app` | Copy a `.prg` file to the watch; it installs the app after you unplug. | Yes | |
 | `watch_check_updates` | Check for watch software and app updates. Installs nothing. | | |
 | `watch_install_update` | Download, verify and write one software update; the watch installs it after you unplug. | Yes | |
+| `watch_software` | List the installed software parts and versions. | | |
 | `cloud_status` | Sign-in and account status. Works without a watch. | | |
 | `cloud_sync` | Upload recordings, then download queued files to the watch. | Yes | Yes |
 | `cloud_settings` | Read the watch settings saved in Connect. | | Yes |
 | `cloud_set_settings` | Change Connect settings and fetch the file Connect generates. | Yes | Yes |
+| `cloud_messages` | List what Connect has queued for the watch. | | Yes |
+| `cloud_sync_status` | Log, result and error of the running or last sync. Works without a watch. | | |
 | `store_search` | Search the Connect IQ store for apps that fit the watch. | | |
 | `store_app` | App details, permissions and reviews. | | |
-| `activities_list` | List recorded activities from the watch. | | |
+| `activities_list` | List recorded activities from the watch; `from` and `to` limit the days. | | |
 | `activity_detail` | One activity with laps and a GPS track. | | |
 | `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. | | Yes |
 | `health_history` | Up to a year of daily health. | | Yes |
@@ -120,22 +146,64 @@ other workout tools.
 | `workouts_list` | List Connect workouts. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
+| `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
+| `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. | Yes | Yes |
 | `workout_exercises` | Find exercise ids for workout steps by id, title or primary muscle; the watch titles the step with the exercise. Returns up to 100 matches per call, with `offset` for the rest. Works without a watch. | | |
 | `music_list` | List audio files, playlists and streaming-app cache sizes. | | |
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
+| `music_add` | Copy an audio file to the watch. | Yes | |
+| `music_remove` | Delete a track or playlist. Without `confirm` it only names the file. | Yes | |
 
-`watch_delete_file` and `watch_remove_app` are marked destructive. Primary
-firmware installed with `watch_install_update` restarts the watch. The server's
-instructions tell the assistant to ask you before removing an app or installing
-firmware.
+### Deleting
 
-For client developers: every tool describes its input and output and carries
-read-only, destructive and open-world hints. List results are objects with keys
-such as `entries`, `rows` or `apps`.
+`watch_delete_file`, `watch_remove_app`, `music_remove` and `workout_delete`
+are marked destructive. Called without `confirm`, they only describe what they
+would delete; the server's instructions tell the assistant to ask you and call
+again with `confirm=true`. Primary firmware installed with
+`watch_install_update` restarts the watch; the assistant is told to ask you
+first.
 
-MCP has no tool for installing apps from the store, uploading music, or
-updating garminctl itself. Apps arrive through `cloud_sync` or a `.PRG` file
-in the [web UI](web-ui.md).
+### Files
+
+- `music_add` and `watch_install_app` take the file as standard base64 in
+  `data`, up to 32 MB. They never read a path on the computer. Use the
+  [web UI](web-ui.md) for larger files.
+- `watch_backup` and `watch_settings_snapshot` write only into folders that
+  garminctl chooses in its cache: `garminctl/backups` and
+  `garminctl/settings` under `%LOCALAPPDATA%` on Windows or `~/.cache` on
+  Linux. `watch_backup` returns the folder it created.
+- No tool writes a file at a path the assistant chooses. `GARMIN/Settings/Settings.fit`,
+  `GARMIN/GarminDevice.xml`, `GARMIN/Device.fit` and `GARMIN/Apps/OUT.BIN` are
+  never overwritten by any part of garminctl; settings changes go through
+  `GARMIN/NewFiles`.
+
+### Large results
+
+A read-only tool refuses a result larger than 80 KB, about 20,000 tokens,
+and says how to ask for less: for example `message` or `find` for
+`watch_settings`, or fewer days for `health_history`. Tools that change
+something always return their result.
+
+### Prompts and resources
+
+| Prompt | What it does |
+| --- | --- |
+| `change_watch_setting` | Find a setting, preview the change with `dryRun`, apply it and check it after you unplug. |
+| `build_workout` | Write the steps, find exercises, preview, create the workout and send it to the watch. |
+
+| Resource | Content |
+| --- | --- |
+| `garminctl://watch/summary` | The same summary as `watch_info`. |
+| `garminctl://health/today` | Today's health, as `health_daily` returns it. Needs sign-in. |
+
+### For client developers
+
+Every tool describes its input and output and carries read-only, destructive
+and open-world hints. List results are objects with keys such as `entries`,
+`rows` or `apps`.
+
+MCP has no tool for installing apps from the store or updating garminctl
+itself. Store apps arrive through `cloud_sync`.
 
 Sources: [tool schemas](../internal/containers) (each feature's `ui/mcp`),
 [server instructions](../internal/ship/mcpserver/server.go),

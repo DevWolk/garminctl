@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -37,8 +38,27 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
 
+// ToolProfiles names the MCP tool profiles, one per feature.
+var ToolProfiles = []string{"apps", "connect", "health", "music", "settings", "store", "updates", "watch", "workouts"}
+
+// ParseToolPolicy reads the -tools and -read-only options.
+func ParseToolPolicy(tools string, readOnly bool) (mcpx.Policy, error) {
+	return mcpx.ParsePolicy(tools, readOnly, ToolProfiles)
+}
+
+// ServerSource is WatchSource plus a restricting MCP policy, so a desktop
+// window reuses only a server that offers the same tools.
+func ServerSource(root, deviceID string, policy mcpx.Policy) string {
+	source := WatchSource(root, deviceID)
+	if p := policy.String(); p != "" {
+		source = strings.TrimSpace(source + " " + p)
+	}
+
+	return source
+}
+
 // Serve binds an HTTP listener before constructing its backend owners.
-func Serve(ctx context.Context, addr string, open watchsession.Opener, source string, autoSync bool, version string) error {
+func Serve(ctx context.Context, addr string, open watchsession.Opener, source string, autoSync bool, version string, policy mcpx.Policy) error {
 	var config net.ListenConfig
 
 	listener, err := config.Listen(ctx, "tcp", addr)
@@ -46,7 +66,9 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 		return err
 	}
 
-	return ServeListener(ctx, listener, open, source, autoSync, version)
+	runtime := NewRuntime(ctx, open)
+
+	return serveListenerRuntime(listener, runtime, source, autoSync, version, policy)
 }
 
 // ServeListener assembles the shared HTTP/MCP/watch backend. The web shell owns
@@ -55,7 +77,7 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 // server for the same watch or directory.
 func ServeListener(ctx context.Context, listener net.Listener, open watchsession.Opener, source string, autoSync bool, version string) error {
 	runtime := NewRuntime(ctx, open)
-	return serveListenerRuntime(listener, runtime, source, autoSync, version)
+	return serveListenerRuntime(listener, runtime, source, autoSync, version, mcpx.Policy{})
 }
 
 // WatchSource names the data a server reads: "" for the first USB watch,
@@ -75,7 +97,7 @@ func WatchSource(root, deviceID string) string {
 	}
 }
 
-func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string) error {
+func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {
 	account := gc.New(gc.DefaultStorePath())
 
 	return web.ServeRuntime(listener, runtime, autoSync, version, web.Features{
@@ -93,6 +115,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 			&updateshttp.Handler{Manager: runtime.Manager(), Config: WatchUpdateConfig, Registry: UpdatesRegistry, InvalidateFor: updateInvalidator(runtime)},
 		},
 		MCP:             mcpTools(runtime, account),
+		MCPPolicy:       policy,
 		Source:          source,
 		WatchSummary:    WatchSummary,
 		WatchModel:      WatchModel,
@@ -103,17 +126,22 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 }
 
 // ServeMCP assembles a standalone stdio backend, with its own process owners.
-func ServeMCP(ctx context.Context, open watchsession.Opener, version string) error {
-	return ServeMCPTransport(ctx, open, version, &mcp.StdioTransport{})
+func ServeMCP(ctx context.Context, open watchsession.Opener, version string, policy mcpx.Policy) error {
+	return serveMCPTransport(ctx, open, version, &mcp.StdioTransport{}, policy)
 }
 
 // ServeMCPTransport assembles the same standalone backend over the caller's
-// transport. It builds its own process owners and account client.
-func ServeMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport) error {
+// transport under the policy. It builds its own process owners and account
+// client.
+func ServeMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
+	return serveMCPTransport(ctx, open, version, transport, policy)
+}
+
+func serveMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
 	runtime := NewRuntime(ctx, open)
 	account := gc.New(gc.DefaultStorePath())
 
-	return mcpserver.ServeRuntime(runtime, transport, version, mcpTools(runtime, account)...)
+	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account)...)
 }
 
 func mcpTools(runtime *process.Runtime, account *gc.Client) []mcpx.ToolRegistrar {

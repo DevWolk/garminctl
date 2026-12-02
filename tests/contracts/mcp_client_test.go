@@ -9,6 +9,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,8 +29,8 @@ func TestMCPTransportToolCatalogsMatch(t *testing.T) { //nolint:paralleltest // 
 		t.Fatal(err)
 	}
 
-	if len(httpTools.Tools) != 37 || len(stdioTools.Tools) != 37 {
-		t.Fatalf("HTTP tools=%d stdio tools=%d want=37", len(httpTools.Tools), len(stdioTools.Tools))
+	if len(httpTools.Tools) != 46 || len(stdioTools.Tools) != 46 {
+		t.Fatalf("HTTP tools=%d stdio tools=%d want=46", len(httpTools.Tools), len(stdioTools.Tools))
 	}
 
 	httpJSON, err := json.Marshal(httpTools.Tools)
@@ -59,9 +60,15 @@ func newMCPContractClientForRoot(t *testing.T, root string) *mcp.ClientSession {
 	return newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 }
 
+func newMCPContractClientWithOpener(t *testing.T, open watchsession.Opener) *mcp.ClientSession {
+	t.Helper()
+
+	return newMCPPolicyClient(t, open, mcpx.Policy{})
+}
+
 // Only the I/O transport differs from ServeMCP. Account loading, runtime owners,
 // feature registration and shutdown all use the production composition.
-func newMCPContractClientWithOpener(t *testing.T, open watchsession.Opener) *mcp.ClientSession {
+func newMCPPolicyClient(t *testing.T, open watchsession.Opener, policy mcpx.Policy) *mcp.ClientSession {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 15*time.Second)
 	ct, st := mcp.NewInMemoryTransports()
@@ -72,7 +79,7 @@ func newMCPContractClientWithOpener(t *testing.T, open watchsession.Opener) *mcp
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeMCPTransport(ctx, open, contractVersion, st)
+		serveErr = app.ServeMCPTransport(ctx, open, contractVersion, st, policy)
 	}()
 
 	var client *mcp.ClientSession

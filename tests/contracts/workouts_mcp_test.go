@@ -19,10 +19,15 @@ const workoutCreateTool = "workout_create"
 const workoutExercisesTool = "workout_exercises"
 
 // exerciseWorkoutJSON names exercises in a top-level step and a repeat group.
+const (
+	workoutSendTool  = "workout_send"
+	workoutsListTool = "workouts_list"
+)
+
 const exerciseWorkoutJSON = `{"name":"Flow","sport":"yoga","steps":[{"exercise":"pose/downward facing dog","duration":"30s"},{"repeat":2,"steps":[{"exercise":"HIP_RAISE/CLAMS","duration":"20s"},{"type":"rest","duration":"10s"}]}]}`
 
 func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{"workouts_list": "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "12b7d9bea24b31d3b4fae6cfb8a57ea913071ab5b37c2cb2107033e36bac218e", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", "workout_send": "d926e6bd5b25676ec1d36b80d34c182a93550db8d25a8a9e89bf03c7723cc64c"})
+	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "12b7d9bea24b31d3b4fae6cfb8a57ea913071ab5b37c2cb2107033e36bac218e", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "d926e6bd5b25676ec1d36b80d34c182a93550db8d25a8a9e89bf03c7723cc64c", "workout_preview": "fc21b62a0f13fa49cd3889b333cbfd854bad263ec11319e1ec1cec1c1b3cf220", "workout_delete": "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
 }
 
 func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
@@ -53,8 +58,8 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		{name: "exercises by muscle", tool: workoutExercisesTool, args: `{"catalog":"mobility","muscle":"Lower back","query":"cat"}`, hash: "6a230a7f3eed7b597b17972423c3bcda7fdb7b12545caf4378c26f9edeb17a02"},
 		{name: "unknown exercise muscle", tool: workoutExercisesTool, args: `{"muscle":"wings"}`, hash: "54c715df1532a9ae497a07c95bebad51267cde88a9706f237a3e99cd413ff3c1"},
 		{name: "local mobility workout with exercises", tool: workoutCreateTool, args: `{"spec":{"name":"Flow","sport":"mobility","steps":[{"exercise":"POSE/CHILDS","name":"Breathe into the back","duration":"30s"},{"type":"rest","name":"Switch side","duration":"10s"}]},"local":true}`, normalize: true, hash: "cb7d52c00688d6d72a1e765ea6c839b726655a2d55708737c16b705670202a1a"},
-		{name: "send", tool: "workout_send", args: `{"id":42}`, normalize: true, hash: "d8c5747f1cec9a966344196f2ab3f8fb1a21629c0f759cdd2ef8846889e5cd1a"},
-		{name: "send failure", tool: "workout_send", args: `{"id":42}`, mode: contractQueueFailure, hash: "2576d86064c53f6c54fcdae41dc6ca4713506f81252174ede7d3723ca7e9da75"},
+		{name: "send", tool: workoutSendTool, args: `{"id":42}`, normalize: true, hash: "d8c5747f1cec9a966344196f2ab3f8fb1a21629c0f759cdd2ef8846889e5cd1a"},
+		{name: "send failure", tool: workoutSendTool, args: `{"id":42}`, mode: contractQueueFailure, hash: "2576d86064c53f6c54fcdae41dc6ca4713506f81252174ede7d3723ca7e9da75"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.WorkoutCLIEnvironment(t, test.mode)

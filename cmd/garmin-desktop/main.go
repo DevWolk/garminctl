@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/desktop"
@@ -35,8 +36,15 @@ func run() error {
 	addr := flag.String("addr", "127.0.0.1:8787", "local server address")
 	root := flag.String("root", "", "watch directory for offline testing")
 	deviceID := flag.String("device", "", "device ID (default: first Garmin device)")
+	tools := flag.String("tools", "", "MCP tool profiles to offer, comma-separated: "+strings.Join(app.ToolProfiles, ", ")+" (default all)")
+	readOnly := flag.Bool("read-only", false, "offer only MCP tools that change nothing; the HTTP API still writes")
 
 	flag.Parse()
+
+	policy, err := app.ParseToolPolicy(*tools, *readOnly)
+	if err != nil {
+		return err
+	}
 
 	startup, err := app.ApplicationStartupNotice(version)
 	if err != nil {
@@ -50,8 +58,8 @@ func run() error {
 		return devicehost.Open(ctx, *root, *deviceID)
 	}
 
-	backend := new(app.ApplicationBackend)
-	source := app.WatchSource(*root, *deviceID)
+	backend := &app.ApplicationBackend{MCPPolicy: policy}
+	source := app.ServerSource(*root, *deviceID, policy)
 	serve := func(ctx context.Context, listener net.Listener) error {
 		return backend.ServeListener(ctx, listener, open, source, *root == "", version)
 	}

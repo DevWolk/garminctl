@@ -18,6 +18,7 @@ const (
 	settingsSchemaTool = "watch_settings_schema"
 	settingsApplyTool  = "watch_set_settings"
 	settingsMessage    = "deviceSettings"
+	settingsFITPath    = "GARMIN/Settings/Settings.fit"
 	settingsSnapTool   = "watch_settings_snapshot"
 	settingsDiffTool   = "watch_settings_diff"
 	settingsVerifyTool = "watch_settings_verify"
@@ -32,7 +33,7 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		hash       string
 	}{
 		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "a58eedb174ea6004936d3e22cfef6ba966421cddce2537f7f0c1f65f866be79e"},
-		{name: "all", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "18269c87b22375ad2214aa5a9521a3c38f874ace9a9f375ffb92a7b33a63245c"},
+		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "a6f7861967be5acd03fc6d791839e85fd9daf6c6cefe4693de913496e6f320ec"},
 		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "7a372c1ae2c08cd61e2aad22d079e2bbd7cbb0fdfe943d821e1b6c8485384c6f"},
 		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "7a372c1ae2c08cd61e2aad22d079e2bbd7cbb0fdfe943d821e1b6c8485384c6f"},
 		{name: "message case", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "DEVICESETTINGS"}, hash: "498f1e8b975f4ae9496188a40a34a7088467f1458d55572cea4faf2a9717d516"},
