@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -50,6 +51,37 @@ func WithWatch[In, Out any, L WatchLease](owner WatchOwner[L], bind func(context
 		}
 
 		err = errors.Join(err, lease.Release())
+
+		return nil, out, err
+	}
+}
+
+// Admitter admits work that needs no watch. Manager satisfies it directly.
+type Admitter interface {
+	Gate() *lifecycle.Gate
+}
+
+// WithAccount runs a body that talks to Garmin Connect but not the watch. It
+// is admitted like watch work, so maintenance waits for it, but it holds no
+// watch lease and works with no watch connected.
+func WithAccount[In, Out any](owner Admitter, bind func(context.Context) (context.Context, context.CancelFunc), body func(context.Context, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		if bind != nil {
+			bound, cancel := bind(ctx)
+			defer cancel()
+
+			ctx = bound
+		}
+
+		release, err := owner.Gate().Enter(ctx)
+		if err != nil {
+			var zero Out
+
+			return nil, zero, err
+		}
+		defer release()
+
+		out, err := body(ctx, in)
 
 		return nil, out, err
 	}

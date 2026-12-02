@@ -60,24 +60,33 @@ func validateFITTarget(t target) error {
 	return validateFITUint32("target upper bound", (t.hi+offset)*scale)
 }
 
+// validateFITStepCount checks that the flattened steps, repeat markers
+// included, fit the uint16 message index.
 func validateFITStepCount(steps []StepSpec) error {
-	remaining := math.MaxUint16
-	for _, st := range steps {
-		if remaining == 0 {
-			return errors.New("workout has too many FIT steps")
-		}
-
-		remaining--
-		if st.Repeat > 0 {
-			if len(st.Steps) > remaining {
-				return errors.New("workout has too many FIT steps")
-			}
-
-			remaining -= len(st.Steps)
-		}
+	if countFITSteps(steps, math.MaxUint16) > math.MaxUint16 {
+		return errors.New("workout has too many FIT steps")
 	}
 
 	return nil
+}
+
+// countFITSteps counts the workout_step messages of a step list, stopping
+// once the count passes limit.
+func countFITSteps(steps []StepSpec, limit int) int {
+	n := 0
+
+	for _, st := range steps {
+		n++
+		if st.Repeat > 0 {
+			n += countFITSteps(st.Steps, limit-n)
+		}
+
+		if n > limit {
+			return n
+		}
+	}
+
+	return n
 }
 
 func validateStepNumbers(st StepSpec) error {

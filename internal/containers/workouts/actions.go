@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -16,6 +18,8 @@ import (
 type Account interface {
 	GetJSON(context.Context, string, any) error
 	SendJSON(context.Context, string, string, any, any) error
+	// SendForm sends a form-encoded body and decodes the JSON answer.
+	SendForm(context.Context, string, string, io.Reader, any) error
 }
 
 // Delivery borrows the caller's watch scope and pulls only workout messages.
@@ -159,4 +163,41 @@ type DeleteAction struct{ Client Account }
 // Run performs the workout operation with the caller context.
 func (a DeleteAction) Run(ctx context.Context, id int64) error {
 	return a.Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
+}
+
+// GetAction reads one workout as Garmin Connect stores it.
+type GetAction struct{ Client Account }
+
+// Run returns Connect's JSON of the workout.
+func (a GetAction) Run(ctx context.Context, id int64) (map[string]any, error) {
+	var doc map[string]any
+	if err := a.Client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &doc); err != nil {
+		return nil, err
+	}
+
+	if doc == nil {
+		return nil, fmt.Errorf("no workout %d in Garmin Connect", id)
+	}
+
+	return doc, nil
+}
+
+// UpdateAction replaces a workout in Garmin Connect, keeping its id, so the
+// calendar entries that point at it stay.
+type UpdateAction struct{ Client Account }
+
+// Run sends the whole workout built from spec under the existing id.
+func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*CloudWorkout, error) {
+	doc, err := spec.ConnectJSON()
+	if err != nil {
+		return nil, err
+	}
+
+	doc["workoutId"] = id
+
+	if err := a.Client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/workout-service/workout/%d", id), doc, nil); err != nil {
+		return nil, err
+	}
+
+	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, Duration: int(math.Round(num(doc["estimatedDurationInSecs"])))}, nil
 }

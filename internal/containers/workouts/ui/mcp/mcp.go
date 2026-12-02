@@ -22,32 +22,48 @@ type Tools struct {
 }
 type empty struct{}
 
-// workoutIn mirrors workouts.WorkoutSpec with one level of repeat groups,
-// because a schema for a recursive type cannot be inferred.
+// workoutIn mirrors workouts.WorkoutSpec with repeat groups nested
+// workouts.MaxRepeatDepth deep, because a schema for a recursive type cannot
+// be inferred: stepIn holds groupIn, which holds innerGroupIn, which holds
+// only steps.
 type workoutIn struct {
 	Name        string   `json:"name" jsonschema:"workout name as it will appear on the watch"`
-	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other"`
+	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other; walking and hiking only with workout_create local=true"`
 	Description string   `json:"description,omitempty"`
 	Steps       []stepIn `json:"steps" jsonschema:"the steps in order; a step is either one executable step or a repeat group (repeat > 0 with its own steps)"`
 }
 
 type stepIn struct {
 	leafStepIn
-	Repeat int          `json:"repeat,omitempty" jsonschema:"repeat count of a group; then only steps is read"`
-	Steps  []leafStepIn `json:"steps,omitempty" jsonschema:"the steps of a repeat group; groups do not nest"`
+	Repeat int       `json:"repeat,omitempty" jsonschema:"repeat count of a group; then only steps is read"`
+	Steps  []groupIn `json:"steps,omitempty" jsonschema:"the steps of a repeat group; a step here may be a repeat group too, three groups deep at most"`
+}
+
+type groupIn struct {
+	leafStepIn
+	Repeat int            `json:"repeat,omitempty" jsonschema:"repeat count of a nested group; then only steps is read"`
+	Steps  []innerGroupIn `json:"steps,omitempty" jsonschema:"the steps of a nested repeat group"`
+}
+
+type innerGroupIn struct {
+	leafStepIn
+	Repeat int          `json:"repeat,omitempty" jsonschema:"repeat count of the innermost group; then only steps is read"`
+	Steps  []leafStepIn `json:"steps,omitempty" jsonschema:"the steps of the innermost repeat group; no further nesting"`
 }
 
 // leafStepIn is one executable step: exactly one end condition and an
 // optional target.
 type leafStepIn struct {
-	Type     string `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
-	Name     string `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
-	Duration string `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
-	Distance string `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
-	Calories int    `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
-	Lap      bool   `json:"lap,omitempty" jsonschema:"end with the lap button"`
-	Target   string `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
-	Exercise string `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
+	Type     string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
+	Name     string  `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
+	Duration string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
+	Distance string  `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
+	Calories int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
+	Reps     int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`
+	Lap      bool    `json:"lap,omitempty" jsonschema:"end with the lap button"`
+	Target   string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
+	WeightKg float64 `json:"weightKg,omitempty" jsonschema:"the weight to lift in kilograms, up to 650; the same sports as reps"`
+	Exercise string  `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
 }
 
 // maxExercises bounds one workout_exercises answer; a query narrows it and
@@ -133,7 +149,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workouts_list",
 		Description: "List Garmin Connect workouts with id, name, sport and estimated duration. Use id with workout_send.",
 		Annotations: mcpx.ReadOnly("List workouts", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, _ *watchsession.Lease, _ empty) (workoutsResult, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (workoutsResult, error) {
 		list, err := (workouts.ListAction{Client: t.Client}).Run(ctx, 0) // default page
 		return workoutsResult{Workouts: list}, err
 	}))
@@ -206,6 +222,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	}))
 
 	t.registerReview(srv)
+	t.registerCalendar(srv)
+	t.registerPlans(srv)
 }
 
 // registerReview adds the tools that check a workout before creating it and
@@ -233,7 +251,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		Name:        "workout_delete",
 		Description: "Delete a workout from Garmin Connect. Without confirm it only names the workout; with confirm=true it is deleted. A copy already on the watch stays until the watch syncs.",
 		Annotations: mcpx.Writes("Delete workout", true, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, _ *watchsession.Lease, in wkDeleteIn) (deleteResult, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in wkDeleteIn) (deleteResult, error) {
 		wk, err := t.find(ctx, in.ID)
 		if err != nil {
 			return deleteResult{}, err
@@ -291,9 +309,9 @@ func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
 	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		text := "Build a workout: " + req.Params.Arguments["description"] + `
 
-1. Choose the sport and write the steps: warmup, intervals or repeat groups, cooldown. Each step ends on a time, distance, calories or the lap button.
-2. For strength, cardio, HIIT, yoga, Pilates or mobility steps, find exercise ids with workout_exercises and put them in the steps.
-3. Call workout_preview and show the user the steps; fix what the preview refuses.
+1. Choose the sport and write the steps: warmup, intervals or repeat groups (up to three deep), cooldown. Each step ends on a time, distance, calories, reps or the lap button.
+2. For strength, cardio, HIIT, yoga, Pilates or mobility steps, find exercise ids with workout_exercises and put them in the steps; a set takes reps and weightKg.
+3. Call workout_preview and show the user the steps; fix what the preview refuses. Garmin Connect has no walking or hiking workouts: for those, skip the preview and use local=true in the next step.
 4. After the user agrees, call workout_create. It creates the workout in Garmin Connect and delivers it over USB; local=true writes it to the watch only.
 5. Ask the user to unplug the watch to load the workout.`
 

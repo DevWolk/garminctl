@@ -64,10 +64,33 @@ func workoutClient(tb testing.TB, store, mode string) *gc.Client {
 
 type workoutTransport struct{ mode string }
 
+// fixedAnswers are the routes whose answer does not depend on the mode.
+var fixedAnswers = map[string]string{
+	"GET /workout-service/workout/42":                           `{"workoutId":42,"workoutName":"Fixture workout"}`,
+	"DELETE /workout-service/workout/42":                        `{}`,
+	"PUT /workout-service/workout/42":                           ``,
+	"GET /calendar-service/year/2000/month/0":                   `{"calendarItems":[{"itemType":"workout","date":"2000-01-03","id":501,"workoutId":42,"title":"Fixture workout"},{"itemType":"activity","date":"2000-01-04","id":7001,"title":"Fixture run"}]}`,
+	"POST /workout-service/schedule/42":                         `{"workoutScheduleId":9001,"calendarDate":"2000-01-05"}`,
+	"GET /workout-service/schedule/9001":                        `{"workoutScheduleId":9001,"calendarDate":"2000-01-05","workout":{"workoutId":42,"workoutName":"Fixture workout"}}`,
+	"PUT /workout-service/schedule/9001":                        ``,
+	"DELETE /workout-service/schedule/9001":                     ``,
+	"PUT /workout-service/schedule/sendtodevices":               ``,
+	"GET /trainingplan-service/trainingplan/active-plans":       `{"trainingPlanList":[{"trainingPlanId":70,"name":"Fixture plan"}]}`,
+	"POST /trainingplan-service/trainingplan/search":            `{"trainingPlanList":[{"trainingPlanId":7,"name":"Fixture catalogue plan"}]}`,
+	"GET /trainingplan-service/trainingplan/tasks/70":           `{"taskList":[{"workoutId":42}]}`,
+	"GET /trainingplan-service/trainingplan/schedule/7":         `{"trainingPlanId":70}`,
+	"DELETE /trainingplan-service/trainingplan/trainingplan/70": ``,
+}
+
 func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusOK, `{}`
+	key := req.Method + " " + req.URL.Path
 
-	switch req.Method + " " + req.URL.Path {
+	if answer, ok := fixedAnswers[key]; ok {
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(answer)), Request: req}, nil
+	}
+
+	switch key {
 	case "GET /workout-service/workouts":
 		body = `[{"workoutId":42,"workoutName":"Fixture workout","sportType":{"sportTypeKey":"running"},"estimatedDurationInSecs":123.6,"updatedDate":"2000-01-02T12:00:00"},{"workoutId":43}]`
 		if f.mode == "empty" {
@@ -78,9 +101,6 @@ func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if f.mode == "zero" {
 			body = `{"workoutId":0}`
 		}
-	case "GET /workout-service/workout/42":
-		body = `{"workoutId":42,"workoutName":"Fixture workout"}`
-	case "DELETE /workout-service/workout/42":
 	case "POST /device-service/devicemessage/messages":
 		if f.mode == "queue failure" {
 			status, body = http.StatusConflict, `fixture queue rejected`

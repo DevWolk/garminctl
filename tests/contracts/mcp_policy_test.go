@@ -89,6 +89,8 @@ func TestMCPToolProfilesLimitTools(t *testing.T) { //nolint:paralleltest // the 
 	want := []string{
 		"watch_set_settings", settingsReadTool, "watch_settings_diff", "watch_settings_schema", "watch_settings_snapshot", "watch_settings_verify",
 		"workout_create", "workout_delete", "workout_exercises", "workout_preview", workoutSendTool, workoutsListTool,
+		workoutCalendarTool, "workout_get", "workout_reschedule", workoutScheduleTool, "workout_send_scheduled", workoutUnscheduleTool, workoutUpdateTool,
+		trainingPlanRemoveTool, "training_plan_schedule", "training_plan_search", "training_plan_tasks", "training_plans",
 	}
 	slices.Sort(want)
 

@@ -212,8 +212,15 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
   the exercise and, on a model with muscle maps, shows the muscles it works.
   Workouts without exercises do not carry these fields.
 - Duration: time 0 in milliseconds, distance 1 in centimetres, calories 4,
-  open 5, repeat 6. A repeat stores the first step index as `duration_value`
-  and the repetition count as `target_value`.
+  open 5, repeat 6, reps 29 with the count as `duration_value`. A repeat
+  stores the first step index as `duration_value` and the repetition count as
+  `target_value`. Repeat groups nest up to three deep; an inner group's
+  marker comes before its parent's, each pointing at the first step of its
+  own body.
+- Weight: a step with a weight carries `exercise_weight` (12, kilograms × 100
+  in a uint16, so at most 650 kg) and `weight_display_unit` (13, kilogram 1).
+  Workouts without weights do not carry these fields. Reps and weights are
+  accepted only in the gym sports.
 - Target: speed 0 in millimetres/second, heart rate 1, open 2, cadence 3,
   power 4. Heart-rate zones use `target_value`; custom ranges use 0 there,
   with heart rate encoded as bpm + 100 and power as watts + 1000.
@@ -225,6 +232,11 @@ The exercises a step may name, with their titles and muscles, are
 Garmin Connect's strength, yoga, Pilates and mobility lists, limited to the
 exercises the FIT profile can encode. `go run ./tools/exercisecatalog`
 refreshes it from Connect.
+
+Garmin Connect's workout JSON uses the same steps: reps are end condition 10
+(`reps`) and a weight is `weightValue` in grams with `weightUnit` kilogram
+(unit 8). Connect has no workout sport type for walking or hiking; those
+workouts can only be written to the watch as FIT.
 
 Workout validation checks duration, distance and target units before converting
 them to unsigned FIT slots; existing fractional-unit truncation is retained.
@@ -243,7 +255,7 @@ The implementation makes these network requests:
 | Software updates | [`updates/tasks.go`](../internal/containers/updates/tasks.go) POSTs `{"GarminDeviceXml": "..."}` to `https://omt.garmin.com/api/device-software/v1/updates`. Downloads check supplied size and MD5 before writing the manifest's installation path. |
 | Store | [`ciqstore/store.go`](../internal/ship/ciqstore/store.go) requests public app metadata, search, device types and reviews under `apps.garmin.com/api/appsLibraryExternalServices/api/asw`. `startPageIndex` is a record offset. Store type IDs differ from registry type IDs. |
 | Cloud sync | [`cloud.go`](../internal/containers/connect/cloud.go) reads and updates device settings, downloads device messages, and uploads supported data types using `uploadTargets`. |
-| Health and workouts | [`daily.go`](../internal/containers/health/daily.go), [`history.go`](../internal/containers/health/history.go) and [`workouts/actions.go`](../internal/containers/workouts/actions.go) define the Connect endpoints and payloads. |
+| Health and workouts | [`daily.go`](../internal/containers/health/daily.go), [`history.go`](../internal/containers/health/history.go), [`workouts/actions.go`](../internal/containers/workouts/actions.go), [`calendar.go`](../internal/containers/workouts/calendar.go) and [`plans.go`](../internal/containers/workouts/plans.go) define the Connect endpoints and payloads. The calendar month path counts months from 0. Starting a training plan is a GET that changes the calendar; garminctl sends it once and never retries it. |
 | Audio providers | [`music/tasks.go`](../internal/containers/music/tasks.go) reports provider names and cache sizes from device XML separately from local audio files. |
 
 Cloud downloads route `FIT` to `NewFiles`, `BRAIN`/`PRG` to the app folder,
