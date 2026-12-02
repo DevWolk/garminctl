@@ -1,0 +1,350 @@
+package health
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+// Export formats of an activity.
+const (
+	FormatGPX = "gpx"
+	FormatTCX = "tcx"
+	FormatCSV = "csv"
+)
+
+// ExportFormats lists the formats ExportActivityAction writes.
+var ExportFormats = []string{FormatGPX, FormatTCX, FormatCSV}
+
+// ErrNoTrack reports an activity without GPS positions, which GPX cannot hold.
+var ErrNoTrack = errors.New("the activity has no GPS positions; export it as tcx or csv")
+
+// ExportedActivity is an activity rendered in one format.
+type ExportedActivity struct {
+	Name      string // file name: the activity's name with the format's extension
+	MediaType string
+	Data      []byte
+	Points    int // track points written
+}
+
+// ExportActivityAction reads one activity at full resolution and renders it.
+type ExportActivityAction struct{ Profile *fit.Profile }
+
+// Run reads GARMIN/Activity/name and renders it as format.
+func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Session, name, format string) (*ExportedActivity, error) {
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format == "" {
+		format = FormatGPX
+	}
+
+	if !slices.Contains(ExportFormats, format) {
+		return nil, fmt.Errorf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
+	}
+
+	d, err := newActivityReader(a.Profile, sess).Activity(ctx, name, AllPoints)
+	if err != nil {
+		return nil, err
+	}
+
+	return ExportActivity(d, format)
+}
+
+// ExportActivity renders a decoded activity as GPX 1.1, TCX or CSV.
+func ExportActivity(d *ActivityDetail, format string) (*ExportedActivity, error) {
+	var (
+		data   []byte
+		points int
+		media  string
+		err    error
+	)
+
+	switch format {
+	case FormatGPX:
+		data, points, err = activityGPX(d)
+		media = "application/gpx+xml"
+	case FormatTCX:
+		data, points, err = activityTCX(d)
+		media = "application/vnd.garmin.tcx+xml"
+	case FormatCSV:
+		data, points, err = activityCSV(d)
+		media = "text/csv"
+	default:
+		return nil, fmt.Errorf("unknown export format %q", format)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	base := strings.TrimSuffix(strings.TrimSuffix(d.File, ".fit"), ".FIT")
+
+	return &ExportedActivity{Name: base + "." + format, MediaType: media, Data: data, Points: points}, nil
+}
+
+// pointTime is a record's UTC time from the activity start and its offset.
+func pointTime(start time.Time, offset float64) time.Time {
+	return start.Add(time.Duration(math.Round(offset * float64(time.Second)))).UTC()
+}
+
+func hasPosition(p TrackPoint) bool { return p.Lat != 0 || p.Lon != 0 }
+
+// xmlTime is an xsd:dateTime in UTC, with fractional seconds only when present.
+const xmlTime = "2006-01-02T15:04:05.999Z"
+
+type gpxDoc struct {
+	XMLName  xml.Name `xml:"gpx"`
+	Version  string   `xml:"version,attr"`
+	Creator  string   `xml:"creator,attr"`
+	NS       string   `xml:"xmlns,attr"`
+	Metadata struct {
+		Time string `xml:"time"`
+	} `xml:"metadata"`
+	Track struct {
+		Name    string `xml:"name"`
+		Type    string `xml:"type,omitempty"`
+		Segment struct {
+			Points []gpxPoint `xml:"trkpt"`
+		} `xml:"trkseg"`
+	} `xml:"trk"`
+}
+
+type gpxPoint struct {
+	Lat  string `xml:"lat,attr"`
+	Lon  string `xml:"lon,attr"`
+	Ele  string `xml:"ele,omitempty"`
+	Time string `xml:"time"`
+}
+
+// activityGPX writes one track of the records that carry a position.
+func activityGPX(d *ActivityDetail) ([]byte, int, error) {
+	doc := gpxDoc{Version: "1.1", Creator: "garminctl", NS: "http://www.topografix.com/GPX/1/1"}
+	doc.Metadata.Time = d.Start.UTC().Format(xmlTime)
+	doc.Track.Name = activityTitle(d)
+	doc.Track.Type = d.Sport
+
+	for _, p := range d.Points {
+		if !hasPosition(p) {
+			continue
+		}
+
+		pt := gpxPoint{Lat: coord(p.Lat), Lon: coord(p.Lon), Time: pointTime(d.Start, p.T).Format(xmlTime)}
+		if p.Alt != 0 {
+			pt.Ele = strconv.FormatFloat(p.Alt, 'f', 1, 64)
+		}
+
+		doc.Track.Segment.Points = append(doc.Track.Segment.Points, pt)
+	}
+
+	if len(doc.Track.Segment.Points) == 0 {
+		return nil, 0, ErrNoTrack
+	}
+
+	data, err := marshalXML(doc)
+
+	return data, len(doc.Track.Segment.Points), err
+}
+
+type tcxDoc struct {
+	XMLName  xml.Name `xml:"TrainingCenterDatabase"`
+	NS       string   `xml:"xmlns,attr"`
+	Activity struct {
+		Sport string   `xml:"Sport,attr"`
+		ID    string   `xml:"Id"`
+		Laps  []tcxLap `xml:"Lap"`
+	} `xml:"Activities>Activity"`
+}
+
+// tcxLap keeps the element order of the TCX v2 schema.
+type tcxLap struct {
+	StartTime string     `xml:"StartTime,attr"`
+	Seconds   string     `xml:"TotalTimeSeconds"`
+	Distance  string     `xml:"DistanceMeters"`
+	Calories  int        `xml:"Calories"`
+	AvgHR     *tcxValue  `xml:"AverageHeartRateBpm,omitempty"`
+	MaxHR     *tcxValue  `xml:"MaximumHeartRateBpm,omitempty"`
+	Intensity string     `xml:"Intensity"`
+	Trigger   string     `xml:"TriggerMethod"`
+	Points    []tcxPoint `xml:"Track>Trackpoint"`
+}
+
+type tcxValue struct {
+	Value int `xml:"Value"`
+}
+
+type tcxPoint struct {
+	Time     string       `xml:"Time"`
+	Position *tcxPosition `xml:"Position,omitempty"`
+	Alt      string       `xml:"AltitudeMeters,omitempty"`
+	Distance string       `xml:"DistanceMeters,omitempty"`
+	HR       *tcxValue    `xml:"HeartRateBpm,omitempty"`
+	Cadence  string       `xml:"Cadence,omitempty"`
+}
+
+type tcxPosition struct {
+	Lat string `xml:"LatitudeDegrees"`
+	Lon string `xml:"LongitudeDegrees"`
+}
+
+// activityTCX writes the laps with their records; an activity without lap
+// messages becomes one lap from its summary.
+func activityTCX(d *ActivityDetail) ([]byte, int, error) {
+	doc := tcxDoc{NS: "http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"}
+	doc.Activity.Sport = tcxSport(d.Sport)
+	doc.Activity.ID = d.Start.UTC().Format(xmlTime)
+
+	laps := d.Laps
+	if len(laps) == 0 {
+		laps = []LapSummary{{Elapsed: d.Elapsed, Distance: d.Distance, Calories: d.Calories, AvgHR: d.AvgHR, MaxHR: d.MaxHR}}
+	}
+
+	written := 0
+
+	for i, l := range laps {
+		lap := tcxLap{
+			StartTime: pointTime(d.Start, l.Start).Format(xmlTime),
+			Seconds:   strconv.FormatFloat(l.Elapsed, 'f', 1, 64),
+			Distance:  strconv.FormatFloat(l.Distance, 'f', 1, 64),
+			Calories:  l.Calories,
+			AvgHR:     bpm(l.AvgHR),
+			MaxHR:     bpm(l.MaxHR),
+			Intensity: "Active",
+			Trigger:   "Manual",
+		}
+
+		// A record belongs to the lap that started last at or before it; the
+		// first lap also takes records before its start.
+		end := math.Inf(1)
+		if i+1 < len(laps) {
+			end = laps[i+1].Start
+		}
+
+		for _, p := range d.Points {
+			if (i > 0 && p.T < l.Start) || p.T >= end {
+				continue
+			}
+
+			lap.Points = append(lap.Points, tcxTrackpoint(d.Start, p))
+		}
+
+		written += len(lap.Points)
+		doc.Activity.Laps = append(doc.Activity.Laps, lap)
+	}
+
+	data, err := marshalXML(doc)
+
+	return data, written, err
+}
+
+func tcxTrackpoint(start time.Time, p TrackPoint) tcxPoint {
+	pt := tcxPoint{Time: pointTime(start, p.T).Format(xmlTime), HR: bpm(p.HR)}
+	if hasPosition(p) {
+		pt.Position = &tcxPosition{Lat: coord(p.Lat), Lon: coord(p.Lon)}
+	}
+
+	if p.Alt != 0 {
+		pt.Alt = strconv.FormatFloat(p.Alt, 'f', 1, 64)
+	}
+
+	if p.Dist != 0 {
+		pt.Distance = strconv.FormatFloat(p.Dist, 'f', 2, 64)
+	}
+
+	if p.Cad > 0 && p.Cad < 255 {
+		pt.Cadence = strconv.Itoa(p.Cad)
+	}
+
+	return pt
+}
+
+func bpm(v int) *tcxValue {
+	if v <= 0 {
+		return nil
+	}
+
+	return &tcxValue{Value: v}
+}
+
+// tcxSport maps a FIT sport to the three sports TCX knows.
+func tcxSport(sport string) string {
+	switch sport {
+	case "running":
+		return "Running"
+	case "cycling":
+		return "Biking"
+	default:
+		return "Other"
+	}
+}
+
+// activityCSV writes one row per record.
+func activityCSV(d *ActivityDetail) ([]byte, int, error) {
+	var buf bytes.Buffer
+
+	w := csv.NewWriter(&buf)
+	if err := w.Write([]string{"time", "elapsed_s", "lat", "lon", "altitude_m", "distance_m", "speed_ms", "heart_rate", "cadence"}); err != nil {
+		return nil, 0, err
+	}
+
+	for _, p := range d.Points {
+		lat, lon := "", ""
+		if hasPosition(p) {
+			lat, lon = coord(p.Lat), coord(p.Lon)
+		}
+
+		row := []string{
+			pointTime(d.Start, p.T).Format(xmlTime),
+			strconv.FormatFloat(p.T, 'f', -1, 64),
+			lat, lon,
+			strconv.FormatFloat(p.Alt, 'f', 1, 64),
+			strconv.FormatFloat(p.Dist, 'f', 2, 64),
+			strconv.FormatFloat(p.Spd, 'f', 3, 64),
+			positive(p.HR), positive(p.Cad),
+		}
+		if err := w.Write(row); err != nil {
+			return nil, 0, err
+		}
+	}
+
+	w.Flush()
+
+	return buf.Bytes(), len(d.Points), w.Error()
+}
+
+func positive(v int) string {
+	if v <= 0 {
+		return ""
+	}
+
+	return strconv.Itoa(v)
+}
+
+func coord(v float64) string { return strconv.FormatFloat(v, 'f', 7, 64) }
+
+func activityTitle(d *ActivityDetail) string {
+	sport := d.Sport
+	if sport == "" {
+		sport = "activity"
+	}
+
+	return sport + " " + d.Start.UTC().Format("2006-01-02 15:04")
+}
+
+func marshalXML(v any) ([]byte, error) {
+	data, err := xml.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+
+	return append([]byte(xml.Header), append(data, '\n')...), nil
+}

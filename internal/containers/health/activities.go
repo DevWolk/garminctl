@@ -501,7 +501,9 @@ type LapSummary struct {
 	Start    float64 `json:"startSec"`
 	Elapsed  float64 `json:"elapsedSec"`
 	Distance float64 `json:"distanceM"`
+	Calories int     `json:"calories"`
 	AvgHR    int     `json:"avgHr"`
+	MaxHR    int     `json:"maxHr"`
 	AvgSpeed float64 `json:"avgSpeedMs"`
 }
 
@@ -512,7 +514,11 @@ type ActivityDetail struct {
 	Laps   []LapSummary `json:"laps"`
 }
 
-// Activity decodes one activity with its track (downsampled to maxPoints).
+// AllPoints asks Activity for every record of the track.
+const AllPoints = math.MaxInt
+
+// Activity decodes one activity with its track, downsampled to maxPoints
+// (1500 when maxPoints is 0; AllPoints keeps every record).
 func (s *activityReader) Activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
 		return nil, errors.New("bad activity name")
@@ -615,8 +621,16 @@ func lapSummary(m *fit.NamedMessage, start float64) LapSummary {
 		l.Distance = v
 	}
 
+	if v, ok := numOr(m, "totalCalories"); ok {
+		l.Calories = int(v)
+	}
+
 	if v, ok := numOr(m, "avgHeartRate"); ok {
 		l.AvgHR = int(v)
+	}
+
+	if v, ok := numOr(m, "maxHeartRate"); ok {
+		l.MaxHR = int(v)
 	}
 
 	if v, ok := numOr(m, "enhancedAvgSpeed", "avgSpeed"); ok {

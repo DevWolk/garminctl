@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 	"strconv"
 	"time"
 
@@ -65,13 +66,27 @@ func (c *Command) Activities(ctx context.Context, read func(context.Context, boo
 	return nil
 }
 
-// Activity decodes within an existing operation lease.
+// Activity decodes within an existing operation lease; with -export it writes
+// the whole track as GPX, TCX or CSV to -o or standard output.
 func (c *Command) Activity(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: activity FILE")
+	fs := flag.NewFlagSet("activity", flag.ContinueOnError)
+	fs.SetOutput(c.ErrOut)
+	format := fs.String("export", "", "write the activity as gpx, tcx or csv")
+	out := fs.String("o", "", "with -export: write to this file instead of standard output")
+
+	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+		return err
 	}
 
-	d, err := (health.ReadActivityAction{Profile: c.Profile}).Run(ctx, sess, args[0], 0) // default track resolution
+	if fs.NArg() != 1 || (*out != "" && *format == "") {
+		return clix.UsageErrorf("usage: activity [-export gpx|tcx|csv [-o FILE]] FILE")
+	}
+
+	if *format != "" {
+		return c.exportActivity(ctx, sess, fs.Arg(0), *format, *out)
+	}
+
+	d, err := (health.ReadActivityAction{Profile: c.Profile}).Run(ctx, sess, fs.Arg(0), 0) // default track resolution
 	if err != nil {
 		return err
 	}
@@ -86,6 +101,26 @@ func (c *Command) Activity(ctx context.Context, sess *watchsession.Session, args
 	for i, l := range d.Laps {
 		c.Out.Printf("  lap %2d  %8s  %6.2f km  HR %3d\n", i+1, health.FormatDuration(l.Elapsed), l.Distance/1000, l.AvgHR)
 	}
+
+	return nil
+}
+
+func (c *Command) exportActivity(ctx context.Context, sess *watchsession.Session, name, format, out string) error {
+	exp, err := (health.ExportActivityAction{Profile: c.Profile}).Run(ctx, sess, name, format)
+	if err != nil {
+		return err
+	}
+
+	if out == "" {
+		_, err = c.Out.Write(exp.Data)
+		return err
+	}
+
+	if err := os.WriteFile(out, exp.Data, 0o600); err != nil {
+		return err
+	}
+
+	c.ErrOut.Printf("wrote %s: %d points, %d bytes\n", out, exp.Points, len(exp.Data))
 
 	return nil
 }

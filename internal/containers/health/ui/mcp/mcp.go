@@ -97,6 +97,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		return d, nil
 	}))
 
+	t.registerExport(srv)
+
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_daily",
 		Description: "Read daily health from Garmin Connect, including steps, heart rate, stress, sleep and calories. Makes one request per day; use health_history for longer ranges. Sign-in required.",

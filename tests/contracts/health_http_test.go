@@ -3,8 +3,10 @@ package contracts
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -25,7 +27,10 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 	}{
 		{name: "decoded activities", method: http.MethodGet, path: "/api/health/activities?wait=1", status: 200, hash: "6efaacfd0ac437c57e041b2f625fa02d74df98237c0d8aae569e1d4e05a36604"},
 		{name: "empty activities", method: http.MethodGet, path: "/api/health/activities?wait=1", empty: true, status: 200, hash: "6a4d086f763e723a70dd42b0ceed984087e6789bd5789bb733646261503cd05b"},
-		{name: "activity detail", method: http.MethodGet, path: "/api/health/activities/fixture.fit", status: 200, hash: "447b4bbce5048ad4a50dda92fb512b1a7670b66cd884809cdf7a64733738715a"},
+		{name: "activity detail", method: http.MethodGet, path: "/api/health/activities/fixture.fit", status: 200, hash: "d20c979d6eb47527f4879e5f32688b37d52907089f2bf0fc0c4266b9e447c19c"},
+		{name: "export gpx", method: http.MethodGet, path: "/api/health/activities/fixture.fit/export", status: 200, hash: "80ec66d8725d7414807d3f28cf5766e1916cd0dfebfeff570ded3ecd73fb4201"},
+		{name: "export csv", method: http.MethodGet, path: "/api/health/activities/fixture.fit/export?format=csv", status: 200, hash: "2dd58072fa70bbd4f3b5185784f7d726c1f38a94323fb2b331c497f5737580d7"},
+		{name: "export unknown format", method: http.MethodGet, path: "/api/health/activities/fixture.fit/export?format=kml", status: 400, hash: "25281a2747af9cf402cd24c06173c963e72e064aaeb4838c8057861a4ca08273"},
 		{name: "invalid activity name", method: http.MethodGet, path: "/api/health/activities/bad..fit", status: 500, hash: "f1140f0490e18b802a0d75490f9a0154e1bcac81bbaad0331c5898436b3c8d74"},
 		{name: "daily two", method: http.MethodGet, path: "/api/health/daily?days=2", status: 200, hash: "f7364a11ce1b4ef5cba53188c035f7a25bbf4cd5c8656b5c54826f06d36dba38"},
 		{name: "daily default", method: http.MethodGet, path: "/api/health/daily?days=0", status: 200, hash: "e94ccc9da6b8f23f6863a36adb7de3abad8ed24c5c9e3ca8a5727cb971296bf2"},
@@ -68,6 +73,10 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 			data, err := io.ReadAll(resp.Body)
 			if err != nil || resp.StatusCode != test.status {
 				t.Fatalf("status=%d body=%s error=%v", resp.StatusCode, data, err)
+			}
+
+			if strings.HasSuffix(req.URL.Path, "/export") {
+				data = fmt.Appendf(nil, "%s\n%s\n%s", resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"), data)
 			}
 
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)

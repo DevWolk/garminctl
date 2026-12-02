@@ -45,7 +45,7 @@ var instructions = []instruction{
 	{text: "Use IDs returned by the tools, never guessed ones:"},
 	{text: "- watch_apps names, file ids or store ids for the app tools;", tools: []string{"watch_apps"}},
 	{text: "- a software partNumber from watch_check_updates for watch_install_update;", tools: []string{"watch_install_update"}},
-	{text: "- activities_list file for activity_detail;", tools: []string{"activity_detail"}},
+	{text: "- activities_list file for activity_detail and activity_export;", tools: []string{"activity_detail"}},
 	{text: "- workouts_list id for workout_get, workout_update, workout_send, workout_schedule and workout_delete;", tools: []string{"workouts_list"}},
 	{text: "- workout_schedule scheduleId, or the id of a workout item in workout_calendar, for workout_reschedule and workout_unschedule;", tools: []string{"workout_schedule"}},
 	{text: "- training_plans or training_plan_search trainingPlanId for the training plan tools;", tools: []string{"training_plans"}},

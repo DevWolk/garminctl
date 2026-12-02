@@ -120,6 +120,7 @@ sign-in.
 | --- | --- |
 | `GET /api/health/activities` | List decoded activities. `?wait=1` waits until every file is decoded. |
 | `GET /api/health/activities/{name}` | One activity with laps and a GPS track. |
+| `GET /api/health/activities/{name}/export?format=gpx\|tcx\|csv` | Every record of one activity as a file download; `gpx` is the default. 400 for an unknown format, 422 for GPX of an activity without GPS positions. |
 | `GET /api/health/daily?days=N` | Daily health. More than 14 days uses the history data, up to 366 days. |
 | `GET /api/health/day?date=YYYY-MM-DD` | Intraday heart rate, stress, body battery and sleep. |
 | `GET /api/health/extras` | Fitness metrics, records, badges and weight history. |

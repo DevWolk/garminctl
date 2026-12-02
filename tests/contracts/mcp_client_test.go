@@ -29,8 +29,8 @@ func TestMCPTransportToolCatalogsMatch(t *testing.T) { //nolint:paralleltest // 
 		t.Fatal(err)
 	}
 
-	if len(httpTools.Tools) != 58 || len(stdioTools.Tools) != 58 {
-		t.Fatalf("HTTP tools=%d stdio tools=%d want=58", len(httpTools.Tools), len(stdioTools.Tools))
+	if len(httpTools.Tools) != 59 || len(stdioTools.Tools) != 59 {
+		t.Fatalf("HTTP tools=%d stdio tools=%d want=59", len(httpTools.Tools), len(stdioTools.Tools))
 	}
 
 	httpJSON, err := json.Marshal(httpTools.Tools)

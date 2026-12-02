@@ -71,6 +71,8 @@ Commands:
                                   call Connect APIs; get1/post1 use OAuth1
   activities [-n N] [-wait]       list activities; -wait finishes decoding all files
   activity FILE                   one activity with laps and a downsampled track
+  activity -export gpx|tcx|csv [-o OUT] FILE
+                                  write the whole track as GPX, TCX or CSV
   health [-days N]                daily health from Garmin Connect
   health day YYYY-MM-DD           intraday heart rate, stress, body battery and sleep stages
   health history [DAYS]           health history for up to a year

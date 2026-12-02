@@ -171,6 +171,7 @@ th.sortable.desc::after { content: " ▼"; font-size: 9px; }
 .pending .what { font-weight: 600; }
 .pending .meta { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .pending .side-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.act-export { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .self-start { align-self: flex-start; }
 .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
