@@ -18,6 +18,8 @@ import (
 	healthmcp "github.com/DevWolk/garminctl/internal/containers/health/ui/mcp"
 	musichttp "github.com/DevWolk/garminctl/internal/containers/music/ui/http"
 	musicmcp "github.com/DevWolk/garminctl/internal/containers/music/ui/mcp"
+	navigationhttp "github.com/DevWolk/garminctl/internal/containers/navigation/ui/http"
+	navigationmcp "github.com/DevWolk/garminctl/internal/containers/navigation/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	settingshttp "github.com/DevWolk/garminctl/internal/containers/settings/ui/http"
 	settingsmcp "github.com/DevWolk/garminctl/internal/containers/settings/ui/mcp"
@@ -39,7 +41,7 @@ import (
 )
 
 // ToolProfiles names the MCP tool profiles, one per feature.
-var ToolProfiles = []string{"apps", "connect", "health", "music", "settings", "store", "updates", "watch", "workouts"}
+var ToolProfiles = []string{"apps", "connect", "health", "music", "navigation", "settings", "store", "updates", "watch", "workouts"}
 
 // ParseToolPolicy reads the -tools and -read-only options.
 func ParseToolPolicy(tools string, readOnly bool) (mcpx.Policy, error) {
@@ -108,6 +110,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account)},
 			&workoutshttp.Handler{Manager: runtime.Manager(), Client: account, DeliveryFor: WorkoutDelivery(runtime, account)},
 			&musichttp.Handler{Manager: runtime.Manager()},
+			&navigationhttp.Handler{Manager: runtime.Manager()},
 			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore()},
 			&watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
 			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
@@ -145,7 +148,7 @@ func serveMCPTransport(ctx context.Context, open watchsession.Opener, version st
 }
 
 func mcpTools(runtime *process.Runtime, account *gc.Client) []mcpx.ToolRegistrar {
-	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), musicTools(runtime), workoutsTools(runtime, account), healthTools(runtime, account), connectTools(runtime, account)}
+	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, account), healthTools(runtime, account), connectTools(runtime, account)}
 }
 
 func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
@@ -176,6 +179,10 @@ func updatesTools(runtime *process.Runtime) *updatesmcp.Tools {
 
 func musicTools(runtime *process.Runtime) *musicmcp.Tools {
 	return &musicmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext}
+}
+
+func navigationTools(runtime *process.Runtime) *navigationmcp.Tools {
+	return &navigationmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext}
 }
 
 func workoutsTools(runtime *process.Runtime, account *gc.Client) *workoutsmcp.Tools {

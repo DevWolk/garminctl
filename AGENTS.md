@@ -294,6 +294,10 @@ Module map:
   protected token state, bearer helpers). CloudProfile/SocialProfile own the
   profile protocol and label mapping. Caller-scoped identity cache/error policy
   and queue/upload workflows belong to containers/connect.
+- `internal/containers/navigation` owns GPX checks and the GPX, course and
+  saved-locations listing over Session. Folders come from the device XML
+  data types (`GPSData`, `FIT_TYPE_6`, `FIT_TYPE_8`); it decodes FIT without
+  the profile and never lists positions.
 - `internal/containers/music` owns library/track/playlist/provider DTOs, four
   stateless Actions, ID3 codecs and media path/name helpers over Session.
   It reads provider metadata from device XML, with no apps registry dependency.
@@ -408,7 +412,7 @@ Module map:
   Contract tests in `tests/contracts` run the stdio composition through
   `app.ServeMCPTransport` over an in-memory transport and the HTTP composition
   through `app.ServeListener`. They retain
-  result/schema/annotation digests and compare all 59 tool definitions between
+  result/schema/annotation digests and compare all 62 tool definitions between
   transports; `mcp_policy_test.go` covers profiles, read-only, prompts and
   resources. Guard classification tests live beside mcpx; the shell checks
   protocol shutdown and joined runtime cleanup errors. `internal/ship/mcpx/http.go`

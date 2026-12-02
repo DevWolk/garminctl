@@ -85,6 +85,9 @@ Commands:
   workouts exercises [-catalog LIST] [-muscle MUSCLE] [WORDS]
                                   exercise ids for workout steps, with their muscles
   music ls | music add [-folder Music] FILE... | music rm PATH | music playlist NAME TRACK...
+  gpx ls                          GPX files waiting for the watch, courses and saved locations
+  gpx send FILE                   copy a GPX file to the watch; it is taken in on unplug
+  gpx rm PATH SIZE                delete a file gpx ls listed, if its size still matches
   store search WORDS [-type T] [-sort S]
                                   search the Connect IQ store for this watch
   store list [-type watchface] [-sort mostPopular]

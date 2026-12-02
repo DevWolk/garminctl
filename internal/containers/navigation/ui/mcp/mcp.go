@@ -1,0 +1,86 @@
+// Package mcp adapts navigation Actions to typed MCP tools.
+package mcp
+
+import (
+	"context"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/containers/navigation"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+// Tools uses the runtime's shared Manager and lifecycle context binding.
+type (
+	Tools struct {
+		Manager     *watchsession.Manager
+		BindContext func(context.Context) (context.Context, context.CancelFunc)
+	}
+	empty  struct{}
+	sendIn struct {
+		Name string `json:"name" jsonschema:"file name; letters, digits and ._-() are kept, other characters become _"`
+		Data string `json:"data" jsonschema:"the GPX file as standard base64, up to 25 MB"`
+	}
+	removeIn struct {
+		Path    string `json:"path" jsonschema:"path from navigation_list"`
+		Size    int64  `json:"size" jsonschema:"size in bytes from navigation_list; a file that changed since is not removed"`
+		Confirm bool   `json:"confirm,omitempty" jsonschema:"true deletes the file; without it the tool only describes what it would delete"`
+	}
+	removeResult struct {
+		Removed     string `json:"removed,omitempty"`
+		WouldRemove string `json:"wouldRemove,omitempty"`
+		Bytes       int64  `json:"bytes"`
+		What        string `json:"what"`
+		Note        string `json:"note,omitempty"`
+	}
+)
+
+// RegisterTools adds the navigation tools.
+func (t *Tools) RegisterTools(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_list",
+		Description: "List GPX files waiting for the watch to take them in, courses and saved-locations files with location names. Positions are not listed.",
+		Annotations: mcpx.ReadOnly("List navigation files", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*navigation.Library, error) {
+		return (navigation.ListAction{}).Run(ctx, lease.Session())
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_send_gpx",
+		Description: "Copy a GPX 1.1 file to the folder where the watch takes GPX files in; it does so when unplugged. The file is checked (no DOCTYPE, coordinates in range, at least 2 points per track and route) and written unchanged; an existing file is never replaced.",
+		Annotations: mcpx.Writes("Send GPX", false, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentGPX, error) {
+		data, err := mcpx.DecodeFile(in.Data)
+		if err != nil {
+			return nil, err
+		}
+
+		return (navigation.SendGPXAction{}).Run(ctx, lease.Session(), in.Name, data)
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_remove",
+		Description: "Delete one file navigation_list listed: a waiting GPX file, a course or a saved-locations file (which removes every saved location). Without confirm it only describes the file; with confirm=true it is deleted if its size still matches.",
+		Annotations: mcpx.Writes("Remove navigation file", true, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
+		if !in.Confirm {
+			r, err := (navigation.RemoveAction{}).Preview(ctx, lease.Session(), in.Path)
+			if err != nil {
+				return removeResult{}, err
+			}
+
+			return removeResult{WouldRemove: r.Path, Bytes: r.Size, What: r.What, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+		}
+
+		r, err := (navigation.RemoveAction{}).Run(ctx, lease.Session(), in.Path, in.Size)
+		if err != nil {
+			return removeResult{}, err
+		}
+
+		return removeResult{Removed: r.Path, Bytes: r.Size, What: r.What}, nil
+	}))
+}
+
+// ToolProfile names these tools for the -tools option.
+func (t *Tools) ToolProfile() string { return "navigation" }

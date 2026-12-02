@@ -149,6 +149,14 @@ to Garmin Connect.
 | `DELETE /api/music?path=P` | Delete a track. |
 | `PUT /api/music/playlists/{name}` | Write a playlist. Body: `{"tracks": ["PATH"]}`. |
 
+## GPX, courses and saved locations
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/navigation` | GPX files waiting for the watch, courses and saved-locations files with location names. |
+| `POST /api/navigation/gpx?name=N` | Copy a GPX file to the watch; the body is the file, at most 25 MiB. |
+| `DELETE /api/navigation?path=P&size=S` | Delete a listed file whose size is still S. |
+
 ## Store and updates
 
 The two store routes need no sign-in and no watch. With a watch connected,

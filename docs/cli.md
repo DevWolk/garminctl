@@ -81,7 +81,8 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | `app-settings set` | Immediately. |
 | `updates install` | The watch installs the update after you unplug it. |
 | `workouts create -local`, `workouts send`, `cloud sync` downloads | After you unplug the watch. |
-| `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist` | The file is written or deleted immediately. |
+| `gpx send` | The watch takes the file in after you unplug it. |
+| `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm` | The file is written or deleted immediately. |
 
 How garminctl writes each change:
 
@@ -322,6 +323,27 @@ music playlist NAME TRACK...    Write a playlist.
   files.
 - For streaming apps, garminctl shows cache sizes only.
 
+## GPX, courses and saved locations
+
+```text
+gpx [ls]                        GPX files waiting for the watch, courses and saved locations.
+gpx send FILE                   Copy a GPX file to the watch.
+gpx rm PATH SIZE                Delete a file gpx ls listed.
+```
+
+- `gpx send` writes into the folder the watch declares for GPX input
+  (`GPSData` in `GarminDevice.xml`) and refuses a watch that declares none.
+  The file is written unchanged after these checks: at most 25 MiB, no
+  `DOCTYPE`, coordinates in range, at least 2 points in every track and route.
+- The name keeps ASCII letters, digits and `._-()`, other characters become
+  `_`, and it is at most 64 characters. An existing file is never replaced;
+  the next free name gets `_2`, `_3` and so on.
+- `gpx rm` deletes only a file `gpx ls` lists, and only while its size is still
+  SIZE. Deleting a saved-locations file removes every location in it.
+- Courses are listed from the folders the watch declares for course files
+  (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
+  `gpx` (made from a GPX file), `watch` or `other`.
+
 ## Store
 
 ```text
@@ -378,7 +400,7 @@ autostart [on|off|status]       Manage the background server at Windows sign-in;
 | --- | --- | --- |
 | `-addr IP:PORT` | `127.0.0.1:8787` | Listen address. Keep it on loopback: the server has [no login](web-ui.md#security). |
 | `-autosync` | `true` | `-autosync=false` turns off USB detection and automatic sync. `-root` turns them off too. |
-| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `settings`, `store`, `updates`, `watch`, `workouts`. Also for `mcp`. |
+| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`, `updates`, `watch`, `workouts`. Also for `mcp`. |
 | `-read-only` | off | Leave out the MCP tools that change the watch or Garmin Connect. The web UI and HTTP API still change them. Also for `mcp`. |
 
 `autostart on` works on Windows and from WSL; see
