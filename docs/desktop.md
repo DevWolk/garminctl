@@ -134,7 +134,7 @@ window closes. The exception is a server that is already running:
 | --- | --- |
 | Nothing | Starts its own server. The server and its background sync stop when the window closes. |
 | A server started with `garminctl serve` for the same watch | Uses it. That server keeps running after the window closes. |
-| A `garminctl serve` that reads another watch or directory (`-device`, `-root`) | Starts its own server on a free port. |
+| A `garminctl serve` that reads another watch or directory (`-device`, `-root`), or offers other MCP tools (`-tools`, `-read-only`) | Starts its own server on a free port. |
 | Another program, or an incompatible garminctl | Reports a startup error. Stop that program first. |
 
 ## Launch options
@@ -153,6 +153,8 @@ On Windows, run `garmin-desktop.exe` from the installation directory.
 | `-addr IP:PORT` | `127.0.0.1:8787` | A loopback IP address and port. |
 | `-root DIR` | USB watch | Read a watch directory or copy, and turn off automatic USB detection. |
 | `-device ID` | First Garmin device | Use this USB device. |
+| `-tools LIST` | every feature | Offer the MCP tools of these features only; see [choose the tools](mcp.md#choose-the-tools). |
+| `-read-only` | off | Leave out the MCP tools that change the watch or Garmin Connect. |
 
 Quit an open app before starting it with other options.
 
@@ -204,6 +206,12 @@ settings changes:
   digests. garminctl keeps the newest 50 snapshots.
 - `applied.json` records the newest 20 settings changes written to the watch,
   for `settings verify` and `watch_settings_verify`.
+
+### Watch backups
+
+`watch_backup` copies the watch into a new `<cache>/backups/<timestamp>-<suffix>/`
+folder, without music, podcasts and audiobooks unless asked. Nothing removes
+backups automatically.
 
 The files kept for updating garminctl are listed in
 [what garminctl keeps for updates](updating.md#what-garminctl-keeps-for-updates).

@@ -67,7 +67,12 @@ func (s *Session) mutate(ctx context.Context, run func() error) error {
 
 // WriteFile invalidates raw caches before and after a write attempt, including
 // failures that may have changed storage or deleted the prior object.
+// A file the watch maintains itself (see Protected) is refused.
 func (s *Session) WriteFile(ctx context.Context, p string, data []byte) error {
+	if Protected(p) {
+		return fmt.Errorf("%w: %s is maintained by the watch and is never overwritten; settings changes go through %s", device.ErrInvalidArgument, p, PathNewFiles)
+	}
+
 	return s.mutate(ctx, func() error { return s.dev.Write(ctx, p, data) })
 }
 

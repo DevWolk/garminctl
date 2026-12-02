@@ -361,18 +361,21 @@ verification stays valid, where the sign-in is stored and what sync does.
 
 ```text
 desktop                         Open the installed desktop app; passes on -root and -device.
-serve [-addr IP:PORT] [-autosync=false]
-mcp                             Run a separate MCP server on stdio.
+serve [-addr IP:PORT] [-autosync=false] [-tools LIST] [-read-only]
+mcp [-tools LIST] [-read-only]  Run a separate MCP server on stdio.
 autostart [on|off|status]       Manage the background server at Windows sign-in; the default is status.
 ```
 
 `serve` starts the [web UI](web-ui.md), the [HTTP API](http-api.md) and the
-[MCP endpoint](mcp.md) `/mcp`, at `127.0.0.1:8787` by default.
+[MCP endpoint](mcp.md) `/mcp`, at `127.0.0.1:8787` by default. See
+[choose the tools](mcp.md#choose-the-tools) for `-tools` and `-read-only`.
 
 | Flag | Default | Use |
 | --- | --- | --- |
 | `-addr IP:PORT` | `127.0.0.1:8787` | Listen address. Keep it on loopback: the server has [no login](web-ui.md#security). |
 | `-autosync` | `true` | `-autosync=false` turns off USB detection and automatic sync. `-root` turns them off too. |
+| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `settings`, `store`, `updates`, `watch`, `workouts`. Also for `mcp`. |
+| `-read-only` | off | Leave out the MCP tools that change the watch or Garmin Connect. The web UI and HTTP API still change them. Also for `mcp`. |
 
 `autostart on` works on Windows and from WSL; see
 [automatic USB sync](cloud-sync.md#automatic-usb-sync). The desktop executable

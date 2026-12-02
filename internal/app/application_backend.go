@@ -8,12 +8,17 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // ApplicationBackend lends an owned backend's maintenance admission to Application.
 // Its zero value creates no runtime and performs no IO.
 type ApplicationBackend struct {
+	// MCPPolicy selects the MCP tools of the owned backend; set it before
+	// ServeListener.
+	MCPPolicy mcpx.Policy
+
 	mu, dataRestoreMu sync.Mutex
 	runtime           *process.Runtime
 	address           string
@@ -52,7 +57,7 @@ func (b *ApplicationBackend) ServeListener(ctx context.Context, listener net.Lis
 		b.mu.Unlock()
 	}()
 
-	return serveListenerRuntime(listener, runtime, source, autoSync, version)
+	return serveListenerRuntime(listener, runtime, source, autoSync, version, b.MCPPolicy)
 }
 
 func (b *ApplicationBackend) maintenanceFor(address string, owned bool) func(context.Context) (func(), error) {

@@ -107,6 +107,20 @@ func (RemoveTrackAction) Run(ctx context.Context, sess *watchsession.Session, p 
 	return sess.DeleteFile(ctx, p)
 }
 
+// Preview checks the path as Run does and returns the file, deleting nothing.
+func (RemoveTrackAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (device.Entry, error) {
+	if err := musicPath(p); err != nil {
+		return device.Entry{}, err
+	}
+
+	entry, err := sess.Stat(ctx, p)
+	if err == nil && entry.Dir {
+		err = fmt.Errorf("%s is a folder; only files can be removed", p)
+	}
+
+	return entry, err
+}
+
 // WritePlaylistAction writes an M3U file from existing watch paths.
 type WritePlaylistAction struct{}
 

@@ -37,6 +37,8 @@ type Features struct {
 	Source string
 	HTTP   []httpx.RouteRegistrar
 	MCP    []mcpx.ToolRegistrar
+	// MCPPolicy selects the MCP tools; the HTTP API is not affected.
+	MCPPolicy mcpx.Policy
 	// WatchSummary is the connection-state view of the leased watch.
 	WatchSummary func(context.Context, *watchsession.Session) (any, error)
 	// WatchModel names the leased watch in notifications.
@@ -238,7 +240,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		registrar.RegisterRoutes(mux)
 	}
 
-	s.mcp = mcpserver.NewHTTPServer(s.runtime.Context(), s.version, s.features.MCP...)
+	s.mcp = mcpserver.NewHTTPServer(s.runtime.Context(), s.version, s.features.MCPPolicy, s.features.MCP...)
 	mux.Handle("GET /mcp", s.mcp)
 	mux.Handle("POST /mcp", s.mcp)
 	mux.Handle("DELETE /mcp", s.mcp)

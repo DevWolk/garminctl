@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 )
 
 type shellRuntime struct {
@@ -63,7 +65,7 @@ func TestServeRuntimeJoinsTransportAndShutdownErrors(t *testing.T) {
 				},
 			}
 
-			err := ServeRuntime(runtime, failedTransport{failure: connectFailure, cancel: cancel}, "test")
+			err := ServeRuntime(runtime, failedTransport{failure: connectFailure, cancel: cancel}, "test", mcpx.Policy{})
 			if !errors.Is(err, connectFailure) {
 				t.Fatalf("lost transport error: %v", err)
 			}

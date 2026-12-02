@@ -56,8 +56,8 @@ type fieldsResult struct {
 }
 
 // RegisterTools preserves the three settings tools and their schema metadata.
-func (t *Tools) RegisterTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{
+func (t *Tools) RegisterTools(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings",
 		Description: "Read watch settings with values, types, options and notes. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
@@ -69,8 +69,10 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 
 		return settingsResult{Rows: filterRows(view.Rows(), in)}, nil
 	}))
+	srv.Narrow("watch_settings", "Pass message (e.g. deviceSettings) or find to read fewer rows.")
+	srv.Narrow("watch_settings_diff", "Compare two snapshots taken closer together.")
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_schema",
 		Description: "List documented settings fields, types, units and options. Use before watch_set_settings.",
 		Annotations: mcpx.ReadOnly("Settings field schema", false),
@@ -79,7 +81,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return fieldsResult{Fields: fields}, err
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_set_settings",
 		Description: "Queue watch settings changes and return their previous values; alreadySet marks values the watch already has. With dryRun nothing is written. Tell the user to unplug the watch to apply queued changes.",
 		Annotations: mcpx.Writes("Change watch settings", false, false),
@@ -92,7 +94,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return action.RecordPlans(t.Snapshots).Run(ctx, lease.Session(), in.Changes)
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_snapshot",
 		Description: "Save the watch's settings files (Settings.fit, activity profiles, app list, app settings) on the computer, to compare later with watch_settings_diff.",
 		Annotations: mcpx.ReadOnly("Save a settings snapshot", false),
@@ -112,7 +114,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return res, err
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_diff",
 		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers.",
 		Annotations: mcpx.ReadOnly("Compare settings snapshots", false),
@@ -120,7 +122,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return settings.NewDiffAction(t.Profile, t.Snapshots).Run(ctx, lease.Session(), in.From, in.To)
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_verify",
 		Description: "After the watch was unplugged and connected again, check whether it took the settings changes queued by watch_set_settings.",
 		Annotations: mcpx.ReadOnly("Check applied settings", false),
@@ -150,3 +152,30 @@ func filterRows(rows []settings.Row, in settingsIn) []settings.Row {
 
 	return out
 }
+
+// RegisterPrompts adds the guided settings change.
+func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
+	srv.AddPrompt(&mcp.Prompt{
+		Name:        "change_watch_setting",
+		Title:       "Change a watch setting safely",
+		Description: "Find a setting, preview the change, apply it and check it after the watch is unplugged.",
+		Arguments:   []*mcp.PromptArgument{{Name: "request", Description: "what to change, in the user's words", Required: true}},
+	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		text := "Change a watch setting: " + req.Params.Arguments["request"] + `
+
+1. Call watch_settings with find to locate the field; note its message, field and options.
+2. Call watch_settings_snapshot so the change can be compared later.
+3. Call watch_set_settings with dryRun=true and show the user the planned values; a change marked alreadySet needs nothing.
+4. After the user agrees, call watch_set_settings without dryRun.
+5. Ask the user to unplug the watch and plug it back in, then call watch_settings_verify and report each change's status.
+If a field is managedByConnect, change it with cloud_set_settings instead, or Garmin Connect will restore its value.`
+
+		return &mcp.GetPromptResult{
+			Description: "Change a watch setting safely",
+			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
+		}, nil
+	}, "watch_settings", "watch_settings_snapshot", "watch_set_settings", "watch_settings_verify")
+}
+
+// ToolProfile names these tools for the -tools option.
+func (t *Tools) ToolProfile() string { return "settings" }

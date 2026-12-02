@@ -19,7 +19,7 @@ func TestNewServer_ToolContract(t *testing.T) { //nolint:paralleltest // the pro
 		t.Fatal(err)
 	}
 
-	const want = 37
+	const want = 46
 	if len(res.Tools) != want {
 		t.Fatalf("%d tools registered, want %d", len(res.Tools), want)
 	}
@@ -85,11 +85,11 @@ func TestTools_OverDump(t *testing.T) { //nolint:paralleltest // the production 
 				t.Fatalf("GARMIN listing = %+v", files.Entries)
 			}
 		}},
-		{name: "watch_settings", args: map[string]any{"message": "deviceSettings"}},
-		{name: "watch_settings_schema", args: map[string]any{"message": "deviceSettings"}},
+		{name: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}},
+		{name: "watch_settings_schema", args: map[string]any{settingsMessageKey: settingsMessage}},
 		{name: "watch_apps"},
 		{name: musicListTool},
-		{name: "watch_decode_fit", args: map[string]any{watchPathKey: "GARMIN/Settings/Settings.fit"}},
+		{name: "watch_decode_fit", args: map[string]any{watchPathKey: settingsFITPath, settingsMessageKey: settingsMessage}},
 		{name: "cloud_status", check: func(t *testing.T, out map[string]any) {
 			t.Helper()
 

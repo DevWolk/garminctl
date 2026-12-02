@@ -360,3 +360,23 @@ func TestDiagnosticsSerializesCompleteOperations(t *testing.T) {
 		}
 	})
 }
+
+func TestProtectedPaths(t *testing.T) {
+	t.Parallel()
+
+	for p, want := range map[string]bool{
+		"GARMIN/Settings/Settings.fit": true,
+		`garmin\settings\SETTINGS.FIT`: true,
+		"/GARMIN/GarminDevice.xml":     true,
+		"GARMIN/Device.fit":            true,
+		"GARMIN/Apps/OUT.BIN":          true,
+		"GARMIN/Apps/../Apps/OUT.BIN":  true,
+		"GARMIN/NewFiles/settings.fit": false,
+		"GARMIN/Settings/other.fit":    false,
+		"Music/Settings.fit":           false,
+	} {
+		if got := Protected(p); got != want {
+			t.Errorf("Protected(%q)=%v want %v", p, got, want)
+		}
+	}
+}

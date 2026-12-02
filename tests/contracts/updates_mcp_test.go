@@ -43,5 +43,5 @@ func TestUpdatesMCPContracts(t *testing.T) { //nolint:paralleltest // replaces p
 }
 
 func TestUpdatesMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{checkUpdatesTool: "4c41fd5ff507610a18dad07a2aa57aa2daeeabd12c292aebd43f5c0a5d011259", "watch_install_update": "48ab6fd7e9f181ae7dbb3fd00ad4e8436b90ad263225d75a1a2c88cf5a0dc419"})
+	checkToolContracts(t, map[string]string{checkUpdatesTool: "4c41fd5ff507610a18dad07a2aa57aa2daeeabd12c292aebd43f5c0a5d011259", "watch_install_update": "48ab6fd7e9f181ae7dbb3fd00ad4e8436b90ad263225d75a1a2c88cf5a0dc419", "watch_software": "e665b93a0bf53675de1dbfd29dd72e94d2d412422deb46dd445a8558b612f37d"})
 }

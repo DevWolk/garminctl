@@ -10,15 +10,26 @@ import (
 func TestDeleteToolInvalidatesWatchMetadata(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	client := newMCPContractClient(t)
 
-	info, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "watch_info"})
+	info, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchInfoTool})
 	if err != nil || info.IsError {
 		t.Fatalf("initial metadata: %+v, %v", info, err)
 	}
 
 	const path = "GARMIN/GarminDevice.xml"
 
-	deleted, err := client.CallTool(t.Context(), &mcp.CallToolParams{
+	preview, err := client.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "watch_delete_file", Arguments: map[string]any{watchPathKey: path},
+	})
+	if err != nil || preview.IsError {
+		t.Fatalf("delete preview failed: %+v, %v", preview, err)
+	}
+
+	if still, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchInfoTool}); err != nil || still.IsError {
+		t.Fatalf("delete without confirm removed the file: %+v, %v", still, err)
+	}
+
+	deleted, err := client.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "watch_delete_file", Arguments: map[string]any{watchPathKey: path, "confirm": true},
 	})
 	if err != nil || deleted.IsError {
 		t.Fatalf("delete tool failed: %+v, %v", deleted, err)
@@ -36,7 +47,7 @@ func TestDeleteToolInvalidatesWatchMetadata(t *testing.T) { //nolint:paralleltes
 		t.Fatalf("delete output changed: %s, %v", data, err)
 	}
 
-	after, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "watch_info"})
+	after, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchInfoTool})
 	if err != nil || !after.IsError {
 		t.Fatalf("deleted metadata survived in cache: %+v, %v", after, err)
 	}

@@ -50,7 +50,7 @@ func (d trackedRootDevice) Close() error {
 }
 
 func (d trackedRootDevice) Read(ctx context.Context, path string) ([]byte, error) {
-	if path == "GARMIN/Settings/Settings.fit" {
+	if path == settingsFITPath {
 		d.settingsReads.Add(1)
 	}
 
@@ -315,7 +315,16 @@ func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected 
 		t.Fatalf("MCP entries=%+v HTTP entries=%+v", output.Entries, expected)
 	}
 
-	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "watch_settings", Arguments: map[string]any{"includeUnknown": true}})
+	// The full list is larger than one MCP answer; compare one message.
+	var wantRows []map[string]any
+
+	for _, row := range settingsRows {
+		if row["mesg"] == settingsMessage {
+			wantRows = append(wantRows, row)
+		}
+	}
+
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: settingsReadTool, Arguments: map[string]any{"includeUnknown": true, settingsMessageKey: settingsMessage}})
 	if err != nil || result.IsError {
 		t.Fatalf("MCP settings=%+v error=%v", result, err)
 	}
@@ -332,7 +341,7 @@ func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected 
 		t.Fatal(err)
 	}
 
-	if !reflect.DeepEqual(rows.Rows, settingsRows) {
+	if len(wantRows) == 0 || !reflect.DeepEqual(rows.Rows, wantRows) {
 		t.Fatal("MCP includeUnknown and HTTP settings rows differ")
 	}
 

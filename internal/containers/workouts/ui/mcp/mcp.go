@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
@@ -89,6 +90,26 @@ type wkSendIn struct {
 	ID int64 `json:"id" jsonschema:"workout id from workouts_list"`
 }
 
+type wkDeleteIn struct {
+	ID      int64 `json:"id" jsonschema:"workout id from workouts_list"`
+	Confirm bool  `json:"confirm,omitempty" jsonschema:"true deletes the workout from Garmin Connect; without it the tool only names the workout"`
+}
+
+type deleteResult struct {
+	Deleted     *workouts.CloudWorkout `json:"deleted,omitempty"`
+	WouldDelete *workouts.CloudWorkout `json:"wouldDelete,omitempty"`
+	Note        string                 `json:"note"`
+}
+
+type previewIn struct {
+	Spec workoutIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
+}
+
+type previewResult struct {
+	Connect   map[string]any      `json:"connect" jsonschema:"the workout as Garmin Connect will store it"`
+	Exercises []workouts.Exercise `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
+}
+
 type workoutsResult struct {
 	Workouts []workouts.CloudWorkout `json:"workouts"`
 }
@@ -106,9 +127,9 @@ type workoutResult struct {
 	Exercises []workouts.Exercise    `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
 }
 
-// RegisterTools registers the four workout tools.
-func (t *Tools) RegisterTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{
+// RegisterTools registers the workout tools.
+func (t *Tools) RegisterTools(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workouts_list",
 		Description: "List Garmin Connect workouts with id, name, sport and estimated duration. Use id with workout_send.",
 		Annotations: mcpx.ReadOnly("List workouts", true),
@@ -117,7 +138,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return workoutsResult{Workouts: list}, err
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_create",
 		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
@@ -153,7 +174,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return out, nil
 	}))
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_exercises",
 		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises, with the muscles each works. Put an id into a step's exercise field: the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Find workout exercises", false),
@@ -175,7 +196,7 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		return nil, out, nil
 	})
 
-	mcp.AddTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
@@ -183,6 +204,67 @@ func (t *Tools) RegisterTools(srv *mcp.Server) {
 		pulled, err := t.send(ctx, lease.Session(), in.ID, "")
 		return pulledResult{Pulled: pulled}, err
 	}))
+
+	t.registerReview(srv)
+}
+
+// registerReview adds the tools that check a workout before creating it and
+// delete one after.
+func (t *Tools) registerReview(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "workout_preview",
+		Description: "Check a workout and show it as Garmin Connect will store it, without creating it. Works without a watch or sign-in.",
+		Annotations: mcpx.ReadOnly("Preview workout", false),
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in previewIn) (*mcp.CallToolResult, previewResult, error) {
+		spec, err := in.Spec.spec()
+		if err != nil {
+			return nil, previewResult{}, err
+		}
+
+		doc, err := spec.ConnectJSON()
+		if err != nil {
+			return nil, previewResult{}, err
+		}
+
+		return nil, previewResult{Connect: doc, Exercises: stepExercises(&spec)}, nil
+	})
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "workout_delete",
+		Description: "Delete a workout from Garmin Connect. Without confirm it only names the workout; with confirm=true it is deleted. A copy already on the watch stays until the watch syncs.",
+		Annotations: mcpx.Writes("Delete workout", true, true),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, _ *watchsession.Lease, in wkDeleteIn) (deleteResult, error) {
+		wk, err := t.find(ctx, in.ID)
+		if err != nil {
+			return deleteResult{}, err
+		}
+
+		if !in.Confirm {
+			return deleteResult{WouldDelete: wk, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+		}
+
+		if err := (workouts.DeleteAction{Client: t.Client}).Run(ctx, in.ID); err != nil {
+			return deleteResult{}, err
+		}
+
+		return deleteResult{Deleted: wk, Note: "Deleted from Garmin Connect."}, nil
+	}))
+}
+
+// find looks a workout up in the Garmin Connect list.
+func (t *Tools) find(ctx context.Context, id int64) (*workouts.CloudWorkout, error) {
+	list, err := (workouts.ListAction{Client: t.Client}).Run(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range list {
+		if list[i].ID == id {
+			return &list[i], nil
+		}
+	}
+
+	return nil, fmt.Errorf("no workout %d in Garmin Connect; take an id from workouts_list", id)
 }
 
 // stepExercises returns the workout's exercises, or nil so the result omits
@@ -198,3 +280,29 @@ func stepExercises(spec *workouts.WorkoutSpec) []workouts.Exercise {
 func (t *Tools) send(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]workouts.PulledFile, error) {
 	return (workouts.SendAction{Client: t.Client, Queue: t.DeliveryFor(sess)}).Run(ctx, id, name)
 }
+
+// RegisterPrompts adds the guided workout build.
+func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
+	srv.AddPrompt(&mcp.Prompt{
+		Name:        "build_workout",
+		Title:       "Build and send a workout",
+		Description: "Turn a description into a workout, check it, create it in Garmin Connect and put it on the watch.",
+		Arguments:   []*mcp.PromptArgument{{Name: "description", Description: "the workout in the user's words", Required: true}},
+	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		text := "Build a workout: " + req.Params.Arguments["description"] + `
+
+1. Choose the sport and write the steps: warmup, intervals or repeat groups, cooldown. Each step ends on a time, distance, calories or the lap button.
+2. For strength, cardio, HIIT, yoga, Pilates or mobility steps, find exercise ids with workout_exercises and put them in the steps.
+3. Call workout_preview and show the user the steps; fix what the preview refuses.
+4. After the user agrees, call workout_create. It creates the workout in Garmin Connect and delivers it over USB; local=true writes it to the watch only.
+5. Ask the user to unplug the watch to load the workout.`
+
+		return &mcp.GetPromptResult{
+			Description: "Build and send a workout",
+			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
+		}, nil
+	}, "workout_exercises", "workout_preview", "workout_create")
+}
+
+// ToolProfile names these tools for the -tools option.
+func (t *Tools) ToolProfile() string { return "workouts" }

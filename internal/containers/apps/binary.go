@@ -92,24 +92,9 @@ func writeAppFile(ctx context.Context, sess *watchsession.Session, name string, 
 // app's file id, name or store id; built-in apps and the Connect IQ Store app
 // are refused.
 func (a *RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref string) ([]string, error) {
-	apps, err := readRegistry(ctx, sess)
+	app, err := a.Preview(ctx, sess, ref)
 	if err != nil {
 		return nil, err
-	}
-
-	ref = strings.TrimSuffix(strings.TrimSuffix(ref, ".PRG"), ".prg")
-
-	app, err := installedApp(apps, ref)
-	if err != nil {
-		return nil, err
-	}
-
-	if app.Native {
-		return nil, fmt.Errorf("%s is built into the watch and cannot be removed", app.Name)
-	}
-
-	if strings.EqualFold(app.FileName, "Toystore") {
-		return nil, errors.New("the Connect IQ Store app cannot be removed")
 	}
 
 	var removed []string
@@ -131,6 +116,32 @@ func (a *RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref 
 	a.cache.Reset(sess.Invalidate(PathAppsConfig))
 
 	return removed, nil
+}
+
+// Preview finds the app Run would remove and applies the same refusals,
+// deleting nothing.
+func (a *RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
+	apps, err := readRegistry(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	ref = strings.TrimSuffix(strings.TrimSuffix(ref, ".PRG"), ".prg")
+
+	app, err := installedApp(apps, ref)
+	if err != nil {
+		return nil, err
+	}
+
+	if app.Native {
+		return nil, fmt.Errorf("%s is built into the watch and cannot be removed", app.Name)
+	}
+
+	if strings.EqualFold(app.FileName, "Toystore") {
+		return nil, errors.New("the Connect IQ Store app cannot be removed")
+	}
+
+	return app, nil
 }
 
 // installedApp finds a store app by file id, name or store id. Registry
