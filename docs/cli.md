@@ -228,6 +228,9 @@ writes the file to the path Garmin names.
 ```text
 activities [-n N] [-wait]       List activities; N defaults to 30; -wait finishes decoding.
 activity FILE                   Show an activity's laps and sampled GPS track.
+activity -export gpx|tcx|csv [-o OUT] FILE
+                                Write every record of an activity as GPX 1.1, TCX or CSV,
+                                to OUT or standard output. GPX needs GPS positions.
 health [-days N]                Read daily health from Garmin Connect; N defaults to 14.
 health day YYYY-MM-DD           Read intraday health.
 health history [DAYS]           Read daily history; the default is 90 days.

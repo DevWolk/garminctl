@@ -4,11 +4,15 @@ package http
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -28,10 +32,11 @@ type connectionFailure struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// RegisterRoutes retains six health routes and weight mutation admission.
+// RegisterRoutes retains seven health routes and weight mutation admission.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health/activities", h.healthActivities)
 	mux.HandleFunc("GET /api/health/activities/{name}", h.healthActivity)
+	mux.HandleFunc("GET /api/health/activities/{name}/export", h.healthActivityExport)
 	mux.HandleFunc("GET /api/health/daily", h.healthDaily)
 	mux.HandleFunc("GET /api/health/day", h.healthDay)
 	mux.HandleFunc("GET /api/health/extras", h.healthExtras)
@@ -60,6 +65,47 @@ func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		return (health.ReadActivityAction{Profile: h.Profile}).Run(ctx, lease.Session(), r.PathValue("name"), 0) // default track resolution
 	})
+}
+
+// healthActivityExport downloads one activity as GPX, TCX or CSV (?format=,
+// default gpx).
+func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
+	format := strings.ToLower(r.URL.Query().Get("format"))
+	if format == "" {
+		format = health.FormatGPX
+	}
+
+	if !slices.Contains(health.ExportFormats, format) {
+		httpx.WriteError(w, http.StatusBadRequest, "format must be one of "+strings.Join(health.ExportFormats, ", "))
+		return
+	}
+
+	lease, err := h.Manager.Acquire(r.Context())
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+
+	out, err := (health.ExportActivityAction{Profile: h.Profile}).Run(lease.Context(), lease.Session(), r.PathValue("name"), format)
+	if errors.Is(err, device.ErrDisconnected) {
+		err = errors.Join(err, h.Manager.DropAt(lease.Epoch()))
+	}
+
+	err = errors.Join(err, lease.Release())
+
+	switch {
+	case errors.Is(err, health.ErrNoTrack):
+		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	case err != nil:
+		httpx.WriteErr(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", out.MediaType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", out.Name))
+	_, _ = w.Write(out.Data) //nolint:gosec // a download built from a watch activity: fixed content type, nosniff, attachment
 }
 
 func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {

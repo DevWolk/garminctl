@@ -408,7 +408,7 @@ Module map:
   Contract tests in `tests/contracts` run the stdio composition through
   `app.ServeMCPTransport` over an in-memory transport and the HTTP composition
   through `app.ServeListener`. They retain
-  result/schema/annotation digests and compare all 58 tool definitions between
+  result/schema/annotation digests and compare all 59 tool definitions between
   transports; `mcp_policy_test.go` covers profiles, read-only, prompts and
   resources. Guard classification tests live beside mcpx; the shell checks
   protocol shutdown and joined runtime cleanup errors. `internal/ship/mcpx/http.go`

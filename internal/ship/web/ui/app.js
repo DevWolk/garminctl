@@ -1214,7 +1214,10 @@ async function showActivity(file) {
     const cad = d.points.filter((p) => p.cad > 0).map((p) => [p.t * 1000, p.cad]);
     const pace = (ms) => ms > 0 ? `${Math.floor(1000 / ms / 60)}:${pad2(Math.round(1000 / ms % 60))} /km` : '';
     const avgSpd = spd.length ? spd.reduce((a, p) => a + p[1], 0) / spd.length : 0;
+    const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
+    const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download>Download ${f.toUpperCase()}</a>`).join('');
     box.innerHTML = `<h2>${esc(humanize(d.sport))} · ${esc(new Date(d.start).toLocaleString())}</h2>
+      <div class="act-export">${exports}</div>
       <dl class="facts"><dt>Distance</dt><dd>${(d.distanceM / 1000).toFixed(2)} km</dd><dt>Time</dt><dd>${fmtDur(d.timerSec)} (${fmtDur(d.elapsedSec)} elapsed)</dd><dt>Heart rate</dt><dd>${d.avgHr} avg · ${d.maxHr} max</dd><dt>Calories</dt><dd>${d.calories}</dd><dt>Ascent</dt><dd>${d.ascentM} m</dd></dl>
       ${gps.length ? '<div class="map" id="act-map"></div>' : ''}
       ${hr.length ? `<div class="chart"><h3>Heart rate</h3>${seriesChartT(hr)}</div>` : ''}

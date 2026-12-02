@@ -245,6 +245,18 @@ estimate. Duration text must match complete decimal/unit groups or colon
 components, so unmatched signs/text cannot be silently discarded. Invalid input
 returns an error before a workout is staged or sent to Connect.
 
+## Activity export
+
+[`export.go`](../internal/containers/health/export.go) reads every record of
+an activity file and writes one of three formats. Times are UTC; fractional
+seconds appear only when a record has them.
+
+| Format | Contents |
+| --- | --- |
+| GPX 1.1 | One track, one segment. Only records with a position become points, with elevation and time. An activity without positions is refused. |
+| TCX v2 | One activity with its laps. A record belongs to the lap that started last at or before it; the first lap also takes earlier records. An activity without lap messages becomes one lap from its summary. Sport is `Running`, `Biking` or `Other`. Trackpoints carry position, altitude, distance, heart rate and cadence when present. |
+| CSV | One row per record: `time,elapsed_s,lat,lon,altitude_m,distance_m,speed_ms,heart_rate,cadence`. Missing positions, heart rate and cadence are empty. |
+
 ## Network transfers and local state
 
 The implementation makes these network requests:

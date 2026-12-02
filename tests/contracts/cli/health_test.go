@@ -8,7 +8,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-const healthCommandName = "health"
+const (
+	healthCommandName   = "health"
+	activityCommandName = "activity"
+	activityFixture     = "fixture.fit"
+)
 
 func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates account/cache paths, local zone and HTTP transport
 	previous := time.Local
@@ -23,8 +27,11 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		code            int
 		hash            string
 	}{
-		{name: "activity text", cmd: "activity", args: []string{"fixture.fit"}, hash: "6a51a5dd7dc2ddf3899e6179286bc8595e706ac03838834baa454927f2770aa0"},
-		{name: "activity JSON", cmd: "activity", args: []string{"fixture.fit"}, json: true, hash: "e0e53c559592f632f35d295cdae3cd0a41f2cf283daf0f9c2b4cb60cc3a29989"},
+		{name: "activity text", cmd: activityCommandName, args: []string{activityFixture}, hash: "6a51a5dd7dc2ddf3899e6179286bc8595e706ac03838834baa454927f2770aa0"},
+		{name: "activity JSON", cmd: activityCommandName, args: []string{activityFixture}, json: true, hash: "11da03ba20775f9c90ebffa1bce99cae33497ba46c1de3a2a67713497e58d365"},
+		{name: "activity export tcx", cmd: activityCommandName, args: []string{"-export", "tcx", activityFixture}, hash: "c9fdf05c9c96e99b4b4d0595bc16b56b6f03117c702e3b8663e74ee201877661"},
+		{name: "activity export unknown format", cmd: activityCommandName, args: []string{"-export", "kml", activityFixture}, code: 1, hash: "dac16ad601ed60f4accbcde8b0baa989bc5c52f330a9cfa53e1842ccc3669771"},
+		{name: "activity output without export", cmd: activityCommandName, args: []string{"-o", "out.gpx", activityFixture}, code: 2, hash: "f9e48d85a7c17980843499ac711e824f24498952fa0a8d6c49d20359e24ae6be"},
 		{name: "activities text", cmd: "activities", args: []string{"-wait", "-n", "1"}, hash: "1596c53f2602555711bd02b6e807cf7ff5a4447e09a7aa221748695a5abea270"},
 		{name: "activities JSON", cmd: "activities", args: []string{"-wait", "-n", "1"}, json: true, hash: "c4dce382de2d86ba1cd3870a205f3f784625bf799d4fcbc6421c23ab3bfc58e3"},
 		{name: "daily table", cmd: healthCommandName, args: []string{"-days", "2"}, hash: "43db70e947109931bcc6d546686302f5661b65737a74c73fd33820805f8c75d4"},

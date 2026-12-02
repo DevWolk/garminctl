@@ -138,6 +138,7 @@ the store tools.
 | `store_app` | App details, permissions and reviews. | | |
 | `activities_list` | List recorded activities from the watch; `from` and `to` limit the days. | | |
 | `activity_detail` | One activity with laps and a GPS track. | | |
+| `activity_export` | Write every record of one activity as GPX, TCX or CSV to a file on the computer and return its path. | | |
 | `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. | | Yes |
 | `health_history` | Up to a year of daily health. | | Yes |
 | `health_extras` | Fitness metrics, records, badges and weight history. | | Yes |
@@ -180,10 +181,12 @@ first.
 - `music_add` and `watch_install_app` take the file as standard base64 in
   `data`, up to 32 MB. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
-- `watch_backup` and `watch_settings_snapshot` write only into folders that
-  garminctl chooses in its cache: `garminctl/backups` and
-  `garminctl/settings` under `%LOCALAPPDATA%` on Windows or `~/.cache` on
-  Linux. `watch_backup` returns the folder it created.
+- `watch_backup`, `watch_settings_snapshot` and `activity_export` write only
+  into folders that garminctl chooses in its cache: `garminctl/backups`,
+  `garminctl/settings` and `garminctl/exports` under `%LOCALAPPDATA%` on
+  Windows or `~/.cache` on Linux. `watch_backup` returns the folder it
+  created and `activity_export` the file. An export never replaces a file;
+  a second export of the same activity gets `_2`, `_3` and so on.
 - No tool writes a file at a path the assistant chooses. `GARMIN/Settings/Settings.fit`,
   `GARMIN/GarminDevice.xml`, `GARMIN/Device.fit` and `GARMIN/Apps/OUT.BIN` are
   never overwritten by any part of garminctl; settings changes go through

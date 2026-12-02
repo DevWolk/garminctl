@@ -1,22 +1,30 @@
 package contracts
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const activityDetailTool = "activity_detail"
+const (
+	activityDetailTool = "activity_detail"
+	activityExportTool = "activity_export"
+)
 
 func TestHealthMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "50e9487963d02cc18aee47f5ca7fc08aff2dfe3c2b19782142bda2d5c645cecd", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "a1e0f39416f1becca5f4732c5c46dfa0ccaf244b04b12e751a84ad31a9abc37e"})
+	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "ac86443894a4fc4259ca66444927c973ad2595615aa6a1af12d40ccb2ca361dd", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "a1e0f39416f1becca5f4732c5c46dfa0ccaf244b04b12e751a84ad31a9abc37e"})
 }
 
 func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
@@ -25,8 +33,8 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 		hash                   string
 	}{
 		{name: "activity list", tool: "activities_list", args: `{"limit":1}`, hash: "83f61d3b34f8ad66aa1bf075ca1efe9df253ac1cd68629312aac5c2ae49c4a6a"},
-		{name: "track detail", tool: activityDetailTool, args: `{"file":"fixture.fit","points":2}`, hash: "0849c94cb51dbd7b1251f97cd0092b2e9103576959a8bed3cbb76d48040189c5"},
-		{name: "laps only", tool: activityDetailTool, args: `{"file":"fixture.fit","points":-1}`, hash: "b369467ebff41ab3e60fd75cfcbb17f35e2e87af6950e2e4eaf24f81dd3cba53"},
+		{name: "track detail", tool: activityDetailTool, args: `{"file":"fixture.fit","points":2}`, hash: "b24086bfc0bf6559670f3c0e8eb202f974a94c353a0b8a271e25b896cc87c7d8"},
+		{name: "laps only", tool: activityDetailTool, args: `{"file":"fixture.fit","points":-1}`, hash: "51853596e838a8c9efde5ac8d472f8620783a30142f1ac63dcb4c540b2f2377e"},
 		{name: "invalid activity", tool: activityDetailTool, args: `{"file":"bad..fit"}`, hash: "aa0e78cdd24b1dc6ad3997cfe24f18a21b376610eeca7d30c83b79ca8bd63018"},
 		{name: "daily metrics", tool: "health_daily", args: `{"days":2}`, hash: "7c8539bb62fd0ac51508909a64aee19117cc4dc38400d512a069a6aa70a29634"},
 		{name: "range history", tool: "health_history", args: `{"days":3}`, hash: "e6366333c6e7195f7a0e4299bd3bb41ee7078f7029cf50326dff2427b83b6b21"},
@@ -38,24 +46,7 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 		{name: "bad weight", tool: "health_log_weight", args: `{"kg":401}`, hash: "3a024f00a7c2282d51b1c23a0c15cf4f1f26e393922a5b0f45372a03a8698622"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.HealthCLIEnvironment(t, test.mode)
-			root := testdump.HealthRoot(t)
-
-			fs, err := device.NewDirFS(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := (health.ListActivitiesAction{Profile: fit.MustProfile()}).Run(t.Context(), watchsession.New(fs), true); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := fs.Close(); err != nil {
-				t.Fatal(err)
-			}
-
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			client := healthContractClient(t, test.mode)
 
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
@@ -70,4 +61,109 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
 		})
 	}
+}
+
+// TestHealthExportContracts pins activity_export results and the files it
+// writes. The cache folder is replaced so the digest does not depend on it.
+func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+		name, args, hash string
+	}{
+		{name: "gpx", args: `{"file":"fixture.fit"}`, hash: "39e5c7f7ce4bbaf9f13f9b365433f8c5b3e4fc59ef6350606b9e1d65ccd2287e"},
+		{name: "tcx", args: `{"file":"fixture.fit","format":"tcx"}`, hash: "d9b3621fb515ccfa647e2e6ec92dc3601a06692a0ba293d845bd604de1bbf6bd"},
+		{name: "csv", args: `{"file":"fixture.fit","format":"CSV"}`, hash: "80ba1fcc68ca6ceb8e0fcdb0dc063291167d3f9d04fc7ed221cd46f3fb667132"},
+		{name: "second copy", args: `{"file":"fixture.fit","format":"csv"}`, hash: "dc0cffdbfaa20f8b5a96ce2fd575bb5ae74ffa9e5b4ee8c7f31b3f47ead40294"},
+		{name: "unknown format", args: `{"file":"fixture.fit","format":"kml"}`, hash: "f5f46dc95d5fd2e4e3fac532d48b81d727030f7edf398487bcfb3a9022f26e32"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := healthContractClient(t, "")
+
+			calls := 1
+			if test.name == "second copy" {
+				calls = 2
+			}
+
+			var data []byte
+
+			for range calls {
+				result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: activityExportTool, Arguments: json.RawMessage(test.args)})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if data, err = json.Marshal(result); err != nil {
+					t.Fatal(err)
+				}
+
+				data = append(data, exportedFile(t, result)...)
+			}
+
+			cache, err := json.Marshal(paths.Cache())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			data = bytes.ReplaceAll(data, bytes.Trim(cache, `"`), []byte("<cache>"))
+			testdump.CheckDigest(t, data, test.hash)
+		})
+	}
+}
+
+// exportedFile returns the file an activity_export result names, or nothing
+// for an error result.
+func exportedFile(t *testing.T, result *mcp.CallToolResult) []byte {
+	t.Helper()
+
+	if result.IsError {
+		return nil
+	}
+
+	var out struct {
+		Path string `json:"path"`
+	}
+
+	raw, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.HasPrefix(out.Path, filepath.Join(paths.Cache(), "exports")) {
+		t.Fatalf("export path %q is outside the exports folder", out.Path)
+	}
+
+	data, err := os.ReadFile(out.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return data
+}
+
+// healthContractClient serves the health fixture root through an MCP client
+// with the activity index already built.
+func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
+	t.Helper()
+
+	testdump.HealthEnvironment(t)
+	testdump.HealthCLIEnvironment(t, mode)
+	root := testdump.HealthRoot(t)
+
+	fs, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := (health.ListActivitiesAction{Profile: fit.MustProfile()}).Run(t.Context(), watchsession.New(fs), true); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fs.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 }

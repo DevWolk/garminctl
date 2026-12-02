@@ -35,6 +35,7 @@ var httpRoutes = []string{
 	"GET /api/files",
 	"GET /api/health/activities",
 	"GET /api/health/activities/{name}",
+	"GET /api/health/activities/{name}/export",
 	"GET /api/health/daily",
 	"GET /api/health/day",
 	"GET /api/health/extras",
