@@ -84,7 +84,7 @@ func TestUpkeepMCPContracts(t *testing.T) { //nolint:paralleltest // cases isola
 	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
 		name, tool, args, hash string
 	}{
-		{name: "crashes", tool: "watch_crash_reports", args: `{}`, hash: "9fa98dcd44ffe61c531050b5e134e4a1c8d6e023efd540c05786a4a4fc913768"},
+		{name: "crashes", tool: "watch_crash_reports", args: `{}`, hash: "11634375292bc9489c3ec5f7cbe4c58836035f1e4d8c61f72abd9ccdd4e22711"},
 		{name: "storage", tool: "watch_storage", args: `{}`, hash: "eafdd00d3152693bacdc0f5d7a1236769227b98a45adfd2ab32a53d2ae5e5943"},
 		{name: "free space preview", tool: freeSpaceTool, args: `{}`, hash: "09b6f9b2c1f1f3d80dafa79cc922cd3a981d2aa0bdf52f407159be89206baaaf"},
 		{name: "free space", tool: freeSpaceTool, args: `{"confirm":true}`, hash: "66590e3e852d5dbcf402ff6b56528350360d3f4a04fcb00b93b403308ba195b0"},
@@ -119,7 +119,7 @@ func TestUpkeepHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 		status             int
 		hash               string
 	}{
-		{name: "crashes", method: http.MethodGet, path: upkeepCrashesRoute, status: 200, hash: "91ffe9580c1e3d019ce6200d3dbc14422163e83f45832fe6895609645e75bc4c"},
+		{name: "crashes", method: http.MethodGet, path: upkeepCrashesRoute, status: 200, hash: "240bda162dcc075aa45c30573bd6fb2263d525b82a984d980f43eee22dad374a"},
 		{name: "storage", method: http.MethodGet, path: "/api/upkeep/storage", status: 200, hash: "9688001d822ea715e16d5c0f677491394972c5c7c6596203a1f071458e025d47"},
 		{name: "free space", method: http.MethodPost, path: "/api/upkeep/free-space", status: 200, hash: "6aa627d2bb1da139131b9dba30cd7bff7cdb28ba3b1c51787ed2dd550b0325a4"},
 		{name: "satellite", method: http.MethodGet, path: "/api/upkeep/satellite", status: 200, hash: "14aef4ee869f11c03cc40cfddd708d3cbb02847017770ab38a97863162827e32"},

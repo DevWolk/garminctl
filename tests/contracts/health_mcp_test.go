@@ -86,15 +86,36 @@ func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates
 				data = append(data, exportedFile(t, result)...)
 			}
 
-			cache, err := json.Marshal(paths.Cache())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			data = bytes.ReplaceAll(data, bytes.Trim(cache, `"`), []byte("<cache>"))
-			testdump.CheckDigest(t, data, test.hash)
+			testdump.CheckDigest(t, maskCache(t, data), test.hash)
 		})
 	}
+}
+
+// maskCache replaces the cache folder with <cache> at both JSON escape levels
+// (structured content and the text copy) and writes the export folder with
+// forward slashes, so the digest is the same on Windows.
+func maskCache(t *testing.T, data []byte) []byte {
+	t.Helper()
+
+	once, err := json.Marshal(paths.Cache())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	twice, err := json.Marshal(string(bytes.Trim(once, `"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range [][]byte{bytes.Trim(twice, `"`), bytes.Trim(once, `"`)} {
+		data = bytes.ReplaceAll(data, p, []byte("<cache>"))
+	}
+
+	for _, sep := range []string{`\\\\`, `\\`} {
+		data = bytes.ReplaceAll(data, []byte("<cache>"+sep+"exports"+sep), []byte("<cache>/exports/"))
+	}
+
+	return data
 }
 
 // exportedFile returns the file an activity_export result names, or nothing
