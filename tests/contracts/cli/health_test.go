@@ -13,6 +13,8 @@ const (
 	activityCommandName = "activity"
 	activityFixture     = "fixture.fit"
 	fixtureDay          = "2000-01-02"
+	analyzeCommandName  = "analyze"
+	historyArg          = "history"
 )
 
 func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates account/cache paths, local zone and HTTP transport
@@ -38,14 +40,14 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "daily table", cmd: healthCommandName, args: []string{"-days", "2"}, hash: "43db70e947109931bcc6d546686302f5661b65737a74c73fd33820805f8c75d4"},
 		{name: "daily JSON", cmd: healthCommandName, args: []string{"-days", "2"}, json: true, hash: "58caeb07e494e5c656b75f79facc091909fe186003ce9b6be04237fd3b9f1fb6"},
 		{name: "long daily JSON", cmd: healthCommandName, args: []string{"-days", "15"}, json: true, hash: "ed604593895880ff5f9214ecff6e3a1f31f12f8eabe462db799b597ffec0f138"},
-		{name: "history table", cmd: healthCommandName, args: []string{"history", "3"}, hash: "27f8d4c4a21a31353341302405f2e639a572c36db3fb361dd62860bfbe7f8238"},
+		{name: "history table", cmd: healthCommandName, args: []string{historyArg, "3"}, hash: "27f8d4c4a21a31353341302405f2e639a572c36db3fb361dd62860bfbe7f8238"},
 		{name: "intraday text", cmd: healthCommandName, args: []string{"day", fixtureDay}, hash: "6d5a02108fb1075fd9f883111a96b2987d59a708395e75e5aceb9aaa99eda127"},
 		{name: "extras text", cmd: healthCommandName, args: []string{"extras"}, hash: "72000dc02d42d71c5629d69d067c3dd8b18bcc70fa3be77b106fef40a8122706"},
 		{name: "partial extras JSON", cmd: healthCommandName, args: []string{"extras"}, mode: "partial extras", json: true, hash: "b5f05ddbd500cf1efac86275d77227fb3d364cf6b09978f3f08bfb837730d16e"},
 		{name: "weight text", cmd: healthCommandName, args: []string{"weight", "70.5"}, hash: "aaef5ae8d5d679921303b965d048e23fe3965a9c7965afd9b492de2bb0507c4a"},
 		{name: "weight JSON flag", cmd: healthCommandName, args: []string{"weight", "70.5"}, json: true, hash: "aaef5ae8d5d679921303b965d048e23fe3965a9c7965afd9b492de2bb0507c4a"},
 		{name: "invalid weight value", cmd: healthCommandName, args: []string{"weight", "wrong"}, code: 1, hash: "ef708fecc446ea124d47ed43e5520acd2e565f4f5a8500d0a73e94b285e04a4b"},
-		{name: "invalid history days", cmd: healthCommandName, args: []string{"history", "0"}, code: 2, hash: "b06281670f17461b87a6f54663455e8a39d932ea29b738afdff6ef2cf48a9c0e"},
+		{name: "invalid history days", cmd: healthCommandName, args: []string{historyArg, "0"}, code: 2, hash: "b06281670f17461b87a6f54663455e8a39d932ea29b738afdff6ef2cf48a9c0e"},
 		{name: "connect activities text", cmd: healthCommandName, args: []string{"activities", "-n", "2"}, hash: "f9a30f27d97f9e8ddbf1b470996bf5b0fa1b460a64571e05c9da62ec8d812b01"},
 		{name: "connect activity text", cmd: healthCommandName, args: []string{"activity", "1001"}, hash: "95f4f2f883b874ef31ed908f85e5da1b3e839e7c30c61634a08f414f1512a37b"},
 		{name: "connect activity bad id", cmd: healthCommandName, args: []string{"activity", "x"}, code: 2, hash: "afe7aa8f847e6bf8cbef8e936c01d7d5aef43f841520042d0cf62e1dd5719d4f"},
@@ -57,6 +59,16 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "challenges text", cmd: healthCommandName, args: []string{"challenges"}, hash: "fc965da33c270a907c8935966c2eab3a58ba9813ec632a92085f70c74f5d7db9"},
 		{name: "gear text", cmd: healthCommandName, args: []string{"gear"}, hash: "75a4f179846d5be68cdd8631f441bc4102a10ad0282b4c3cfa9896a83b99a17a"},
 		{name: "gear-link text", cmd: healthCommandName, args: []string{"gear-link", "-unlink", "g1", "1001"}, hash: "dfd6807d6bc6edb4998d95aec8db94a277f17508bd31096ba1b20875ae97c5d8"},
+		{name: "analyze history", cmd: analyzeCommandName, args: []string{historyArg, "-connect"}, hash: "e8167ed35213098d1902d5b486f37be1a9db8b5f13e29b1fb536f396f89c6c9c"},
+		{name: "analyze history JSON", cmd: analyzeCommandName, args: []string{historyArg, "-sport", "running", "-n", "1"}, json: true, hash: "988dd559206d8423a81b377fe440dc876eb420182682b012f3d56bb8f021259f"},
+		{name: "analyze compare", cmd: analyzeCommandName, args: []string{"compare", activityFixture, "connect:1000"}, hash: "8c90c1489f76c8d35b43d468395b078e04fec27a9f837ba207773aa6e41c4ce6"},
+		{name: "analyze compare one", cmd: analyzeCommandName, args: []string{"compare", activityFixture}, code: 1, hash: "97413619a41e6b2d52166901f1b0325e5784c886f1397f97aed423b8e8f097b8"},
+		{name: "analyze similar", cmd: analyzeCommandName, args: []string{"similar", "-connect", "connect:1000"}, hash: "3013f4c09b60a932e02c7041dc5298018438ba81f87636dc05195a26664af79b"},
+		{name: "analyze volume", cmd: analyzeCommandName, args: []string{"volume", "-period", "range", "-from", "2000-01-01", "-to", fixtureDay, "-connect"}, hash: "510be8c4dbfd3b47b7e4f38375a97eca0cda2d219eba19d1afb8c05f81d6e4c1"},
+		{name: "analyze load without resting hr", cmd: analyzeCommandName, args: []string{"load"}, mode: "daily error", code: 1, hash: "2ae0eb794bf17b06fe58ce6e9cc4997f4fa7960beef4ecf56d8d3ef3ad15fea5"},
+		{name: "analyze effort", cmd: analyzeCommandName, args: []string{"effort", activityFixture}, hash: "7e9d25e143ef7e60471f70766f0e37e363a531d8bb6d73659676d896e186497b"},
+		{name: "analyze strength", cmd: analyzeCommandName, args: []string{"strength"}, hash: "dbd623c4b4cb39a26086ef7acbaddc203967d88ceeafffdac11e77e72c50c6c4"},
+		{name: "analyze unknown", cmd: analyzeCommandName, args: []string{"fitness"}, code: 1, hash: "5307043e09b2569ab23f33ba93f727b8efe33dbed93b1bffccd942f6ded08581"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.HealthEnvironment(t)

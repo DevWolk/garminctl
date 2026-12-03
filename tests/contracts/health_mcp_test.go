@@ -24,7 +24,7 @@ const (
 )
 
 func TestHealthMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "ac86443894a4fc4259ca66444927c973ad2595615aa6a1af12d40ccb2ca361dd", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "74e47abc848574fd7d0781a3ceda93e15f02adb42c3040932aaaf4c93b836cce"})
+	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "52f2e537ecdefa30ac5789b391d82a88e3c6f73fecbe1b475346134e77fa07b6", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "74e47abc848574fd7d0781a3ceda93e15f02adb42c3040932aaaf4c93b836cce"})
 }
 
 func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths

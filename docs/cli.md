@@ -259,7 +259,25 @@ health import FILE              Import a FIT, GPX or TCX file into Garmin Connec
 health gear                     List gear with distance and activity totals.
 health gear-link [-unlink] GEAR ACTIVITY
                                 Add gear to an activity, or remove it.
+analyze history [-from DAY] [-to DAY] [-sport S] [-n N] [-connect]
+                                List every activity garminctl has seen, newest first.
+analyze compare FILE1 FILE2...  Compare 2 to 5 activities; connect:ID names a Connect one.
+analyze similar [-n N] [-connect] FILE
+                                List activities like FILE, scored 0 to 1.
+analyze volume [-period week|month|range] [-from DAY] [-to DAY] [-count N] [-connect]
+                                Sum training per ISO week, month or range, per sport.
+analyze load [-days N] [-rest BPM] [-max BPM] [-threshold BPM] [-connect]
+                                Show fitness, fatigue and form per day from hrTSS.
+analyze effort FILE             Show cardiac drift and climbs of a watch activity.
+analyze strength [-exercise NAME] [-connect]
+                                Show sets, one-rep max and next weight per exercise.
 ```
+
+The `analyze` commands work on the activity history: the watch's files and the
+summaries garminctl kept of files the watch has deleted. `-connect` adds the
+activities in Garmin Connect and needs sign-in; so does `analyze load` unless
+`-rest` gives the resting heart rate. [MCP](mcp.md#training-analysis)
+describes the load model and the strength suggestion.
 
 Activities are decoded from the watch's files and cached; they need no
 sign-in. The `health` commands read Garmin Connect and need

@@ -277,14 +277,19 @@ Module map:
   ActivityCoordinator over Manager, and daily/history/day/extras/weight Actions.
   `connect_activities.go` holds Connect activity list/detail/edit/sets/delete/
   import; `connect_wellness.go` the day's SpO2/respiration/steps/water,
-  hydration log, weight entry delete, goals, challenges and gear. Import uses
+  hydration log, weight entry delete, goals, challenges and gear.
+  `analysis.go` holds the pure analysis (compare, similar, volume, hrTSS load,
+  drift, climbs, strength); `history_source.go` the history that merges the
+  activity cache (which keeps summaries of deleted files) with Connect;
+  `analyst.go` the shared orchestration both ui/cli `analyze` and ui/mcp use,
+  taking leases through a caller-supplied function. Import uses
   the client's Upload through a type assertion. AccountAccess borrows protocol,
   caller-owned Connect identity/metadata, cache path and the profile id. The
   process runtime builds the one ActivityCoordinator; no second
   decoder or watch owner is created. ui/cli owns health/activity output and the
   daily/history cutoff; activities keeps its initial connect/release dispatch.
-  ui/http owns 21 routes and ui/mcp 20 typed tools over the shared decoder,
-  plus the `garminctl://health/today` resource.
+  ui/http owns 21 routes and ui/mcp 27 typed tools and five analysis prompts
+  over the shared decoder, plus the `garminctl://health/today` resource.
 - `internal/containers/connect` owns Cloud status/profile cache/Forget policy,
   cloud settings, message queue routing/delivery/ack (TrueUp `check_back`
   files are acknowledged unwritten), uploads/ledger and the
@@ -428,7 +433,7 @@ Module map:
   Contract tests in `tests/contracts` run the stdio composition through
   `app.ServeMCPTransport` over an in-memory transport and the HTTP composition
   through `app.ServeListener`. They retain
-  result/schema/annotation digests and compare all 80 tool definitions between
+  result/schema/annotation digests and compare all 87 tool definitions between
   transports; `mcp_policy_test.go` covers profiles, read-only, prompts and
   resources. Guard classification tests live beside mcpx; the shell checks
   protocol shutdown and joined runtime cleanup errors. `internal/ship/mcpx/http.go`

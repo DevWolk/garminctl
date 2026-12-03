@@ -71,6 +71,17 @@ Commands:
   cloud get|post|get1|post1 URL [BODY]
                                   call Connect APIs; get1/post1 use OAuth1
   activities [-n N] [-wait]       list activities; -wait finishes decoding all files
+  analyze history [-from D] [-to D] [-sport S] [-n N] [-connect]
+                                  activities on the watch, kept after deletion, and from Connect
+  analyze compare FILE1 FILE2...  compare 2 to 5 activities (connect:ID for Connect ones)
+  analyze similar [-n N] FILE     activities of the same sport, distance and duration
+  analyze volume [-period week|month|range] [-from D] [-to D] [-count N]
+                                  training volume per period with the change from the one before
+  analyze load [-days N] [-rest BPM] [-max BPM] [-threshold BPM]
+                                  fitness, fatigue and form from heart-rate training stress
+  analyze effort FILE             cardiac drift and climbs of a watch activity
+  analyze strength [-exercise NAME] [-connect]
+                                  sets, estimated one-rep max and next weight per exercise
   activity FILE                   one activity with laps and a downsampled track
   activity -export gpx|tcx|csv [-o OUT] FILE
                                   write the whole track as GPX, TCX or CSV
@@ -265,6 +276,7 @@ func (c *cli) jobCommands() map[string]jobCommand {
 	return map[string]jobCommand{
 		cloudCommand: c.cloudSync,
 		"activities": c.activities,
+		"analyze":    c.analyze,
 		"backup":     c.backup,
 	}
 }
@@ -282,7 +294,7 @@ func (c *cli) flagSet(name string) *flag.FlagSet {
 }
 
 func deviceJob(cmd string, args []string) bool {
-	if cmd == "activities" || cmd == "backup" {
+	if cmd == "activities" || cmd == "analyze" || cmd == "backup" {
 		return true
 	}
 
@@ -294,7 +306,7 @@ func deviceJob(cmd string, args []string) bool {
 }
 
 func (c *cli) runDeviceJob(ctx context.Context, cmd string, fn jobCommand, args []string) error {
-	if cmd == "activities" || cmd == cloudCommand {
+	if cmd == "activities" || cmd == "analyze" || cmd == cloudCommand {
 		return fn(ctx, args)
 	}
 

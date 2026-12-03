@@ -157,6 +157,13 @@ the store tools.
 | `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. | Yes | Yes |
 | `gear_list` | Gear with total distance, activity count and retirement distance. | | Yes |
 | `gear_link` | Add gear to an activity, or remove it with `unlink`. | Yes | Yes |
+| `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file, and with `connect` Connect's list. | | With `connect` |
+| `activity_compare` | Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each. | | With `connect:ID` |
+| `activity_similar` | Activities of the same sport whose distance and duration are within 20 % and ascent within 30 %. | | With `connect` |
+| `training_volume` | Count, time, distance, ascent and calories per ISO week, month or date range, per sport, with the change from the period before. | | With `connect` |
+| `training_load` | Fitness, fatigue and form per day from heart-rate training stress (hrTSS). | | For resting heart rate |
+| `activity_effort` | Cardiac drift and climbs of one watch activity, from every record. | | |
+| `strength_progress` | Sets, reps, top and working weight, estimated one-rep max and the next weight to try, per exercise. | | With `connect` |
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
@@ -216,6 +223,24 @@ first.
   never overwritten by any part of garminctl; settings changes go through
   `GARMIN/NewFiles`.
 
+### Training analysis
+
+The analysis tools work on the activity history. garminctl keeps the summary
+of every activity it has decoded, so an activity stays in the history after
+the watch deletes its file; `connect` adds Connect's list, and an activity
+found in both appears once. Drift, climbs and the watch's own sets need the
+file still on the watch; `strength_progress` with `connect` reads the sets as
+edited in Connect.
+
+`training_load` is garminctl's estimate: hrTSS = hours × IF² × 100 with
+IF = (average HR − resting HR) / (threshold HR − resting HR); fitness and
+fatigue are 42- and 7-day exponential averages and form is their difference.
+Resting heart rate defaults to the last 7 days in Connect, maximum heart rate
+to the highest in an activity and threshold to 90 % of the maximum. It is on
+a different scale from Garmin's own training load. The next weight that
+`strength_progress` suggests adds 1.25 kg, or 2.5 kg from 40 kg, once every
+working set of the last session reached 8 reps.
+
 ### Large results
 
 A read-only tool refuses a result larger than 80 KB, about 20,000 tokens,
@@ -229,6 +254,11 @@ something always return their result.
 | --- | --- |
 | `change_watch_setting` | Find a setting, preview the change with `dryRun`, apply it and check it after you unplug. |
 | `build_workout` | Write the steps, find exercises, preview, create the workout and send it to the watch. |
+| `training_review` | Review the last weeks: volume, load and what to change. |
+| `readiness_check` | Decide how hard to train today from sleep, HRV, body battery and load. |
+| `activity_deep_dive` | One activity in depth: laps, heart rate, drift, climbs and similar sessions. |
+| `compare_recent` | Compare the latest activities of one sport. |
+| `health_summary` | Trends of sleep, resting heart rate, stress, body battery and weight. |
 
 | Resource | Content |
 | --- | --- |

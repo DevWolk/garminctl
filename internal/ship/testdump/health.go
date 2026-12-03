@@ -274,6 +274,8 @@ func healthFails(mode, kind string) bool {
 		return kind == "daily"
 	case "history error":
 		return strings.HasPrefix(kind, "history ")
+	case "connect error":
+		return kind == "connect activities"
 	case "partial":
 		return healthFails("partial day", kind) || healthFails("partial extras", kind)
 	case "partial day":
