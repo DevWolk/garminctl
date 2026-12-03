@@ -284,6 +284,25 @@ func TestStrengthSetsFromFIT(t *testing.T) {
 	}
 }
 
+// Connect's local start is the watch's zone at the time; the UTC start
+// matches the watch file wherever the computer is.
+func TestHistoryMergeUsesConnectUTC(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 11, 11, 15, 59, 0, 0, time.UTC)
+	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: act("w.fit", "walking", start, 978, 774, 60, 97, 0), Source: "watch"}}}
+
+	h.MergeConnect([]ConnectActivity{{ID: 9, Type: "walking", Start: "2026-11-11 15:59:00", StartGMT: "2026-11-11 15:59:00", DurationSec: 978}})
+
+	if h.Connect != 0 || len(h.Activities) != 1 || h.Activities[0].ConnectID != 9 {
+		t.Fatalf("history = %+v", h)
+	}
+
+	if got := connectSummary(ConnectActivity{ID: 1, Start: "2026-11-11 16:59:00", StartGMT: "2026-11-11 15:59:00"}).Start; !got.Equal(start) {
+		t.Fatalf("start = %v", got)
+	}
+}
+
 func TestHistoryMergeAndFilter(t *testing.T) {
 	t.Parallel()
 

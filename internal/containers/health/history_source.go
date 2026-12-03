@@ -88,7 +88,11 @@ var connectSports = map[string]string{
 
 // connectSummary turns a Connect activity into the watch's summary shape.
 func connectSummary(a ConnectActivity) HistoryEntry {
-	start, _ := time.ParseInLocation(time.DateTime, a.Start, time.Local)
+	start, err := time.ParseInLocation(time.DateTime, a.StartGMT, time.UTC)
+	if err != nil {
+		start, _ = time.ParseInLocation(time.DateTime, a.Start, time.Local)
+	}
+
 	sport := connectSports[a.Type]
 
 	if sport == "" {
