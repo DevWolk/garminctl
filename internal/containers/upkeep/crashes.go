@@ -3,6 +3,7 @@
 package upkeep
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -128,6 +129,11 @@ func debugKind(p string) string {
 // parseErrLog reads the JSON list the watch keeps. Only the cause, software
 // version and time are kept.
 func parseErrLog(data []byte) ([]Crash, error) {
+	// An empty log has no entries; a watch was seen with an empty err_log.txt.
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil
+	}
+
 	var entries []map[string]json.RawMessage
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return nil, fmt.Errorf("not a JSON list of error entries: %w", err)

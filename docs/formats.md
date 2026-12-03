@@ -288,7 +288,9 @@ seconds appear only when a record has them.
 [`navigation`](../internal/containers/navigation/actions.go) finds its folders
 in `GarminDevice.xml`: GPX input from the `GPSData` data type with extension
 `GPX` and direction `InputToUnit` or `InputOutput`, courses from `FIT_TYPE_6`
-and saved locations from `FIT_TYPE_8`, in either direction. A GPX file is
+and saved locations from `FIT_TYPE_8`, in either direction. A FIT file in
+those folders counts only when its `file_id` type is 6 (course) or 8
+(locations); input folders also hold settings and Connect files. A GPX file is
 written unchanged. The watch reads the folder when unplugged but can ignore
 the file and leave it there.
 

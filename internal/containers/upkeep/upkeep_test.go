@@ -109,6 +109,10 @@ func TestParseErrLogRefusesOtherShapes(t *testing.T) {
 		t.Fatal("an object was accepted")
 	}
 
+	if got, err := parseErrLog([]byte(" \n")); err != nil || len(got) != 0 {
+		t.Fatalf("empty log = %+v, %v", got, err)
+	}
+
 	got, err := parseErrLog([]byte(`[{"ms_since_epoch":12345}]`))
 	if err != nil || got[0].Cause != "unknown" || got[0].Time != "" {
 		t.Fatalf("entry = %+v, %v", got, err)
