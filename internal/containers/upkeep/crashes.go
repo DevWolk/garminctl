@@ -233,6 +233,10 @@ func walk(ctx context.Context, sess *watchsession.Session, dir string, depth int
 		return nil, err
 	}
 
+	// Listing order depends on the file system; name order keeps reports stable.
+	entries = slices.Clone(entries)
+	slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
+
 	var out []found
 
 	for _, e := range entries {
