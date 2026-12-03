@@ -40,7 +40,7 @@ type (
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_list",
-		Description: "List GPX files waiting for the watch to take them in, courses and saved-locations files with location names. Positions are not listed.",
+		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names. Positions are not listed.",
 		Annotations: mcpx.ReadOnly("List navigation files", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*navigation.Library, error) {
 		return (navigation.ListAction{}).Run(ctx, lease.Session())
@@ -48,7 +48,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_send_gpx",
-		Description: "Copy a GPX 1.1 file to the folder where the watch takes GPX files in; it does so when unplugged. The file is checked (no DOCTYPE, coordinates in range, at least 2 points per track and route) and written unchanged; an existing file is never replaced.",
+		Description: "Copy a GPX 1.1 file to the folder the watch declares for GPX input. The watch reads it when unplugged but may ignore it; navigation_list shows whether the file is still waiting. The file is checked (no DOCTYPE, coordinates in range, at least 2 points per track and route) and written unchanged; an existing file is never replaced.",
 		Annotations: mcpx.Writes("Send GPX", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentGPX, error) {
 		data, err := mcpx.DecodeFile(in.Data)

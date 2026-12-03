@@ -71,7 +71,7 @@ type Locations struct {
 // Library is what the watch holds for navigation.
 type Library struct {
 	GPXInput  string      `json:"gpxInput,omitempty"` // where GPX files go; empty when the watch takes none
-	Waiting   []File      `json:"waiting"`            // GPX files the watch has not taken in yet
+	Waiting   []File      `json:"waiting"`            // GPX files still in the GPX input folder
 	Courses   []Course    `json:"courses"`
 	Locations []Locations `json:"locations"`
 }
@@ -114,7 +114,7 @@ func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name s
 		return nil, err
 	}
 
-	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch to let it take the file in."}, nil
+	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch. A watch may ignore the file; if gpx ls still lists it after the unplug, it was not taken in."}, nil
 }
 
 // freeName returns folder/name, or folder/base_2.ext … when that is taken.

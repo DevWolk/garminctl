@@ -59,7 +59,7 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 	}
 
 	for _, f := range lib.Waiting {
-		c.Out.Printf("waiting   %-40s %8d  GPX not taken in yet; unplug the watch\n", f.Path, f.Size)
+		c.Out.Printf("waiting   %-40s %8d  GPX still waiting; a watch may ignore it\n", f.Path, f.Size)
 	}
 
 	for _, r := range lib.Courses {
