@@ -15,7 +15,7 @@ type (
 		Date string `json:"date,omitempty" jsonschema:"YYYY-MM-DD; default today"`
 	}
 	plansResult struct {
-		Plans []any `json:"plans" jsonschema:"training plans as Garmin Connect sends them"`
+		Plans []workouts.Plan `json:"plans"`
 	}
 	planIn struct {
 		PlanID int64 `json:"planId" jsonschema:"trainingPlanId from training_plans or training_plan_search"`
@@ -32,8 +32,8 @@ type (
 		Date   string `json:"date" jsonschema:"the plan's first day, YYYY-MM-DD"`
 	}
 	planScheduled struct {
-		Plan any    `json:"plan" jsonschema:"Garmin Connect's answer"`
-		Note string `json:"note"`
+		Plan workouts.Plan `json:"plan" jsonschema:"the started plan; trainingPlanId is the id for training_plan_tasks and training_plan_remove"`
+		Note string        `json:"note"`
 	}
 	planRemoveIn struct {
 		PlanID  int64 `json:"planId" jsonschema:"trainingPlanId from training_plans"`
