@@ -9,13 +9,18 @@ import (
 	"testing"
 )
 
+// maxShownOutput bounds the fixture output a failed digest check prints.
+const maxShownOutput = 8 << 10
+
 // CheckDigest compares exact fixture output with its captured contract digest.
+// On a mismatch it prints the output, so a failure on another host shows what
+// differs.
 func CheckDigest(tb testing.TB, data []byte, want string) {
 	tb.Helper()
 
 	got := fmt.Sprintf("%x", sha256.Sum256(data))
 	if got != want {
-		tb.Fatalf("contract SHA256=%s bytes=%d; want %s", got, len(data), want)
+		tb.Fatalf("contract SHA256=%s bytes=%d; want %s\noutput: %q", got, len(data), want, data[:min(len(data), maxShownOutput)])
 	}
 }
 
