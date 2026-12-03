@@ -213,7 +213,9 @@ func readInstallDecision(ctx context.Context, reader *bufio.Reader, input io.Clo
 
 	decision, err := readInstallFrameWithin[installDecision](bound, reader)
 	if err != nil {
-		return false, err
+		// The caller's context may have closed the pipe before bound learns
+		// that it was cancelled; name that cancellation as the cause.
+		return false, errors.Join(err, ctx.Err())
 	}
 
 	if decision.Protocol != installProtocol || decision.Operation != operation {
