@@ -763,11 +763,14 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	sport := fitSport[w.Sport]
 
 	defs, values := fitWorkoutDefs, map[uint8]any{254: 0, 4: sport[0], 11: sport[1], 6: len(steps), 8: fitName(w.Name)}
-	if p, ok := w.pool(); ok {
+
+	p, swim := w.pool()
+	if swim {
 		// Garmin Connect writes a pool swim as lap swimming with the pool
-		// length in hundredths of a metre and the unit it is shown in.
-		defs = append(slices.Clone(defs), fit.FieldDef{Num: 14, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 15, Size: 1, BaseType: fit.BaseEnum})
-		values[11], values[14], values[15] = fitLapSwimming, uint16(math.Round(p.meters*100)), p.fitUnit
+		// length in hundredths of a metre, the unit it is shown in, and the
+		// TCX capability.
+		defs = append(slices.Clone(defs), fit.FieldDef{Num: 14, Size: 2, BaseType: fit.BaseUint16}, fit.FieldDef{Num: 15, Size: 1, BaseType: fit.BaseEnum}, fit.FieldDef{Num: 5, Size: 4, BaseType: fit.BaseUint32z})
+		values[11], values[14], values[15], values[5] = fitLapSwimming, uint16(math.Round(p.meters*100)), p.fitUnit, uint32(fitCapabilitiesTCX)
 	}
 
 	if err := b.Write(26, defs, values); err != nil {
@@ -782,7 +785,14 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 			name = f.st.Name
 		}
 
-		if err := b.Write(27, fitStepLayout(name, exercises, weights), fitStepValues(i, f)); err != nil {
+		layout, v := fitStepLayout(name, exercises, weights), fitStepValues(i, f)
+		if swim {
+			layout = append(layout, fitSwimStepDefs...)
+
+			swimStep(v, f)
+		}
+
+		if err := b.Write(27, layout, v); err != nil {
 			return nil, err
 		}
 
@@ -909,7 +919,7 @@ func fitTarget(v map[uint8]any, spec string) {
 	case targetHRZone:
 		v[3], v[4] = 1, t.zone
 	case targetPace, targetSpeed:
-		v[3], v[4], v[5], v[6] = 0, 0, uint32(t.low*1000), uint32(t.hi*1000)
+		v[3], v[4], v[5], v[6] = 0, 0, uint32(math.Round(t.low*1000)), uint32(math.Round(t.hi*1000))
 	case targetCadence:
 		v[3], v[4], v[5], v[6] = 3, 0, uint32(t.low), uint32(t.hi)
 	case targetPower:

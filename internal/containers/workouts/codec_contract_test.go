@@ -124,20 +124,21 @@ func TestWorkoutCodecContracts(t *testing.T) {
 
 	t.Run("FIT", func(t *testing.T) {
 		t.Parallel()
-		testdump.CheckDigest(t, data, "4cab94c37c951368f404157ef620824f265ee3a40729c40ec71885fb0758db02")
+		testdump.CheckDigest(t, data, "0568124df9f1c0a9d2a467393c17b541df4b9819d9d946d2abffdcff284f9881")
 	})
 }
 
 func TestGeneratedWorkoutFITPreservesExistingBytes(t *testing.T) {
 	t.Parallel()
 
-	// Captured from the parent implementation before changing error handling.
+	// Captured from the parent implementation before changing error handling;
+	// pace targets now round to the nearest mm/s.
 	data, err := sampleSpec().FIT(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	testdump.CheckDigest(t, data, "2397e036ecd217ea7ef2bb4bff3939a23268226684ef79e10af7f2869cd3c480")
+	testdump.CheckDigest(t, data, "1e050a8966fbb1584a66cf5ac79531c08a6a9642a29a389f9288379261f77911")
 
 	if _, err := fit.Decode(data); err != nil {
 		t.Fatal(err)

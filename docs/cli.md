@@ -211,9 +211,9 @@ and `app-show` therefore also accept `KIND:ID`, with the kind and store ID from
 refused, and the error lists their `KIND:ID` references.
 
 `app-order` and `app-favourite` take the kind first (`activity`, `glance`,
-`app`) and then entries of that kind. Whether the watch follows a new order or
-favourite mark, and in which [layout](formats.md#app-registry-and-binaries),
-is not yet confirmed; check the watch's lists after you unplug it.
+`app`) and then entries of that kind. Watches may differ in the
+[layout](formats.md#app-registry-and-binaries) they follow and in whether
+they show favourites; check the watch's lists after you unplug it.
 
 App settings labels and choices come from the Connect IQ store and are cached
 locally. If the cache cannot be written, garminctl logs a warning and uses the

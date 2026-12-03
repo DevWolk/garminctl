@@ -190,15 +190,17 @@ share name and IDs, and a ref matching several entries is refused. It then:
 Finish the USB session before checking visibility on the watch.
 
 [`ArrangeAction`](../internal/containers/apps/registry_arrange.go) writes an
-order and favourite marks to `IN.BIN` in one of two layouts. Which one the
-watch follows is not yet confirmed:
+order and favourite marks to `IN.BIN` in one of two layouts. A watch may
+follow either; both are kept:
 
 - `registry`: `OUT.BIN` with the entries of one kind written into their slots
-  in the new order; every other byte is kept. It has no known favourite field.
+  in the new order; every other byte is kept. A watch applied it to the
+  activity and glance lists.
 - `request`: `root.3 -> 5 -> repeated 1`, each entry `{1 id, 2 type,
   3 disabled, 4 favourite}`, listing every entry with the kind's in the new
   order. `disabled` is the entry's hidden flag; `favourite` is written only
-  for the entries named.
+  for the entries named. A watch kept the order and set field 9 of the named
+  entry in `OUT.BIN` to 1; it shows no favourite mark in its lists.
 
 It refuses while an `IN.BIN` is pending and makes the same backup as
 `VisibilityAction`. `VisibilityAction` refuses a pending request-layout
@@ -250,7 +252,16 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
 - Pool swim: a swimming workout with a pool length has `sub_sport`
   lap swimming (17), `pool_length` (14, metres × 100) and
   `pool_length_unit` (15, metric 0 or statute 1). A 25 yd pool is stored
-  as 22.86 m. A swim pace is given per 100 m and stored as speed.
+  as 22.86 m. A swim pace is given per 100 m and stored as speed, rounded
+  to the nearest mm/s like every speed target. As in Garmin Connect's files,
+  the workout carries `capabilities` (5) TCX, and each step carries
+  `secondary_target_type` (19) and `secondary_target_value` (20): a step
+  without another target gets the swim stroke target (11, value 0, any
+  stroke) as both, a pace step the stroke as its secondary target, a rest
+  step stays open. Intervals are written as active (0), and a repeat step
+  has no intensity.
+- A watch drops a swim workout from `NewFiles` when it has no pool swim
+  workouts; one did so with Garmin Connect's own file.
 
 The exercises a step may name, with their titles and muscles, are
 [`knowledge/exercises.json`](../internal/containers/workouts/knowledge/exercises.json):
