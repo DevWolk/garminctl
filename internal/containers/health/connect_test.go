@@ -418,6 +418,17 @@ func TestChallenges(t *testing.T) {
 	}
 }
 
+func TestChallengeWithoutProgressEncodes(t *testing.T) {
+	t.Parallel()
+
+	got := challenge("ad hoc", "past", map[string]any{"adHocChallengeName": "Fixture race"})
+
+	data, err := json.Marshal(got)
+	if err != nil || string(data) != `{"kind":"ad hoc","status":"past","name":"Fixture race"}` {
+		t.Fatalf("json = %s, %v", data, err)
+	}
+}
+
 func TestGearAndLink(t *testing.T) {
 	t.Parallel()
 

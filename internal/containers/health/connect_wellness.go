@@ -387,8 +387,8 @@ func challenge(kind, status string, m map[string]any) Challenge {
 		Kind: kind, Status: status,
 		Name:  first("badgeChallengeName", "adHocChallengeName", "challengeName", "name", "badgeName"),
 		Start: datePart(first("startDate", "badgeStartDate")), End: datePart(first("endDate", "badgeEndDate")),
-		Progress: num(m["badgeProgressValue"]), Target: num(m["badgeTargetValue"]),
-		Points: int(num(m["badgePoints"])), Joined: joined,
+		Progress: jsonNum(m["badgeProgressValue"]), Target: jsonNum(m["badgeTargetValue"]),
+		Points: int(jsonNum(m["badgePoints"])), Joined: joined,
 	}
 }
 
