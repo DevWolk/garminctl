@@ -69,6 +69,23 @@ func (c *cli) withSessionAt(ctx context.Context, epoch watchsession.ConnectionEp
 	return errors.Join(err, lease.Release())
 }
 
+// withLease runs body under a fresh operation lease on the current connection.
+func (c *cli) withLease(ctx context.Context, body func(context.Context, *watchsession.Session) error) error {
+	manager := c.runtime.Manager()
+
+	lease, err := manager.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = body(lease.Context(), lease.Session())
+	if errors.Is(err, device.ErrDisconnected) {
+		err = errors.Join(err, manager.DropAt(lease.Epoch()))
+	}
+
+	return errors.Join(err, lease.Release())
+}
+
 type sessionJobCommand func(context.Context, []string) error
 
 func (c *cli) sessionJob(cmd string, args []string) sessionJobCommand {

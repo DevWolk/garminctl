@@ -508,10 +508,10 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 	for i, s := range sets {
 		kind := strings.ToUpper(s.Type)
 		if kind == "" {
-			kind = "ACTIVE"
+			kind = setTypeActive
 		}
 
-		if kind != "ACTIVE" && kind != "REST" {
+		if kind != setTypeActive && kind != "REST" {
 			return nil, fmt.Errorf("set %d: type is ACTIVE or REST", i+1)
 		}
 
@@ -521,7 +521,7 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 		}
 
 		set := map[string]any{"setType": kind, "repetitionCount": s.Reps, "weight": weight, "duration": s.DurationSec}
-		if kind == "ACTIVE" && s.Category != "" {
+		if kind == setTypeActive && s.Category != "" {
 			set["exercises"] = []map[string]any{{"category": strings.ToUpper(s.Category), "name": strings.ToUpper(s.Exercise), "probability": 100}}
 		}
 

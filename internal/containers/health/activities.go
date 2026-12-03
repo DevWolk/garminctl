@@ -162,6 +162,8 @@ type ActivityList struct {
 	Activities []ActivitySummary `json:"activities"`
 	Pending    int               `json:"pending"` // files not decoded yet
 	Total      int               `json:"total"`
+
+	cachePath string // the watch's summary cache, which also keeps deleted files
 }
 
 // activityJobs shares decode ownership for Services using the same cache file.
@@ -463,7 +465,7 @@ func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, err
 
 	var todo []device.Entry
 
-	out := &ActivityList{}
+	out := &ActivityList{cachePath: cp}
 
 	for _, e := range entries {
 		if e.Dir || !strings.EqualFold(path.Ext(e.Name), ".fit") {
@@ -507,11 +509,12 @@ type LapSummary struct {
 	AvgSpeed float64 `json:"avgSpeedMs"`
 }
 
-// ActivityDetail is the summary plus track and laps.
+// ActivityDetail is the summary plus track, laps and strength sets.
 type ActivityDetail struct {
 	ActivitySummary
-	Points []TrackPoint `json:"points"`
-	Laps   []LapSummary `json:"laps"`
+	Points []TrackPoint  `json:"points"`
+	Laps   []LapSummary  `json:"laps"`
+	Sets   []StrengthSet `json:"sets,omitempty"`
 }
 
 // AllPoints asks Activity for every record of the track.
@@ -557,6 +560,8 @@ func (s *activityReader) Activity(ctx context.Context, name string, maxPoints in
 		m := s.profile.DescribeMessage(lm)
 		d.Laps = append(d.Laps, lapSummary(&m, start))
 	}
+
+	d.Sets = strengthSets(s.profile, f)
 
 	return d, nil
 }

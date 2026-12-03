@@ -3,8 +3,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -99,6 +97,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	t.registerExport(srv)
 	t.registerConnect(srv)
+	t.registerAnalysis(srv)
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_daily",
@@ -156,7 +155,7 @@ func (t *Tools) activitiesTool() mcp.ToolHandlerFor[actsIn, *health.ActivityList
 			ctx = bound
 		}
 
-		from, to, err := dayRange(in.From, in.To)
+		from, to, err := health.DayRange(in.From, in.To)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -183,36 +182,6 @@ func (t *Tools) activitiesTool() mcp.ToolHandlerFor[actsIn, *health.ActivityList
 
 		return nil, list, nil
 	}
-}
-
-// dayRange turns from and to days into [start of from, start of the day after
-// to) in the local time zone; an empty day leaves that side open.
-func dayRange(from, to string) (time.Time, time.Time, error) {
-	var start, end time.Time
-
-	if from != "" {
-		d, err := time.ParseInLocation(time.DateOnly, from, time.Local)
-		if err != nil {
-			return start, end, fmt.Errorf("from %q is not a YYYY-MM-DD date", from)
-		}
-
-		start = d
-	}
-
-	if to != "" {
-		d, err := time.ParseInLocation(time.DateOnly, to, time.Local)
-		if err != nil {
-			return start, end, fmt.Errorf("to %q is not a YYYY-MM-DD date", to)
-		}
-
-		end = d.AddDate(0, 0, 1)
-	}
-
-	if !start.IsZero() && !end.IsZero() && !start.Before(end) {
-		return start, end, errors.New("from is after to")
-	}
-
-	return start, end, nil
 }
 
 // RegisterResources offers today's health as a resource.

@@ -278,9 +278,9 @@ func bpm(v int) *tcxValue {
 // tcxSport maps a FIT sport to the three sports TCX knows.
 func tcxSport(sport string) string {
 	switch sport {
-	case "running":
+	case sportRunning:
 		return "Running"
-	case "cycling":
+	case sportCycling:
 		return "Biking"
 	default:
 		return "Other"

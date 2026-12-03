@@ -19,7 +19,7 @@ func TestNewServer_ToolContract(t *testing.T) { //nolint:paralleltest // the pro
 		t.Fatal(err)
 	}
 
-	const want = 80
+	const want = 87
 	if len(res.Tools) != want {
 		t.Fatalf("%d tools registered, want %d", len(res.Tools), want)
 	}

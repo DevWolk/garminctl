@@ -136,8 +136,9 @@ func TestMCPReadOnlyDropsWrites(t *testing.T) { //nolint:paralleltest // the pro
 		}
 	}
 
-	if got := promptNames(t, client); len(got) != 0 {
-		t.Fatalf("prompts that need write tools: %v", got)
+	// Only the analysis prompts keep all their tools in read-only mode.
+	if got := promptNames(t, client); !slices.Equal(got, []string{"activity_deep_dive", "compare_recent", "health_summary", "readiness_check", "training_review"}) {
+		t.Fatalf("prompts=%v", got)
 	}
 
 	if got := resourceURIs(t, client); !slices.Equal(got, []string{"garminctl://health/today", "garminctl://watch/summary"}) {

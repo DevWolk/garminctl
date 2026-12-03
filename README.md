@@ -29,7 +29,7 @@ Through [MCP](docs/mcp.md), an assistant can:
 - create a workout from a description and send it to the watch;
 - hide, show and remove apps;
 - install watch software updates and sync with Garmin Connect;
-- read your activities and health data.
+- read your activities and health data, and analyse training volume, load and strength progress.
 
 You can do the same by hand in the desktop app, in a browser or on the command
 line. By hand you can also upload music, sideload apps, and upload or download
