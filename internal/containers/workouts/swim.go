@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
 // fitLapSwimming is the FIT sub_sport of a pool swim.
@@ -88,5 +90,42 @@ func swimPaces(steps []StepSpec) {
 		if strings.HasPrefix(t, targetPace) && !strings.HasSuffix(t, pace100mTag) && !strings.HasSuffix(t, "/km") {
 			st.Target = strings.TrimSpace(st.Target) + " " + pace100mTag
 		}
+	}
+}
+
+// FIT codes Garmin Connect uses in a pool swim workout.
+const (
+	fitTargetOpen       = 2
+	fitTargetSwimStroke = 11
+	fitIntensityActive  = 0
+	fitIntensityRest    = 1
+	fitCapabilitiesTCX  = 0x20
+)
+
+// fitSwimStepDefs are the secondary target fields Garmin Connect adds to every
+// step of a pool swim.
+var fitSwimStepDefs = []fit.FieldDef{{Num: 19, Size: 1, BaseType: fit.BaseEnum}, {Num: 20, Size: 4, BaseType: fit.BaseUint32}}
+
+// swimStep rewrites one step of a pool swim as Garmin Connect writes it: a
+// stroke target (any stroke) where the step has no other target, the stroke
+// as the secondary target of a pace step, active intensity for an interval,
+// and no intensity on a repeat. A rest step keeps an open target.
+func swimStep(v map[uint8]any, f flatStep) {
+	if f.repeatN > 0 {
+		delete(v, 7)
+		return
+	}
+
+	switch {
+	case v[7] == fitIntensityRest:
+		v[19] = fitTargetOpen
+	case v[3] == fitTargetOpen:
+		v[3], v[4], v[19], v[20] = fitTargetSwimStroke, 0, fitTargetSwimStroke, 0
+	default:
+		v[19], v[20] = fitTargetSwimStroke, 0
+	}
+
+	if v[7] == fitIntens[stepInterval] {
+		v[7] = fitIntensityActive
 	}
 }

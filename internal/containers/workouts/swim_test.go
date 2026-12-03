@@ -8,7 +8,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
-const restStep = "rest"
+const (
+	restStep  = "rest"
+	thirtySec = "30s"
+	hundredM  = "100m"
+)
 
 // firstSwimStep is the first step inside the first group of a Connect doc.
 func firstSwimStep(t *testing.T, doc map[string]any) map[string]any {
@@ -122,6 +126,56 @@ func TestSwimPoolRefused(t *testing.T) {
 	} {
 		if err := w.Validate(); err == nil {
 			t.Errorf("pool %q in a %s workout accepted", w.PoolLength, w.Sport)
+		}
+	}
+}
+
+// TestSwimFITMatchesConnect checks the step fields against the file Garmin
+// Connect builds for the same workout.
+func TestSwimFITMatchesConnect(t *testing.T) {
+	t.Parallel()
+
+	w := &WorkoutSpec{Name: "Pool", Sport: sportSwimming, PoolLength: "25m", Steps: []StepSpec{
+		{Type: "warmup", Distance: hundredM},
+		{Repeat: 4, Steps: []StepSpec{{Type: stepInterval, Distance: "50m", Target: "pace 2:00-2:15"}, {Type: restStep, Duration: thirtySec}}},
+		{Type: "cooldown", Distance: hundredM},
+	}}
+
+	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.MessagesByNum(26)[0].Value(5); got != uint64(fitCapabilitiesTCX) {
+		t.Errorf("capabilities = %v, want tcx", got)
+	}
+
+	// none marks a field the step must leave invalid; nil skips the check.
+	const none = "none"
+
+	// target type, target value, custom low, custom high, intensity, secondary target type
+	want := [][6]any{
+		{uint64(fitTargetSwimStroke), uint64(0), nil, nil, uint64(2), uint64(fitTargetSwimStroke)},
+		{uint64(0), uint64(0), uint64(741), uint64(833), uint64(fitIntensityActive), uint64(fitTargetSwimStroke)},
+		{uint64(fitTargetOpen), nil, nil, nil, uint64(fitIntensityRest), uint64(fitTargetOpen)},
+		{uint64(fitTargetOpen), uint64(4), nil, nil, none, none},
+		{uint64(fitTargetSwimStroke), uint64(0), nil, nil, uint64(3), uint64(fitTargetSwimStroke)},
+	}
+
+	steps := f.MessagesByNum(27)
+	for i, w := range want {
+		s := steps[i]
+		got := [6]any{s.Value(3), s.Value(4), s.Value(5), s.Value(6), s.Value(7), s.Value(19)}
+
+		for j := range w {
+			if w[j] == none && got[j] != nil || w[j] != nil && w[j] != none && got[j] != w[j] {
+				t.Errorf("step %d field %d = %v, want %v", i, j, got[j], w[j])
+			}
 		}
 	}
 }
