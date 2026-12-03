@@ -39,7 +39,7 @@ func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the p
 func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
 		"workout_get": "208cd60706ffed701e1569e7b7960eb9dc487238d8a064875db03bb358a24f88", workoutUpdateTool: "f306428ac70bb471fe1864a539bf40aab39b827bacb816da6b625bde90eaabf3", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
-		"training_plans": "9ed3e95bac2b590eba4e63b54b5b18deec69bce9366dde286cc49ad8fdd4389f", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "01c88dd54e78af470e89eed7018bd4cd28e167a71ff392bd246210898f9186af", "training_plan_schedule": "7924f6c5b8cd36e32bc262ab829d2b8e94095c1c28ca1e5670cb09e35392421d", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
+		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
 	})
 }
 
@@ -117,7 +117,7 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 		{name: "plans", tool: "training_plans", args: `{"date":"2000-01-05"}`, hash: "b508a1d6ec1d14323d579711937014ce777f4836dd699c3d9c3c554e1e661e51"},
 		{name: "plan tasks", tool: "training_plan_tasks", args: `{"planId":70}`, hash: "b82910955a5e327c9a77a66b5680e45f8036da782a98b311f6f191f7c3539601"},
 		{name: "plan search", tool: "training_plan_search", args: `{}`, hash: "ee79ac18dc61f2774d6958738a702621b123f4cdcb00c18047c52167e6706c66"},
-		{name: "plan schedule", tool: "training_plan_schedule", args: `{"planId":7,"date":"2000-01-10"}`, hash: "a8f3392d0b7aee6fdfc4b54e0cc55731266907069e992d98d1bddd20e12001ef"},
+		{name: "plan schedule", tool: "training_plan_schedule", args: `{"planId":7,"date":"2000-01-10"}`, hash: "d8cdf268a993cb82f1cd62c63ce1590934ca829400a5045732ab0a9f9bac3f44"},
 		{name: "plan remove preview", tool: trainingPlanRemoveTool, args: `{"planId":70}`, hash: "737709fc91111cfc83c9627c694476b84277a16fcd4c3606400fec7708c6233d"},
 		{name: "plan remove", tool: trainingPlanRemoveTool, args: `{"planId":70,"confirm":true}`, hash: "c073e95a066a4eb0395bbd271870ca317f7762133fe5485648670020687ed552"},
 	} {

@@ -228,6 +228,15 @@ func TestUnscheduleAndSend(t *testing.T) {
 	}
 }
 
+// scheduledPlanJSON has the shape Connect answers a plan start with: the
+// owner, empty fields and every task of the plan.
+const scheduledPlanJSON = `{"trainingPlanId":70,"name":"5K","description":"5K for beginners ","ownerDisplayName":"owner","ownerId":1,` +
+	`"parentPlanId":7,"planPhases":null,"trainingPlanCategory":"STATIC","durationInWeeks":12,"avgWeeklyWorkouts":3,` +
+	`"startDate":"2027-01-04T00:00:00.0","endDate":"2027-03-28T00:00:00.0","trainingType":{"typeId":2,"typeKey":"Running"},` +
+	`"trainingSubType":{"subTypeKey":"5k"},"trainingLevel":{"levelKey":"Beginner"},"trainingVersion":{"versionName":"HeartRate"},` +
+	`"trainingStatus":{"statusKey":"Scheduled"},"taskList":[{"taskNote":{"note":"Rest"},"taskWorkout":null},` +
+	`{"taskNote":null,"taskWorkout":{"workoutId":42,"workoutName":"W01D2-Easy Run"}}]}`
+
 func TestPlans(t *testing.T) {
 	t.Parallel()
 
@@ -235,7 +244,7 @@ func TestPlans(t *testing.T) {
 		"GET /trainingplan-service/trainingplan/active-plans?startDate=2026-12-02":   `{"trainingPlanList":null}`,
 		"POST /trainingplan-service/trainingplan/search?limit=100&locale=en&start=1": `{"trainingPlanList":[{"trainingPlanId":7}]}`,
 		"GET /trainingplan-service/trainingplan/tasks/7?localeKey=en":                `{"taskList":[]}`,
-		"GET /trainingplan-service/trainingplan/schedule/7?startDate=2027-01-04":     `{"trainingPlanId":70}`,
+		"GET /trainingplan-service/trainingplan/schedule/7?startDate=2027-01-04":     scheduledPlanJSON,
 		"DELETE /trainingplan-service/trainingplan/trainingplan/70":                  ``,
 	})
 
@@ -259,8 +268,17 @@ func TestPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := a.Schedule(t.Context(), 7, "2027-01-04"); err != nil {
+	plan, err := a.Schedule(t.Context(), 7, "2027-01-04")
+	if err != nil {
 		t.Fatal(err)
+	}
+
+	want := Plan{
+		ID: 70, Name: "5K", Description: "5K for beginners", Sport: "running", Goal: "5k", Level: "Beginner", Method: "HeartRate",
+		Category: "STATIC", Weeks: 12, WeeklyWorkouts: 3, Status: "Scheduled", Start: "2027-01-04", End: "2027-03-28", Workouts: 1,
+	}
+	if plan != want {
+		t.Fatalf("scheduled plan = %+v\nwant %+v", plan, want)
 	}
 
 	if err := a.Remove(t.Context(), 70); err != nil {

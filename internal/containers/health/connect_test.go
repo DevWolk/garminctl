@@ -208,12 +208,37 @@ func TestSetExercisesBody(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	sets := []SetSpec{{Category: "bench_press", Exercise: "barbell_bench_press", Reps: 8, WeightKg: 42.5}, {Type: "rest", DurationSec: 90}, {Reps: 12}}
+	sets := []SetSpec{{Category: "bench_press", Exercise: "barbell_bench_press", Reps: 8, WeightKg: 42.5, DurationSec: 30}, {Type: "rest", DurationSec: 90}, {Reps: 12}}
 	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, sets); err != nil {
 		t.Fatal(err)
 	}
 
-	testdump.CheckDigest(t, []byte(lastSent(t, sent, http.MethodPut, "/activity-service/activity/1001/exerciseSets").Body), "cadfde599dd7d00fdf2e7ab750519610edcaf4290c22b29da94225b2fa730b2c")
+	body := lastSent(t, sent, http.MethodPut, "/activity-service/activity/1001/exerciseSets").Body
+
+	var got struct {
+		Sets []struct {
+			StartTime string            `json:"startTime"`
+			Exercises []json.RawMessage `json:"exercises"`
+		} `json:"exerciseSets"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	// Connect refuses a set without a start time or an exercises list; sets
+	// follow on from the UTC start.
+	want := []string{"2000-01-02T10:00:00.0", "2000-01-02T10:00:30.0", "2000-01-02T10:02:00.0"}
+	for i, s := range got.Sets {
+		if s.StartTime != want[i] {
+			t.Errorf("set %d startTime = %q, want %q", i+1, s.StartTime, want[i])
+		}
+
+		if s.Exercises == nil {
+			t.Errorf("set %d has no exercises list", i+1)
+		}
+	}
+
+	testdump.CheckDigest(t, []byte(body), "1ee1da0065273a898e5e6bac0ecb80993598fd2546e1d9a96ba639ffdaac8895")
 
 	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, []SetSpec{{Type: "warmup"}}); err == nil {
 		t.Fatal("an unknown set type was accepted")

@@ -24,6 +24,7 @@ const (
 	MaxImportBytes           = 25 << 20
 	noWeight                 = -1
 	gramsPerKg               = 1000
+	connectSetTime           = "2006-01-02T15:04:05.0"
 )
 
 // ConnectActivity is one activity as Garmin Connect lists it.
@@ -31,7 +32,8 @@ type ConnectActivity struct {
 	ID          int64   `json:"id"`
 	Name        string  `json:"name"`
 	Type        string  `json:"type"`
-	Start       string  `json:"start"` // local time, YYYY-MM-DD hh:mm:ss
+	Start       string  `json:"start"` // the watch's local time then, YYYY-MM-DD hh:mm:ss
+	StartGMT    string  `json:"-"`     // UTC, the same layout
 	DurationSec float64 `json:"durationSec"`
 	DistanceM   float64 `json:"distanceM,omitempty"`
 	Calories    float64 `json:"calories,omitempty"`
@@ -116,6 +118,7 @@ type listedActivity struct {
 	ActivityID   int64   `json:"activityId"`
 	ActivityName string  `json:"activityName"`
 	Start        string  `json:"startTimeLocal"`
+	StartGMT     string  `json:"startTimeGMT"`
 	Distance     float64 `json:"distance"`
 	Duration     float64 `json:"duration"`
 	Calories     float64 `json:"calories"`
@@ -129,7 +132,7 @@ type listedActivity struct {
 
 func (a listedActivity) short() ConnectActivity {
 	return ConnectActivity{
-		ID: a.ActivityID, Name: a.ActivityName, Type: a.ActivityType.TypeKey, Start: connectTime(a.Start), DurationSec: a.Duration,
+		ID: a.ActivityID, Name: a.ActivityName, Type: a.ActivityType.TypeKey, Start: connectTime(a.Start), StartGMT: connectTime(a.StartGMT), DurationSec: a.Duration,
 		DistanceM: a.Distance, Calories: a.Calories, AvgHR: a.AverageHR, MaxHR: a.MaxHR, Steps: a.Steps,
 	}
 }
@@ -203,6 +206,7 @@ type activityRecord struct {
 	} `json:"activityTypeDTO"`
 	SummaryDTO struct {
 		StartTimeLocal          string   `json:"startTimeLocal"`
+		StartTimeGMT            string   `json:"startTimeGMT"`
 		Distance                float64  `json:"distance"`
 		Duration                float64  `json:"duration"`
 		Calories                float64  `json:"calories"`
@@ -235,7 +239,7 @@ func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActiv
 
 	s := rec.SummaryDTO
 	d := &ConnectActivityDetail{
-		ID: rec.ActivityID, Name: rec.ActivityName, Type: rec.ActivityTypeDTO.TypeKey, Start: connectTime(s.StartTimeLocal), DurationSec: s.Duration,
+		ID: rec.ActivityID, Name: rec.ActivityName, Type: rec.ActivityTypeDTO.TypeKey, Start: connectTime(s.StartTimeLocal), StartGMT: connectTime(s.StartTimeGMT), DurationSec: s.Duration,
 		DistanceM: s.Distance, Calories: s.Calories, AvgHR: s.AverageHR, MaxHR: s.MaxHR, Steps: s.Steps,
 		Description: rec.Description, AerobicEffect: s.AerobicTrainingEffect, AnaerobicEffect: s.AnaerobicTrainingEffect,
 		EffectLabel: s.TrainingEffectLabel, TrainingLoad: s.ActivityTrainingLoad,
@@ -503,6 +507,18 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 		return nil, errors.New("give at least one set")
 	}
 
+	// Connect answers HTTP 500 for a set without a start time. Sets follow
+	// each other from the activity start, in UTC like Connect's own sets.
+	var rec activityRecord
+	if err := a.Access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec); err != nil {
+		return nil, err
+	}
+
+	at, err := time.Parse(time.DateTime, connectTime(rec.SummaryDTO.StartTimeGMT))
+	if err != nil {
+		return nil, fmt.Errorf("garmin Connect gave no start time for activity %d", id)
+	}
+
 	out := make([]map[string]any, 0, len(sets))
 
 	for i, s := range sets {
@@ -520,12 +536,18 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 			weight = math.Round(s.WeightKg * gramsPerKg)
 		}
 
-		set := map[string]any{"setType": kind, "repetitionCount": s.Reps, "weight": weight, "duration": s.DurationSec}
+		// Connect also answers HTTP 500 when exercises is missing, so a set
+		// without an exercise sends an empty list.
+		set := map[string]any{
+			"setType": kind, "repetitionCount": s.Reps, "weight": weight, "duration": s.DurationSec,
+			"startTime": at.Format(connectSetTime), "exercises": []map[string]any{},
+		}
 		if kind == setTypeActive && s.Category != "" {
 			set["exercises"] = []map[string]any{{"category": strings.ToUpper(s.Category), "name": strings.ToUpper(s.Exercise), "probability": 100}}
 		}
 
 		out = append(out, set)
+		at = at.Add(time.Duration(s.DurationSec * float64(time.Second)))
 	}
 
 	p := fmt.Sprintf("/activity-service/activity/%d/exerciseSets", id)
