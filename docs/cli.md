@@ -82,7 +82,7 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | `updates install` | The watch installs the update after you unplug it. |
 | `upkeep satellite update` | The watch reads the new data after you unplug it. |
 | `workouts create -local`, `workouts send`, `cloud sync` downloads | After you unplug the watch. |
-| `gpx send` | The watch takes the file in after you unplug it. |
+| `gpx send` | After you unplug the watch, if it takes the file in. A file `gpx ls` still lists was not taken in. |
 | `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm`, `updates rm`, `upkeep free-space` | The file is written or deleted immediately. |
 
 How garminctl writes each change:
@@ -388,6 +388,8 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   (`GPSData` in `GarminDevice.xml`) and refuses a watch that declares none.
   The file is written unchanged after these checks: at most 25 MiB, no
   `DOCTYPE`, coordinates in range, at least 2 points in every track and route.
+- A watch can declare GPX input and still ignore the file. `gpx ls` shows it
+  as waiting after the unplug; `gpx rm` deletes it.
 - The name keeps ASCII letters, digits and `._-()`, other characters become
   `_`, and it is at most 64 characters. An existing file is never replaced;
   the next free name gets `_2`, `_3` and so on.

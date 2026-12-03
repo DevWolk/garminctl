@@ -289,7 +289,8 @@ seconds appear only when a record has them.
 in `GarminDevice.xml`: GPX input from the `GPSData` data type with extension
 `GPX` and direction `InputToUnit` or `InputOutput`, courses from `FIT_TYPE_6`
 and saved locations from `FIT_TYPE_8`, in either direction. A GPX file is
-written unchanged; the watch takes it in when unplugged.
+written unchanged. The watch reads the folder when unplugged but can ignore
+the file and leave it there.
 
 Course files carry the name in message 31 field 5. Saved-locations files hold
 one message 29 per location: field 0 is the name, fields 1 and 2 the position

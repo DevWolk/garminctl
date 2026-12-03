@@ -25,9 +25,9 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 		code int
 		hash string
 	}{
-		{name: "list text", args: []string{"ls"}, hash: "79578a290146e33c14da958def4b507e4b5e20772c75334ecaf5f0de9c7cb395"},
+		{name: "list text", args: []string{"ls"}, hash: "93c66184a17f97bd38f7134449f832299fe75bef43e0976c3651ab77df32ba53"},
 		{name: "list JSON", args: []string{"ls"}, json: true, hash: "a3fa41f3b87d4027a01823a9af285ef93260295d9c8507289d5e6989286c2dee"},
-		{name: "send", args: []string{"send", gpxFile}, hash: "19cbd05ff105f91e9089565744a9dd97fba57195ad065a89fb7e10b77685177e"},
+		{name: "send", args: []string{"send", gpxFile}, hash: "dd93569f7bf5c9442ee4fe488afb22bcbc54b6b8d4cda4074ecda6b4ebde8697"},
 		{name: "remove changed", args: []string{"rm", waiting, "1"}, code: 1, hash: "bba9fbf11aeb173a69b96d9d90b370681c73c1ab3242639635384300614e7a24"},
 		{name: "remove", args: []string{"rm", waiting, strconv.Itoa(len(testdump.NavigationGPX))}, hash: "e1d7a2c38ce8303e3ecfff80bb6f100e6637e49f939303c27f85b02779d99e78"},
 		{name: "bad size", args: []string{"rm", waiting, "many"}, code: 2, hash: "02793d6baa8cf59b0b1d25453f90dc2ae6a73c08bc46cac302147fd44bca3c95"},

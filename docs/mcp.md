@@ -187,7 +187,7 @@ the store tools.
 | `music_add` | Copy an audio file to the watch. | Yes | |
 | `music_remove` | Delete a track or playlist. Without `confirm` it only names the file. | Yes | |
 | `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names. | | |
-| `navigation_send_gpx` | Copy a GPX file to the watch; it takes the file in when unplugged. | Yes | |
+| `navigation_send_gpx` | Copy a GPX file to the watch; a watch may ignore it. | Yes | |
 | `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |
 | `watch_crash_reports` | The watch's error log with time, cause and software version, and the files in `Garmin/Debug`. Unit IDs and backtraces are left out. | | |
 | `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |
