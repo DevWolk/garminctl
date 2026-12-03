@@ -60,6 +60,15 @@ func TestListAction(t *testing.T) {
 	root := testdump.NavigationRoot(t)
 	withCourses(t, root)
 
+	// Input folders also hold FIT files of other types, such as a Connect
+	// TrueUp file in NewFiles; they are neither courses nor locations.
+	for _, dir := range []string{"Courses", "Location"} {
+		other := testdump.NavigationFIT(t, 4, 1, 65534, 20, nil)
+		if err := os.WriteFile(filepath.Join(root, "GARMIN", dir, "other.fit"), other, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	lib, err := (ListAction{}).Run(t.Context(), session(t, root))
 	if err != nil {
 		t.Fatal(err)

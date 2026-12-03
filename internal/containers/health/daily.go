@@ -255,7 +255,7 @@ func sleepSummary(sl map[string]any) *SleepSummary {
 			}
 
 			t, _ := time.Parse("2006-01-02T15:04:05.0", fmt.Sprint(m["startGMT"]))
-			ss.Levels = append(ss.Levels, [2]float64{float64(t.UnixMilli()), num(m["activityLevel"])})
+			ss.Levels = append(ss.Levels, [2]float64{float64(t.UnixMilli()), jsonNum(m["activityLevel"])})
 		}
 	}
 

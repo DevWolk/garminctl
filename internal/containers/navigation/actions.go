@@ -27,6 +27,7 @@ const (
 	fileIDMesg      = 0
 	courseMesg      = 31
 	locationMesg    = 29
+	fieldFileType   = 0
 	fieldMfr        = 1
 	fieldProduct    = 2
 	fieldCourseName = 5
@@ -35,6 +36,8 @@ const (
 	connectProduct  = 65534
 	gpxProduct      = 20119
 	maxCopies       = 99
+	courseFileType  = 6
+	locationsType   = 8
 )
 
 // Origins of a course or locations file.
@@ -175,7 +178,9 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 	}
 
 	for _, f := range courses {
-		lib.Courses = append(lib.Courses, readCourse(ctx, sess, f))
+		if c, ok := readCourse(ctx, sess, f); ok {
+			lib.Courses = append(lib.Courses, c)
+		}
 	}
 
 	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), ".fit")
@@ -184,7 +189,9 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 	}
 
 	for _, f := range locations {
-		lib.Locations = append(lib.Locations, readLocations(ctx, sess, f))
+		if l, ok := readLocations(ctx, sess, f); ok {
+			lib.Locations = append(lib.Locations, l)
+		}
 	}
 
 	return lib, nil
@@ -231,17 +238,30 @@ func decodeAt(ctx context.Context, sess *watchsession.Session, p string) *fit.Fi
 	return f
 }
 
-func readCourse(ctx context.Context, sess *watchsession.Session, file File) Course {
+// otherType reports a file_id that names a file type other than want. Input
+// folders such as NewFiles also hold settings and Connect files.
+func otherType(m *fit.Message, want uint64) bool {
+	v := m.Value(fieldFileType)
+
+	return v != nil && asUint(v) != want
+}
+
+// readCourse reads a course file; ok is false for a FIT file of another type.
+func readCourse(ctx context.Context, sess *watchsession.Session, file File) (Course, bool) {
 	c := Course{File: file, Origin: OriginOther}
 
 	f := decodeAt(ctx, sess, file.Path)
 	if f == nil {
-		return c
+		return c, true
 	}
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
 		case fileIDMesg:
+			if otherType(m, courseFileType) {
+				return c, false
+			}
+
 			c.Origin = origin(m)
 		case courseMesg:
 			if s, ok := m.Value(fieldCourseName).(string); ok {
@@ -250,20 +270,26 @@ func readCourse(ctx context.Context, sess *watchsession.Session, file File) Cour
 		}
 	}
 
-	return c
+	return c, true
 }
 
-func readLocations(ctx context.Context, sess *watchsession.Session, file File) Locations {
+// readLocations reads a saved-locations file; ok is false for a FIT file of
+// another type.
+func readLocations(ctx context.Context, sess *watchsession.Session, file File) (Locations, bool) {
 	l := Locations{File: file, Origin: OriginOther, Names: []string{}}
 
 	f := decodeAt(ctx, sess, file.Path)
 	if f == nil {
-		return l
+		return l, true
 	}
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
 		case fileIDMesg:
+			if otherType(m, locationsType) {
+				return l, false
+			}
+
 			l.Origin = origin(m)
 		case locationMesg:
 			name, _ := m.Value(fieldLocName).(string)
@@ -271,7 +297,7 @@ func readLocations(ctx context.Context, sess *watchsession.Session, file File) L
 		}
 	}
 
-	return l
+	return l, true
 }
 
 // origin names who made a file from its file_id manufacturer and product.
