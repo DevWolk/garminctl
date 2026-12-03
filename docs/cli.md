@@ -76,7 +76,7 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | Change | Takes effect |
 | --- | --- |
 | `settings set` | After you unplug the watch. |
-| `app-hide`, `app-show`, `app-restore` | After you unplug the watch. |
+| `app-hide`, `app-show`, `app-restore`, `app-order`, `app-favourite` | After you unplug the watch. |
 | `app-rm` | Completes after you unplug the watch. |
 | `app-settings set` | Immediately. |
 | `updates install` | The watch installs the update after you unplug it. |
@@ -94,6 +94,8 @@ How garminctl writes each change:
   in the [cache directory](desktop.md#safety-copies-of-watch-files). If the
   copy fails, or a pending `IN.BIN` cannot be read for a reason other than its
   absence, the command returns an error without changing `IN.BIN`.
+- **`app-order` and `app-favourite`** make the same copy, and refuse while an
+  `IN.BIN` is waiting for the unplug.
 - **`app-restore`** writes the given file to `IN.BIN` without a copy.
 - **`app-settings set`** rewrites the app's `.SET` file after a private copy of
   the current file. If that copy fails, the file is not changed.
@@ -151,6 +153,11 @@ app-schema APP [KEY]            Show setting labels, ranges and choices.
 app-hide APP | app-show APP     Queue an app-list visibility change.
 app-pending                     Show queued app-list changes.
 app-restore FILE                Queue a saved app registry.
+app-order [-layout registry|request] KIND REF...
+                                Queue a new order: the named entries of one kind
+                                first, the others after them. Experimental.
+app-favourite [-off] KIND REF...
+                                Queue favourite marks (request layout). Experimental.
 app-rm APP                      Remove a Connect IQ app.
 updates                         Check for watch software, data and app updates.
 updates install PART            Download, verify and write one software or data update.
@@ -202,6 +209,11 @@ The app, glance and activity entries of one app share name and IDs. `app-hide`
 and `app-show` therefore also accept `KIND:ID`, with the kind and store ID from
 `apps`, for example `glance:<id>`. A reference that matches several entries is
 refused, and the error lists their `KIND:ID` references.
+
+`app-order` and `app-favourite` take the kind first (`activity`, `glance`,
+`app`) and then entries of that kind. Whether the watch follows a new order or
+favourite mark, and in which [layout](formats.md#app-registry-and-binaries),
+is not yet confirmed; check the watch's lists after you unplug it.
 
 App settings labels and choices come from the Connect IQ store and are cached
 locally. If the cache cannot be written, garminctl logs a warning and uses the

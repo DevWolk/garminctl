@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -17,6 +18,7 @@ import (
 // CacheFor supplies the same current-epoch state used by the backend's adapters.
 type Commands struct {
 	Out      *clix.Printer
+	ErrOut   *clix.Printer
 	JSON     bool
 	CacheFor func(*watchsession.Session) *apps.SchemaCache
 }
@@ -83,6 +85,65 @@ func (c *Commands) Restore(ctx context.Context, sess *watchsession.Session, args
 	}
 
 	c.Out.Println("queued as GARMIN/Apps/IN.BIN; the watch restores that app list when you unplug it")
+
+	return nil
+}
+
+// Order queues a new order for the entries of one kind.
+func (c *Commands) Order(ctx context.Context, sess *watchsession.Session, args []string) error {
+	fs := flag.NewFlagSet("app-order", flag.ContinueOnError)
+	fs.SetOutput(c.ErrOut)
+	layout := fs.String("layout", apps.LayoutRegistry, "IN.BIN layout: registry or request")
+
+	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+		return err
+	}
+
+	if fs.NArg() < 2 {
+		return clix.UsageErrorf("usage: app-order [-layout registry|request] KIND REF...")
+	}
+
+	return c.arrange(ctx, sess, apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Order: fs.Args()[1:]})
+}
+
+// Favourite queues favourite flags in the request layout.
+func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, args []string) error {
+	fs := flag.NewFlagSet("app-favourite", flag.ContinueOnError)
+	fs.SetOutput(c.ErrOut)
+	off := fs.Bool("off", false, "remove the favourite mark")
+
+	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+		return err
+	}
+
+	if fs.NArg() < 2 {
+		return clix.UsageErrorf("usage: app-favourite [-off] KIND REF...")
+	}
+
+	a := apps.Arrangement{Layout: apps.LayoutRequest, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
+	if *off {
+		a.Favourite, a.Unfavourite = nil, fs.Args()[1:]
+	}
+
+	return c.arrange(ctx, sess, a)
+}
+
+func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a apps.Arrangement) error {
+	res, err := (apps.ArrangeAction{}).Run(ctx, sess, a)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, res)
+	}
+
+	c.Out.Printf("queued in GARMIN/Apps/IN.BIN, %s layout (copy of the registry: %s); the watch applies it when you unplug it\n", res.Layout, res.Backup)
+	c.Out.Printf("%s order: %s\n", res.Kind, strings.Join(res.Order, ", "))
+
+	if len(res.Favourite) > 0 {
+		c.Out.Printf("favourites: %s\n", strings.Join(res.Favourite, ", "))
+	}
 
 	return nil
 }

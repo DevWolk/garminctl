@@ -53,6 +53,10 @@ Commands:
   app-rm APP                      remove a Connect IQ app (finished when the watch is unplugged)
   app-hide REF | app-show REF     hide or show an activity, glance or app on unplug (REF: name, file or id; kind:id for one entry)
   app-pending                     show pending app-list changes
+  app-order [-layout registry|request] KIND REF...
+                                  put entries of one kind first, in this order, on unplug (experimental)
+  app-favourite [-off] KIND REF...
+                                  mark entries as favourites on unplug (experimental, request layout)
   app-restore FILE                restore a saved app list on unplug
   autostart on|off|status         manage the background server at Windows sign-in
   updates                         check Garmin for firmware/data updates and app updates

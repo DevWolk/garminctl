@@ -7,7 +7,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-const appsSettingsCommand = "app-settings"
+const (
+	appsSettingsCommand = "app-settings"
+	activityKind        = "activity"
+)
 
 func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
 	testdump.AppEnvironment(t)
@@ -51,5 +54,42 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 
 			testdump.CheckDigest(t, out.Bytes(), test.hash)
 		})
+	}
+}
+
+// The arrangement output names a timestamped registry copy, so it is checked
+// by content.
+func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
+	testdump.AppEnvironment(t)
+
+	dev, root := testdump.Apps(t)
+	if err := dev.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, step := range []struct {
+		args []string
+		ok   bool
+		want string
+	}{
+		{[]string{"app-order", activityKind, "Bike", "Yoga"}, true, "activity order: Bike, Yoga, Walk, Run,"},
+		{[]string{"app-favourite", activityKind, "Walk"}, false, "waiting for the unplug"},
+		{[]string{"app-order", activityKind}, false, "usage: app-order"},
+	} {
+		var out, diagnostics bytes.Buffer
+
+		err := run(append([]string{rootFlag, root}, step.args...), &out, &diagnostics)
+		if (err == nil) != step.ok || diagnostics.Len() != 0 {
+			t.Fatalf("%v: error=%v diagnostics=%s", step.args, err, &diagnostics)
+		}
+
+		text := out.String()
+		if err != nil {
+			text = err.Error()
+		}
+
+		if !bytes.Contains([]byte(text), []byte(step.want)) {
+			t.Fatalf("%v: %q does not contain %q", step.args, text, step.want)
+		}
 	}
 }
