@@ -8,7 +8,7 @@ import (
 )
 
 func (c *cli) appsCLI() *appscli.Commands {
-	return &appscli.Commands{Out: c.out, JSON: c.asJSON, CacheFor: c.runtime.AppSchemaCacheFor}
+	return &appscli.Commands{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON, CacheFor: c.runtime.AppSchemaCacheFor}
 }
 
 func (c *cli) apps(ctx context.Context, sess *watchsession.Session, args []string) error {
@@ -25,6 +25,14 @@ func (c *cli) appShow(ctx context.Context, sess *watchsession.Session, args []st
 
 func (c *cli) appRestore(ctx context.Context, sess *watchsession.Session, args []string) error {
 	return c.appsCLI().Restore(ctx, sess, args)
+}
+
+func (c *cli) appOrder(ctx context.Context, sess *watchsession.Session, args []string) error {
+	return c.appsCLI().Order(ctx, sess, args)
+}
+
+func (c *cli) appFavourite(ctx context.Context, sess *watchsession.Session, args []string) error {
+	return c.appsCLI().Favourite(ctx, sess, args)
 }
 
 func (c *cli) appPending(ctx context.Context, sess *watchsession.Session, args []string) error {

@@ -231,13 +231,14 @@ Module map:
   runtime owners.
 - `internal/containers/apps` owns App/AppChange, registry (OUT.BIN protobuf)
   parsing/rewriting, verified private registry backups and
-  ReadRegistry/Visibility/Pending/Restore/Cancel Actions over the caller's
-  Session. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
+  ReadRegistry/Visibility/Pending/Restore/Cancel/Arrange Actions over the
+  caller's Session; Arrange writes order and favourites in the registry or
+  request layout, still to be confirmed on the watch. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
   Find/SET/schema Actions and SchemaCache logic are apps-owned. SessionSchemas
   retains one cache, for the newest connection that asked; the current
   Session's first lookup replaces it, other lookups never do, and Close drops
   it. PRG staging/named delivery/list/removal Actions are apps-owned and use
-  the same Session/cache. `ui/cli` owns eight app commands and calls Actions
+  the same Session/cache. `ui/cli` owns ten app commands and calls Actions
   over scoped Sessions. The process runtime's
   AppSchemaCacheFor supplies the current connection's cache under the caller's
   lease without acquiring/opening again. `ui/http` registers nine app

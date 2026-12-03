@@ -180,11 +180,9 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 		return "", err
 	}
 
-	// Only a missing IN.BIN means an empty queue; any other read failure would
-	// silently drop the changes already queued there.
-	pending, err := sess.ReadFile(ctx, PathAppsIn)
-	if err != nil && !isNotFound(err) {
-		return "", fmt.Errorf("read pending %s: %w", PathAppsIn, err)
+	pending, err := readPendingRegistry(ctx, sess)
+	if err != nil {
+		return "", err
 	}
 
 	base := out
@@ -247,6 +245,22 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 	return backup, nil
 }
 
+// readPendingRegistry reads a pending registry-layout IN.BIN to queue more
+// changes on. Only a missing IN.BIN means an empty queue; any other read
+// failure would silently drop the changes already queued there.
+func readPendingRegistry(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
+	pending, err := sess.ReadFile(ctx, PathAppsIn)
+	if err != nil && !isNotFound(err) {
+		return nil, fmt.Errorf("read pending %s: %w", PathAppsIn, err)
+	}
+
+	if _, ok := parseRequestLayout(pending); ok {
+		return nil, errors.New("GARMIN/Apps/IN.BIN holds an app arrangement that applies on unplug; unplug the watch before changing visibility")
+	}
+
+	return pending, nil
+}
+
 // isNotFound reports a missing path. Every transport maps absence to
 // device.ErrNotFound; matching the message text would also accept transport
 // failures whose text contains "not found" and silently drop a queued IN.BIN.
@@ -278,6 +292,10 @@ func (PendingRegistryAction) Run(ctx context.Context, sess *watchsession.Session
 		return nil, err
 	}
 
+	if req, ok := parseRequestLayout(pending); ok {
+		return requestChanges(cur, req), nil
+	}
+
 	next, err := ParseAppsConfig(pending)
 	if err != nil {
 		return nil, err
@@ -299,6 +317,21 @@ func (PendingRegistryAction) Run(ctx context.Context, sess *watchsession.Session
 	}
 
 	return changes, nil
+}
+
+// requestChanges lists the visibility changes of a request-layout IN.BIN.
+func requestChanges(cur []App, req []requestEntry) []AppChange {
+	changes := []AppChange{}
+
+	for _, r := range req {
+		for _, a := range cur {
+			if a.ID == r.id && a.Type == r.kind && a.Hidden != r.disabled {
+				changes = append(changes, AppChange{ID: a.ID, Name: a.Name, TypeName: a.TypeName, Hidden: r.disabled})
+			}
+		}
+	}
+
+	return changes
 }
 
 // ReadRegistryAction reads the current installed application registry.

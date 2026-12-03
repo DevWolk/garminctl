@@ -169,6 +169,10 @@ results. A missing schema does not imply a missing `.SET` file.
 | 6 | String | File name for a Connect IQ app. |
 | 7 | Varint | Size. |
 | 8 | Varint | Native app ID. |
+| 9 | Varint | Unknown; 0 in every entry seen. |
+
+The list message also carries varint fields 1 and 2 before the entries;
+garminctl keeps them unchanged.
 
 [`VisibilityAction`](../internal/containers/apps/registry_write.go) uses pending
 `IN.BIN` as its base when present, otherwise `OUT.BIN`; a read error other than
@@ -184,6 +188,21 @@ share name and IDs, and a ref matching several entries is refused. It then:
 4. writes `IN.BIN`.
 
 Finish the USB session before checking visibility on the watch.
+
+[`ArrangeAction`](../internal/containers/apps/registry_arrange.go) writes an
+order and favourite marks to `IN.BIN` in one of two layouts. Which one the
+watch follows is not yet confirmed:
+
+- `registry`: `OUT.BIN` with the entries of one kind written into their slots
+  in the new order; every other byte is kept. It has no known favourite field.
+- `request`: `root.3 -> 5 -> repeated 1`, each entry `{1 id, 2 type,
+  3 disabled, 4 favourite}`, listing every entry with the kind's in the new
+  order. `disabled` is the entry's hidden flag; `favourite` is written only
+  for the entries named.
+
+It refuses while an `IN.BIN` is pending and makes the same backup as
+`VisibilityAction`. `VisibilityAction` refuses a pending request-layout
+`IN.BIN`, and `PendingRegistryAction` reads its `disabled` flags.
 
 [`InstallPRGAction`](../internal/containers/apps/binary.go) performs a minimal header check
 and writes a randomly named `.PRG` through `WriteFileAction`; it does not parse
