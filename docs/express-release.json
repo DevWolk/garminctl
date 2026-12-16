@@ -1,13 +1,15 @@
 {
-  "version": "7.29.1",
-  "thread": "https://forums.garmin.com/apps-software/mac-windows-software/f/garmin-express-windows/440292/garmin-express-release-notes",
+  "version": "8.0.2",
+  "thread": "https://forums.garmin.com/apps-software/mac-windows-software/f/garmin-express-windows/450147/garmin-express-release-notes",
   "notes": [
-    "Added support for the CIRQA Smart Band."
+    "Fixed an issue with the ‘Continue’ button being disabled when selecting the SD card option to download charts.",
+    "Fixed a crash that could occur right after launching Garmin Express.",
+    "Fixed multiple crashes found in analytics."
   ],
   "installer": {
-    "etag": "\"11cfdab8-6606c92b10cf0\"",
-    "modified": "Mon, 16 Nov 2026 22:48:14 GMT",
-    "bytes": 298834616
+    "etag": "\"11cffad8-662b0349b8e17\"",
+    "modified": "Tue, 15 Dec 2026 18:19:56 GMT",
+    "bytes": 298842840
   },
-  "seen": "2026-11-17"
+  "seen": "2026-12-16"
 }
