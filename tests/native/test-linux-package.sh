@@ -19,7 +19,7 @@ case $format in
       "$initial_package" xvfb xauth dbus-x11 python3 desktop-file-utils python3-pyatspi at-spi2-core xdotool
     ;;
   rpm)
-    dnf install -y "$initial_package" xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 python3 desktop-file-utils util-linux python3-pyatspi at-spi2-core xdotool
+    dnf install -y "$initial_package" xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 python3 desktop-file-utils util-linux python3-pyatspi at-spi2-core gobject-introspection xdotool
     ;;
   *) echo 'Expected deb or rpm' >&2; exit 1 ;;
 esac
