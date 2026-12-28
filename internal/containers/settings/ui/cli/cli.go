@@ -42,12 +42,11 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		return err
 	}
 
-	view, err := settings.NewReadAction(c.Profile).Run(ctx, sess)
+	rows, err := settings.NewReadAction(c.Profile).Run(ctx, sess, *find)
 	if err != nil {
 		return err
 	}
 
-	rows := settings.FindRows(view.Rows(), *find)
 	if c.JSON {
 		return clix.PrintJSON(c.Out, rows)
 	}
@@ -181,7 +180,7 @@ func (c *Command) snapshots(args []string) error {
 		return err
 	}
 
-	snaps, err := c.Snapshots.Snapshots()
+	snaps, err := settings.NewListSnapshotsAction(c.Snapshots).Run()
 	if err != nil {
 		return err
 	}

@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// FindRows returns the rows whose message, field, value, units, note or
+// findRows returns the rows whose message, field, value, units, note or
 // option names contain the query, ignoring case. An empty query matches
 // every row.
-func FindRows(rows []Row, query string) []Row {
+func findRows(rows []Row, query string) []Row {
 	q := strings.ToLower(strings.TrimSpace(query))
 	out := make([]Row, 0, len(rows))
 

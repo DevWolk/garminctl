@@ -42,7 +42,7 @@ type StepSpec struct {
 	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
 	WeightKg float64    `json:"weightKg,omitempty"` // the weight to lift, in kilograms; gym sports only
 	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km; min/100m for swimming), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
-	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercises; the watch titles the step with it
+	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercisesAction; the watch titles the step with it
 	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps; groups nest up to MaxRepeatDepth
 	Steps    []StepSpec `json:"steps,omitempty"`
 }

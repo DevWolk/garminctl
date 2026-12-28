@@ -86,7 +86,7 @@ func TestFindExercises(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			found, err := FindExercises(ExerciseQuery{Catalog: tt.catalog, Muscle: tt.muscle, Words: tt.query})
+			found, err := (FindExercisesAction{}).Run(ExerciseQuery{Catalog: tt.catalog, Muscle: tt.muscle, Words: tt.query})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +97,7 @@ func TestFindExercises(t *testing.T) {
 			}
 
 			if !slices.Equal(ids, tt.want) {
-				t.Fatalf("FindExercises(%q, %q, %q) = %v, want %v", tt.catalog, tt.muscle, tt.query, ids, tt.want)
+				t.Fatalf("exercises(%q, %q, %q) = %v, want %v", tt.catalog, tt.muscle, tt.query, ids, tt.want)
 			}
 		})
 	}
@@ -106,12 +106,12 @@ func TestFindExercises(t *testing.T) {
 func TestFindExercisesListsCatalogs(t *testing.T) {
 	t.Parallel()
 
-	all, err := FindExercises(ExerciseQuery{})
+	all, err := (FindExercisesAction{}).Run(ExerciseQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	yoga, err := FindExercises(ExerciseQuery{Catalog: yoga})
+	yoga, err := (FindExercisesAction{}).Run(ExerciseQuery{Catalog: yoga})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,12 +120,12 @@ func TestFindExercisesListsCatalogs(t *testing.T) {
 		t.Fatalf("yoga=%d all=%d", len(yoga), len(all))
 	}
 
-	if _, err := FindExercises(ExerciseQuery{Catalog: sportRunning}); err == nil || !strings.Contains(err.Error(), "mobility, pilates, strength, yoga") {
+	if _, err := (FindExercisesAction{}).Run(ExerciseQuery{Catalog: sportRunning}); err == nil || !strings.Contains(err.Error(), "mobility, pilates, strength, yoga") {
 		t.Fatalf("unknown catalog error = %v", err)
 	}
 
 	for _, muscle := range []string{"wings", "_", " "} {
-		if _, err := FindExercises(ExerciseQuery{Muscle: muscle}); err == nil || !strings.Contains(err.Error(), "unknown muscle") || !strings.Contains(err.Error(), "hips, lats, lower back, obliques") {
+		if _, err := (FindExercisesAction{}).Run(ExerciseQuery{Muscle: muscle}); err == nil || !strings.Contains(err.Error(), "unknown muscle") || !strings.Contains(err.Error(), "hips, lats, lower back, obliques") {
 			t.Fatalf("muscle %q: error = %v", muscle, err)
 		}
 	}
@@ -134,14 +134,14 @@ func TestFindExercisesListsCatalogs(t *testing.T) {
 func TestFindExercisesReturnsCopies(t *testing.T) {
 	t.Parallel()
 
-	found, err := FindExercises(ExerciseQuery{Words: "thread needle"})
+	found, err := (FindExercisesAction{}).Run(ExerciseQuery{Words: "thread needle"})
 	if err != nil || len(found) != 1 {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
 
 	found[0].Catalogs[0], found[0].Muscles[0] = "changed", "changed"
 
-	again, err := FindExercises(ExerciseQuery{Words: "thread needle"})
+	again, err := (FindExercisesAction{}).Run(ExerciseQuery{Words: "thread needle"})
 	if err != nil || again[0].Catalogs[0] != mobility || again[0].Muscles[0] == "changed" {
 		t.Fatalf("catalog or muscles changed through a result: %v, %v", again, err)
 	}

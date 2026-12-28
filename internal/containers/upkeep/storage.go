@@ -94,7 +94,7 @@ func (StorageAction) Run(ctx context.Context, sess *watchsession.Session) (*Stor
 		return nil, err
 	}
 
-	dumps, err := ListDumps(ctx, sess)
+	dumps, err := listDumps(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
@@ -212,10 +212,10 @@ var (
 	dumpTime     = "2006-01-02T15:04:05"
 )
 
-// ListDumps finds memory dumps in Garmin/Debug and its dump folder. The
+// listDumps finds memory dumps in Garmin/Debug and its dump folder. The
 // newest is always kept; when the watch's file times cannot tell which one is
 // newest, none is offered for removal.
-func ListDumps(ctx context.Context, sess *watchsession.Session) (*Dumps, error) {
+func listDumps(ctx context.Context, sess *watchsession.Session) (*Dumps, error) {
 	files, err := walk(ctx, sess, debugDir, 0)
 	if err != nil && !errors.Is(err, device.ErrNotFound) {
 		return nil, err

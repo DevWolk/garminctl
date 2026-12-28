@@ -36,6 +36,19 @@ func (a *SnapshotAction) Run(ctx context.Context, sess *watchsession.Session) (*
 	return a.store.Save(time.Now(), files)
 }
 
+// ListSnapshotsAction lists the saved snapshots.
+type ListSnapshotsAction struct{ store *SnapshotStore }
+
+// NewListSnapshotsAction reads snapshots from the store.
+func NewListSnapshotsAction(store *SnapshotStore) *ListSnapshotsAction {
+	return &ListSnapshotsAction{store: store}
+}
+
+// Run returns the snapshots, newest first. It reads only the computer's files.
+func (a *ListSnapshotsAction) Run() ([]Snapshot, error) {
+	return a.store.snapshots()
+}
+
 // readSettingsFiles reads the files a snapshot keeps, keyed by watch path.
 // Settings.fit is required; the others are kept when the watch has them.
 func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[string][]byte, error) {
@@ -140,7 +153,7 @@ type SnapshotDiff struct {
 // empty to, or "watch", is the watch now.
 func (a *DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, to string) (*SnapshotDiff, error) {
 	if from == "" {
-		snaps, err := a.store.Snapshots()
+		snaps, err := a.store.snapshots()
 		if err != nil {
 			return nil, err
 		}

@@ -87,6 +87,12 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 // CreateAction preserves the existing CreateWorkout scenario.
 type CreateAction struct{ Client Account }
 
+// Preview checks the workout and returns it as Garmin Connect will store it,
+// without creating it.
+func (CreateAction) Preview(spec *WorkoutSpec) (map[string]any, error) {
+	return spec.ConnectJSON()
+}
+
 // Run performs the workout operation with the caller context.
 func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
 	doc, err := spec.ConnectJSON()

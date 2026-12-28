@@ -108,9 +108,9 @@ func (s *SnapshotStore) Save(now time.Time, files map[string][]byte) (snap *Snap
 	return snap, s.prune(parent)
 }
 
-// Snapshots lists the saved snapshots, newest first. A directory without a
+// snapshots lists the saved snapshots, newest first. A directory without a
 // readable manifest is skipped.
-func (s *SnapshotStore) Snapshots() ([]Snapshot, error) {
+func (s *SnapshotStore) snapshots() ([]Snapshot, error) {
 	entries, err := os.ReadDir(filepath.Join(s.Dir, snapshotsDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -231,7 +231,7 @@ func (s *SnapshotStore) ensureDir(dir string) error {
 
 // prune removes the oldest snapshots beyond the kept number.
 func (s *SnapshotStore) prune(parent string) error {
-	snaps, err := s.Snapshots()
+	snaps, err := s.snapshots()
 	if err != nil || len(snaps) <= snapshotKeep {
 		return err
 	}
