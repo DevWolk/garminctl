@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -136,7 +135,7 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 	account := testdump.WorkoutClient(t, "")
 	cache := runtime.AppSchemaCacheFor(lease.Session())
 
-	queue, ok := WorkoutDelivery(runtime, account)(lease.Session()).(workoutQueue)
+	queue, ok := workoutDelivery(runtime, account)(lease.Session()).(workoutQueue)
 	if !ok || queue.cloud.Client() != account {
 		t.Fatal("workout delivery created a separate account")
 	}
@@ -210,9 +209,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 
 	defer func() { _ = lease.Release() }()
 
-	send := workouts.SendAction{Client: client, Queue: WorkoutDelivery(runtime, client)(lease.Session())}
-
-	pulled, err := send.Run(t.Context(), 42, "Fixture workout")
+	pulled, err := WorkoutActions(runtime, client).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("pulled=%+v error=%v queue=%d downloads=%d opens=%d", pulled, err, queued.Load(), downloads.Load(), opens.Load())
 	}

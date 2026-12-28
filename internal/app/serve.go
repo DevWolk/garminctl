@@ -31,6 +31,7 @@ import (
 	upkeepmcp "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/mcp"
 	watchhttp "github.com/DevWolk/garminctl/internal/containers/watch/ui/http"
 	watchmcp "github.com/DevWolk/garminctl/internal/containers/watch/ui/mcp"
+	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	workoutshttp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/http"
 	workoutsmcp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -104,6 +105,7 @@ func WatchSource(root, deviceID string) string {
 
 func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {
 	account := gc.New(gc.DefaultStorePath())
+	workoutActions := WorkoutActions(runtime, account)
 
 	return web.ServeRuntime(listener, runtime, autoSync, version, web.Features{
 		HTTP: []httpx.RouteRegistrar{
@@ -111,7 +113,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 				return JobConnect(runtime, account, epoch)
 			}},
 			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account)},
-			&workoutshttp.Handler{Manager: runtime.Manager(), Client: account, DeliveryFor: WorkoutDelivery(runtime, account)},
+			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: workoutActions},
 			&musichttp.Handler{Manager: runtime.Manager()},
 			&navigationhttp.Handler{Manager: runtime.Manager()},
 			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore()},
@@ -121,7 +123,7 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 			&updateshttp.Handler{Manager: runtime.Manager(), Config: WatchUpdateConfig, Registry: UpdatesRegistry, InvalidateFor: updateInvalidator(runtime)},
 			&upkeephttp.Handler{Manager: runtime.Manager(), Satellite: SatelliteConfig, CacheDir: paths.Cache},
 		},
-		MCP:             mcpTools(runtime, account),
+		MCP:             mcpTools(runtime, account, workoutActions),
 		MCPPolicy:       policy,
 		Source:          source,
 		WatchSummary:    WatchSummary,
@@ -148,11 +150,11 @@ func serveMCPTransport(ctx context.Context, open watchsession.Opener, version st
 	runtime := NewRuntime(ctx, open)
 	account := gc.New(gc.DefaultStorePath())
 
-	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account)...)
+	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account, WorkoutActions(runtime, account))...)
 }
 
-func mcpTools(runtime *process.Runtime, account *gc.Client) []mcpx.ToolRegistrar {
-	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, account), healthTools(runtime, account), connectTools(runtime, account)}
+func mcpTools(runtime *process.Runtime, account *gc.Client, workoutActions workouts.Actions) []mcpx.ToolRegistrar {
+	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, workoutActions), healthTools(runtime, account), connectTools(runtime, account)}
 }
 
 func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
@@ -193,8 +195,8 @@ func navigationTools(runtime *process.Runtime) *navigationmcp.Tools {
 	return &navigationmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext}
 }
 
-func workoutsTools(runtime *process.Runtime, account *gc.Client) *workoutsmcp.Tools {
-	return &workoutsmcp.Tools{Manager: runtime.Manager(), Client: account, DeliveryFor: WorkoutDelivery(runtime, account), BindContext: runtime.RequestContext}
+func workoutsTools(runtime *process.Runtime, actions workouts.Actions) *workoutsmcp.Tools {
+	return &workoutsmcp.Tools{Manager: runtime.Manager(), Actions: actions, BindContext: runtime.RequestContext}
 }
 
 func healthTools(runtime *process.Runtime, account *gc.Client) *healthmcp.Tools {

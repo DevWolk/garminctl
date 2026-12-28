@@ -170,7 +170,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 		cloud := cloudFor(sess)
 		return health.AccountAccess{Client: cloud.Client(), DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory()}
 	}
-	delivery := func(sess *watchsession.Session) workouts.Delivery { return workoutQueue{cloud: cloudFor(sess)} }
+	workoutActions := workouts.New(account, func(sess *watchsession.Session) workouts.Delivery { return workoutQueue{cloud: cloudFor(sess)} })
 	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
 		return connect.NewJobCloud(runtime.Manager(), epoch, account, config)
 	}
@@ -179,7 +179,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 		HTTP: []httpx.RouteRegistrar{
 			&connecthttp.Handler{Manager: runtime.Manager(), Client: account, Coordinator: runtime.Sync, CloudFor: cloudFor, JobFor: jobFor},
 			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: access},
-			&workoutshttp.Handler{Manager: runtime.Manager(), Client: account, DeliveryFor: delivery},
+			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: workoutActions},
 			&musichttp.Handler{Manager: runtime.Manager()},
 			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()}, &watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
 			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
@@ -189,7 +189,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 		MCP: []mcpx.ToolRegistrar{
 			&connectmcp.Tools{Manager: runtime.Manager(), Coordinator: runtime.Sync, CloudFor: cloudFor, JobFor: jobFor, BindContext: runtime.RequestContext},
 			&healthmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: access, BindContext: runtime.RequestContext},
-			&workoutsmcp.Tools{Manager: runtime.Manager(), Client: account, DeliveryFor: delivery, BindContext: runtime.RequestContext},
+			&workoutsmcp.Tools{Manager: runtime.Manager(), Actions: workoutActions, BindContext: runtime.RequestContext},
 			&musicmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext},
 			&settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), BindContext: runtime.RequestContext},
 			&watchmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), AppCount: appCount, BindContext: runtime.RequestContext},

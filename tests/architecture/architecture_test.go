@@ -198,6 +198,10 @@ func TestArchitecture(t *testing.T) {
 	for _, pkg := range loadArchitecture(ctx, t, active, packages.LoadSyntax, patterns...) {
 		checkArchitecturePackage(t, pkg, true)
 
+		for _, issue := range architectureActionViolations(pkg.Types) {
+			t.Error(issue)
+		}
+
 		if architectureFeatureUI(pkg.PkgPath) {
 			for _, object := range pkg.TypesInfo.Uses {
 				if fn, ok := object.(*types.Func); ok && fn.Pkg() != nil {
@@ -566,6 +570,51 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 	return fmt.Sprintf("an adapter calls %s; it leaves the work to an action, or declares the call in architectureAdapterCalls", architectureCallName(fn))
 }
 
+// architectureActionViolations checks a core that hands its adapters ready
+// actions in a type named Actions: the type holds nothing else, and each action
+// is one use case with its dependencies hidden.
+func architectureActionViolations(core *types.Package) []string {
+	if architectureFeature(core.Path()) == "" || !architectureHasActions(core) {
+		return nil
+	}
+
+	var violations []string
+
+	for _, name := range core.Scope().Names() {
+		object, ok := core.Scope().Lookup(name).(*types.TypeName)
+		if !ok || !strings.HasSuffix(name, "Action") && name != "Actions" {
+			continue
+		}
+
+		if structure, ok := object.Type().Underlying().(*types.Struct); ok {
+			for field := range structure.Fields() {
+				if name == "Actions" && !strings.HasSuffix(field.Type().String(), "Action") {
+					violations = append(violations, core.Path()+".Actions holds "+field.Name()+", which is not an action")
+				}
+
+				if name != "Actions" && field.Exported() {
+					violations = append(violations, core.Path()+"."+name+" shows its dependency "+field.Name())
+				}
+			}
+		}
+
+		methods := types.NewMethodSet(types.NewPointer(object.Type()))
+		for method := range methods.Methods() {
+			if fn := method.Obj(); fn.Exported() && fn.Name() != "Run" && fn.Name() != "Preview" {
+				violations = append(violations, core.Path()+"."+name+" has a second use case, "+fn.Name())
+			}
+		}
+	}
+
+	return violations
+}
+
+func architectureHasActions(core *types.Package) bool {
+	_, ok := core.Scope().Lookup("Actions").(*types.TypeName)
+
+	return ok
+}
+
 func architectureCallName(fn *types.Func) string {
 	name := path.Base(fn.Pkg().Path()) + "."
 	if receiver := architectureReceiver(fn); receiver != "" {
@@ -611,6 +660,10 @@ func architectureTypedViolations(owner string, info *types.Info, positions *toke
 			if reason := architectureAdapterCallViolation(owner, fn); reason != "" {
 				violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
 			}
+		}
+
+		if name, ok := object.(*types.TypeName); ok && architectureFeatureUI(owner) && strings.HasSuffix(name.Name(), "Action") && architectureHasActions(pkg) {
+			violations = append(violations, fmt.Sprintf("%s: an adapter receives %s ready in %s.Actions", positions.Position(id.Pos()), name.Name(), pkg.Name()))
 		}
 
 		if architectureCore(owner) && pkg.Path() == "net/http" && architectureHTTPRole(object.Name()) {

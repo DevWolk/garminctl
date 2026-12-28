@@ -13,11 +13,10 @@ import (
 
 const noteKey = "note"
 
-// Handler borrows the process Manager, account and workout-only delivery port.
+// Handler borrows the process Manager.
 type Handler struct {
-	Manager     *watchsession.Manager
-	Client      workouts.Account
-	DeliveryFor func(*watchsession.Session) workouts.Delivery
+	Manager *watchsession.Manager
+	Actions workouts.Actions
 }
 
 // RegisterRoutes preserves all five workout routes and mutating admission.
@@ -33,7 +32,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) workoutsList(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Lease) (any, error) {
-		return (workouts.ListAction{Client: h.Client}).Run(ctx, 0) // default page
+		return h.Actions.List.Run(ctx, 0) // default page
 	})
 }
 
@@ -49,7 +48,7 @@ func (h *Handler) workoutsPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := (workouts.CreateAction{}).Preview(&req.Spec)
+	doc, err := h.Actions.Create.Preview(&req.Spec)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -66,7 +65,7 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		if req.Local {
-			p, err := (workouts.WriteLocalAction{}).Run(ctx, lease.Session(), &req.Spec)
+			p, err := h.Actions.WriteLocal.Run(ctx, lease.Session(), &req.Spec)
 			if err != nil {
 				return nil, err
 			}
@@ -74,7 +73,7 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return map[string]any{"path": p, noteKey: "Workout file written to GARMIN/NewFiles; unplug the watch and find it under Training > Workouts."}, nil
 		}
 
-		wk, err := (workouts.CreateAction{Client: h.Client}).Run(ctx, &req.Spec)
+		wk, err := h.Actions.Create.Run(ctx, &req.Spec)
 		if err != nil {
 			return nil, err
 		}
@@ -86,7 +85,7 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return res, nil
 		}
 
-		pulled, err := h.send(ctx, lease.Session(), wk.ID, wk.Name)
+		pulled, err := h.Actions.Send.Run(ctx, lease.Session(), wk.ID, wk.Name)
 		if err != nil {
 			res[noteKey] = "Saved in Garmin Connect, but sending to the watch failed: " + err.Error()
 
@@ -121,7 +120,7 @@ func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		pulled, err := h.send(ctx, lease.Session(), id, r.URL.Query().Get("name"))
+		pulled, err := h.Actions.Send.Run(ctx, lease.Session(), id, r.URL.Query().Get("name"))
 		if err != nil {
 			return nil, err
 		}
@@ -138,10 +137,6 @@ func (h *Handler) workoutsDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Lease) (any, error) {
-		return map[string]any{"ok": true}, (workouts.DeleteAction{Client: h.Client}).Run(ctx, id)
+		return map[string]any{"ok": true}, h.Actions.Delete.Run(ctx, id)
 	})
-}
-
-func (h *Handler) send(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]workouts.PulledFile, error) {
-	return (workouts.SendAction{Client: h.Client, Queue: h.DeliveryFor(sess)}).Run(ctx, id, name)
 }

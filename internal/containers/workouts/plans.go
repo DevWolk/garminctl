@@ -11,9 +11,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
-// PlansAction reads and changes Garmin Connect training plans.
-type PlansAction struct{ Client Account }
-
 const plansPath = "/trainingplan-service/trainingplan"
 
 // Plan is a training plan with the fields a person chooses by. Connect's own
@@ -96,8 +93,11 @@ func plans(raw []rawPlan) []Plan {
 	return out
 }
 
-// Active lists the plans active on date (YYYY-MM-DD).
-func (a PlansAction) Active(ctx context.Context, date string) ([]Plan, error) {
+// ActivePlansAction lists the training plans active on a day.
+type ActivePlansAction struct{ client Account }
+
+// Run lists the plans active on date (YYYY-MM-DD).
+func (a ActivePlansAction) Run(ctx context.Context, date string) ([]Plan, error) {
 	if _, err := parseDay(date); err != nil {
 		return nil, err
 	}
@@ -106,55 +106,67 @@ func (a PlansAction) Active(ctx context.Context, date string) ([]Plan, error) {
 		Plans []rawPlan `json:"trainingPlanList"`
 	}
 
-	if err := a.Client.GetJSON(ctx, plansPath+"/active-plans?startDate="+date, &raw); err != nil {
+	if err := a.client.GetJSON(ctx, plansPath+"/active-plans?startDate="+date, &raw); err != nil {
 		return nil, err
 	}
 
 	return plans(raw.Plans), nil
 }
 
-// Tasks returns the workouts of a plan.
-func (a PlansAction) Tasks(ctx context.Context, planID int64) (any, error) {
+// PlanTasksAction lists the workouts of a training plan.
+type PlanTasksAction struct{ client Account }
+
+// Run returns the workouts as Connect sends them.
+func (a PlanTasksAction) Run(ctx context.Context, planID int64) (any, error) {
 	var raw any
-	if err := a.Client.GetJSON(ctx, fmt.Sprintf("%s/tasks/%d?localeKey=en", plansPath, planID), &raw); err != nil {
+	if err := a.client.GetJSON(ctx, fmt.Sprintf("%s/tasks/%d?localeKey=en", plansPath, planID), &raw); err != nil {
 		return nil, err
 	}
 
 	return raw, nil
 }
 
-// Search browses the plan catalogue. Connect takes the query in the URL and
-// an empty form body, as its web app sends it.
-func (a PlansAction) Search(ctx context.Context, start, limit int) ([]Plan, error) {
+// SearchPlansAction browses Connect's catalogue of training plans.
+type SearchPlansAction struct{ client Account }
+
+// Run returns one page of the catalogue. Connect takes the query in the URL
+// and an empty form body, as its web app sends it.
+func (a SearchPlansAction) Run(ctx context.Context, start, limit int) ([]Plan, error) {
 	q := url.Values{"start": {strconv.Itoa(max(start, 1))}, "limit": {strconv.Itoa(min(max(limit, 1), 100))}, "locale": {"en"}}
 
 	var raw struct {
 		Plans []rawPlan `json:"trainingPlanList"`
 	}
 
-	if err := a.Client.SendForm(ctx, http.MethodPost, plansPath+"/search?"+q.Encode(), strings.NewReader(""), &raw); err != nil {
+	if err := a.client.SendForm(ctx, http.MethodPost, plansPath+"/search?"+q.Encode(), strings.NewReader(""), &raw); err != nil {
 		return nil, err
 	}
 
 	return plans(raw.Plans), nil
 }
 
-// Schedule starts a catalogue plan on date. Connect does this with a GET,
-// which garminctl never repeats on its own.
-func (a PlansAction) Schedule(ctx context.Context, planID int64, date string) (Plan, error) {
+// StartPlanAction starts a catalogue plan.
+type StartPlanAction struct{ client Account }
+
+// Run starts the plan on date. Connect does this with a GET, which garminctl
+// never repeats on its own.
+func (a StartPlanAction) Run(ctx context.Context, planID int64, date string) (Plan, error) {
 	if _, err := parseDay(date); err != nil {
 		return Plan{}, err
 	}
 
 	var raw rawPlan
-	if err := a.Client.GetJSON(gc.WithoutRetry(ctx), fmt.Sprintf("%s/schedule/%d?startDate=%s", plansPath, planID, date), &raw); err != nil {
+	if err := a.client.GetJSON(gc.WithoutRetry(ctx), fmt.Sprintf("%s/schedule/%d?startDate=%s", plansPath, planID, date), &raw); err != nil {
 		return Plan{}, err
 	}
 
 	return raw.plan(), nil
 }
 
-// Remove takes a scheduled plan off the calendar.
-func (a PlansAction) Remove(ctx context.Context, planID int64) error {
-	return a.Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("%s/trainingplan/%d", plansPath, planID), nil, nil)
+// RemovePlanAction ends a started plan.
+type RemovePlanAction struct{ client Account }
+
+// Run takes the plan off the calendar.
+func (a RemovePlanAction) Run(ctx context.Context, planID int64) error {
+	return a.client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("%s/trainingplan/%d", plansPath, planID), nil, nil)
 }
