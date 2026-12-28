@@ -34,42 +34,58 @@ type architectureView struct {
 	tests bool
 }
 
+// architectureAppsFeature is the feature the cores of others may import.
+const architectureAppsFeature = "apps"
+
 // architectureFeatureEdges declares the only feature-to-feature imports. A new
 // edge needs review here; UIs still import only their own feature.
 var architectureFeatureEdges = map[string][]string{
-	"connect":  {"apps"},    // delivers queued app packages and invalidates the app registry
-	"store":    {"apps"},    // marks installed store apps
-	"updates":  {"apps"},    // reports installed app versions
-	"workouts": {"connect"}, // returns the pulled workout file
+	"connect":  {architectureAppsFeature}, // delivers queued app packages and invalidates the app registry
+	"store":    {architectureAppsFeature}, // marks installed store apps
+	"updates":  {architectureAppsFeature}, // reports installed app versions
+	"workouts": {"connect"},               // returns the pulled workout file
 }
 
 // architectureAdapterCalls declares, by feature, what its adapters call beside
-// actions, leases and the helpers of their interface: a job that outlives one
-// lease, the wording or a view of a returned result, input parsing. A name that
-// ends in "." allows every method of the type. A use case does not belong here;
-// it is an action.
+// actions, leases and the helpers of their interface: a job or an analysis that
+// outlives one lease, the wording of a returned result, input parsing. Any
+// other use case is an action.
 var architectureAdapterCalls = map[string][]string{
-	"application": {"application.InstallationOutcome."}, // wording of a result
-	"apps":        {"ciqstore.Schema.Get"},              // one field of a returned schema
+	// The wording of an installation's result.
+	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary"},
+	// One field of a returned schema.
+	architectureAppsFeature: {"ciqstore.Schema.Get"},
 	"connect": {
-		"connect.SyncCoordinator.", "connect.SyncJob.", // the sync job
-		"connect.Written",      // counts in a result
-		"gc.Client.",           // sign-in state and the raw requests of "cloud raw"
-		"lifecycle.Gate.Enter", // admits a sync that takes its own leases
+		// The sync job, which takes its own leases.
+		"connect.SyncCoordinator.JoinOrStart", "connect.SyncCoordinator.Snapshot", "connect.SyncCoordinator.Start", "connect.SyncJob.Wait", "lifecycle.Gate.Enter",
+		// Counts in a result.
+		"connect.Written",
+		// The sign-in state, and the raw requests of "cloud get" and "cloud post".
+		"gc.Client.LoggedIn", "gc.Client.Email", "gc.Client.Do", "gc.Client.DoOAuth1",
 	},
 	"health": {
-		"health.ActivityCoordinator.", "health.Analyst.", // decoding and analysis over several leases
-		"health.ActivityHistory.Filter", "health.DailyHealth.Lacks", // views of a result
-		"health.DayRange", "health.FormatDuration", "health.SportName", // input and wording
-		"paths.Cache", // where an exported file goes
+		// Decoding and analysis over several leases.
+		"health.ActivityCoordinator.Activities",
+		"health.Analyst.CompareFiles", "health.Analyst.Effort", "health.Analyst.History", "health.Analyst.SimilarTo",
+		"health.Analyst.Strength", "health.Analyst.TrainingLoad", "health.Analyst.TrainingVolume",
+		// Input, wording, and where an exported file goes.
+		"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks", "paths.Cache",
 	},
-	"settings": {"settings.ParseChangeSpec"}, // input
-	"store":    {"watchsession.Session.DeviceXML"},
+	// Input.
+	"settings": {"settings.ParseChangeSpec"},
+	// The watch's model, which the store filters by.
+	"store": {"watchsession.Session.DeviceXML"},
+	// The files of the watch are this feature; a backup goes to the cache.
 	"watch": {
-		"watchsession.Session.", "watchsession.Diagnostics.", "device.MTPObject.IsDir", // the files of the watch are this feature
-		"paths.Cache", // where a backup goes
+		"watchsession.Session.List", "watchsession.Session.Stat", "watchsession.Session.ReadFile", "watchsession.Session.WriteFile",
+		"watchsession.Session.DeleteFile", "watchsession.Session.Mkdir", "watchsession.Session.WithDiagnostics",
+		"watchsession.Session.SupportsRawMTP", "watchsession.Session.RawMTPRead",
+		"watchsession.Diagnostics.AllChildren", "watchsession.Diagnostics.DeleteHandle", "watchsession.Diagnostics.FindChild",
+		"watchsession.Diagnostics.Handles", "watchsession.Diagnostics.ReadHandle", "watchsession.Diagnostics.SendFile",
+		"device.MTPObject.IsDir", "paths.Cache",
 	},
-	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"}, // wording and counts of a result
+	// Wording and counts of a result.
+	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"},
 }
 
 // architectureOwner lists constructors of process-wide owners and the exact
@@ -172,6 +188,7 @@ func TestArchitecture(t *testing.T) {
 	active := architectureView{name: "active", tags: architectureBuildTags}
 
 	unused := map[string]bool{}
+
 	for feature, calls := range architectureAdapterCalls {
 		for _, call := range calls {
 			unused[feature+" "+call] = true
@@ -183,8 +200,8 @@ func TestArchitecture(t *testing.T) {
 
 		if architectureFeatureUI(pkg.PkgPath) {
 			for _, object := range pkg.TypesInfo.Uses {
-				if fn, ok := object.(*types.Func); ok {
-					delete(unused, architectureFeature(pkg.PkgPath)+" "+architectureDeclaredCall(pkg.PkgPath, fn))
+				if fn, ok := object.(*types.Func); ok && fn.Pkg() != nil {
+					delete(unused, architectureFeature(pkg.PkgPath)+" "+architectureCallName(fn))
 				}
 			}
 		}
@@ -542,29 +559,11 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 		return "" // httpx, mcpx and clix
 	case architectureInternal(target) == "ship/watchsession" && (receiver == "Manager" || receiver == "Lease"):
 		return ""
-	case architectureDeclaredCall(adapter, fn) != "":
+	case slices.Contains(architectureAdapterCalls[architectureFeature(adapter)], architectureCallName(fn)):
 		return ""
 	}
 
 	return fmt.Sprintf("an adapter calls %s; it leaves the work to an action, or declares the call in architectureAdapterCalls", architectureCallName(fn))
-}
-
-// architectureDeclaredCall returns the declaration that lets the adapter call
-// fn, or "".
-func architectureDeclaredCall(adapter string, fn *types.Func) string {
-	if fn.Pkg() == nil {
-		return ""
-	}
-
-	name := architectureCallName(fn)
-
-	for _, call := range architectureAdapterCalls[architectureFeature(adapter)] {
-		if call == name || strings.HasSuffix(call, ".") && strings.HasPrefix(name, call) {
-			return call
-		}
-	}
-
-	return ""
 }
 
 func architectureCallName(fn *types.Func) string {

@@ -20,9 +20,6 @@ var architectureOpenRoutes = []string{
 	"POST /mcp", "DELETE /mcp", // every tool enters the gate by itself
 }
 
-// architectureAdmitting are the functions that put a handler behind the gate.
-var architectureAdmitting = []string{"httpx.Admit", "web.Server.admittedOperation"}
-
 // architectureRouteViolations reports the routes that change something and are
 // not admitted, so they could run during an update of garminctl.
 func architectureRouteViolations(files []*ast.File, info *types.Info, positions *token.FileSet) []string {
@@ -69,7 +66,7 @@ func architectureRouteViolation(call *ast.CallExpr, info *types.Info) string {
 	}
 
 	if handler, ok := ast.Unparen(call.Args[1]).(*ast.CallExpr); ok {
-		if fn := architectureCallee(handler, info); fn != nil && fn.Pkg() != nil && slices.Contains(architectureAdmitting, architectureCallName(fn)) {
+		if fn := architectureCallee(handler, info); fn != nil && fn.Pkg() != nil && architectureCallName(fn) == "httpx.Admit" {
 			return ""
 		}
 	}
@@ -113,7 +110,9 @@ func TestArchitectureRouteRules(t *testing.T) {
 		{name: "read", code: `func r(mux *http.ServeMux) { mux.HandleFunc("GET /api/x", h) }`},
 		{name: "static files", code: `func r(mux *http.ServeMux) { mux.Handle("/", http.HandlerFunc(h)) }`},
 		{name: "change without the gate", code: `func r(mux *http.ServeMux) { mux.HandleFunc("POST /api/x", h) }`, forbidden: true},
-		{name: "every other method", code: `func r(mux *http.ServeMux) { mux.HandleFunc("PUT /api/x", h); mux.HandleFunc("DELETE /api/x", h); mux.HandleFunc("PATCH /api/x", h) }`, forbidden: true},
+		{name: "PUT without the gate", code: `func r(mux *http.ServeMux) { mux.HandleFunc("PUT /api/x", h) }`, forbidden: true},
+		{name: "DELETE without the gate", code: `func r(mux *http.ServeMux) { mux.HandleFunc("DELETE /api/x", h) }`, forbidden: true},
+		{name: "PATCH without the gate", code: `func r(mux *http.ServeMux) { mux.HandleFunc("PATCH /api/x", h) }`, forbidden: true},
 		{name: "pattern without a method", code: `func r(mux *http.ServeMux) { mux.HandleFunc("/api/x", h) }`, forbidden: true},
 		{name: "handler value", code: `func r(mux *http.ServeMux) { mux.Handle("POST /api/x", http.HandlerFunc(h)) }`, forbidden: true},
 		{name: "another name for the mux", code: `func r(routes *http.ServeMux) { routes.HandleFunc("POST /api/x", h) }`, forbidden: true},
