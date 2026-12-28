@@ -65,7 +65,7 @@ func registryFixture(t *testing.T) (*registryWriteDevice, []byte, []App) {
 	var targets []App
 
 	_, err = rewriteApps(out, func(app App, fields []pbField) ([]pbField, error) {
-		if counts[app.Name] == 1 && setHiddenFlag(fields, app.Hidden) {
+		if counts[app.Name] == 1 && setFlag(fields, fieldHidden, app.Hidden) {
 			targets = append(targets, app)
 		}
 
@@ -144,7 +144,7 @@ func assertQueuedRegistryChanges(t *testing.T, d device.Device, out []byte, targ
 	}
 
 	changes, err := (PendingRegistryAction{}).Run(t.Context(), watchsession.New(d))
-	if err != nil || len(changes) != len(targets) {
+	if err != nil || len(changes.Entries) != len(targets) || len(changes.Order) != 0 {
 		t.Fatalf("queued changes = %+v, error = %v", changes, err)
 	}
 
@@ -155,7 +155,7 @@ func assertQueuedRegistryChanges(t *testing.T, d device.Device, out []byte, targ
 					t.Errorf("queued visibility change lost for %s", app.Name)
 				}
 
-				setHiddenFlag(fields, target.Hidden)
+				setFlag(fields, fieldHidden, target.Hidden)
 			}
 		}
 

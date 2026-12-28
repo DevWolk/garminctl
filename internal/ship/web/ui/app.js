@@ -8,7 +8,7 @@ const prefs = {
 const state = {
   connected: false, summary: null,
   rows: [], pending: new Map(),
-  apps: [], app: null, appItems: [], appSchema: null, appValues: {}, appPending: new Map(), installed: { type: 'all', visibility: 'all', sort: prefs.get('instSort', 'watch') },
+  apps: [], app: null, appItems: [], appSchema: null, appValues: {}, appPending: new Map(), installed: { type: 'all', visibility: 'all', busy: false, sort: prefs.get('instSort', 'watch') },
   path: '', decodePath: '', tab: 'overview',
   preview: { screen: 1, aod: false, timer: null },
 };
@@ -316,17 +316,17 @@ async function loadNewFiles() {
   const ul = $('#newfiles');
   try {
     const entries = await api('GET', '/api/files?path=' + encodeURIComponent('GARMIN/NewFiles'));
-    const changes = await api('GET', '/api/apps/pending').catch(() => []);
+    const changes = appChangeTexts(await api('GET', '/api/apps/pending').catch(() => noAppChanges));
     const total = entries.length + (changes.length ? 1 : 0);
     $('#badge-pending').hidden = total === 0;
     $('#badge-pending').textContent = total;
     if (!total) { ul.innerHTML = '<li class="muted">No pending changes.</li>'; return; }
     ul.replaceChildren();
     if (changes.length) {
-      const li = el(`<li><div><div class="what">App list: ${changes.length} change${changes.length === 1 ? '' : 's'}</div><div class="meta">${esc(changes.map((c) => `${c.name} → ${c.hidden ? 'hidden' : 'shown'}`).join(', '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
+      const li = el(`<li><div><div class="what">App list: ${changes.length} change${changes.length === 1 ? '' : 's'}</div><div class="meta">${esc(changes.join('; '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
       li.querySelector('button').onclick = async () => {
-        if (!await confirmDialog({ title: 'Cancel the app-list changes?', body: '<p>The watch keeps its current activity list and glance loop.</p>', ok: 'Cancel changes' })) return;
-        try { await api('DELETE', '/api/apps/pending'); toast('App-list changes cancelled'); state.installed.pending = []; loadNewFiles(); if (state.tab === 'installed') renderInstalled(); } catch (err) { toast(err.message, 'bad'); }
+        if (!await confirmDialog({ title: 'Cancel the app-list changes?', body: '<p>The watch keeps its current lists, their order and favourites.</p>', ok: 'Cancel changes' })) return;
+        try { await api('DELETE', '/api/apps/pending'); toast('App-list changes cancelled'); state.installed.pending = noAppChanges; loadNewFiles(); if (state.tab === 'installed') renderInstalled(); } catch (err) { toast(err.message, 'bad'); }
       };
       ul.appendChild(li);
     }
@@ -1302,10 +1302,39 @@ state.music = { lib: null, sel: new Set() };
 const kindLabel = { activity: 'Activity', glance: 'Glance', app: 'App', watchface: 'Watch face', widget: 'Widget', datafield: 'Data field', music: 'Music provider', audio: 'Audio' };
 const kindPlural = { activity: 'Activities', glance: 'Glances', app: 'Apps', watchface: 'Watch faces', widget: 'Widgets', datafield: 'Data fields', music: 'Music', audio: 'Audio' };
 const kindOrder = Object.keys(kindLabel);
+const listedKinds = ['activity', 'glance', 'app', 'widget', 'datafield']; // kinds the watch shows in a list of its own
+const noAppChanges = { entries: [], order: [] };
+// One registry entry: the app, glance and activity of one app share their ids.
+const appRef = (a) => `${a.typeName}:${a.id || a.fileName || a.name}`;
+// What the pending IN.BIN will do, one text per change.
+function appChangeTexts(changes) {
+  return [
+    ...changes.entries.map((c) => `${c.name} → ${[
+      ...(c.hidden === undefined ? [] : [c.hidden ? 'hidden' : 'shown']),
+      ...(c.favourite === undefined ? [] : [c.favourite ? 'favourite' : 'not a favourite']),
+    ].join(', ')}`),
+    ...changes.order.map((o) => `${kindPlural[o.typeName] || o.typeName} in a new order`),
+  ];
+}
+// The entries as they will be after the unplug, in the order of each kind.
+function appsAfterUnplug(apps, changes) {
+  const flags = new Map(changes.entries.map((c) => [appRef(c), c]));
+  const place = new Map(changes.order.flatMap((o) => o.apps.map((a, i) => [`${o.typeName}:${a.id}`, i])));
+  return apps.map((a, i) => ({ ...a, ...flags.get(appRef(a)), place: place.get(appRef(a)) ?? i, change: flags.get(appRef(a)) }))
+    .sort((a, b) => kindOrder.indexOf(a.typeName) - kindOrder.indexOf(b.typeName) || a.place - b.place);
+}
+// The order of a's kind with a moved past its visible neighbour; null at the end of the list.
+function movedOrder(all, visible, a, up) {
+  const shown = visible.filter((x) => x.typeName === a.typeName), neighbour = shown[shown.indexOf(a) + (up ? -1 : 1)];
+  if (!neighbour) return null;
+  const order = all.filter((x) => x.typeName === a.typeName && x !== a);
+  order.splice(order.indexOf(neighbour) + (up ? 0 : 1), 0, a);
+  return order.map(appRef);
+}
 async function loadInstalled() {
   const tb = $('#inst-table tbody');
   if (!state.apps.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Loading installed apps…</td></tr>';
-  try { await fetchApps(); state.installed.pending = await api('GET', '/api/apps/pending').catch(() => []); renderInstalled(); }
+  try { await fetchApps(); state.installed.pending = await api('GET', '/api/apps/pending').catch(() => noAppChanges); renderInstalled(); }
   catch (e) { tb.innerHTML = `<tr><td colspan="6" class="muted">${esc(e.message)}</td></tr>`; }
 }
 function renderInstalled() {
@@ -1320,30 +1349,32 @@ function renderInstalled() {
     c.onclick = () => { state.installed.type = k; renderInstalled(); };
     chips.appendChild(c);
   }
-  const pending = new Map((state.installed.pending || []).map((c) => [c.id + '/' + c.typeName, c.hidden]));
+  const changes = state.installed.pending || noAppChanges, all = appsAfterUnplug(apps, changes);
   const vis = state.installed.visibility;
-  const rows = apps.filter((a) => (state.installed.type === 'all' || a.typeName === state.installed.type) && (!q || `${a.name} ${a.typeName} ${a.fileName || ''}`.toLowerCase().includes(q)))
-    .filter((a) => {
-      const p = pending.get(a.id + '/' + a.typeName);
-      const hiddenNow = p !== undefined ? p : a.hidden;
-      return vis === 'all' || (vis === 'pending' ? p !== undefined : vis === 'hidden' ? hiddenNow : !hiddenNow);
-    });
+  const rows = all.filter((a) => (state.installed.type === 'all' || a.typeName === state.installed.type) && (!q || `${a.name} ${a.typeName} ${a.fileName || ''}`.toLowerCase().includes(q)))
+    .filter((a) => vis === 'all' || (vis === 'pending' ? a.change : vis === 'hidden' ? a.hidden : !a.hidden));
   const byKind = (a, b) => kindOrder.indexOf(a.typeName) - kindOrder.indexOf(b.typeName);
   if (state.installed.sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name) || byKind(a, b));
   else if (state.installed.sort === 'source') rows.sort((a, b) => Number(a.native) - Number(b.native) || byKind(a, b));
-  else rows.sort(byKind); // stable: keeps the watch's own order within a kind
-  const tb = $('#inst-table tbody'); tb.replaceChildren();
+  const movable = !['name', 'source'].includes(state.installed.sort); // the rows are in the watch's own order
+  const tb = $('#inst-table tbody'), held = tb.contains(document.activeElement) && document.activeElement.dataset;
+  tb.replaceChildren();
   for (const a of rows) {
-    const listed = ['activity', 'glance', 'app', 'widget', 'datafield'].includes(a.typeName);
-    const pend = pending.get(a.id + '/' + a.typeName);
-    const stateCell = !listed ? '' : pend !== undefined ? `<span class="tag new" style="margin:0" title="Applied when the watch is unplugged">${pend ? 'Hidden' : 'Shown'} on unplug</span>` : a.hidden ? '<span class="tag" style="margin:0">Hidden</span>' : '<span class="tag ok" style="margin:0">Shown</span>';
+    const listed = listedKinds.includes(a.typeName);
+    const stateCell = !listed ? '' : a.change && a.change.hidden !== undefined ? `<span class="tag new" style="margin:0" title="Applied when the watch is unplugged">${a.hidden ? 'Hidden' : 'Shown'} on unplug</span>` : a.hidden ? '<span class="tag" style="margin:0">Hidden</span>' : '<span class="tag ok" style="margin:0">Shown</span>';
     const tr = el(`<tr><td><b>${esc(a.name)}</b></td><td>${esc(kindLabel[a.typeName] || a.typeName)}</td><td>${a.native ? '<span class="muted">Built-in</span>' : `Connect IQ <span class="muted">v${a.version}</span>`}</td><td>${stateCell}</td><td class="num">${a.size ? fmtSize(a.size) : ''}</td><td class="actions"></td></tr>`);
     const act = tr.querySelector('.actions');
+    const add = (name, html, onclick) => { const b = el(html); b.dataset.ref = appRef(a); b.dataset.act = name; b.onclick = onclick; act.appendChild(b); };
+    if (listed && movable) {
+      const up = movedOrder(all, rows, a, true), down = movedOrder(all, rows, a, false);
+      for (const [name, sign, label, order] of [['top', '⤒', 'Move to the top', up && [appRef(a)]], ['up', '↑', 'Move up', up], ['down', '↓', 'Move down', down]]) {
+        add(name, `<button class="btn small" type="button" title="${label}" aria-label="${label}: ${esc(a.name)}"${order ? '' : ' aria-disabled="true"'}>${sign}</button>`, () => order && arrangeApps(a, { order }, `${a.name} moves after the next unplug.`));
+      }
+    }
     if (listed) {
-      const target = pend !== undefined ? !pend : !a.hidden; // what the button will set
-      const b = el(`<button class="btn small" type="button">${target ? 'Hide' : 'Show'}</button>`);
-      b.onclick = () => setAppHidden(a, target);
-      act.appendChild(b);
+      add('favourite', `<button class="btn small" type="button" aria-pressed="${Boolean(a.favourite)}" title="Favourite${a.change && a.change.favourite !== undefined ? ', changes on unplug' : ''}" aria-label="Favourite: ${esc(a.name)}">${a.favourite ? '★' : '☆'}</button>`,
+        () => arrangeApps(a, { [a.favourite ? 'unfavourite' : 'favourite']: [appRef(a)] }, `${a.name}: ${a.favourite ? 'no longer a favourite' : 'a favourite'} after the next unplug.`));
+      add('hidden', `<button class="btn small" type="button">${a.hidden ? 'Show' : 'Hide'}</button>`, () => setAppHidden(a, !a.hidden));
     }
     if (a.fileName) {
       const b = el('<button class="btn small" type="button">Settings</button>');
@@ -1359,18 +1390,27 @@ function renderInstalled() {
     tb.appendChild(tr);
   }
   if (!rows.length) tb.innerHTML = '<tr><td colspan="6" class="muted">No apps match these filters.</td></tr>';
+  // The rows are new elements: keep the keyboard on the button it was on.
+  const again = held && [...tb.querySelectorAll('button[data-act]')].find((b) => b.dataset.ref === held.ref && b.dataset.act === held.act);
+  if (again) again.focus();
   const ciq = rows.filter((a) => !a.native).length;
-  const hidden = rows.filter((a) => a.hidden && ['activity', 'glance', 'app'].includes(a.typeName)).length;
-  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${pending.size ? ` · ${pending.size} change${pending.size === 1 ? '' : 's'} waiting for unplug` : ''}`;
+  const hidden = rows.filter((a) => a.hidden && ['activity', 'glance', 'app'].includes(a.typeName)).length, waiting = appChangeTexts(changes).length;
+  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${waiting ? ` · ${waiting} change${waiting === 1 ? '' : 's'} waiting for unplug` : ''}`;
 }
-async function setAppHidden(a, hidden) {
+const setAppHidden = (a, hidden) => queueAppChange(`/api/apps/${encodeURIComponent(appRef(a))}/hidden`, { hidden }, `${a.name}: ${hidden ? 'hidden from' : 'shown in'} the watch's lists after the next unplug.`);
+const arrangeApps = (a, change, done) => queueAppChange('/api/apps/arrangement', { kind: a.typeName, ...change }, done);
+// Each change is computed from the pending ones on screen, so they go one at a time.
+async function queueAppChange(url, body, done) {
+  if (state.installed.busy) return;
+  state.installed.busy = true;
   try {
-    const ref = `${a.typeName}:${a.id || a.fileName || a.name}`; // one registry entry: the app, glance and activity of one app share their ids
-    await api('PUT', `/api/apps/${encodeURIComponent(ref)}/hidden`, { hidden });
-    toast(`${a.name}: ${hidden ? 'hidden from' : 'shown in'} the watch's lists after the next unplug.`);
-    state.installed.pending = await api('GET', '/api/apps/pending').catch(() => state.installed.pending);
-    renderInstalled(); loadNewFiles();
+    await api('PUT', url, body);
+    toast(done);
+    state.installed.pending = await api('GET', '/api/apps/pending');
+    loadNewFiles();
   } catch (e) { toast(e.message, 'bad'); }
+  finally { state.installed.busy = false; }
+  renderInstalled();
 }
 $('#inst-filter').addEventListener('input', () => { if (state.apps.length) renderInstalled(); });
 $('#inst-sort').value = state.installed.sort;

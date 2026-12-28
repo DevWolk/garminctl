@@ -37,10 +37,20 @@ func (c *Commands) List(ctx context.Context, sess *watchsession.Session, _ []str
 	fmt.Fprintln(tw, "TYPE\tNAME\tFILE\tVERSION\tON WATCH\tID")
 
 	for _, a := range apps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onOff(a.Hidden, "hidden", "shown"), a.ID)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onWatch(a), a.ID)
 	}
 
 	return tw.Flush()
+}
+
+// onWatch says how the watch lists an entry.
+func onWatch(a apps.App) string {
+	state := onOff(a.Hidden, "hidden", "shown")
+	if a.Favourite {
+		state += ", favourite"
+	}
+
+	return state
 }
 
 // Hide queues a hidden visibility flag.
@@ -105,21 +115,22 @@ func (c *Commands) Order(ctx context.Context, sess *watchsession.Session, args [
 	return c.arrange(ctx, sess, apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Order: fs.Args()[1:]})
 }
 
-// Favourite queues favourite flags in the request layout.
+// Favourite queues favourite marks for entries of one kind.
 func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("app-favourite", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	off := fs.Bool("off", false, "remove the favourite mark")
+	layout := fs.String("layout", apps.LayoutRegistry, "IN.BIN layout: registry or request")
 
 	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
 		return err
 	}
 
 	if fs.NArg() < 2 {
-		return clix.UsageErrorf("usage: app-favourite [-off] KIND REF...")
+		return clix.UsageErrorf("usage: app-favourite [-off] [-layout registry|request] KIND REF...")
 	}
 
-	a := apps.Arrangement{Layout: apps.LayoutRequest, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
+	a := apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
 	if *off {
 		a.Favourite, a.Unfavourite = nil, fs.Args()[1:]
 	}
@@ -158,11 +169,29 @@ func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []
 		return clix.PrintJSON(c.Out, ch)
 	}
 
-	for _, x := range ch {
-		c.Out.Printf("%-10s %-28s -> %s\n", x.TypeName, x.Name, onOff(x.Hidden, "hidden", "shown"))
+	for _, x := range ch.Entries {
+		var will []string
+		if x.Hidden != nil {
+			will = append(will, onOff(*x.Hidden, "hidden", "shown"))
+		}
+
+		if x.Favourite != nil {
+			will = append(will, onOff(*x.Favourite, "favourite", "not a favourite"))
+		}
+
+		c.Out.Printf("%-10s %-28s -> %s\n", x.TypeName, x.Name, strings.Join(will, ", "))
 	}
 
-	if len(ch) == 0 {
+	for _, k := range ch.Order {
+		names := make([]string, len(k.Apps))
+		for i, a := range k.Apps {
+			names[i] = a.Name
+		}
+
+		c.Out.Printf("%s order: %s\n", k.TypeName, strings.Join(names, ", "))
+	}
+
+	if len(ch.Entries)+len(ch.Order) == 0 {
 		c.Out.Println("no app-list changes waiting")
 	}
 

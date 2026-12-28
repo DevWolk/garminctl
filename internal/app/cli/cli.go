@@ -55,8 +55,8 @@ Commands:
   app-pending                     show pending app-list changes
   app-order [-layout registry|request] KIND REF...
                                   put entries of one kind first, in this order, on unplug (experimental)
-  app-favourite [-off] KIND REF...
-                                  mark entries as favourites on unplug (experimental, request layout)
+  app-favourite [-off] [-layout registry|request] KIND REF...
+                                  mark entries as favourites on unplug (experimental)
   app-restore FILE                restore a saved app list on unplug
   autostart on|off|status         manage the background server at Windows sign-in
   updates                         check Garmin for firmware/data updates and app updates

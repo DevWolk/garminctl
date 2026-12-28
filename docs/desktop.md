@@ -187,7 +187,7 @@ cache directory and reads the copy back:
 
 | Change | Copy |
 | --- | --- |
-| Hiding or showing an app | `OUT.BIN`, and the pending `IN.BIN` when one exists, in a unique `OUT.BIN-<timestamp>-<suffix>/` directory. |
+| Hiding, showing, reordering or favouriting an app | `OUT.BIN`, and the pending `IN.BIN` when one exists, in a unique `OUT.BIN-<timestamp>-<suffix>/` directory. |
 | Changing a Connect IQ app's settings | The current file, as `<NAME>.SET-<timestamp>-<suffix>/<NAME>.SET`. |
 
 - Only your user account can read these copies.

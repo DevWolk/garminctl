@@ -10,14 +10,14 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// IN.BIN layouts an arrangement can be written in. Which one the watch
-// follows for order and favourites is still to be tested; see docs/formats.md.
+// IN.BIN layouts an arrangement can be written in; see docs/formats.md.
 const (
-	// LayoutRegistry is OUT.BIN's own shape with the entries of one kind
-	// reordered; it has no known favourite field.
+	// LayoutRegistry is OUT.BIN's own shape, so changes to order, visibility and
+	// favourites add up in one pending file.
 	LayoutRegistry = "registry"
 	// LayoutRequest is root.3 -> 5 -> repeated 1 {1 id, 2 type, 3 disabled,
-	// 4 favourite}, listing every entry in the new order.
+	// 4 favourite}, listing every entry in the new order. It takes one
+	// arrangement per unplug.
 	LayoutRequest = "request"
 )
 
@@ -35,14 +35,15 @@ type Arrangement struct {
 type ArrangeResult struct {
 	Layout    string   `json:"layout"`
 	Kind      string   `json:"kind"`
-	Order     []string `json:"order"` // names of the kind's entries in the new order
-	Favourite []string `json:"favourite,omitempty"`
+	Order     []string `json:"order"`               // names of the kind's entries in the new order
+	Favourite []string `json:"favourite,omitempty"` // names of the kind's entries the file marks
 	Backup    string   `json:"backup"`
 }
 
-// ArrangeAction writes an arrangement to IN.BIN. It refuses while an IN.BIN
-// is pending, since the two layouts cannot be combined, and backs up OUT.BIN
-// first as VisibilityAction does.
+// ArrangeAction writes an arrangement to IN.BIN. The registry layout builds on
+// a pending IN.BIN as VisibilityAction does; the request layout refuses one,
+// since the two layouts cannot be combined. The registry and the pending file
+// are backed up first.
 type ArrangeAction struct{}
 
 type registryEntry struct {
@@ -60,23 +61,21 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 		return nil, err
 	}
 
-	if pending, err := sess.ReadFile(ctx, PathAppsIn); err == nil && len(pending) > 0 {
-		return nil, errors.New("GARMIN/Apps/IN.BIN is waiting for the unplug; unplug the watch or cancel it first")
-	} else if err != nil && !isNotFound(err) {
-		return nil, fmt.Errorf("read pending %s: %w", PathAppsIn, err)
-	}
-
-	out, err := sess.ReadThrough(ctx, PathAppsConfig, false)
+	out, pending, err := readRegistryQueue(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
 
-	in, ordered, favourites, err := a.encode(out)
+	if a.Layout == LayoutRequest && pending != nil {
+		return nil, errors.New("the request layout cannot be added to the changes waiting in GARMIN/Apps/IN.BIN; unplug the watch or cancel them first")
+	}
+
+	in, ordered, err := a.encode(queueBase(out, pending))
 	if err != nil {
 		return nil, err
 	}
 
-	backup, err := backupRegistry(out, nil)
+	backup, err := backupRegistry(out, pending)
 	if err != nil {
 		return nil, fmt.Errorf("back up app registry before staging changes: %w", err)
 	}
@@ -90,7 +89,7 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 	for _, e := range ordered {
 		res.Order = append(res.Order, e.app.Name)
 
-		if favourites[entryRef(e.app)] {
+		if e.app.Favourite {
 			res.Favourite = append(res.Favourite, e.app.Name)
 		}
 	}
@@ -102,8 +101,6 @@ func (a Arrangement) validate() error {
 	switch {
 	case a.Layout != LayoutRegistry && a.Layout != LayoutRequest:
 		return fmt.Errorf("layout is %s or %s", LayoutRegistry, LayoutRequest)
-	case a.Layout == LayoutRegistry && len(a.Favourite)+len(a.Unfavourite) > 0:
-		return errors.New("the registry layout has no known favourite field; use the request layout for favourites")
 	case len(a.Order)+len(a.Favourite)+len(a.Unfavourite) == 0:
 		return errors.New("name entries to order or mark as favourites")
 	}
@@ -111,35 +108,53 @@ func (a Arrangement) validate() error {
 	return nil
 }
 
-// encode builds the IN.BIN for the arrangement from OUT.BIN.
-func (a Arrangement) encode(out []byte) ([]byte, []registryEntry, map[string]bool, error) {
-	entries, err := registryEntries(out)
+// encode builds the IN.BIN for the arrangement from the registry it changes.
+// The returned entries carry the favourite marks the file sets.
+func (a Arrangement) encode(base []byte) ([]byte, []registryEntry, error) {
+	entries, err := registryEntries(base)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
 	ordered, err := arrange(entries, a.Kind, a.Order)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
 	favourites, err := favouriteFlags(ordered, a)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
-	var in []byte
+	if a.Layout == LayoutRequest {
+		in, err := requestLayout(entries, ordered, favourites)
 
-	if a.Layout == LayoutRegistry {
-		in, err = reorderRegistry(out, ordered)
-	} else {
-		in, err = requestLayout(entries, ordered, favourites)
+		for i := range ordered {
+			ordered[i].app.Favourite = favourites[entryRef(ordered[i].app)]
+		}
+
+		return in, ordered, err
 	}
 
-	return in, ordered, favourites, err
+	for i, e := range ordered {
+		on, named := favourites[entryRef(e.app)]
+		if !named {
+			continue
+		}
+
+		if !setFlag(e.fields, fieldFavourite, on) {
+			return nil, nil, fmt.Errorf("%s has no favourite field in the registry", e.app.Name)
+		}
+
+		ordered[i].app.Favourite = on
+	}
+
+	in, err := reorderRegistry(base, ordered)
+
+	return in, ordered, err
 }
 
-// registryEntries lists the entries of OUT.BIN in order with their raw
+// registryEntries lists the entries of a registry in order with their raw
 // fields, after checking that the registry re-encodes byte for byte.
 func registryEntries(out []byte) ([]registryEntry, error) {
 	var entries []registryEntry
@@ -246,12 +261,12 @@ func favouriteFlags(of []registryEntry, a Arrangement) (map[string]bool, error) 
 }
 
 // reorderRegistry writes the kind's entries into their slots in the new
-// order; every other byte of OUT.BIN is kept.
-func reorderRegistry(out []byte, ordered []registryEntry) ([]byte, error) {
+// order; every other byte is kept.
+func reorderRegistry(base []byte, ordered []registryEntry) ([]byte, error) {
 	kind := ordered[0].app.TypeName
 	next := 0
 
-	return rewriteApps(out, func(app App, f []pbField) ([]pbField, error) {
+	return rewriteApps(base, func(app App, f []pbField) ([]pbField, error) {
 		if app.TypeName != kind {
 			return f, nil
 		}

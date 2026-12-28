@@ -94,8 +94,10 @@ How garminctl writes each change:
   in the [cache directory](desktop.md#safety-copies-of-watch-files). If the
   copy fails, or a pending `IN.BIN` cannot be read for a reason other than its
   absence, the command returns an error without changing `IN.BIN`.
-- **`app-order` and `app-favourite`** make the same copy, and refuse while an
-  `IN.BIN` is waiting for the unplug.
+- **`app-order` and `app-favourite`** make the same copy. They, `app-hide` and
+  `app-show` add up in one pending `IN.BIN`, so one unplug applies them all.
+  With `-layout request` the arrangement cannot be combined: it refuses a
+  pending `IN.BIN`, and later changes wait for the unplug.
 - **`app-restore`** writes the given file to `IN.BIN` without a copy.
 - **`app-settings set`** rewrites the app's `.SET` file after a private copy of
   the current file. If that copy fails, the file is not changed.
@@ -156,8 +158,8 @@ app-restore FILE                Queue a saved app registry.
 app-order [-layout registry|request] KIND REF...
                                 Queue a new order: the named entries of one kind
                                 first, the others after them. Experimental.
-app-favourite [-off] KIND REF...
-                                Queue favourite marks (request layout). Experimental.
+app-favourite [-off] [-layout registry|request] KIND REF...
+                                Queue favourite marks. Experimental.
 app-rm APP                      Remove a Connect IQ app.
 updates                         Check for watch software, data and app updates.
 updates install PART            Download, verify and write one software or data update.
@@ -213,7 +215,9 @@ refused, and the error lists their `KIND:ID` references.
 `app-order` and `app-favourite` take the kind first (`activity`, `glance`,
 `app`) and then entries of that kind. Watches may differ in the
 [layout](formats.md#app-registry-and-binaries) they follow and in whether
-they show favourites; check the watch's lists after you unplug it.
+they show favourites; check the watch's lists after you unplug it, and
+`apps` for the favourites it stored. If it stored none, try
+`-layout request`.
 
 App settings labels and choices come from the Connect IQ store and are cached
 locally. If the cache cannot be written, garminctl logs a warning and uses the

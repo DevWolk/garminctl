@@ -108,7 +108,7 @@ a:hover { text-decoration: underline; }
 /* ---------- controls ---------- */
 .btn { background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 7px 13px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color .12s, background .12s; }
 .btn:hover { border-color: var(--muted); background: var(--surface-3); }
-.btn:disabled { opacity: .5; cursor: default; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { filter: brightness(1.07); }
 .btn.danger { color: var(--bad); }

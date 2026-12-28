@@ -232,8 +232,10 @@ Module map:
 - `internal/containers/apps` owns App/AppChange, registry (OUT.BIN protobuf)
   parsing/rewriting, verified private registry backups and
   ReadRegistry/Visibility/Pending/Restore/Cancel/Arrange Actions over the
-  caller's Session; Arrange writes order and favourites in the registry or
-  request layout, still to be confirmed on the watch. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
+  caller's Session. Arrange and Visibility add up in one registry-layout
+  IN.BIN; Arrange also writes the request layout, which combines with nothing.
+  `apps.New` builds the Actions once for all adapters and gives them the
+  function that finds a Session's schema cache. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
   Find/SET/schema Actions and SchemaCache logic are apps-owned. SessionSchemas
   retains one cache, for the newest connection that asked; the current
   Session's first lookup replaces it, other lookups never do, and Close drops
@@ -241,9 +243,9 @@ Module map:
   the same Session/cache. `ui/cli` owns ten app commands and calls Actions
   over scoped Sessions. The process runtime's
   AppSchemaCacheFor supplies the current connection's cache under the caller's
-  lease without acquiring/opening again. `ui/http` registers nine app
-  routes and `ui/mcp` registers seven typed app tools with that same Manager/cache
-  provider. App supplies both registrars and watch's count from apps.
+  lease without acquiring/opening again. `ui/http` registers ten app
+  routes and `ui/mcp` registers eight typed app tools with that same Manager and
+  Actions. App supplies both registrars and watch's count from apps.
 - `internal/containers/watch` owns Summary/FIT Decode Actions over Session and
   BackupAction over a caller-supplied file source.
   Summary receives an AppCount capability from its caller; registry parsing

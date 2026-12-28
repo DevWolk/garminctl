@@ -32,6 +32,7 @@ func TestAppsMCPContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "missing app", tool: appSettingsTool, args: map[string]any{appArgument: contractMissing}, hash: "191996b780d27504ce14eaab42db8a7c056fb27844a0c238fe8d96d81492d406"},
 		{name: "read only", tool: "watch_set_app_settings", args: map[string]any{appArgument: testdump.AppRef, "values": map[string]any{"Locked": 2}}, hash: "66fac48d0767c9e6728054c06c94853958ec30eca6b9fdd0a345c3593e1e2535"},
 		{name: "hide missing", tool: "watch_set_app_hidden", args: map[string]any{appArgument: contractMissing, "hidden": true}, hash: "f33cbd5bda52d80c4982487d9898c1253f0ee81a8d07bdb82ead297911c06ecd"},
+		{name: "arrange nothing", tool: "watch_arrange_apps", args: map[string]any{"kind": "activity"}, hash: "69afbb79ba1fce909dfe46f0c6c35b2dda7dbda7ddcb4c720d7d3dc95f6de52e"},
 		{name: "remove preview", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef}, hash: "8898b9cce188d9623948017e750da40f844ad2e8d7d28e67aeb41c231e09469f"},
 		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef, "confirm": true}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
 	} {
@@ -54,11 +55,12 @@ func TestAppsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 
 	want := map[string]string{
-		"watch_apps":             "08a6c28d92351ed83f1a152adcbfe1e736eee8b48dd366f33035a4f66bb6e062",
-		appSettingsTool:          "9b5d1116937682b6ea685c283086aa68aacae023ebf2aa05c66a83687dccd04b",
+		"watch_apps":             "4061a58e432ea63588cf4e8ee658538071564f77a8f6940177a6932d26e817f0",
+		appSettingsTool:          "d6e220625d51592838191144c76ee65dcca8bf69da0ae7a9fe756a1c945580cc",
 		appSchemaTool:            "7ff45b6a51cd5cc5bf2bceb4d5f0697f8c4e0ab5c69d27290c9ca3f59ce245b8",
-		"watch_set_app_settings": "539b315bcd9ed2d836153138d52219c4de9a7c7688bbec1adf9c1c60f1fa0b28",
+		"watch_set_app_settings": "93e21af0e3d05a47df1dfc14a7550f5786d6c6421c84d6a43d05c10ab0f2fa6b",
 		"watch_set_app_hidden":   "8150262ec1f40ecbe1292efb3a7aee1b7cf24128b599b862f4a93ab988e823de",
+		"watch_arrange_apps":     "42fdd4ed90f2c7e25259b777d25fcfa8485ee407e0fb6fce66a518382d081c83",
 		"watch_remove_app":       "9d8ce293062f1b1e33f82c0209bdbe74fa9f8958def69786bcfcd9245c6811a9",
 		"watch_install_app":      "673c4587ed83a3708baa6aa4bd70d661da268f0c30ca443ae9b599a786d2a0d1",
 	}

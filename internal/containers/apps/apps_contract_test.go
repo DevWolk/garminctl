@@ -26,7 +26,8 @@ func TestAppDTOZeroContracts(t *testing.T) {
 	}{
 		{name: "app", in: App{}, want: `{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false}`},
 		{name: "settings", in: AppSettings{}, want: `{"app":{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false},"path":"","values":null,"order":null,"items":null}`},
-		{name: "change", in: AppChange{}, want: `{"id":"","name":"","typeName":"","hidden":false}`},
+		{name: "change", in: AppChange{}, want: `{"id":"","name":"","typeName":""}`},
+		{name: "change to off", in: AppChange{Hidden: new(false), Favourite: new(false)}, want: `{"id":"","name":"","typeName":"","hidden":false,"favourite":false}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

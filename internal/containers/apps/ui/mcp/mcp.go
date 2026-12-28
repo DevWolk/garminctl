@@ -45,6 +45,19 @@ type hideIn struct {
 	Hidden bool   `json:"hidden" jsonschema:"true removes it from the watch's activity list / glance loop / apps, false puts it back"`
 }
 
+type arrangeIn struct {
+	Kind        string   `json:"kind" jsonschema:"the entries' typeName from watch_apps: activity, glance or app"`
+	Order       []string `json:"order,omitempty" jsonschema:"entries to put first, in this order; the others keep their order after them. Name, file id or store id from watch_apps"`
+	Favourite   []string `json:"favourite,omitempty" jsonschema:"entries to mark as favourites"`
+	Unfavourite []string `json:"unfavourite,omitempty" jsonschema:"entries to remove from the favourites"`
+}
+
+type arrangeResult struct {
+	apps.ArrangeResult
+
+	Note string `json:"note"`
+}
+
 type rmIn struct {
 	App     string `json:"app" jsonschema:"the app's name, file id or store id from watch_apps"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"true removes the app; without it the tool only names the app it would remove"`
@@ -76,7 +89,7 @@ type removedResult struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_apps",
-		Description: "List installed apps, watch faces, glances and activities, including visibility. Use a Connect IQ app's fileName with the app settings tools.",
+		Description: "List installed apps, watch faces, glances and activities, with visibility and favourites. Use a Connect IQ app's fileName with the app settings tools.",
 		Annotations: mcpx.ReadOnly("List watch apps", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (appsResult, error) {
 		apps, err := t.Actions.Registry.Run(ctx, lease.Session())
@@ -132,6 +145,19 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return hiddenResult{Hidden: in.Hidden, Backup: backup, Note: "Applied when the USB session ends; ask the user to unplug the watch."}, nil
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "watch_arrange_apps",
+		Description: "Queue a new order and favourite marks for the entries of one kind (activity, glance or app). Calls add up with each other and with watch_set_app_hidden, and apply together on unplug. Watches differ in whether they show favourites.",
+		Annotations: mcpx.Writes("Arrange apps", false, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in arrangeIn) (arrangeResult, error) {
+		res, err := t.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
+		if err != nil {
+			return arrangeResult{}, err
+		}
+
+		return arrangeResult{ArrangeResult: *res, Note: "Applied when the USB session ends; ask the user to unplug the watch."}, nil
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{

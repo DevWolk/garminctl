@@ -145,17 +145,13 @@ func matchesEntry(app App, ref string) bool {
 // and store id.
 func entryRef(app App) string { return app.TypeName + ":" + app.ID }
 
-// setHiddenFlag writes field 4 of an app entry and reports whether it exists.
-func setHiddenFlag(f []pbField, hidden bool) bool {
+// setFlag writes a flag field of an app entry and reports whether it exists.
+func setFlag(f []pbField, num uint64, on bool) bool {
 	found := false
 
 	for i := range f {
-		if f[i].num == 4 && f[i].wire == 0 {
-			f[i].varint = 0
-			if hidden {
-				f[i].varint = 1
-			}
-
+		if f[i].num == num && f[i].wire == 0 {
+			f[i].varint = boolVarint(on)
 			found = true
 		}
 	}
@@ -175,30 +171,14 @@ type VisibilityAction struct{}
 
 // Run stages one visibility change using the caller's leased Session.
 func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref string, hidden bool) (backup string, err error) {
-	out, err := sess.ReadThrough(ctx, PathAppsConfig, false)
+	out, pending, err := readRegistryQueue(ctx, sess)
 	if err != nil {
 		return "", err
 	}
 
-	pending, err := readPendingRegistry(ctx, sess)
-	if err != nil {
+	base := queueBase(out, pending)
+	if _, err := registryEntries(base); err != nil {
 		return "", err
-	}
-
-	base := out
-	if len(pending) > 0 {
-		base = pending
-	} else {
-		pending = nil
-	}
-
-	identity, err := rewriteApps(base, func(_ App, f []pbField) ([]pbField, error) { return f, nil })
-	if err != nil {
-		return "", err
-	}
-
-	if string(identity) != string(base) {
-		return "", errors.New("the app registry does not re-encode byte for byte; refusing to write one the watch might not recognise")
 	}
 
 	var hits []App
@@ -210,7 +190,7 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 
 		hits = append(hits, app)
 
-		if !setHiddenFlag(f, hidden) {
+		if !setFlag(f, fieldHidden, hidden) {
 			return nil, fmt.Errorf("%s has no flag field in the registry", app.Name)
 		}
 
@@ -245,20 +225,39 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 	return backup, nil
 }
 
-// readPendingRegistry reads a pending registry-layout IN.BIN to queue more
-// changes on. Only a missing IN.BIN means an empty queue; any other read
-// failure would silently drop the changes already queued there.
-func readPendingRegistry(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
-	pending, err := sess.ReadFile(ctx, PathAppsIn)
+// readRegistryQueue reads OUT.BIN and the pending registry-layout IN.BIN that
+// more changes can be queued on, nil when there is none. Only a missing IN.BIN
+// means an empty queue; any other read failure would silently drop the changes
+// already queued there.
+func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
+	out, err = sess.ReadThrough(ctx, PathAppsConfig, false)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	pending, err = sess.ReadFile(ctx, PathAppsIn)
 	if err != nil && !isNotFound(err) {
-		return nil, fmt.Errorf("read pending %s: %w", PathAppsIn, err)
+		return nil, nil, fmt.Errorf("read pending %s: %w", PathAppsIn, err)
+	}
+
+	if len(pending) == 0 {
+		return out, nil, nil
 	}
 
 	if _, ok := parseRequestLayout(pending); ok {
-		return nil, errors.New("GARMIN/Apps/IN.BIN holds an app arrangement that applies on unplug; unplug the watch before changing visibility")
+		return nil, nil, errors.New("GARMIN/Apps/IN.BIN holds a request-layout arrangement, which takes no further changes; unplug the watch or cancel it first")
 	}
 
-	return pending, nil
+	return out, pending, nil
+}
+
+// queueBase is the registry a change builds on.
+func queueBase(out, pending []byte) []byte {
+	if pending != nil {
+		return pending
+	}
+
+	return out
 }
 
 // isNotFound reports a missing path. Every transport maps absence to
@@ -266,72 +265,6 @@ func readPendingRegistry(ctx context.Context, sess *watchsession.Session) ([]byt
 // failures whose text contains "not found" and silently drop a queued IN.BIN.
 func isNotFound(err error) bool {
 	return errors.Is(err, device.ErrNotFound)
-}
-
-// PendingRegistryAction lists what IN.BIN will change when the watch is unplugged.
-type PendingRegistryAction struct{}
-
-// Run compares the current and pending registries.
-func (PendingRegistryAction) Run(ctx context.Context, sess *watchsession.Session) ([]AppChange, error) {
-	pending, err := sess.ReadFile(ctx, PathAppsIn)
-	if err != nil {
-		if isNotFound(err) {
-			return []AppChange{}, nil
-		}
-
-		return nil, err
-	}
-
-	out, err := sess.ReadThrough(ctx, PathAppsConfig, true)
-	if err != nil {
-		return nil, err
-	}
-
-	cur, err := ParseAppsConfig(out)
-	if err != nil {
-		return nil, err
-	}
-
-	if req, ok := parseRequestLayout(pending); ok {
-		return requestChanges(cur, req), nil
-	}
-
-	next, err := ParseAppsConfig(pending)
-	if err != nil {
-		return nil, err
-	}
-
-	key := func(a App) string { return a.ID + "/" + a.TypeName }
-
-	was := map[string]App{}
-	for _, a := range cur {
-		was[key(a)] = a
-	}
-
-	changes := []AppChange{}
-
-	for _, a := range next {
-		if w, ok := was[key(a)]; ok && w.Hidden != a.Hidden {
-			changes = append(changes, AppChange{ID: a.ID, Name: a.Name, TypeName: a.TypeName, Hidden: a.Hidden})
-		}
-	}
-
-	return changes, nil
-}
-
-// requestChanges lists the visibility changes of a request-layout IN.BIN.
-func requestChanges(cur []App, req []requestEntry) []AppChange {
-	changes := []AppChange{}
-
-	for _, r := range req {
-		for _, a := range cur {
-			if a.ID == r.id && a.Type == r.kind && a.Hidden != r.disabled {
-				changes = append(changes, AppChange{ID: a.ID, Name: a.Name, TypeName: a.TypeName, Hidden: r.disabled})
-			}
-		}
-	}
-
-	return changes
 }
 
 // ReadRegistryAction reads the current installed application registry.

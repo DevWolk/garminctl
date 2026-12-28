@@ -28,6 +28,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/apps/install", httpx.Admit(h.Manager.Gate(), h.appsInstall))
 	mux.HandleFunc("DELETE /api/apps/{ref}", httpx.Admit(h.Manager.Gate(), h.appRemove))
 	mux.HandleFunc("PUT /api/apps/{ref}/hidden", httpx.Admit(h.Manager.Gate(), h.appHidden))
+	mux.HandleFunc("PUT /api/apps/arrangement", httpx.Admit(h.Manager.Gate(), h.appArrangement))
 	mux.HandleFunc("GET /api/apps/pending", h.appPending)
 	mux.HandleFunc("DELETE /api/apps/pending", httpx.Admit(h.Manager.Gate(), h.appPendingCancel))
 }
@@ -66,6 +67,23 @@ func (h *Handler) appHidden(w http.ResponseWriter, r *http.Request) {
 		}
 
 		return map[string]any{"hidden": in.Hidden, "backup": backup, noteKey: "Applied when the USB session ends; unplug the watch."}, nil
+	})
+}
+
+func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Kind        string   `json:"kind"`
+		Order       []string `json:"order"`
+		Favourite   []string `json:"favourite"`
+		Unfavourite []string `json:"unfavourite"`
+	}
+
+	if !httpx.DecodeBody(w, r, &in) {
+		return
+	}
+
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		return h.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
 	})
 }
 

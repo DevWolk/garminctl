@@ -18,6 +18,12 @@ var appTypeNames = map[int]string{
 	8: "activity",
 }
 
+// Flags of an app entry.
+const (
+	fieldHidden    = 4
+	fieldFavourite = 9
+)
+
 // ParseAppsConfig decodes OUT.BIN.
 // Layout: root.3 -> config.2 -> list{1: id, 2: count, repeated 3: App}.
 func ParseAppsConfig(b []byte) ([]App, error) {
@@ -124,7 +130,7 @@ func (a *App) setField(f pbField) error {
 		return setInt(&a.Type, f.varint)
 	case 3:
 		a.Name = string(f.data)
-	case 4:
+	case fieldHidden:
 		a.Hidden = f.varint != 0
 	case 5:
 		return setInt(&a.Version, f.varint)
@@ -134,6 +140,8 @@ func (a *App) setField(f pbField) error {
 		return setInt(&a.Size, f.varint)
 	case 8:
 		return setInt(&a.NativeID, f.varint)
+	case fieldFavourite:
+		a.Favourite = f.varint != 0
 	}
 
 	return nil

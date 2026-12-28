@@ -1,6 +1,9 @@
 package apps
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -123,8 +126,111 @@ func TestArrangeRegistryLayoutReordersOneKind(t *testing.T) { //nolint:parallelt
 		t.Fatalf("activities=%v", got)
 	}
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "waiting for the unplug") || d.writes != 1 {
-		t.Fatalf("second arrangement over a pending IN.BIN: %v, writes=%d", err, d.writes)
+	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Layout: LayoutRequest, Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "cannot be added") || d.writes != 1 {
+		t.Fatalf("request layout over a pending IN.BIN: %v, writes=%d", err, d.writes)
+	}
+}
+
+// TestChangesOfOneUnplugAddUp queues an order, a hidden entry and favourites
+// one after the other and wants all of them in the last IN.BIN.
+func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
+	registryCache(t)
+
+	d, out, _ := registryFixture(t)
+	sess := watchsession.New(d)
+
+	arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{"Bike"}, Favourite: []string{fixtureYoga, fixtureWalk}})
+
+	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err != nil {
+		t.Fatal(err)
+	}
+
+	arrangeIn(t, sess, Arrangement{Kind: "glance", Order: []string{"Stress"}})
+
+	res, in := arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{fixtureYoga}, Unfavourite: []string{fixtureYoga}})
+	if !slices.Equal(res.Favourite, []string{fixtureWalk}) || !slices.Equal(res.Order[:3], []string{fixtureYoga, "Bike", fixtureWalk}) {
+		t.Fatalf("result=%+v", res)
+	}
+
+	queued, err := os.ReadFile(filepath.Join(filepath.Dir(res.Backup), "IN.BIN"))
+	if err != nil || slices.Equal(queued, in) {
+		t.Fatalf("the backup must hold the earlier IN.BIN: %v", err)
+	}
+
+	want := registryFixtureApps()
+	for i := range want {
+		if want[i].name == fixtureWalk {
+			want[i].hidden, want[i].favourite = true, true
+		}
+	}
+
+	moveFirst(want, 8, "Bike")
+	moveFirst(want, 8, fixtureYoga)
+	moveFirst(want, 2, "Stress")
+
+	if string(in) != string(encodeRegistryFixture(t, want)) {
+		t.Fatalf("IN.BIN = %+v", parseFixture(t, in))
+	}
+
+	changes, err := (PendingRegistryAction{}).Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after := parseFixture(t, in)
+	wantChanges := &PendingChanges{
+		Entries: []AppChange{{ID: "c0ffee15-600d-5403-0000-000000000000", Name: fixtureWalk, TypeName: kindActivity, Hidden: new(true), Favourite: new(true)}},
+		Order:   []KindOrder{{TypeName: "glance", Apps: orderApps(after, "glance")}, {TypeName: kindActivity, Apps: orderApps(after, kindActivity)}},
+	}
+	if !reflect.DeepEqual(changes, wantChanges) {
+		t.Fatalf("pending = %+v\nwant %+v", changes, wantChanges)
+	}
+
+	if now, err := sess.ReadFile(t.Context(), PathAppsConfig); err != nil || string(now) != string(out) {
+		t.Fatalf("OUT.BIN changed: %v", err)
+	}
+}
+
+// moveFirst puts the named entry before the others of its kind.
+func moveFirst(apps []registryFixtureApp, kind uint64, name string) {
+	first := slices.IndexFunc(apps, func(a registryFixtureApp) bool { return a.kind == kind })
+	at := slices.IndexFunc(apps, func(a registryFixtureApp) bool { return a.kind == kind && a.name == name })
+	moved := apps[at]
+	copy(apps[first+1:at+1], apps[first:at])
+	apps[first] = moved
+}
+
+func orderApps(apps []App, kind string) []OrderApp {
+	var out []OrderApp
+
+	for _, a := range apps {
+		if a.TypeName == kind {
+			out = append(out, OrderApp{ID: a.ID, Name: a.Name})
+		}
+	}
+
+	return out
+}
+
+func TestArrangeRefusesAnEntryWithoutAFavouriteField(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
+	registryCache(t)
+
+	d, out, _ := registryFixture(t)
+
+	short, err := rewriteApps(out, func(_ App, f []pbField) ([]pbField, error) {
+		return slices.DeleteFunc(f, func(x pbField) bool { return x.num == fieldFavourite }), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.Device.Write(t.Context(), PathAppsConfig, short); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (ArrangeAction{}).Run(t.Context(), watchsession.New(d), Arrangement{Kind: kindActivity, Favourite: []string{fixtureWalk}})
+	if err == nil || !strings.Contains(err.Error(), "no favourite field") || d.writes != 0 {
+		t.Fatalf("error=%v writes=%d", err, d.writes)
 	}
 }
 
@@ -151,12 +257,17 @@ func TestArrangeRequestLayoutListsEveryEntry(t *testing.T) { //nolint:parallelte
 	}
 
 	changes, err := (PendingRegistryAction{}).Run(t.Context(), sess)
-	if err != nil || len(changes) != 0 {
-		t.Fatalf("pending=%v %v", changes, err)
+	if err != nil || len(changes.Entries) != 1 || changes.Entries[0].Name != fixtureWalk || !*changes.Entries[0].Favourite || changes.Entries[0].Hidden != nil ||
+		len(changes.Order) != 1 || changes.Order[0].Apps[0].Name != fixtureYoga {
+		t.Fatalf("pending=%+v %v", changes, err)
 	}
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), "app arrangement") {
+	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), "request-layout arrangement") {
 		t.Fatalf("visibility over a request-layout IN.BIN: %v", err)
+	}
+
+	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "request-layout arrangement") {
+		t.Fatalf("registry layout over a request-layout IN.BIN: %v", err)
 	}
 }
 
@@ -171,7 +282,6 @@ func TestArrangeRefusals(t *testing.T) { //nolint:paralleltest // registryCache 
 		want string
 	}{
 		{Arrangement{Layout: "xml", Kind: kindActivity, Order: []string{fixtureWalk}}, "layout is"},
-		{Arrangement{Kind: kindActivity, Favourite: []string{fixtureWalk}}, "no known favourite field"},
 		{Arrangement{Kind: kindActivity}, "name entries"},
 		{Arrangement{Kind: "watchface2", Order: []string{fixtureWalk}}, `no "watchface2" entries`},
 		{Arrangement{Kind: kindActivity, Order: []string{fixtureTreadmill}}, "matches several"},

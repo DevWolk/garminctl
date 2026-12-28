@@ -3,6 +3,7 @@ package contracts
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -29,7 +30,7 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 		{name: "settings", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/settings", status: http.StatusOK, hash: "be92e32f1c1f74c0602f277dbc71383d464644d328ae819d618c470445fb7b56"},
 		{name: "apps schema", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/schema", status: http.StatusOK, hash: "19164b4a8b236683d0f71b1c4e4ac32f655a4be8b68a83393ace1af9e7505370"},
 		{name: "set", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Mode":"Night"}}`, status: http.StatusOK, hash: "07a67de89ebe386fe278b51b606aee899c78ad9756c76d476477893a5de939b8"},
-		{name: "pending", method: http.MethodGet, path: "/api/apps/pending", status: http.StatusOK, hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
+		{name: "pending", method: http.MethodGet, path: "/api/apps/pending", status: http.StatusOK, hash: "810c583659cda67630af94024742e19dbbeb16b6b866ec01563f8862231e56f4"},
 		{name: "missing app", method: http.MethodGet, path: "/api/apps/missing/settings", status: http.StatusInternalServerError, hash: "2ab5a48351d9bfb3f6a58f40d95e77b9457056fe1c194023fe56a0597c38992c"},
 		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusInternalServerError, hash: "71c5d8cf62eb22801a92d9c54b5b9a49f3f5efb3f7086e75ff265f3e33bbc9a6"},
 		{name: "remove", method: http.MethodDelete, path: "/api/apps/" + testdump.AppRef, status: http.StatusOK, hash: "638ef5b9be4d10043c4ba7412c318c701bb22ceeebbd2c2bb42e965ae08aa419"},
@@ -41,4 +42,34 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 			checkHTTPContract(t, ts, test.method, test.path, test.body, test.status, test.hash)
 		})
 	}
+}
+
+// TestAppsArrangeHTTPAddsUp queues an order with a favourite, then hides
+// another entry; the replies name a timestamped backup, so the queue is checked.
+func TestAppsArrangeHTTPAddsUp(t *testing.T) { //nolint:paralleltest // isolates process cache environment
+	testdump.AppEnvironment(t)
+	ts := newAppsContractServer(t)
+
+	for _, change := range []struct{ path, body string }{
+		{"/api/apps/arrangement", `{"kind":"glance","order":["Stress"],"favourite":["Weather"]}`},
+		{"/api/apps/glance:Calendar/hidden", `{"hidden":true}`},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, ts.URL+change.path, strings.NewReader(change.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		response, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = response.Body.Close()
+
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("PUT %s: status %d", change.path, response.StatusCode)
+		}
+	}
+
+	checkHTTPContract(t, ts, http.MethodGet, "/api/apps/pending", "", http.StatusOK, "4c33390231b59ef67fe11d0bbb2e4da6ed79d3c11bd3396c520894ddbca467d7")
 }
