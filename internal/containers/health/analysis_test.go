@@ -322,7 +322,7 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 		t.Fatalf("find = %v %v", got, missing)
 	}
 
-	h.Filter("strength_training", time.Time{}, time.Time{}, 0)
+	h.filter("strength_training", time.Time{}, time.Time{}, 0)
 
 	if len(h.Activities) != 1 {
 		t.Fatalf("filtered = %+v", h.Activities)

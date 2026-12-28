@@ -61,12 +61,10 @@ func (c *Command) analyzeHistory(ctx context.Context, a health.Analyst, args []s
 		return err
 	}
 
-	h, err := a.History(ctx, *connect, start)
+	h, err := a.History(ctx, health.HistoryQuery{Sport: *sport, From: start, To: end, Limit: *n, Connect: *connect})
 	if err != nil {
 		return err
 	}
-
-	h.Filter(*sport, start, end, *n)
 
 	if c.JSON {
 		return clix.PrintJSON(c.Out, h)
