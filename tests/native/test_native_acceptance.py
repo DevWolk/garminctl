@@ -116,7 +116,7 @@ class NativeAcceptanceTests(unittest.TestCase):
             work = Path(directory)
             stack.enter_context(mock.patch.dict(os.environ, NATIVE_RESULTS_DIR=str(work / 'evidence')))
             stack.enter_context(mock.patch.object(native_acceptance, 'Commands', side_effect=commands))
-            stack.enter_context(mock.patch.object(native_acceptance, 'missing_bus', return_value={}))
+            stack.enter_context(mock.patch.object(native_acceptance, 'session_bus_scenarios', return_value={}))
             stack.enter_context(mock.patch.object(native_acceptance.subprocess, 'Popen', side_effect=start))
             stack.enter_context(mock.patch.object(native_acceptance.urllib.request, 'urlopen', return_value=response))
             proxy = stack.enter_context(mock.patch.object(native_acceptance, 'fixture_proxy'))

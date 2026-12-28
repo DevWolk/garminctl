@@ -1,4 +1,4 @@
-FROM golang:1.27.4-bookworm AS go
+FROM golang:1.27.5-bookworm AS go
 FROM node:24-bookworm-slim AS node
 FROM ubuntu:24.04
 

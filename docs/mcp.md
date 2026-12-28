@@ -252,8 +252,8 @@ something always return their result.
 
 | Prompt | What it does |
 | --- | --- |
-| `change_watch_setting` | Find a setting, preview the change with `dryRun`, apply it and check it after you unplug. |
-| `build_workout` | Write the steps, find exercises, preview, create the workout and send it to the watch. |
+| `change_watch_setting` | Needs `request`, what to change. Find a setting, preview the change with `dryRun`, apply it and check it after you unplug. |
+| `build_workout` | Needs `description`, the workout in your words. Write the steps, find exercises, preview, create the workout and send it to the watch. |
 | `training_review` | Review the last weeks: volume, load and what to change. |
 | `readiness_check` | Decide how hard to train today from sleep, HRV, body battery and load. |
 | `activity_deep_dive` | One activity in depth: laps, heart rate, drift, climbs and similar sessions. |

@@ -66,7 +66,7 @@ func newV3WindowHost(service *App, dataDir string, assets http.Handler, services
 		Services:   services,
 		ShouldQuit: func() bool { return !service.beforeClose(context.Background()) },
 		// The production logger discards output, so a fatal host error (for
-		// example no session bus for the single-instance check) is reported here.
+		// example a session bus that refuses the single-instance name) is reported here.
 		ErrorHandler: func(err error) { slog.Error("desktop host error", "error", err) },
 		OnShutdown: func() {
 			if err := service.shutdown(); err != nil {
