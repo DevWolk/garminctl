@@ -166,10 +166,15 @@ switch ($request.action) {
     Focus-Control $dialog
     $inputBox = Find-Control '^File name' 'Edit'
     $value = $inputBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-    Focus-Control $inputBox
     [System.Windows.Forms.Clipboard]::SetText([string]$request.path)
-    [System.Windows.Forms.SendKeys]::SendWait('^a')
-    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    # The field does not always hold the path after one paste.
+    $deadline = (Get-Date).AddSeconds(5)
+    do {
+      Focus-Control $inputBox
+      [System.Windows.Forms.SendKeys]::SendWait('^a')
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 100
+    } while ($value.Current.Value -ne [string]$request.path -and (Get-Date) -lt $deadline)
     if ($value.Current.Value -ne [string]$request.path) { throw "Native Save filename differs: '$($value.Current.Value)'" }
     $response = @{ enteredPath = $value.Current.Value; saveButton = $true }
     [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
