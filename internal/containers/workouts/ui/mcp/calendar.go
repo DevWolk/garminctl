@@ -19,7 +19,15 @@ type (
 		ID int64 `json:"id" jsonschema:"workout id from workouts_list"`
 	}
 	workoutDoc struct {
-		Workout map[string]any `json:"workout" jsonschema:"the workout as Garmin Connect stores it"`
+		Workout workoutOut `json:"workout" jsonschema:"the workout; name, sport, description, poolLength and steps are the spec workout_update takes"`
+	}
+	workoutOut struct {
+		ID int64 `json:"id"`
+		workoutIn
+		EstimatedSec int      `json:"estimatedSec,omitempty"`
+		Provider     string   `json:"provider,omitempty" jsonschema:"who made a workout from Garmin's library"`
+		Updated      string   `json:"updated,omitempty" jsonschema:"YYYY-MM-DD"`
+		LeftOut      []string `json:"leftOut,omitempty" jsonschema:"what Garmin Connect stores and a spec cannot say; workout_update would drop it"`
 	}
 	updateIn struct {
 		ID   int64     `json:"id" jsonschema:"workout id from workouts_list"`
@@ -57,11 +65,17 @@ type (
 func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_get",
-		Description: "Read one Garmin Connect workout with all its steps, as Connect stores it. Works without a watch.",
+		Description: "Read one Garmin Connect workout with all its steps, in the form workout_update takes. leftOut names what that form cannot hold. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Read workout", true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in idIn) (workoutDoc, error) {
-		doc, err := t.Actions.Get.Run(ctx, in.ID)
-		return workoutDoc{Workout: doc}, err
+		w, err := t.Actions.Get.Run(ctx, in.ID)
+		if err != nil {
+			return workoutDoc{}, err
+		}
+
+		var out workoutDoc
+
+		return out, convert(w, &out.Workout)
 	}))
 	srv.Narrow("workout_get", "The workout is too large to read whole; read its steps in Garmin Connect.")
 

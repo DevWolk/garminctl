@@ -2,6 +2,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,18 +83,25 @@ type exercisesResult struct {
 	Truncated bool                `json:"truncated,omitempty" jsonschema:"true when matches remain after these; call again with offset raised by 100"`
 }
 
-// spec converts matching JSON fields without duplicating the field mapping.
+// spec converts the input to the core's recursive form.
 func (w workoutIn) spec() (workouts.WorkoutSpec, error) {
 	var out workouts.WorkoutSpec
 
-	b, err := json.Marshal(w)
+	return out, convert(w, &out)
+}
+
+// convert copies matching JSON fields without duplicating the field mapping. A
+// field the target lacks, such as a repeat group nested too deep, is an error.
+func convert(from, to any) error {
+	b, err := json.Marshal(from)
 	if err != nil {
-		return out, err
+		return err
 	}
 
-	err = json.Unmarshal(b, &out)
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
 
-	return out, err
+	return dec.Decode(to)
 }
 
 type wkIn struct {

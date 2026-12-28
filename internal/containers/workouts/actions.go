@@ -110,16 +110,12 @@ type ListAction struct{ client Account }
 
 // Run returns the newest workouts, 50 without a limit.
 func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) {
-	return listWorkouts(ctx, a.client, limit)
-}
-
-func listWorkouts(ctx context.Context, client Account, limit int) ([]CloudWorkout, error) {
 	if limit <= 0 {
 		limit = 50
 	}
 
 	var raw []map[string]any
-	if err := client.GetJSON(ctx, fmt.Sprintf("/workout-service/workouts?start=0&limit=%d&myWorkoutsOnly=true", limit), &raw); err != nil {
+	if err := a.client.GetJSON(ctx, fmt.Sprintf("/workout-service/workouts?start=0&limit=%d&myWorkoutsOnly=true", limit), &raw); err != nil {
 		return nil, err
 	}
 
@@ -226,18 +222,12 @@ type DeleteAction struct{ client Account }
 
 // Preview returns the workout Run would delete.
 func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, error) {
-	list, err := listWorkouts(ctx, a.client, 0)
+	raw, err := readWorkout(ctx, a.client, id)
 	if err != nil {
 		return nil, err
 	}
 
-	for i := range list {
-		if list[i].ID == id {
-			return &list[i], nil
-		}
-	}
-
-	return nil, fmt.Errorf("no workout %d in Garmin Connect; take an id from workouts_list", id)
+	return &CloudWorkout{ID: raw.ID, Name: raw.Name, Sport: raw.Sport.Key, Duration: int(math.Round(raw.Duration)), Updated: day(raw.Updated)}, nil
 }
 
 // Run deletes the workout. A copy on the watch stays until the watch syncs.
@@ -245,21 +235,17 @@ func (a DeleteAction) Run(ctx context.Context, id int64) error {
 	return a.client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
 }
 
-// GetAction reads one workout as Garmin Connect stores it.
+// GetAction reads one workout from Garmin Connect.
 type GetAction struct{ client Account }
 
-// Run returns Connect's JSON of the workout.
-func (a GetAction) Run(ctx context.Context, id int64) (map[string]any, error) {
-	var doc map[string]any
-	if err := a.client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &doc); err != nil {
+// Run returns the workout as a short record.
+func (a GetAction) Run(ctx context.Context, id int64) (*WorkoutRecord, error) {
+	raw, err := readWorkout(ctx, a.client, id)
+	if err != nil {
 		return nil, err
 	}
 
-	if doc == nil {
-		return nil, fmt.Errorf("no workout %d in Garmin Connect", id)
-	}
-
-	return doc, nil
+	return raw.record(), nil
 }
 
 // UpdateAction replaces a workout in Garmin Connect, keeping its id, so the

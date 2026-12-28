@@ -38,7 +38,7 @@ func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the p
 
 func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
-		"workout_get": "208cd60706ffed701e1569e7b7960eb9dc487238d8a064875db03bb358a24f88", workoutUpdateTool: "f306428ac70bb471fe1864a539bf40aab39b827bacb816da6b625bde90eaabf3", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
+		"workout_get": "58701581dd0a799fe256d3e1cc211217d6da9e55a8d650b9e366c585868e90a5", workoutUpdateTool: "f306428ac70bb471fe1864a539bf40aab39b827bacb816da6b625bde90eaabf3", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
 		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
 	})
 }
@@ -102,9 +102,11 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
 		name, tool, args, hash string
 	}{
-		{name: "get", tool: "workout_get", args: `{"id":42}`, hash: "11313254dc7a3dd2e37bd3ec9b37808d025a7d93ca7b8a74267e3c9fa4712b88"},
+		{name: "get", tool: "workout_get", args: `{"id":42}`, hash: "68c8849660e70d1e051cbfdf353f086c2d230ff3914742c48e94a3e1da49690c"},
 		{name: "update", tool: workoutUpdateTool, args: `{"id":42,"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "d8d321a2e8bc640d7dc53de8c81cea3fa211d322c8463e7188475619e8723d60"},
 		{name: "update walking", tool: workoutUpdateTool, args: `{"id":42,"spec":{"name":"Walk","sport":"walking","steps":[{"duration":"30m"}]}}`, hash: "40be7a7d45d303e85d6ab4b3302e770b55429bbc5ef51c162a731d07946b1d5b"},
+		{name: "delete preview", tool: "workout_delete", args: `{"id":42}`, hash: "5e1967c649763c41e6c9b3fb9d288814837df742ff55e6c321781582ee1dfadf"},
+		{name: "delete", tool: "workout_delete", args: `{"id":42,"confirm":true}`, hash: "a6e4735f2b32f5a228b283f1baf7ddc0e29477461629b5fa4e41dbc12f5875bf"},
 		{name: "month", tool: workoutCalendarTool, args: `{"month":"2000-01"}`, hash: "d86206b633bffe47b054e6e9130ea31316a2893a22c8f5b7854ff00b5168e340"},
 		{name: "week", tool: workoutCalendarTool, args: `{"week":"2000-01-05"}`, hash: "7a5de1d60796269e5804b5925ad743ee29091327cab78d13a13fb375b9492f35"},
 		{name: "month and week", tool: workoutCalendarTool, args: `{"month":"2000-01","week":"2000-01-05"}`, hash: "2fa2db76b92678cd45c7f55064cefccf40772e38a6478b67ed8357acc30d4322"},
