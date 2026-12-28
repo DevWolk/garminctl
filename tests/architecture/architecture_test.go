@@ -43,6 +43,35 @@ var architectureFeatureEdges = map[string][]string{
 	"workouts": {"connect"}, // returns the pulled workout file
 }
 
+// architectureAdapterCalls declares, by feature, what its adapters call beside
+// actions, leases and the helpers of their interface: a job that outlives one
+// lease, the wording or a view of a returned result, input parsing. A name that
+// ends in "." allows every method of the type. A use case does not belong here;
+// it is an action.
+var architectureAdapterCalls = map[string][]string{
+	"application": {"application.InstallationOutcome."}, // wording of a result
+	"apps":        {"ciqstore.Schema.Get"},              // one field of a returned schema
+	"connect": {
+		"connect.SyncCoordinator.", "connect.SyncJob.", // the sync job
+		"connect.Written",      // counts in a result
+		"gc.Client.",           // sign-in state and the raw requests of "cloud raw"
+		"lifecycle.Gate.Enter", // admits a sync that takes its own leases
+	},
+	"health": {
+		"health.ActivityCoordinator.", "health.Analyst.", // decoding and analysis over several leases
+		"health.ActivityHistory.Filter", "health.DailyHealth.Lacks", // views of a result
+		"health.DayRange", "health.FormatDuration", "health.SportName", // input and wording
+		"paths.Cache", // where an exported file goes
+	},
+	"settings": {"settings.ParseChangeSpec"}, // input
+	"store":    {"watchsession.Session.DeviceXML"},
+	"watch": {
+		"watchsession.Session.", "watchsession.Diagnostics.", "device.MTPObject.IsDir", // the files of the watch are this feature
+		"paths.Cache", // where a backup goes
+	},
+	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"}, // wording and counts of a result
+}
+
 // architectureOwner lists constructors of process-wide owners and the exact
 // packages, beside the defining one, that may call them. Any other caller would
 // create a second owner of the watch, its jobs or the account store.
@@ -141,8 +170,28 @@ func TestArchitecture(t *testing.T) {
 	patterns := []string{"./cmd/...", "./internal/...", "./tools/..."}
 
 	active := architectureView{name: "active", tags: architectureBuildTags}
+
+	unused := map[string]bool{}
+	for feature, calls := range architectureAdapterCalls {
+		for _, call := range calls {
+			unused[feature+" "+call] = true
+		}
+	}
+
 	for _, pkg := range loadArchitecture(ctx, t, active, packages.LoadSyntax, patterns...) {
 		checkArchitecturePackage(t, pkg, true)
+
+		if architectureFeatureUI(pkg.PkgPath) {
+			for _, object := range pkg.TypesInfo.Uses {
+				if fn, ok := object.(*types.Func); ok {
+					delete(unused, architectureFeature(pkg.PkgPath)+" "+architectureDeclaredCall(pkg.PkgPath, fn))
+				}
+			}
+		}
+	}
+
+	for call := range unused {
+		t.Errorf("architectureAdapterCalls declares %s, which no adapter calls", call)
 	}
 
 	t.Run("tests", func(t *testing.T) {
@@ -188,6 +237,7 @@ func checkArchitecturePackage(t *testing.T, pkg *packages.Package, typed bool) {
 
 	if typed {
 		violations = append(violations, architectureTypedViolations(pkg.PkgPath, pkg.TypesInfo, pkg.Fset)...)
+		violations = append(violations, architectureRouteViolations(pkg.Syntax, pkg.TypesInfo, pkg.Fset)...)
 	}
 
 	sort.Strings(violations)
@@ -473,6 +523,78 @@ func architectureOwnerViolation(caller, pkg, name string) string {
 	return ""
 }
 
+// architectureAdapterCallViolation reports a function or method an adapter may
+// not call, so that a use case cannot hide in one interface.
+func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
+	target := fn.Pkg().Path()
+	if target == adapter || !strings.HasPrefix(target, architectureModule+"/") {
+		return ""
+	}
+
+	receiver := architectureReceiver(fn)
+
+	switch {
+	case architectureFeature(target) != "" && strings.HasSuffix(receiver, "Action"):
+		return ""
+	case architectureFeature(target) != "" && receiver == "" && strings.HasPrefix(fn.Name(), "New") && strings.HasSuffix(fn.Name(), "Action"):
+		return ""
+	case architectureInfrastructure(target) && architectureTransport(target):
+		return "" // httpx, mcpx and clix
+	case architectureInternal(target) == "ship/watchsession" && (receiver == "Manager" || receiver == "Lease"):
+		return ""
+	case architectureDeclaredCall(adapter, fn) != "":
+		return ""
+	}
+
+	return fmt.Sprintf("an adapter calls %s; it leaves the work to an action, or declares the call in architectureAdapterCalls", architectureCallName(fn))
+}
+
+// architectureDeclaredCall returns the declaration that lets the adapter call
+// fn, or "".
+func architectureDeclaredCall(adapter string, fn *types.Func) string {
+	if fn.Pkg() == nil {
+		return ""
+	}
+
+	name := architectureCallName(fn)
+
+	for _, call := range architectureAdapterCalls[architectureFeature(adapter)] {
+		if call == name || strings.HasSuffix(call, ".") && strings.HasPrefix(name, call) {
+			return call
+		}
+	}
+
+	return ""
+}
+
+func architectureCallName(fn *types.Func) string {
+	name := path.Base(fn.Pkg().Path()) + "."
+	if receiver := architectureReceiver(fn); receiver != "" {
+		name += receiver + "."
+	}
+
+	return name + fn.Name()
+}
+
+// architectureReceiver returns the name of the type fn is a method of, or "".
+func architectureReceiver(fn *types.Func) string {
+	receiver := fn.Signature().Recv()
+	if receiver == nil {
+		return ""
+	}
+
+	typ := receiver.Type()
+	if pointer, ok := typ.(*types.Pointer); ok {
+		typ = pointer.Elem()
+	}
+
+	if named, ok := typ.(*types.Named); ok {
+		return named.Obj().Name()
+	}
+
+	return ""
+}
+
 func architectureTypedViolations(owner string, info *types.Info, positions *token.FileSet) []string {
 	var violations []string
 
@@ -484,6 +606,12 @@ func architectureTypedViolations(owner string, info *types.Info, positions *toke
 
 		if reason := architectureOwnerViolation(owner, pkg.Path(), object.Name()); reason != "" {
 			violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
+		}
+
+		if fn, ok := object.(*types.Func); ok && architectureFeatureUI(owner) {
+			if reason := architectureAdapterCallViolation(owner, fn); reason != "" {
+				violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
+			}
 		}
 
 		if architectureCore(owner) && pkg.Path() == "net/http" && architectureHTTPRole(object.Name()) {

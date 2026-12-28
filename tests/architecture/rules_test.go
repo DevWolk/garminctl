@@ -151,7 +151,8 @@ func TestArchitectureTypedRules(t *testing.T) {
 
 	imports := architectureFixtureImporter{}
 	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "net/http",
-		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC) {
+		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
+		architectureSettings, architectureModule+"/internal/ship/httpx") {
 		imports[pkg.PkgPath] = pkg.Types
 	}
 
@@ -181,6 +182,18 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "app CLI cannot build process runtime", owner: architectureModule + "/internal/app/cli", code: `import rt "github.com/DevWolk/garminctl/internal/app/process"; var factory = rt.New`, forbidden: true},
 		{name: "app wiring cannot build watch manager", owner: architectureModule + "/internal/app", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; var _ = ws.NewManagerWithGate`, forbidden: true},
 		{name: "app wiring cannot build sync coordinator", owner: architectureModule + "/internal/app", code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`, forbidden: true},
+		{name: "adapter runs an action", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x() { _, _ = s.NewListSnapshotsAction(nil).Run() }`},
+		{name: "adapter calls a function of its core", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x() { _, _ = s.BuildChangeFile(nil, 0, 0, s.Snapshot{}.Created) }`, forbidden: true},
+		{name: "adapter holds a function of its core", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.Resolve`, forbidden: true},
+		{name: "adapter hides the package name", owner: architectureSettings + "/ui/http", code: `import . "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = Resolve`, forbidden: true},
+		{name: "adapter calls a store", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x(store *s.SnapshotStore) { _ = store.AddPlan(s.AppliedPlan{}) }`, forbidden: true},
+		{name: "adapter parses its input", owner: architectureSettings + "/ui/cli", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.ParseChangeSpec`},
+		{name: "adapter uses the helper of its interface", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/httpx"; var _ = httpx.WriteJSON`},
+		{name: "adapter passes a lease's session on", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(l *ws.Lease) *ws.Session { return l.Session() }`},
+		{name: "adapter reads a watch file itself", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
+		{name: "the watch feature reads files", owner: architectureModule + "/internal/containers/watch/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`},
+		{name: "adapter calls Connect itself", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/gc"; func x(c *gc.Client) { _ = c.LoggedIn() }`, forbidden: true},
+		{name: "the core shares functions", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.Resolve`},
 		{name: "process runtime builds sync coordinator", owner: architectureProcess, code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -191,7 +204,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 				owner = architectureSettings
 			}
 
-			info, positions := architectureTypeFixture(t, owner, tt.code, imports)
+			_, info, positions := architectureTypeFixture(t, owner, tt.code, imports)
 
 			violations := architectureTypedViolations(owner, info, positions)
 			if (len(violations) > 0) != tt.forbidden {
@@ -201,7 +214,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	}
 }
 
-func architectureTypeFixture(t *testing.T, owner, code string, imports types.Importer) (*types.Info, *token.FileSet) {
+func architectureTypeFixture(t *testing.T, owner, code string, imports types.Importer) (*ast.File, *types.Info, *token.FileSet) {
 	t.Helper()
 
 	positions := token.NewFileSet()
@@ -211,12 +224,12 @@ func architectureTypeFixture(t *testing.T, owner, code string, imports types.Imp
 		t.Fatal(err)
 	}
 
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
 
 	config := &types.Config{Importer: imports}
 	if _, err := config.Check(owner, positions, []*ast.File{file}, info); err != nil {
 		t.Fatal(err)
 	}
 
-	return info, positions
+	return file, info, positions
 }
