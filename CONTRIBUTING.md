@@ -5,7 +5,7 @@ The [Make targets](.make/) and [CI workflows](.github/workflows/) define the
 build and validation commands.
 
 Read [how garminctl works](docs/architecture.md) first: it explains the code
-layout, the import rules that the tests enforce, and the reasons for them.
+layout, the rules that the tests enforce, and the reasons for them.
 
 ## Development setup
 
