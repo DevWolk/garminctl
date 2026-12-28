@@ -13,19 +13,15 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// InstallPRGAction stages a binary using the current Session's feature cache.
-type InstallPRGAction struct{ cache *SchemaCache }
-
-// NewInstallPRGAction borrows the same cache as settings/schema Actions.
-func NewInstallPRGAction(cache *SchemaCache) *InstallPRGAction {
-	return &InstallPRGAction{cache: cache}
+// InstallPRGAction stages a binary.
+type InstallPRGAction struct {
+	cacheFor func(*watchsession.Session) *SchemaCache
 }
 
 // RemoveAction removes an app's files without editing the registry image.
-type RemoveAction struct{ cache *SchemaCache }
-
-// NewRemoveAction borrows the current Session's shared feature cache.
-func NewRemoveAction(cache *SchemaCache) *RemoveAction { return &RemoveAction{cache: cache} }
+type RemoveAction struct {
+	cacheFor func(*watchsession.Session) *SchemaCache
+}
 
 // WriteFileAction delivers a named app binary or store queue message.
 type WriteFileAction struct{}
@@ -40,7 +36,7 @@ type FilesAction struct{}
 
 // Run writes a Connect IQ binary to the app folder.
 // The watch registers it after the USB session ends.
-func (a *InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
+func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
 	if len(data) < 16 || data[0] != 0 || data[1] != 0 || data[2] != 0 {
 		return "", errors.New("this does not look like a Connect IQ .PRG file")
 	}
@@ -55,7 +51,7 @@ func (a *InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, 
 		return "", err
 	}
 
-	a.cache.Reset(sess.Invalidate(PathAppsConfig))
+	a.cacheFor(sess).Reset(sess.Invalidate(PathAppsConfig))
 
 	return p, nil
 }
@@ -91,7 +87,7 @@ func writeAppFile(ctx context.Context, sess *watchsession.Session, name string, 
 // watch drops the app from its registry when the USB session ends. ref is the
 // app's file id, name or store id; built-in apps and the Connect IQ Store app
 // are refused.
-func (a *RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref string) ([]string, error) {
+func (a RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref string) ([]string, error) {
 	app, err := a.Preview(ctx, sess, ref)
 	if err != nil {
 		return nil, err
@@ -113,14 +109,14 @@ func (a *RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref 
 		return removed, err
 	}
 
-	a.cache.Reset(sess.Invalidate(PathAppsConfig))
+	a.cacheFor(sess).Reset(sess.Invalidate(PathAppsConfig))
 
 	return removed, nil
 }
 
 // Preview finds the app Run would remove and applies the same refusals,
 // deleting nothing.
-func (a *RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
+func (a RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
 	apps, err := readRegistry(ctx, sess)
 	if err != nil {
 		return nil, err

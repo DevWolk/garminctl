@@ -170,6 +170,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 		cloud := cloudFor(sess)
 		return health.AccountAccess{Client: cloud.Client(), DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory()}
 	}
+	appActions := apps.New(runtime.AppSchemaCacheFor)
 	workoutActions := workouts.New(account, func(sess *watchsession.Session) workouts.Delivery { return workoutQueue{cloud: cloudFor(sess)} })
 	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
 		return connect.NewJobCloud(runtime.Manager(), epoch, account, config)
@@ -182,7 +183,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: workoutActions},
 			&musichttp.Handler{Manager: runtime.Manager()},
 			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()}, &watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
-			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
+			&appshttp.Handler{Manager: runtime.Manager(), Actions: appActions},
 			&storehttp.Handler{Manager: runtime.Manager(), Registry: storeRegistry},
 			&updateshttp.Handler{Manager: runtime.Manager(), Config: updateConfig, Registry: updateRegistry, InvalidateFor: invalidateFor},
 		},
@@ -193,7 +194,7 @@ func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, cli
 			&musicmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext},
 			&settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), BindContext: runtime.RequestContext},
 			&watchmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), AppCount: appCount, BindContext: runtime.RequestContext},
-			&appsmcp.Tools{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor, BindContext: runtime.RequestContext},
+			&appsmcp.Tools{Manager: runtime.Manager(), Actions: appActions, BindContext: runtime.RequestContext},
 			&storemcp.Tools{Manager: runtime.Manager(), Registry: storeRegistry, BindContext: runtime.RequestContext},
 			&updatesmcp.Tools{Manager: runtime.Manager(), Config: updateConfig, Registry: updateRegistry, InvalidateFor: invalidateFor, BindContext: runtime.RequestContext},
 		},

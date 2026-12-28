@@ -15,17 +15,16 @@ import (
 )
 
 // Commands uses supplied writers and leased Sessions without owning lifecycle.
-// CacheFor supplies the same current-epoch state used by the backend's adapters.
 type Commands struct {
-	Out      *clix.Printer
-	ErrOut   *clix.Printer
-	JSON     bool
-	CacheFor func(*watchsession.Session) *apps.SchemaCache
+	Out     *clix.Printer
+	ErrOut  *clix.Printer
+	JSON    bool
+	Actions apps.Actions
 }
 
 // List prints the installed registry.
 func (c *Commands) List(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	apps, err := (apps.ReadRegistryAction{}).Run(ctx, sess)
+	apps, err := c.Actions.Registry.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -59,7 +58,7 @@ func (c *Commands) setHidden(ctx context.Context, sess *watchsession.Session, cm
 		return clix.UsageErrorf("usage: %s APP", cmd)
 	}
 
-	backup, err := (apps.VisibilityAction{}).Run(ctx, sess, args[0], hidden)
+	backup, err := c.Actions.Visibility.Run(ctx, sess, args[0], hidden)
 	if err != nil {
 		return err
 	}
@@ -80,7 +79,7 @@ func (c *Commands) Restore(ctx context.Context, sess *watchsession.Session, args
 		return err
 	}
 
-	if err := (apps.RestoreRegistryAction{}).Run(ctx, sess, args[0], b); err != nil {
+	if err := c.Actions.Restore.Run(ctx, sess, args[0], b); err != nil {
 		return err
 	}
 
@@ -129,7 +128,7 @@ func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, ar
 }
 
 func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a apps.Arrangement) error {
-	res, err := (apps.ArrangeAction{}).Run(ctx, sess, a)
+	res, err := c.Actions.Arrange.Run(ctx, sess, a)
 	if err != nil {
 		return err
 	}
@@ -150,7 +149,7 @@ func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a ap
 
 // Pending prints queued registry changes.
 func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	ch, err := (apps.PendingRegistryAction{}).Run(ctx, sess)
+	ch, err := c.Actions.Pending.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -176,7 +175,7 @@ func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: app-rm APP")
 	}
 
-	removed, err := apps.NewRemoveAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	removed, err := c.Actions.Remove.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}
@@ -200,7 +199,7 @@ func (c *Commands) Settings(ctx context.Context, sess *watchsession.Session, arg
 		return clix.UsageErrorf("usage: app-settings APP | app-settings set APP key=value [...]")
 	}
 
-	as, err := apps.NewReadSettingsAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	as, err := c.Actions.ReadSettings.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}
@@ -251,7 +250,7 @@ func (c *Commands) setSettings(ctx context.Context, sess *watchsession.Session, 
 		return clix.UsageErrorf("usage: app-settings set APP key=value [...]")
 	}
 
-	as, err := apps.NewApplySettingsAction(c.CacheFor(sess)).Run(ctx, sess, app, updates)
+	as, err := c.Actions.ApplySettings.Run(ctx, sess, app, updates)
 	if err != nil {
 		return err
 	}
@@ -283,7 +282,7 @@ func (c *Commands) Schema(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: app-schema APP [KEY]")
 	}
 
-	sc, err := apps.NewSchemaAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	sc, err := c.Actions.Schema.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}

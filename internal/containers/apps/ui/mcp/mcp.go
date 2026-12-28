@@ -13,10 +13,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Tools uses the backend's Manager and canonical current-epoch schema state.
+// Tools uses the backend's Manager.
 type Tools struct {
 	Manager     *watchsession.Manager
-	CacheFor    func(*watchsession.Session) *apps.SchemaCache
+	Actions     apps.Actions
 	BindContext func(context.Context) (context.Context, context.CancelFunc)
 }
 
@@ -79,7 +79,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List installed apps, watch faces, glances and activities, including visibility. Use a Connect IQ app's fileName with the app settings tools.",
 		Annotations: mcpx.ReadOnly("List watch apps", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (appsResult, error) {
-		apps, err := (apps.ReadRegistryAction{}).Run(ctx, lease.Session())
+		apps, err := t.Actions.Registry.Run(ctx, lease.Session())
 		return appsResult{Apps: apps}, err
 	}))
 
@@ -88,7 +88,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read Connect IQ app or watch face settings, including labels and types when available. Use watch_app_settings_schema for options.",
 		Annotations: mcpx.ReadOnly("Read app settings", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appIn) (*apps.AppSettings, error) {
-		return apps.NewReadSettingsAction(t.CacheFor(lease.Session())).Run(ctx, lease.Session(), in.App)
+		return t.Actions.ReadSettings.Run(ctx, lease.Session(), in.App)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -96,7 +96,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read an app's setting labels, options, ranges and read-only markers from the store. Pass key to return one setting.",
 		Annotations: mcpx.ReadOnly("App settings schema", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appSchemaIn) (*ciqstore.Schema, error) {
-		sc, err := apps.NewSchemaAction(t.CacheFor(lease.Session())).Run(ctx, lease.Session(), in.App)
+		sc, err := t.Actions.Schema.Run(ctx, lease.Session(), in.App)
 		if err != nil {
 			return nil, err
 		}
@@ -118,7 +118,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Save Connect IQ app or watch face settings directly to the watch. Validates against the store schema when available; option labels are accepted.",
 		Annotations: mcpx.Writes("Change app settings", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appSetIn) (*apps.AppSettings, error) {
-		return apps.NewApplySettingsAction(t.CacheFor(lease.Session())).Run(ctx, lease.Session(), in.App, in.Values)
+		return t.Actions.ApplySettings.Run(ctx, lease.Session(), in.App, in.Values)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -126,7 +126,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Queue visibility changes for a built-in or Connect IQ activity, glance or app. Applies on unplug. Includes a registry backup path when available.",
 		Annotations: mcpx.Writes("Hide or show app", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in hideIn) (hiddenResult, error) {
-		backup, err := (apps.VisibilityAction{}).Run(ctx, lease.Session(), in.App, in.Hidden)
+		backup, err := t.Actions.Visibility.Run(ctx, lease.Session(), in.App, in.Hidden)
 		if err != nil {
 			return hiddenResult{}, err
 		}
@@ -139,9 +139,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Permanently delete an app, its settings and data. Without confirm it only names the app; with confirm=true it is removed. Unplug to finish removal. Built-in apps and the Connect IQ Store app are protected.",
 		Annotations: mcpx.Writes("Remove app", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in rmIn) (removedResult, error) {
-		action := apps.NewRemoveAction(t.CacheFor(lease.Session()))
 		if !in.Confirm {
-			app, err := action.Preview(ctx, lease.Session(), in.App)
+			app, err := t.Actions.Remove.Preview(ctx, lease.Session(), in.App)
 			if err != nil {
 				return removedResult{}, err
 			}
@@ -149,7 +148,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removedResult{Removed: []string{}, WouldRemove: app.Name, FileName: app.FileName, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		removed, err := action.Run(ctx, lease.Session(), in.App)
+		removed, err := t.Actions.Remove.Run(ctx, lease.Session(), in.App)
 		if err != nil {
 			return removedResult{}, err
 		}
@@ -172,7 +171,7 @@ func (t *Tools) registerInstall(srv *mcpx.Server) {
 			return installResult{}, err
 		}
 
-		p, err := apps.NewInstallPRGAction(t.CacheFor(lease.Session())).Run(ctx, lease.Session(), data)
+		p, err := t.Actions.Install.Run(ctx, lease.Session(), data)
 		if err != nil {
 			return installResult{}, err
 		}

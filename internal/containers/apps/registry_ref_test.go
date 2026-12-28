@@ -123,7 +123,7 @@ func TestRemoveFailsWhenSidecarStatFails(t *testing.T) {
 	dat := "GARMIN/Apps/DATA/" + testdump.AppRef + ".DAT"
 	sess := appTestSession(t, &statFailDevice{Device: base, path: dat})
 
-	removed, err := NewRemoveAction(new(SchemaCache)).Run(t.Context(), sess, testdump.AppRef)
+	removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef)
 	if !errors.Is(err, errSyntheticStat) {
 		t.Fatalf("stat failure ignored: removed=%v, %v", removed, err)
 	}

@@ -121,7 +121,7 @@ func TestAppHiddenRemovalDoesNotRetryFailures(t *testing.T) {
 			d := &hiddenAppDevice{unavailableAppFolder: &unavailableAppFolder{Device: base}, deleteErr: test.err}
 			sess := appTestSession(t, d)
 
-			removed, err := NewRemoveAction(new(SchemaCache)).Run(t.Context(), sess, testdump.AppRef)
+			removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef)
 			if len(removed) != test.files {
 				t.Fatalf("removed=%v want %d files", removed, test.files)
 			}
@@ -156,7 +156,7 @@ func TestAppFolderWithoutHiddenCapabilityContracts(t *testing.T) {
 		t.Fatalf("unsupported list error=%v", err)
 	}
 
-	if _, err := NewRemoveAction(new(SchemaCache)).Run(t.Context(), sess, testdump.AppRef); err == nil || err.Error() != "this watch does not expose its app folder over USB from here" {
+	if _, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef); err == nil || err.Error() != "this watch does not expose its app folder over USB from here" {
 		t.Fatalf("unsupported removal error=%v", err)
 	}
 }

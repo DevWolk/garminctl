@@ -94,19 +94,18 @@ func loadAppSchema(ctx context.Context, app *App, partNumber string) (*ciqstore.
 }
 
 // SchemaAction returns a store settings definition with the shared feature cache.
-type SchemaAction struct{ cache *SchemaCache }
-
-// NewSchemaAction borrows the current Session's schema cache.
-func NewSchemaAction(cache *SchemaCache) *SchemaAction { return &SchemaAction{cache: cache} }
+type SchemaAction struct {
+	cacheFor func(*watchsession.Session) *SchemaCache
+}
 
 // Run resolves an app and loads its schema.
-func (a *SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*ciqstore.Schema, error) {
+func (a SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*ciqstore.Schema, error) {
 	app, err := findApp(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	return a.cache.Load(ctx, sess, app)
+	return a.cacheFor(sess).Load(ctx, sess, app)
 }
 
 func decorate(ctx context.Context, sess *watchsession.Session, cache *SchemaCache, as *AppSettings) {

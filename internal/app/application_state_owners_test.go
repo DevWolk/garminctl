@@ -109,7 +109,7 @@ func TestApplicationBackupSelectsStateWrittenByItsOwners(t *testing.T) {
 	}
 
 	assertBackupSelectsNewState(t, application.StateAreaCache, paths.Cache(), func() error {
-		_, err := apps.NewApplySettingsAction(new(apps.SchemaCache)).Run(t.Context(), sess, testdump.AppRef, map[string]any{"Mode": "2"})
+		_, err := apps.New(func(*watchsession.Session) *apps.SchemaCache { return new(apps.SchemaCache) }).ApplySettings.Run(t.Context(), sess, testdump.AppRef, map[string]any{"Mode": "2"})
 		return err
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/apps"
 	appshttp "github.com/DevWolk/garminctl/internal/containers/apps/ui/http"
 	appsmcp "github.com/DevWolk/garminctl/internal/containers/apps/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
@@ -105,7 +106,7 @@ func WatchSource(root, deviceID string) string {
 
 func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {
 	account := gc.New(gc.DefaultStorePath())
-	workoutActions := WorkoutActions(runtime, account)
+	ready := newReadyActions(runtime, account)
 
 	return web.ServeRuntime(listener, runtime, autoSync, version, web.Features{
 		HTTP: []httpx.RouteRegistrar{
@@ -113,17 +114,17 @@ func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, sourc
 				return JobConnect(runtime, account, epoch)
 			}},
 			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account)},
-			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: workoutActions},
+			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: ready.workouts},
 			&musichttp.Handler{Manager: runtime.Manager()},
 			&navigationhttp.Handler{Manager: runtime.Manager()},
 			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore()},
 			&watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
-			&appshttp.Handler{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor},
+			&appshttp.Handler{Manager: runtime.Manager(), Actions: ready.apps},
 			&storehttp.Handler{Manager: runtime.Manager(), Registry: StoreRegistry},
 			&updateshttp.Handler{Manager: runtime.Manager(), Config: WatchUpdateConfig, Registry: UpdatesRegistry, InvalidateFor: updateInvalidator(runtime)},
 			&upkeephttp.Handler{Manager: runtime.Manager(), Satellite: SatelliteConfig, CacheDir: paths.Cache},
 		},
-		MCP:             mcpTools(runtime, account, workoutActions),
+		MCP:             mcpTools(runtime, account, ready),
 		MCPPolicy:       policy,
 		Source:          source,
 		WatchSummary:    WatchSummary,
@@ -150,11 +151,22 @@ func serveMCPTransport(ctx context.Context, open watchsession.Opener, version st
 	runtime := NewRuntime(ctx, open)
 	account := gc.New(gc.DefaultStorePath())
 
-	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account, WorkoutActions(runtime, account))...)
+	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account, newReadyActions(runtime, account))...)
 }
 
-func mcpTools(runtime *process.Runtime, account *gc.Client, workoutActions workouts.Actions) []mcpx.ToolRegistrar {
-	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, workoutActions), healthTools(runtime, account), connectTools(runtime, account)}
+// readyActions are the actions of the features that build them once for all
+// their adapters.
+type readyActions struct {
+	apps     apps.Actions
+	workouts workouts.Actions
+}
+
+func newReadyActions(runtime *process.Runtime, account *gc.Client) readyActions {
+	return readyActions{apps: apps.New(runtime.AppSchemaCacheFor), workouts: WorkoutActions(runtime, account)}
+}
+
+func mcpTools(runtime *process.Runtime, account *gc.Client, ready readyActions) []mcpx.ToolRegistrar {
+	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime, ready.apps), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime), workoutsTools(runtime, ready.workouts), healthTools(runtime, account), connectTools(runtime, account)}
 }
 
 func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
@@ -165,8 +177,8 @@ func watchTools(runtime *process.Runtime) *watchmcp.Tools {
 	return &watchmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), AppCount: WatchAppCount, BindContext: runtime.RequestContext}
 }
 
-func appsTools(runtime *process.Runtime) *appsmcp.Tools {
-	return &appsmcp.Tools{Manager: runtime.Manager(), CacheFor: runtime.AppSchemaCacheFor, BindContext: runtime.RequestContext}
+func appsTools(runtime *process.Runtime, actions apps.Actions) *appsmcp.Tools {
+	return &appsmcp.Tools{Manager: runtime.Manager(), Actions: actions, BindContext: runtime.RequestContext}
 }
 
 func storeTools(runtime *process.Runtime) *storemcp.Tools {
