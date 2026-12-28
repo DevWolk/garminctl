@@ -16,6 +16,7 @@ const (
 	fixtureYoga      = "Yoga"
 	fixtureWalk      = "Walk"
 	fixtureTreadmill = "Treadmill"
+	fixtureBike      = "Bike"
 )
 
 func names(apps []App, kind string) []string {
@@ -112,9 +113,9 @@ func TestArrangeRegistryLayoutReordersOneKind(t *testing.T) { //nolint:parallelt
 	sess := watchsession.New(d)
 	before := parseFixture(t, out)
 
-	res, in := arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{"Bike", fixtureYoga}})
+	res, in := arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{fixtureBike, fixtureYoga}})
 
-	want := []string{"Bike", fixtureYoga, fixtureWalk, "Run", fixtureTreadmill, fixtureTreadmill, "Fixture Routes"}
+	want := []string{fixtureBike, fixtureYoga, fixtureWalk, "Run", fixtureTreadmill, fixtureTreadmill, "Fixture Routes"}
 	if res.Layout != LayoutRegistry || !slices.Equal(res.Order, want) || res.Backup == "" || len(in) != len(out) {
 		t.Fatalf("result=%+v, %d bytes for %d", res, len(in), len(out))
 	}
@@ -139,7 +140,7 @@ func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // regist
 	d, out, _ := registryFixture(t)
 	sess := watchsession.New(d)
 
-	arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{"Bike"}, Favourite: []string{fixtureYoga, fixtureWalk}})
+	arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{fixtureBike}, Favourite: []string{fixtureYoga, fixtureWalk}})
 
 	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err != nil {
 		t.Fatal(err)
@@ -148,7 +149,7 @@ func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // regist
 	arrangeIn(t, sess, Arrangement{Kind: "glance", Order: []string{"Stress"}})
 
 	res, in := arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{fixtureYoga}, Unfavourite: []string{fixtureYoga}})
-	if !slices.Equal(res.Favourite, []string{fixtureWalk}) || !slices.Equal(res.Order[:3], []string{fixtureYoga, "Bike", fixtureWalk}) {
+	if !slices.Equal(res.Favourite, []string{fixtureWalk}) || !slices.Equal(res.Order[:3], []string{fixtureYoga, fixtureBike, fixtureWalk}) {
 		t.Fatalf("result=%+v", res)
 	}
 
@@ -164,7 +165,7 @@ func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // regist
 		}
 	}
 
-	moveFirst(want, 8, "Bike")
+	moveFirst(want, 8, fixtureBike)
 	moveFirst(want, 8, fixtureYoga)
 	moveFirst(want, 2, "Stress")
 
@@ -178,6 +179,7 @@ func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // regist
 	}
 
 	after := parseFixture(t, in)
+
 	wantChanges := &PendingChanges{
 		Entries: []AppChange{{ID: "c0ffee15-600d-5403-0000-000000000000", Name: fixtureWalk, TypeName: kindActivity, Hidden: new(true), Favourite: new(true)}},
 		Order:   []KindOrder{{TypeName: "glance", Apps: orderApps(after, "glance")}, {TypeName: kindActivity, Apps: orderApps(after, kindActivity)}},
@@ -255,19 +257,46 @@ func TestArrangeRequestLayoutListsEveryEntry(t *testing.T) { //nolint:parallelte
 	if activities[0] != fixtureYoga || activities[1] != fixtureWalk {
 		t.Fatalf("activities=%v", activities)
 	}
+}
+
+// TestARequestLayoutTakesNoMoreChanges keeps a pending request-layout IN.BIN
+// whole and lists what it will do.
+func TestARequestLayoutTakesNoMoreChanges(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
+	registryCache(t)
+
+	d, _, _ := registryFixture(t)
+	sess := watchsession.New(d)
+
+	_, in := arrangeIn(t, sess, Arrangement{Layout: LayoutRequest, Kind: kindActivity, Order: []string{fixtureYoga}, Favourite: []string{fixtureWalk}})
+
+	want := registryFixtureApps()
+	moveFirst(want, 8, fixtureYoga)
 
 	changes, err := (PendingRegistryAction{}).Run(t.Context(), sess)
-	if err != nil || len(changes.Entries) != 1 || changes.Entries[0].Name != fixtureWalk || !*changes.Entries[0].Favourite || changes.Entries[0].Hidden != nil ||
-		len(changes.Order) != 1 || changes.Order[0].Apps[0].Name != fixtureYoga {
-		t.Fatalf("pending=%+v %v", changes, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), "request-layout arrangement") {
-		t.Fatalf("visibility over a request-layout IN.BIN: %v", err)
+	wantChanges := &PendingChanges{
+		Entries: []AppChange{{ID: "c0ffee15-600d-5403-0000-000000000000", Name: fixtureWalk, TypeName: kindActivity, Favourite: new(true)}},
+		Order:   []KindOrder{{TypeName: kindActivity, Apps: orderApps(parseFixture(t, encodeRegistryFixture(t, want)), kindActivity)}},
+	}
+	if !reflect.DeepEqual(changes, wantChanges) {
+		t.Fatalf("pending = %+v\nwant %+v", changes, wantChanges)
 	}
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "request-layout arrangement") {
-		t.Fatalf("registry layout over a request-layout IN.BIN: %v", err)
+	const refusal = "request-layout arrangement"
+
+	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("visibility: %v", err)
+	}
+
+	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("registry layout: %v", err)
+	}
+
+	if now, err := sess.ReadFile(t.Context(), PathAppsIn); err != nil || string(now) != string(in) || d.writes != 1 {
+		t.Fatalf("IN.BIN changed: %v, %d writes", err, d.writes)
 	}
 }
 

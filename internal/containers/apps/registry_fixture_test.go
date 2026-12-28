@@ -63,7 +63,7 @@ func registryFixtureApps() []registryFixtureApp {
 		{id: "c0ffee15-600d-5402-0000-000000000000", kind: 8, name: fixtureTreadmill, hidden: true, nativeID: 75},
 		{id: "c0ffee15-600d-540f-0000-000000000000", kind: 8, name: "Yoga", nativeID: 79},
 		{id: registryFixtureRoutes, kind: 8, name: "Fixture Routes", version: 221, file: "ROUTE001", size: 32768},
-		{id: "c0ffee15-600d-5405-0000-000000000000", kind: 8, name: "Bike", nativeID: 14},
+		{id: "c0ffee15-600d-5405-0000-000000000000", kind: 8, name: fixtureBike, nativeID: 14},
 	}
 }
 
