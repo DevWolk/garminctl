@@ -21,13 +21,19 @@ type (
 	workoutDoc struct {
 		Workout workoutOut `json:"workout" jsonschema:"the workout; name, sport, description, poolLength and steps are the spec workout_update takes"`
 	}
+	// workoutOut leaves the steps without a schema of their own: it would
+	// repeat the one of workout_update.
 	workoutOut struct {
-		ID int64 `json:"id"`
-		workoutIn
-		EstimatedSec int      `json:"estimatedSec,omitempty"`
-		Provider     string   `json:"provider,omitempty" jsonschema:"who made a workout from Garmin's library"`
-		Updated      string   `json:"updated,omitempty" jsonschema:"YYYY-MM-DD"`
-		LeftOut      []string `json:"leftOut,omitempty" jsonschema:"what Garmin Connect stores and a spec cannot say; workout_update would drop it"`
+		ID           int64            `json:"id"`
+		Name         string           `json:"name"`
+		Sport        string           `json:"sport"`
+		Description  string           `json:"description,omitempty"`
+		PoolLength   string           `json:"poolLength,omitempty"`
+		Steps        []map[string]any `json:"steps" jsonschema:"steps and repeat groups with the fields of spec.steps in workout_update; metres, kilograms, paces to the second"`
+		EstimatedSec int              `json:"estimatedSec,omitempty"`
+		Provider     string           `json:"provider,omitempty" jsonschema:"who made a workout from Garmin's library"`
+		Updated      string           `json:"updated,omitempty" jsonschema:"YYYY-MM-DD"`
+		LeftOut      []string         `json:"leftOut,omitempty" jsonschema:"what Garmin Connect stores and a spec cannot say; workout_update would drop it"`
 	}
 	updateIn struct {
 		ID   int64     `json:"id" jsonschema:"workout id from workouts_list"`
@@ -81,7 +87,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_update",
-		Description: "Replace a Garmin Connect workout with a new spec, keeping its id, so its calendar entries stay. Check the spec with workout_preview first.",
+		Description: "Replace a Garmin Connect workout with a new spec, keeping its id, so its calendar entries stay. It drops what workout_get lists in leftOut. Check the spec with workout_preview first.",
 		Annotations: mcpx.Writes("Update workout", true, true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in updateIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()

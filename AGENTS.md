@@ -270,8 +270,9 @@ Module map:
   `tools/exercisecatalog`) that step exercises resolve against. Account and
   workout-only Delivery ports are supplied by callers. Connect owns PulledFile;
   workouts retains an alias. `record.go` turns Connect's JSON back into a
-  WorkoutSpec for `workout_get` and names what a spec cannot say. ui/cli owns list/create/send/rm/exercises output over
-  the entry point's scoped Session; ui/http owns five routes and ui/mcp 18
+  WorkoutSpec for `workout_get` and names what a spec cannot say. ui/cli owns
+  list/create/send output over the entry point's scoped Session, and rm and
+  exercises, which need none; ui/http owns five routes and ui/mcp 18
   typed tools and the `build_workout` prompt; only `workout_create` and
   `workout_send` need the watch, the Connect-only tools enter the gate through
   `mcpx.WithAccount` without a lease. App supplies a Connect-backed filtered queue port without a

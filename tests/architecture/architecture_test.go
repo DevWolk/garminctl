@@ -570,6 +570,9 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 	return fmt.Sprintf("an adapter calls %s; it leaves the work to an action, or declares the call in architectureAdapterCalls", architectureCallName(fn))
 }
 
+// architectureActions is the type that holds the ready actions of a core.
+const architectureActions = "Actions"
+
 // architectureActionViolations checks a core that hands its adapters ready
 // actions in a type named Actions: the type holds nothing else, and each action
 // is one use case with its dependencies hidden.
@@ -582,7 +585,7 @@ func architectureActionViolations(core *types.Package) []string {
 
 	for _, name := range core.Scope().Names() {
 		object, ok := core.Scope().Lookup(name).(*types.TypeName)
-		if !ok || !strings.HasSuffix(name, "Action") && name != "Actions" {
+		if !ok || !strings.HasSuffix(name, "Action") && name != architectureActions {
 			continue
 		}
 
@@ -604,9 +607,9 @@ func architectureActionFields(object *types.TypeName) []string {
 
 	for field := range structure.Fields() {
 		switch {
-		case object.Name() != "Actions" && field.Exported():
+		case object.Name() != architectureActions && field.Exported():
 			issues = append(issues, "shows its dependency "+field.Name())
-		case object.Name() == "Actions" && !strings.HasSuffix(field.Type().String(), "Action"):
+		case object.Name() == architectureActions && !strings.HasSuffix(field.Type().String(), "Action"):
 			issues = append(issues, "holds "+field.Name()+", which is not an action")
 		}
 	}
@@ -615,9 +618,15 @@ func architectureActionFields(object *types.TypeName) []string {
 }
 
 func architectureActionMethods(object *types.TypeName) []string {
+	methods := types.NewMethodSet(types.NewPointer(object.Type()))
+
 	var issues []string
 
-	for method := range types.NewMethodSet(types.NewPointer(object.Type())).Methods() {
+	if object.Name() != architectureActions && methods.Lookup(object.Pkg(), "Run") == nil {
+		issues = append(issues, "has no Run")
+	}
+
+	for method := range methods.Methods() {
 		if fn := method.Obj(); fn.Exported() && fn.Name() != "Run" && fn.Name() != "Preview" {
 			issues = append(issues, "has a second use case, "+fn.Name())
 		}
@@ -627,7 +636,7 @@ func architectureActionMethods(object *types.TypeName) []string {
 }
 
 func architectureHasActions(core *types.Package) bool {
-	_, ok := core.Scope().Lookup("Actions").(*types.TypeName)
+	_, ok := core.Scope().Lookup(architectureActions).(*types.TypeName)
 
 	return ok
 }

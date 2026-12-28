@@ -105,6 +105,65 @@ func TestGetReadsBackWhatCreateWrites(t *testing.T) {
 	}
 }
 
+// TestGetRoundsAndOrdersTargets reads values a spec writes differently: a pace
+// per mile, a speed with decimals, bounds in either order.
+func TestGetRoundsAndOrdersTargets(t *testing.T) {
+	t.Parallel()
+
+	target := func(key string, one, two float64) string {
+		return strings.Replace(connectStep(1, stepInterval, "distance", 1000, ""), `"targetType":null,"targetValueOne":null`,
+			fmt.Sprintf(`"targetType":{"workoutTargetTypeKey":%q},"targetValueOne":%g,"targetValueTwo":%g`, key, one, two), 1)
+	}
+
+	for _, test := range []struct{ sport, step, want string }{
+		{sportRunning, target("pace.zone", 3.7253, 3.8317), "pace 4:21-4:28"},
+		{sportSwimming, target("pace.zone", 0.8, 0.75), "pace 2:05-2:13"},
+		{"cycling", target("speed.zone", 8.3333, 7.7777), "speed 28-30"},
+		{"cycling", target("cadence", 95, 85), "cadence 85-95"},
+	} {
+		got := getRecord(t, connectWorkout(test.sport, "", test.step))
+		if got.Steps[0].Target != test.want || got.LeftOut != nil {
+			t.Errorf("%s: target %q, left out %q, want %q", test.sport, got.Steps[0].Target, got.LeftOut, test.want)
+		}
+	}
+}
+
+func TestGetReadsPoolsAndNotes(t *testing.T) {
+	t.Parallel()
+
+	for unit, want := range map[string]string{"meter": "20m", "yard": "20yd"} {
+		got := getRecord(t, connectWorkout("swimming", `"poolLength":20.0,"poolLengthUnit":{"unitKey":"`+unit+`"},`, connectStep(1, "rest", "fixed.rest", 20, `,"description":"Shake\n out "`)))
+
+		if step := got.Steps[0]; got.PoolLength != want || step.Name != "Shake out" || step.Duration != "0:20" || !slices.Equal(got.LeftOut, []string{"step 1: end fixed.rest"}) {
+			t.Errorf("record = %+v", got)
+		}
+	}
+}
+
+func TestGetNamesWhatAnUpdateWouldDrop(t *testing.T) {
+	t.Parallel()
+
+	target := `"targetType":null,"targetValueOne":null`
+	percent := `"targetType":{"workoutTargetTypeKey":"power.zone"},"targetValueTwo":95,"targetValueUnit":{"unitKey":"percent"},"targetValueOne":85`
+	untargeted := `"targetType":{"workoutTargetTypeKey":"no.target"},"targetValueTwo":2,"targetValueOne":1`
+
+	got := getRecord(t, strings.Replace(connectWorkout("cycling", "",
+		`{"type":"RepeatGroupDTO","stepOrder":1,"numberOfIterations":null,"skipLastRestStep":true,"endCondition":{"conditionTypeKey":"time"},"endConditionValue":600,"workoutSteps":[`+
+			strings.Replace(connectStep(2, stepInterval, "time", 60, ""), target, percent, 1)+`]}`,
+		strings.Replace(connectStep(3, stepInterval, "heart.rate", 150, `,"endConditionCompare":"gt","secondaryTargetType":{"workoutTargetTypeKey":"cadence"},"secondaryTargetValueOne":80,"secondaryTargetValueTwo":90`), target, untargeted, 1),
+	), `"subSportType":"GENERIC"`, `"subSportType":"INDOOR_CYCLING"`, 1))
+
+	wantSteps := []StepSpec{{Repeat: 1, Steps: []StepSpec{{Type: stepInterval, Duration: "1:00"}}}, {Type: stepInterval}}
+	wantLeft := []string{
+		"sub-sport INDOOR_CYCLING", "step 1: repeats until time 600", "step 1: skips the last rest", "step 2: target power.zone 85-95 percent",
+		"step 3: end heart.rate gt 150", "step 3: secondary target cadence 80-90",
+	}
+
+	if !reflect.DeepEqual(got.Steps, wantSteps) || !slices.Equal(got.LeftOut, wantLeft) {
+		t.Fatalf("steps %+v\nleft out %q\nwant %q", got.Steps, got.LeftOut, wantLeft)
+	}
+}
+
 func TestGetNamesWhatASpecCannotSay(t *testing.T) {
 	t.Parallel()
 
@@ -115,7 +174,7 @@ func TestGetNamesWhatASpecCannotSay(t *testing.T) {
 	))
 
 	want := []string{
-		"step 1: end fixed.rest 30", "step 1: stroke free", "step 1: equipment fins",
+		"step 1: end fixed.rest", "step 1: stroke free", "step 1: equipment fins",
 		"step 2: end heart.rate 150", "step 2: exercise category CARDIO",
 		"step 3: target power.zone 3", "step 3: secondary target cadence",
 	}

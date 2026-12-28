@@ -202,11 +202,8 @@ func (a SendAction) Run(ctx context.Context, sess *watchsession.Session, id int6
 
 // workoutName reads the name Garmin Connect stores for a workout.
 func (a SendAction) workoutName(ctx context.Context, id int64) (string, error) {
-	var w struct {
-		Name string `json:"workoutName"`
-	}
-
-	if err := a.client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &w); err != nil {
+	w, err := readWorkout(ctx, a.client, id)
+	if err != nil {
 		return "", err
 	}
 

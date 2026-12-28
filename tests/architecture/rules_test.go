@@ -229,7 +229,8 @@ func TestArchitectureActionRules(t *testing.T) {
 		{name: "no ready actions", code: `type XAction struct{ T int }; func (XAction) Start() {}`},
 		{name: "second use case", code: `type XAction struct{}; func (*XAction) Run() {}; func (*XAction) Remove() {}; type Actions struct{ X *XAction }`, forbidden: true},
 		{name: "visible dependency", code: `type XAction struct{ Store int }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
-		{name: "something else in Actions", code: `type XAction struct{}; type Store struct{}; type Actions struct{ X XAction; S Store }`, forbidden: true},
+		{name: "no Run", code: `type XAction struct{}; func (XAction) Preview() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "something else in Actions", code: `type XAction struct{}; func (XAction) Run() {}; type Store struct{}; type Actions struct{ X XAction; S Store }`, forbidden: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

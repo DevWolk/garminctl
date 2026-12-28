@@ -85,7 +85,7 @@ func (c *Command) Remove(ctx context.Context, args []string) error {
 
 	id, err := strconv.ParseInt(args[0], 10, 64)
 	if err != nil {
-		return err
+		return clix.UsageErrorf("ID is the number of a workout from the workouts list")
 	}
 
 	wk, err := c.Actions.Delete.Preview(ctx, id)

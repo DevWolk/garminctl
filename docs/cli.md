@@ -328,8 +328,7 @@ workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [W
 Connect workouts need [sign-in](#garmin-connect). `workouts create` also prints
 the exercises the workout's steps name.
 
-`workouts rm` works without a watch. A copy already on the watch stays there
-until the watch syncs.
+`workouts rm` works without a watch and does not remove a copy already on it.
 
 `workouts exercises` needs neither the watch nor Connect. It lists the
 exercises whose id or title holds every word, with the Garmin Connect lists
