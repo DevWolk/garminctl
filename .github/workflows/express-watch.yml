@@ -13,17 +13,24 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   watch:
     runs-on: ubuntu-latest
     env:
-      # Enables CI on generated PRs and the optional Copilot task.
-      # Without it, open the PR with GITHUB_TOKEN and skip Copilot.
+      # github.token may not open pull requests in this repository.
       WATCH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
 
     steps:
+      - name: Check the token
+        env:
+          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY" --silent; then
+            echo "::error::GitHub does not accept the EXPRESS_WATCH_TOKEN secret. CONTRIBUTING.md says which token it needs."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
@@ -38,12 +45,14 @@ jobs:
       - name: Open a pull request with the release
         if: steps.check.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           branch="express/$VERSION"
-          if git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
-            echo "A pull request branch for $VERSION already exists"
+          # A merged pull request does not count: Garmin may replace the installer of the same version.
+          proposed="$(gh pr list --head "$branch" --state all --json url,state,isCrossRepository --jq '.[] | select(.state != "MERGED" and (.isCrossRepository | not)) | .url')"
+          if [ -n "$proposed" ]; then
+            echo "$VERSION was already proposed: $proposed"
             exit 0
           fi
           git config user.name "github-actions[bot]"
@@ -51,7 +60,8 @@ jobs:
           git switch -c "$branch"
           git add docs/express-release.json
           git commit -m "Garmin Express $VERSION released"
-          git push -u origin "$branch"
+          # Without a pull request the branch is a leftover of an earlier run.
+          git push --force origin "$branch"
           gh pr create --base main --head "$branch" --title "Garmin Express $VERSION released" --body-file "$RUNNER_TEMP/notes.md"
 
       - name: Ask Copilot whether garminctl has to follow
