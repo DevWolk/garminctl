@@ -42,7 +42,7 @@ jobs:
             echo "tools are current"
             exit 0
           fi
-          branch="tools/update"
+          branch="gctest/tools"
           open="$(gh pr list --head "$branch" --state open --json url,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .url')"
           if [ -n "$open" ]; then
             echo "An update is already open: $open"
@@ -55,4 +55,4 @@ jobs:
           git commit -m "Bump the pinned tools"
           # Without an open pull request the branch is a leftover of an earlier run.
           git push --force origin "$branch"
-          gh pr create --base main --head "$branch" --title "Bump the pinned tools" --body "$(git diff HEAD~1 --stat; echo; echo 'golangci-lint and govulncheck from tools.mod, bumped by make tools-update.')"
+          gh pr create --base main --head "$branch" --title "gctest: Bump the pinned tools" --body "$(git diff HEAD~1 --stat; echo; echo 'golangci-lint and govulncheck from tools.mod, bumped by make tools-update.')"

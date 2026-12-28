@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
-          branch="express/$VERSION"
+          branch="gctest/express-$VERSION"
           # A merged pull request does not count: Garmin may replace the installer of the same version.
           proposed="$(gh pr list --head "$branch" --state all --json url,state,isCrossRepository --jq '.[] | select(.state != "MERGED" and (.isCrossRepository | not)) | .url')"
           if [ -n "$proposed" ]; then
@@ -62,7 +62,7 @@ jobs:
           git commit -m "Garmin Express $VERSION released"
           # Without a pull request the branch is a leftover of an earlier run.
           git push --force origin "$branch"
-          gh pr create --base main --head "$branch" --title "Garmin Express $VERSION released" --body-file "$RUNNER_TEMP/notes.md"
+          gh pr create --base main --head "$branch" --title "gctest: Garmin Express $VERSION released" --body-file "$RUNNER_TEMP/notes.md"
 
       - name: Ask Copilot whether garminctl has to follow
         if: >-
