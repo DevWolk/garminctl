@@ -314,6 +314,7 @@ Details of the `health` ranges:
 workouts                        List Garmin Connect workouts.
 workouts create FILE.json [-send] [-local]
 workouts send ID                Queue a Connect workout and fetch it to the watch.
+workouts rm ID                  Delete a workout from Garmin Connect.
 workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [WORDS]
                                 Find exercise ids for workout steps.
 ```
@@ -326,6 +327,9 @@ workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [W
 
 Connect workouts need [sign-in](#garmin-connect). `workouts create` also prints
 the exercises the workout's steps name.
+
+`workouts rm` works without a watch. A copy already on the watch stays there
+until the watch syncs.
 
 `workouts exercises` needs neither the watch nor Connect. It lists the
 exercises whose id or title holds every word, with the Garmin Connect lists

@@ -24,3 +24,10 @@ func (c *cli) workoutExercises(args []string) error {
 
 	return command.Exercises(args)
 }
+
+// workoutRemove deletes a Connect workout without opening the watch.
+func (c *cli) workoutRemove(ctx context.Context, args []string) error {
+	command := &workoutscli.Command{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON, Actions: workouts.New(gc.New(gc.DefaultStorePath()), nil)}
+
+	return command.Remove(ctx, args)
+}

@@ -77,6 +77,35 @@ func (c *Command) Exercises(args []string) error {
 	return nil
 }
 
+// Remove deletes a workout from Garmin Connect and prints which one it was.
+func (c *Command) Remove(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return clix.UsageErrorf("usage: workouts rm ID")
+	}
+
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return err
+	}
+
+	wk, err := c.Actions.Delete.Preview(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if err := c.Actions.Delete.Run(ctx, id); err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, wk)
+	}
+
+	c.Out.Printf("deleted workout %d %s from Garmin Connect\n", wk.ID, wk.Name)
+
+	return nil
+}
+
 func (c *Command) workoutsList(ctx context.Context) error {
 	list, err := c.Actions.List.Run(ctx, 0) // default page
 	if err != nil {

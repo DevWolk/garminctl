@@ -111,6 +111,7 @@ Commands:
   workouts create FILE.json [-send] [-local]
                                   save in Connect; -send attempts USB delivery, -local saves only to the watch
   workouts send ID                send an existing Connect workout to the watch
+  workouts rm ID                  delete a workout from Garmin Connect
   workouts exercises [-catalog LIST] [-muscle MUSCLE] [WORDS]
                                   exercise ids for workout steps, with their muscles
   music ls | music add [-folder Music] FILE... | music rm PATH | music playlist NAME TRACK...
@@ -208,8 +209,13 @@ func (c *cli) run(args []string) error {
 		return c.cloudAccount(ctx, rest) // account commands need no watch
 	}
 
-	if cmd == "workouts" && len(rest) > 0 && rest[0] == "exercises" {
-		return c.workoutExercises(rest[1:]) // the exercise list needs no watch
+	if cmd == "workouts" && len(rest) > 0 {
+		switch rest[0] { // neither needs the watch
+		case "exercises":
+			return c.workoutExercises(rest[1:])
+		case "rm":
+			return c.workoutRemove(ctx, rest[1:])
+		}
 	}
 
 	if fn, ok := c.plainCommands()[cmd]; ok {
