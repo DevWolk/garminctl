@@ -9,12 +9,20 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the token
+        env:
+          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY" --silent; then
+            echo "::error::GitHub does not accept the EXPRESS_WATCH_TOKEN secret. CONTRIBUTING.md says which token it needs."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
@@ -27,18 +35,24 @@ jobs:
 
       - name: Open a pull request when something changed
         env:
-          # See express-watch.yml for why a personal token is preferred.
-          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN || github.token }}
+          # github.token may not open pull requests in this repository.
+          GH_TOKEN: ${{ secrets.EXPRESS_WATCH_TOKEN }}
         run: |
           if git diff --quiet -- tools.mod tools.sum; then
             echo "tools are current"
             exit 0
           fi
-          branch="tools/update-$(date -u +%Y%m%d)"
+          branch="tools/update"
+          open="$(gh pr list --head "$branch" --state open --json url,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .url')"
+          if [ -n "$open" ]; then
+            echo "An update is already open: $open"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add tools.mod tools.sum
           git commit -m "Bump the pinned tools"
-          git push -u origin "$branch"
+          # Without an open pull request the branch is a leftover of an earlier run.
+          git push --force origin "$branch"
           gh pr create --base main --head "$branch" --title "Bump the pinned tools" --body "$(git diff HEAD~1 --stat; echo; echo 'golangci-lint and govulncheck from tools.mod, bumped by make tools-update.')"

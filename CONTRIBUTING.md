@@ -126,6 +126,20 @@ Write for a reader who has not seen the code:
 - Document supported behavior and its limits. Keep the text device-neutral,
   and keep local test reports out of the guides.
 
+## Scheduled update pull requests
+
+Two scheduled workflows open pull requests against `main`:
+
+| Workflow | Proposes |
+| --- | --- |
+| [Update pinned tools](.github/workflows/tools-update.yml), weekly | New golangci-lint and govulncheck versions in `tools.mod`. |
+| [Garmin Express watch](.github/workflows/express-watch.yml), daily | A new Garmin Express release in `docs/express-release.json`. |
+
+Both need the Actions secret `EXPRESS_WATCH_TOKEN`: a fine-grained personal
+access token for this repository with read and write access to **Contents** and
+**Pull requests**. When GitHub does not accept the token, the run fails.
+Replace the secret; the next run opens the pull request that is missing.
+
 ## Copilot usage
 
 Do not automatically request Copilot reviews on pull requests. Keep normal
