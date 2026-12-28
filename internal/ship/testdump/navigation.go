@@ -1,6 +1,7 @@
 package testdump
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,6 +50,27 @@ func NavigationRoot(tb testing.TB) string {
 	}
 
 	return root
+}
+
+// NavigationCourseInput declares Garmin/Courses in the dump's device XML as the
+// folder for course files.
+func NavigationCourseInput(tb testing.TB, root string) {
+	tb.Helper()
+
+	const course = `<DataType><Name>FIT_TYPE_6</Name><File><Location><Path>Garmin/Courses</Path><FileExtension>FIT</FileExtension></Location><TransferDirection>InputOutput</TransferDirection></File></DataType>`
+
+	file := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+
+	data, err := os.ReadFile(file) //nolint:gosec // fixture under the test's temp dir
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	data = bytes.Replace(data, []byte("<DataType>"), []byte(course+"<DataType>"), 1)
+
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 // NavigationFIT builds a FIT file of fileType from manufacturer and product

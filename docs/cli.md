@@ -83,6 +83,7 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | `upkeep satellite update` | The watch reads the new data after you unplug it. |
 | `workouts create -local`, `workouts send`, `cloud sync` downloads | After you unplug the watch. |
 | `gpx send` | After you unplug the watch, if it takes the file in. A file `gpx ls` still lists was not taken in. |
+| `gpx course` | After you unplug the watch, if it takes the file in. |
 | `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm`, `updates rm`, `upkeep free-space` | The file is written or deleted immediately. |
 
 How garminctl writes each change:
@@ -388,6 +389,7 @@ music playlist NAME TRACK...    Write a playlist.
 ```text
 gpx [ls]                        GPX files waiting for the watch, courses and saved locations.
 gpx send FILE                   Copy a GPX file to the watch.
+gpx course FILE                 Turn a GPX track or route into a course file on the watch.
 gpx rm PATH SIZE                Delete a file gpx ls listed.
 ```
 
@@ -396,7 +398,15 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   The file is written unchanged after these checks: at most 25 MiB, no
   `DOCTYPE`, coordinates in range, at least 2 points in every track and route.
 - A watch can declare GPX input and still ignore the file. `gpx ls` shows it
-  as waiting after the unplug; `gpx rm` deletes it.
+  as waiting after the unplug; `gpx rm` deletes it. `gpx course` is the other
+  way: it writes a FIT course file into the folder the watch declares for
+  courses (`FIT_TYPE_6`), creating the folder when it is missing, and refuses
+  a watch that declares none. After the unplug the course should be in the
+  watch's course list.
+- `gpx course` takes a file with exactly one track, or one route when it has
+  no track. Named route points and waypoints within 50 m of the path become
+  course points; the output names the waypoints it left out. The course has no
+  sport, and its times run at an even 3 m/s.
 - The name keeps ASCII letters, digits and `._-()`, other characters become
   `_`, and it is at most 64 characters. An existing file is never replaced;
   the next free name gets `_2`, `_3` and so on.

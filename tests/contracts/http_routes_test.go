@@ -84,6 +84,7 @@ var httpRoutes = []string{
 	"POST /api/health/hydration",
 	"POST /api/health/weight",
 	"POST /api/music",
+	"POST /api/navigation/course",
 	"POST /api/navigation/gpx",
 	"POST /api/refresh",
 	"POST /api/settings/apply",

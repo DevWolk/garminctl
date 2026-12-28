@@ -28,14 +28,17 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 		{name: "list text", args: []string{"ls"}, hash: "93c66184a17f97bd38f7134449f832299fe75bef43e0976c3651ab77df32ba53"},
 		{name: "list JSON", args: []string{"ls"}, json: true, hash: "a3fa41f3b87d4027a01823a9af285ef93260295d9c8507289d5e6989286c2dee"},
 		{name: "send", args: []string{"send", gpxFile}, hash: "dd93569f7bf5c9442ee4fe488afb22bcbc54b6b8d4cda4074ecda6b4ebde8697"},
+		{name: "course", args: []string{"course", gpxFile}, hash: "54dff1c60671134387a1e054e7bae23030ac51f5367cbf3a036cc59e8383d5d6"},
+		{name: "course JSON", args: []string{"course", gpxFile}, json: true, hash: "61118610a66277c61f6aee5a19baef2545c24750ea8e01823a264d739bffbaa3"},
 		{name: "remove changed", args: []string{"rm", waiting, "1"}, code: 1, hash: "bba9fbf11aeb173a69b96d9d90b370681c73c1ab3242639635384300614e7a24"},
 		{name: "remove", args: []string{"rm", waiting, strconv.Itoa(len(testdump.NavigationGPX))}, hash: "e1d7a2c38ce8303e3ecfff80bb6f100e6637e49f939303c27f85b02779d99e78"},
 		{name: "bad size", args: []string{"rm", waiting, "many"}, code: 2, hash: "02793d6baa8cf59b0b1d25453f90dc2ae6a73c08bc46cac302147fd44bca3c95"},
-		{name: "unknown", args: []string{"push"}, code: 2, hash: "b0e6383942189993ba8bb2cf9dd19a85c75d8d97bde87dc6f4814031f31ed5a6"},
+		{name: "unknown", args: []string{"push"}, code: 2, hash: "7cea3490b1e43fecf00326108b70382e1ba97882822b40f4b59f31b58a459b8a"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.HealthEnvironment(t)
 			root := testdump.NavigationRoot(t)
+			testdump.NavigationCourseInput(t, root)
 
 			argv := []string{rootFlag, root}
 			if test.json {

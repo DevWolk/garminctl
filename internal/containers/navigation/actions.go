@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -20,6 +22,7 @@ const (
 	courseDataType   = "FIT_TYPE_6"
 	locationDataType = "FIT_TYPE_8"
 	gpxExt           = "gpx"
+	fitExt           = "fit"
 )
 
 // FIT messages and fields read here.
@@ -51,11 +54,15 @@ const (
 // ErrNoGPXInput reports a watch that declares no GPX input.
 var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
 
+// ErrNoCourseInput reports a watch that declares no input for course files.
+var ErrNoCourseInput = errors.New("this watch declares no input for course files (FIT_TYPE_6); it cannot take courses over USB")
+
 // Actions are the operations of the navigation feature, ready to call.
 type Actions struct {
-	List    ListAction
-	SendGPX SendGPXAction
-	Remove  RemoveAction
+	List       ListAction
+	SendGPX    SendGPXAction
+	SendCourse SendCourseAction
+	Remove     RemoveAction
 }
 
 // New builds the actions.
@@ -132,6 +139,66 @@ func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name s
 	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch. A watch may ignore the file; if gpx ls still lists it after the unplug, it was not taken in."}, nil
 }
 
+// SentCourse is a course file written to the watch.
+type SentCourse struct {
+	Name         string   `json:"name"`
+	Points       int      `json:"points"`
+	DistanceM    int      `json:"distanceM"`
+	CoursePoints int      `json:"coursePoints"`
+	LeftOut      []string `json:"leftOut,omitempty"` // waypoints too far from the path to be course points
+	Path         string   `json:"path"`
+	Bytes        int      `json:"bytes"`
+	Note         string   `json:"note"`
+}
+
+// SendCourseAction turns the track or route of a GPX file into a FIT course
+// file and writes it into the folder the watch declares for courses, which it
+// creates when missing. It never replaces a file.
+type SendCourseAction struct{}
+
+// Run converts data and writes it under name with the extension fit, or
+// name_2 … on a clash.
+func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentCourse, error) {
+	c, err := parseCourse(data, courseName(name))
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := c.fit(time.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	dx, err := sess.DeviceXML(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	folder, ok := dx.InputFolder(courseDataType, fitExt)
+	if !ok {
+		return nil, ErrNoCourseInput
+	}
+
+	// A watch can declare the folder without having it.
+	if err := sess.EnsureDir(ctx, folder); err != nil {
+		return nil, err
+	}
+
+	target, err := freeName(ctx, sess, folder, SafeName(name, fitExt))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := sess.WriteFile(ctx, target, file); err != nil {
+		return nil, err
+	}
+
+	return &SentCourse{
+		Name: c.name, Points: len(c.points), DistanceM: int(math.Round(c.length())), CoursePoints: len(c.stops), LeftOut: c.leftOut,
+		Path: target, Bytes: len(file), Note: "Unplug the watch and look for the course in its course list. A watch may ignore the file.",
+	}, nil
+}
+
 // freeName returns folder/name, or folder/base_2.ext … when that is taken.
 func freeName(ctx context.Context, sess *watchsession.Session, folder, name string) (string, error) {
 	entries, err := sess.List(ctx, folder)
@@ -184,7 +251,7 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 		}
 	}
 
-	courses, err := listFiles(ctx, sess, dx.Folders(courseDataType), ".fit")
+	courses, err := listFiles(ctx, sess, dx.Folders(courseDataType), "."+fitExt)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +262,7 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 		}
 	}
 
-	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), ".fit")
+	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
 	if err != nil {
 		return nil, err
 	}

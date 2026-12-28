@@ -30,19 +30,7 @@ func session(t *testing.T, root string) *watchsession.Session {
 func withCourses(t *testing.T, root string) {
 	t.Helper()
 
-	xmlPath := filepath.Join(root, "GARMIN", "GarminDevice.xml")
-
-	data, err := os.ReadFile(xmlPath) //nolint:gosec // fixture under the test's temp dir
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	course := `<DataType><Name>FIT_TYPE_6</Name><File><Location><Path>Garmin/Courses</Path><FileExtension>FIT</FileExtension></Location><TransferDirection>InputOutput</TransferDirection></File></DataType>`
-	data = bytes.Replace(data, []byte("<DataType>"), []byte(course+"<DataType>"), 1)
-
-	if err := os.WriteFile(xmlPath, data, 0o600); err != nil { //nolint:gosec // fixture under the test's temp dir
-		t.Fatal(err)
-	}
+	testdump.NavigationCourseInput(t, root)
 
 	dir := filepath.Join(root, "GARMIN", "Courses")
 	if err := os.MkdirAll(dir, 0o750); err != nil {

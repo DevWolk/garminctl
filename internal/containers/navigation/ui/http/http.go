@@ -17,10 +17,11 @@ type Handler struct {
 	Actions navigation.Actions
 }
 
-// RegisterRoutes adds the list, GPX upload and remove routes.
+// RegisterRoutes adds the list, GPX upload, course and remove routes.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/navigation", h.list)
 	mux.HandleFunc("POST /api/navigation/gpx", httpx.Admit(h.Manager.Gate(), h.send))
+	mux.HandleFunc("POST /api/navigation/course", httpx.Admit(h.Manager.Gate(), h.sendCourse))
 	mux.HandleFunc("DELETE /api/navigation", httpx.Admit(h.Manager.Gate(), h.remove))
 }
 
@@ -38,6 +39,17 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		return h.Actions.SendGPX.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+	})
+}
+
+func (h *Handler) sendCourse(w http.ResponseWriter, r *http.Request) {
+	data, ok := httpx.ReadBody(w, r, navigation.MaxGPXBytes)
+	if !ok {
+		return
+	}
+
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		return h.Actions.SendCourse.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
 	})
 }
 

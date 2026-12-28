@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
@@ -416,8 +415,8 @@ func validateStep(st *StepSpec) error {
 	}
 
 	st.Name = cleanStepName(st.Name)
-	if len(st.Name) > maxFITString {
-		return fmt.Errorf("step name %q is longer than %d bytes", fitString(st.Name, 40)+"…", maxFITString)
+	if len(st.Name) > fit.MaxString {
+		return fmt.Errorf("step name %q is longer than %d bytes", fit.CutString(st.Name, 40)+"…", fit.MaxString)
 	}
 
 	if st.Exercise != "" {
@@ -660,27 +659,9 @@ func appendFlat(steps []flatStep, in []StepSpec) []flatStep {
 	return steps
 }
 
-// maxFITString is the longest text a FIT string field holds: 255 bytes
-// with the closing NUL.
-const maxFITString = 254
-
 // fitName fits a label into a 16-byte FIT string field (15 bytes plus NUL),
 // cutting on a character boundary.
-func fitName(s string) string { return fitString(s, 15) }
-
-// fitString cuts s to at most maxBytes bytes on a character boundary.
-func fitString(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
-	}
-
-	cut := maxBytes
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-
-	return s[:cut]
-}
+func fitName(s string) string { return fit.CutString(s, 15) }
 
 var (
 	fitFileIDDefs  = []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseUint32z}}
@@ -714,7 +695,7 @@ func fitStepLayout(name string, exercises, weights bool) []fit.FieldDef {
 // noteSize returns the size of a field that holds a validated step name with
 // its closing NUL.
 func noteSize(name string) uint8 {
-	return uint8(len(fitString(name, maxFITString)) + 1) //nolint:gosec // G115: at most maxFITString+1, which is 255
+	return uint8(len(fit.CutString(name, fit.MaxString)) + 1) //nolint:gosec // G115: at most fit.MaxString+1, which is 255
 }
 
 // cleanStepName drops control characters, which would end the text early in
@@ -736,7 +717,7 @@ func writeStepNote(b *fit.Builder, index int, f flatStep) error {
 		return nil
 	}
 
-	note := fitString(f.st.Name, maxFITString)
+	note := fit.CutString(f.st.Name, fit.MaxString)
 	data := make([]any, 0, len(note))
 
 	for _, c := range []byte(note) {
@@ -823,13 +804,13 @@ func writeExerciseTitles(b *fit.Builder, steps []flatStep) error {
 		}
 
 		titled = append(titled, ex)
-		size = max(size, len(fitString(ex.Title, maxFITString))+1)
+		size = max(size, len(fit.CutString(ex.Title, fit.MaxString))+1)
 	}
 
 	defs := []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 2, BaseType: fit.BaseUint16}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: uint8(size), BaseType: fit.BaseString}}
 
 	for i, ex := range titled {
-		if err := b.Write(264, defs, map[uint8]any{254: i, 0: ex.fitCategory, 1: ex.fitName, 2: fitString(ex.Title, maxFITString)}); err != nil {
+		if err := b.Write(264, defs, map[uint8]any{254: i, 0: ex.fitCategory, 1: ex.fitName, 2: fit.CutString(ex.Title, fit.MaxString)}); err != nil {
 			return err
 		}
 	}
@@ -852,7 +833,7 @@ func fitStepValues(i int, f flatStep) map[uint8]any {
 	st := f.st
 	if st.Name != "" {
 		v[0] = fitName(st.Name)
-		v[8] = fitString(st.Name, maxFITString)
+		v[8] = fit.CutString(st.Name, fit.MaxString)
 	}
 
 	fitDuration(v, st)

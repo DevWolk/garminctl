@@ -61,6 +61,19 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_send_course",
+		Description: "Turn the track, or else the route, of a GPX file into a FIT course file and copy it to the folder the watch declares for courses; use it when the watch ignores GPX files. The file must hold exactly one track or route. Named route points and waypoints within 50 m of the path become course points. After the unplug the course should be in the watch's course list.",
+		Annotations: mcpx.Writes("Send course", false, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentCourse, error) {
+		data, err := mcpx.DecodeFile(in.Data)
+		if err != nil {
+			return nil, err
+		}
+
+		return t.Actions.SendCourse.Run(ctx, lease.Session(), in.Name, data)
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_remove",
 		Description: "Delete one file navigation_list listed: a waiting GPX file, a course or a saved-locations file (which removes every saved location). Without confirm it only describes the file; with confirm=true it is deleted if its size still matches.",
 		Annotations: mcpx.Writes("Remove navigation file", true, false),

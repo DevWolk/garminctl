@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"unicode/utf8"
 )
 
 // FITEpoch is 1989-12-31T00:00:00Z, the origin of FIT timestamps.
@@ -21,6 +22,24 @@ func Timestamp(t time.Time) uint32 {
 // TimestampTime converts a FIT timestamp to time.Time.
 func TimestampTime(ts uint32) time.Time {
 	return FITEpoch.Add(time.Duration(ts) * time.Second)
+}
+
+// MaxString is the longest text a FIT string field holds: 255 bytes with the
+// closing NUL.
+const MaxString = 254
+
+// CutString cuts s to at most maxBytes bytes on a character boundary.
+func CutString(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+
+	return s[:cut]
 }
 
 // Builder constructs a FIT file using local message slot 0 and emits a
