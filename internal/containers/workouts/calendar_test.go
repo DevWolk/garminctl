@@ -88,7 +88,7 @@ func TestCalendarMonthKeepsItsOwnDays(t *testing.T) {
 
 	acct := newFakeAccount(map[string]string{decemberPath: december2026})
 
-	cal, err := (CalendarAction{Client: acct}).Month(t.Context(), 2026, 12)
+	cal, err := (MonthAction{acct}).Run(t.Context(), 2026, 12)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestCalendarMonthKeepsItsOwnDays(t *testing.T) {
 		t.Fatalf("items = %+v", cal.Items)
 	}
 
-	if _, err := (CalendarAction{Client: acct}).Month(t.Context(), 2026, 13); err == nil {
+	if _, err := (MonthAction{acct}).Run(t.Context(), 2026, 13); err == nil {
 		t.Fatal("month 13 accepted")
 	}
 }
@@ -114,7 +114,7 @@ func TestCalendarWeekSpansTwoMonths(t *testing.T) {
 		"GET /calendar-service/year/2027/month/0": `{"calendarItems":[{"itemType":"workout","date":"2027-01-02","id":503,"workoutId":44},{"itemType":"workout","date":"2027-01-04","id":504,"workoutId":45}]}`,
 	})
 
-	week, err := (CalendarAction{Client: acct}).Week(t.Context(), time.Date(2027, 1, 1, 15, 0, 0, 0, time.UTC))
+	week, err := (WeekAction{acct}).Run(t.Context(), time.Date(2027, 1, 1, 15, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestScheduleReturnsAnEntryAlreadyThere(t *testing.T) {
 
 	acct := newFakeAccount(map[string]string{decemberPath: december2026})
 
-	got, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 43, "2026-12-30")
+	got, err := (ScheduleAction{acct}).Run(t.Context(), 43, "2026-12-30")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestScheduleAddsAnEntry(t *testing.T) {
 		"POST /workout-service/schedule/42": `{"workoutScheduleId":9001,"calendarDate":"2026-12-30"}`,
 	})
 
-	got, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 42, "2026-12-30")
+	got, err := (ScheduleAction{acct}).Run(t.Context(), 42, "2026-12-30")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestScheduleAddsAnEntry(t *testing.T) {
 		t.Fatalf("schedule body = %v", acct.sent)
 	}
 
-	if _, err := (ScheduleAction{Client: acct}).Schedule(t.Context(), 42, "30.12.2026"); err == nil {
+	if _, err := (ScheduleAction{acct}).Run(t.Context(), 42, "30.12.2026"); err == nil {
 		t.Fatal("a date that is not YYYY-MM-DD was accepted")
 	}
 }
@@ -187,7 +187,7 @@ func TestRescheduleSendsTheEntryBack(t *testing.T) {
 		"PUT /workout-service/schedule/9001": ``,
 	})
 
-	got, err := (ScheduleAction{Client: acct}).Reschedule(t.Context(), 9001, "2027-01-05")
+	got, err := (RescheduleAction{acct}).Run(t.Context(), 9001, "2027-01-05")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,12 +214,11 @@ func TestUnscheduleAndSend(t *testing.T) {
 		"PUT /workout-service/schedule/sendtodevices": ``,
 	})
 
-	a := ScheduleAction{Client: acct}
-	if err := a.Unschedule(t.Context(), 9001); err != nil {
+	if err := (UnscheduleAction{acct}).Run(t.Context(), 9001); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := a.SendToDevices(t.Context()); err != nil {
+	if err := (SendScheduledAction{acct}).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -248,14 +247,14 @@ func TestPlans(t *testing.T) {
 		"DELETE /trainingplan-service/trainingplan/trainingplan/70":                  ``,
 	})
 
-	a := PlansAction{Client: acct}
+	a := New(acct, nil)
 
-	active, err := a.Active(t.Context(), "2026-12-02")
+	active, err := a.ActivePlans.Run(t.Context(), "2026-12-02")
 	if err != nil || active == nil || len(active) != 0 {
 		t.Fatalf("active = %v, %v; want an empty list", active, err)
 	}
 
-	found, err := a.Search(t.Context(), 0, 500)
+	found, err := a.SearchPlans.Run(t.Context(), 0, 500)
 	if err != nil || len(found) != 1 {
 		t.Fatalf("search = %v, %v", found, err)
 	}
@@ -264,11 +263,11 @@ func TestPlans(t *testing.T) {
 		t.Fatalf("search body = %q, want empty", acct.sent)
 	}
 
-	if _, err := a.Tasks(t.Context(), 7); err != nil {
+	if _, err := a.PlanTasks.Run(t.Context(), 7); err != nil {
 		t.Fatal(err)
 	}
 
-	plan, err := a.Schedule(t.Context(), 7, "2027-01-04")
+	plan, err := a.StartPlan.Run(t.Context(), 7, "2027-01-04")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,11 +280,11 @@ func TestPlans(t *testing.T) {
 		t.Fatalf("scheduled plan = %+v\nwant %+v", plan, want)
 	}
 
-	if err := a.Remove(t.Context(), 70); err != nil {
+	if err := a.RemovePlan.Run(t.Context(), 70); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := a.Schedule(t.Context(), 7, "tomorrow"); err == nil {
+	if _, err := a.StartPlan.Run(t.Context(), 7, "tomorrow"); err == nil {
 		t.Fatal("a date that is not YYYY-MM-DD was accepted")
 	}
 

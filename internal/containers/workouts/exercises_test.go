@@ -11,6 +11,7 @@ const (
 	yoga     = sportYoga
 	pilates  = sportPilates
 	mobility = "mobility"
+	strength = "strength"
 )
 
 func TestParseExercises(t *testing.T) {
@@ -21,7 +22,7 @@ func TestParseExercises(t *testing.T) {
 		t.Fatalf("embedded catalog: %v", err)
 	}
 
-	if want := []string{mobility, pilates, "strength", yoga}; !slices.Equal(c.names, want) {
+	if want := []string{mobility, pilates, strength, yoga}; !slices.Equal(c.names, want) {
 		t.Fatalf("catalogs = %v, want %v", c.names, want)
 	}
 

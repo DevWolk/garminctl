@@ -2,10 +2,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
@@ -16,8 +16,7 @@ import (
 // Tools receives shared owners; it creates no watch or account session.
 type Tools struct {
 	Manager     *watchsession.Manager
-	Client      workouts.Account
-	DeliveryFor func(*watchsession.Session) workouts.Delivery
+	Actions     workouts.Actions
 	BindContext func(context.Context) (context.Context, context.CancelFunc)
 }
 type empty struct{}
@@ -84,18 +83,25 @@ type exercisesResult struct {
 	Truncated bool                `json:"truncated,omitempty" jsonschema:"true when matches remain after these; call again with offset raised by 100"`
 }
 
-// spec converts matching JSON fields without duplicating the field mapping.
+// spec converts the input to the core's recursive form.
 func (w workoutIn) spec() (workouts.WorkoutSpec, error) {
 	var out workouts.WorkoutSpec
 
-	b, err := json.Marshal(w)
+	return out, convert(w, &out)
+}
+
+// convert copies matching JSON fields without duplicating the field mapping. A
+// field the target lacks, such as a repeat group nested too deep, is an error.
+func convert(from, to any) error {
+	b, err := json.Marshal(from)
 	if err != nil {
-		return out, err
+		return err
 	}
 
-	err = json.Unmarshal(b, &out)
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
 
-	return out, err
+	return dec.Decode(to)
 }
 
 type wkIn struct {
@@ -151,7 +157,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List Garmin Connect workouts with id, name, sport and estimated duration. Use id with workout_send.",
 		Annotations: mcpx.ReadOnly("List workouts", true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (workoutsResult, error) {
-		list, err := (workouts.ListAction{Client: t.Client}).Run(ctx, 0) // default page
+		list, err := t.Actions.List.Run(ctx, 0) // default page
 		return workoutsResult{Workouts: list}, err
 	}))
 
@@ -166,7 +172,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		if in.Local {
-			p, err := (workouts.WriteLocalAction{}).Run(ctx, lease.Session(), &spec)
+			p, err := t.Actions.WriteLocal.Run(ctx, lease.Session(), &spec)
 			if err != nil {
 				return workoutResult{}, err
 			}
@@ -174,14 +180,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return workoutResult{Path: p, Note: "written to GARMIN/NewFiles; unplug the watch to see it", Exercises: stepExercises(&spec)}, nil
 		}
 
-		wk, err := (workouts.CreateAction{Client: t.Client}).Run(ctx, &spec)
+		wk, err := t.Actions.Create.Run(ctx, &spec)
 		if err != nil {
 			return workoutResult{}, err
 		}
 
 		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
 
-		pulled, err := t.send(ctx, lease.Session(), wk.ID, wk.Name)
+		pulled, err := t.Actions.Send.Run(ctx, lease.Session(), wk.ID, wk.Name)
 		if err != nil {
 			out.SendError = err.Error()
 		} else {
@@ -196,7 +202,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises, with the muscles each works. Put an id into a step's exercise field: the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Find workout exercises", false),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in exercisesIn) (*mcp.CallToolResult, exercisesResult, error) {
-		found, err := (workouts.FindExercisesAction{}).Run(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
+		found, err := t.Actions.FindExercises.Run(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
 		if err != nil {
 			return nil, exercisesResult{}, err
 		}
@@ -218,7 +224,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in wkSendIn) (pulledResult, error) {
-		pulled, err := t.send(ctx, lease.Session(), in.ID, "")
+		pulled, err := t.Actions.Send.Run(ctx, lease.Session(), in.ID, "")
 		return pulledResult{Pulled: pulled}, err
 	}))
 
@@ -240,7 +246,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 			return nil, previewResult{}, err
 		}
 
-		doc, err := (workouts.CreateAction{}).Preview(&spec)
+		doc, err := t.Actions.Create.Preview(&spec)
 		if err != nil {
 			return nil, previewResult{}, err
 		}
@@ -253,7 +259,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		Description: "Delete a workout from Garmin Connect. Without confirm it only names the workout; with confirm=true it is deleted. A copy already on the watch stays until the watch syncs.",
 		Annotations: mcpx.Writes("Delete workout", true, true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in wkDeleteIn) (deleteResult, error) {
-		wk, err := t.find(ctx, in.ID)
+		wk, err := t.Actions.Delete.Preview(ctx, in.ID)
 		if err != nil {
 			return deleteResult{}, err
 		}
@@ -262,28 +268,12 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 			return deleteResult{WouldDelete: wk, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		if err := (workouts.DeleteAction{Client: t.Client}).Run(ctx, in.ID); err != nil {
+		if err := t.Actions.Delete.Run(ctx, in.ID); err != nil {
 			return deleteResult{}, err
 		}
 
 		return deleteResult{Deleted: wk, Note: "Deleted from Garmin Connect."}, nil
 	}))
-}
-
-// find looks a workout up in the Garmin Connect list.
-func (t *Tools) find(ctx context.Context, id int64) (*workouts.CloudWorkout, error) {
-	list, err := (workouts.ListAction{Client: t.Client}).Run(ctx, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	for i := range list {
-		if list[i].ID == id {
-			return &list[i], nil
-		}
-	}
-
-	return nil, fmt.Errorf("no workout %d in Garmin Connect; take an id from workouts_list", id)
 }
 
 // stepExercises returns the workout's exercises, or nil so the result omits
@@ -294,10 +284,6 @@ func stepExercises(spec *workouts.WorkoutSpec) []workouts.Exercise {
 	}
 
 	return nil
-}
-
-func (t *Tools) send(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]workouts.PulledFile, error) {
-	return (workouts.SendAction{Client: t.Client, Queue: t.DeliveryFor(sess)}).Run(ctx, id, name)
 }
 
 // RegisterPrompts adds the guided workout build.

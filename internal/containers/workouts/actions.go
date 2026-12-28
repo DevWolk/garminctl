@@ -30,6 +30,58 @@ type Delivery interface {
 	PullQueued(context.Context) ([]PulledFile, error)
 }
 
+// Actions are the operations of the workouts feature, ready to call.
+type Actions struct {
+	FindExercises FindExercisesAction
+	List          ListAction
+	Get           GetAction
+	Create        CreateAction
+	Update        UpdateAction
+	Delete        DeleteAction
+	WriteLocal    WriteLocalAction
+	Send          SendAction
+
+	Month         MonthAction
+	Week          WeekAction
+	Schedule      ScheduleAction
+	Reschedule    RescheduleAction
+	Unschedule    UnscheduleAction
+	SendScheduled SendScheduledAction
+
+	ActivePlans ActivePlansAction
+	SearchPlans SearchPlansAction
+	PlanTasks   PlanTasksAction
+	StartPlan   StartPlanAction
+	RemovePlan  RemovePlanAction
+}
+
+// New builds the actions over one account. deliveryFor binds the queue to the
+// watch session an action runs in. FindExercises, WriteLocal and
+// Create.Preview use neither.
+func New(account Account, deliveryFor func(*watchsession.Session) Delivery) Actions {
+	return Actions{
+		List:   ListAction{account},
+		Get:    GetAction{account},
+		Create: CreateAction{account},
+		Update: UpdateAction{account},
+		Delete: DeleteAction{account},
+		Send:   SendAction{account, deliveryFor},
+
+		Month:         MonthAction{account},
+		Week:          WeekAction{account},
+		Schedule:      ScheduleAction{account},
+		Reschedule:    RescheduleAction{account},
+		Unschedule:    UnscheduleAction{account},
+		SendScheduled: SendScheduledAction{account},
+
+		ActivePlans: ActivePlansAction{account},
+		SearchPlans: SearchPlansAction{account},
+		PlanTasks:   PlanTasksAction{account},
+		StartPlan:   StartPlanAction{account},
+		RemovePlan:  RemovePlanAction{account},
+	}
+}
+
 // WriteLocalAction stages a type-5 workout without using Connect.
 type WriteLocalAction struct{}
 
@@ -53,17 +105,17 @@ func (WriteLocalAction) Run(ctx context.Context, sess *watchsession.Session, spe
 	return p, nil
 }
 
-// ListAction preserves the existing Workouts scenario.
-type ListAction struct{ Client Account }
+// ListAction lists the account's workouts.
+type ListAction struct{ client Account }
 
-// Run performs the workout operation with the caller context.
+// Run returns the newest workouts, 50 without a limit.
 func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) {
 	if limit <= 0 {
 		limit = 50
 	}
 
 	var raw []map[string]any
-	if err := a.Client.GetJSON(ctx, fmt.Sprintf("/workout-service/workouts?start=0&limit=%d&myWorkoutsOnly=true", limit), &raw); err != nil {
+	if err := a.client.GetJSON(ctx, fmt.Sprintf("/workout-service/workouts?start=0&limit=%d&myWorkoutsOnly=true", limit), &raw); err != nil {
 		return nil, err
 	}
 
@@ -84,8 +136,8 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 	return out, nil
 }
 
-// CreateAction preserves the existing CreateWorkout scenario.
-type CreateAction struct{ Client Account }
+// CreateAction saves a new workout in Garmin Connect.
+type CreateAction struct{ client Account }
 
 // Preview checks the workout and returns it as Garmin Connect will store it,
 // without creating it.
@@ -93,7 +145,7 @@ func (CreateAction) Preview(spec *WorkoutSpec) (map[string]any, error) {
 	return spec.ConnectJSON()
 }
 
-// Run performs the workout operation with the caller context.
+// Run creates the workout and returns its id.
 func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
 	doc, err := spec.ConnectJSON()
 	if err != nil {
@@ -101,7 +153,7 @@ func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout
 	}
 
 	var resp map[string]any
-	if err := a.Client.SendJSON(ctx, http.MethodPost, "/workout-service/workout", doc, &resp); err != nil {
+	if err := a.client.SendJSON(ctx, http.MethodPost, "/workout-service/workout", doc, &resp); err != nil {
 		return nil, err
 	}
 
@@ -113,16 +165,18 @@ func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout
 	return w, nil
 }
 
-// SendAction preserves the existing SendWorkout scenario.
+// SendAction puts a Connect workout on the watch.
 type SendAction struct {
-	Client Account
-	Queue  Delivery
+	client      Account
+	deliveryFor func(*watchsession.Session) Delivery
 }
 
 // Run queues the workout for the watch and pulls it. Garmin Connect refuses a
 // queue message without a name, so an empty name is read from the workout.
-func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFile, error) {
-	dx, err := a.Queue.DeviceXML(ctx)
+func (a SendAction) Run(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]PulledFile, error) {
+	queue := a.deliveryFor(sess)
+
+	dx, err := queue.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -134,11 +188,11 @@ func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFil
 	}
 
 	body := []map[string]any{{"deviceId": dx.UnitID, "messageUrl": fmt.Sprintf("workout-service/workout/FIT/%d", id), "messageType": "workouts", "groupName": nil, "messageName": name, "priority": 1, "fileType": "FIT", "metaDataId": id}}
-	if err := a.Client.SendJSON(ctx, http.MethodPost, "/device-service/devicemessage/messages", body, nil); err != nil {
+	if err := a.client.SendJSON(ctx, http.MethodPost, "/device-service/devicemessage/messages", body, nil); err != nil {
 		return nil, err
 	}
 
-	pulled, err := a.Queue.PullQueued(ctx)
+	pulled, err := queue.PullQueued(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -148,11 +202,8 @@ func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFil
 
 // workoutName reads the name Garmin Connect stores for a workout.
 func (a SendAction) workoutName(ctx context.Context, id int64) (string, error) {
-	var w struct {
-		Name string `json:"workoutName"`
-	}
-
-	if err := a.Client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &w); err != nil {
+	w, err := readWorkout(ctx, a.client, id)
+	if err != nil {
 		return "", err
 	}
 
@@ -163,34 +214,40 @@ func (a SendAction) workoutName(ctx context.Context, id int64) (string, error) {
 	return w.Name, nil
 }
 
-// DeleteAction preserves the existing DeleteWorkout scenario.
-type DeleteAction struct{ Client Account }
+// DeleteAction deletes a workout from Garmin Connect.
+type DeleteAction struct{ client Account }
 
-// Run performs the workout operation with the caller context.
-func (a DeleteAction) Run(ctx context.Context, id int64) error {
-	return a.Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
-}
-
-// GetAction reads one workout as Garmin Connect stores it.
-type GetAction struct{ Client Account }
-
-// Run returns Connect's JSON of the workout.
-func (a GetAction) Run(ctx context.Context, id int64) (map[string]any, error) {
-	var doc map[string]any
-	if err := a.Client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &doc); err != nil {
+// Preview returns the workout Run would delete.
+func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, error) {
+	raw, err := readWorkout(ctx, a.client, id)
+	if err != nil {
 		return nil, err
 	}
 
-	if doc == nil {
-		return nil, fmt.Errorf("no workout %d in Garmin Connect", id)
+	return &CloudWorkout{ID: raw.ID, Name: raw.Name, Sport: raw.Sport.Key, Duration: int(math.Round(raw.Duration)), Updated: day(raw.Updated)}, nil
+}
+
+// Run deletes the workout. A copy on the watch stays until the watch syncs.
+func (a DeleteAction) Run(ctx context.Context, id int64) error {
+	return a.client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
+}
+
+// GetAction reads one workout from Garmin Connect.
+type GetAction struct{ client Account }
+
+// Run returns the workout as a short record.
+func (a GetAction) Run(ctx context.Context, id int64) (*WorkoutRecord, error) {
+	raw, err := readWorkout(ctx, a.client, id)
+	if err != nil {
+		return nil, err
 	}
 
-	return doc, nil
+	return raw.record(), nil
 }
 
 // UpdateAction replaces a workout in Garmin Connect, keeping its id, so the
 // calendar entries that point at it stay.
-type UpdateAction struct{ Client Account }
+type UpdateAction struct{ client Account }
 
 // Run sends the whole workout built from spec under the existing id.
 func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*CloudWorkout, error) {
@@ -201,7 +258,7 @@ func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*Cl
 
 	doc["workoutId"] = id
 
-	if err := a.Client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/workout-service/workout/%d", id), doc, nil); err != nil {
+	if err := a.client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/workout-service/workout/%d", id), doc, nil); err != nil {
 		return nil, err
 	}
 

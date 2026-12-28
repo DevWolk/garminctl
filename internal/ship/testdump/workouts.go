@@ -64,9 +64,17 @@ func workoutClient(tb testing.TB, store, mode string) *gc.Client {
 
 type workoutTransport struct{ mode string }
 
+// workoutDocument is one workout as Connect answers, with the owner and a few
+// of the empty fields it repeats for every step.
+const workoutDocument = `{"workoutId":42,"ownerId":1,"workoutName":"Fixture workout","description":"Two sets","updatedDate":"2000-01-02T12:00:00.0",` +
+	`"sportType":{"sportTypeId":5,"sportTypeKey":"strength_training"},"estimatedDurationInSecs":123.6,"workoutProvider":null,"author":{"displayName":"owner","fullName":"Owner"},` +
+	`"workoutSegments":[{"segmentOrder":1,"workoutSteps":[{"type":"RepeatGroupDTO","stepOrder":1,"stepType":{"stepTypeKey":"repeat"},"numberOfIterations":2,"workoutSteps":[` +
+	`{"type":"ExecutableStepDTO","stepId":7,"stepOrder":2,"stepType":{"stepTypeKey":"interval"},"endCondition":{"conditionTypeKey":"reps"},"endConditionValue":10.0,"category":"SQUAT","exerciseName":"GOBLET_SQUAT","weightValue":16000.0,"description":"Slow down","targetType":null},` +
+	`{"type":"ExecutableStepDTO","stepId":8,"stepOrder":3,"stepType":{"stepTypeKey":"rest"},"endCondition":{"conditionTypeKey":"fixed.rest"},"endConditionValue":60.0,"category":null,"exerciseName":null,"weightValue":-1.0,"targetType":{"workoutTargetTypeKey":"no.target"}}]}]}]}`
+
 // fixedAnswers are the routes whose answer does not depend on the mode.
 var fixedAnswers = map[string]string{
-	"GET /workout-service/workout/42":                           `{"workoutId":42,"workoutName":"Fixture workout"}`,
+	"GET /workout-service/workout/42":                           workoutDocument,
 	"DELETE /workout-service/workout/42":                        `{}`,
 	"PUT /workout-service/workout/42":                           ``,
 	"GET /calendar-service/year/2000/month/0":                   `{"calendarItems":[{"itemType":"workout","date":"2000-01-03","id":501,"workoutId":42,"title":"Fixture workout"},{"itemType":"activity","date":"2000-01-04","id":7001,"title":"Fixture run"}]}`,
@@ -91,6 +99,8 @@ func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	switch key {
+	case "GET /workout-service/workout/44":
+		status, body = http.StatusNotFound, `{"message":"HTTP 404 Not Found"}`
 	case "GET /workout-service/workouts":
 		body = `[{"workoutId":42,"workoutName":"Fixture workout","sportType":{"sportTypeKey":"running"},"estimatedDurationInSecs":123.6,"updatedDate":"2000-01-02T12:00:00"},{"workoutId":43}]`
 		if f.mode == "empty" {

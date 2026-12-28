@@ -13,6 +13,7 @@ import (
 
 const (
 	architectureSettings    = architectureModule + "/internal/containers/settings"
+	architectureWorkouts    = architectureModule + "/internal/containers/workouts"
 	architectureApps        = architectureModule + "/internal/containers/apps"
 	architectureApplication = architectureModule + "/internal/containers/application"
 	architectureProcess     = architectureModule + "/internal/app/process"
@@ -152,7 +153,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	imports := architectureFixtureImporter{}
 	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "net/http",
 		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
-		architectureSettings, architectureModule+"/internal/ship/httpx") {
+		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx") {
 		imports[pkg.PkgPath] = pkg.Types
 	}
 
@@ -193,6 +194,9 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "adapter reads a watch file itself", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
 		{name: "the watch feature reads files", owner: architectureModule + "/internal/containers/watch/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`},
 		{name: "adapter calls Connect itself", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/gc"; func x(c *gc.Client) { _ = c.LoggedIn() }`, forbidden: true},
+		{name: "adapter runs a ready action", owner: architectureWorkouts + "/ui/http", code: `import w "github.com/DevWolk/garminctl/internal/containers/workouts"; func x(a w.Actions) { _, _ = a.FindExercises.Run(w.ExerciseQuery{}) }`},
+		{name: "adapter builds a ready action", owner: architectureWorkouts + "/ui/http", code: `import w "github.com/DevWolk/garminctl/internal/containers/workouts"; var _ = w.FindExercisesAction{}`, forbidden: true},
+		{name: "adapter builds all actions", owner: architectureWorkouts + "/ui/http", code: `import w "github.com/DevWolk/garminctl/internal/containers/workouts"; var _ = w.New(nil, nil)`, forbidden: true},
 		{name: "the core shares functions", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.Resolve`},
 		{name: "process runtime builds sync coordinator", owner: architectureProcess, code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`},
 	} {
@@ -208,6 +212,37 @@ func TestArchitectureTypedRules(t *testing.T) {
 
 			violations := architectureTypedViolations(owner, info, positions)
 			if (len(violations) > 0) != tt.forbidden {
+				t.Fatalf("violations=%v forbidden=%t", violations, tt.forbidden)
+			}
+		})
+	}
+}
+
+func TestArchitectureActionRules(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name, code string
+		forbidden  bool
+	}{
+		{name: "ready actions", code: `type task struct{}; type XAction struct{ t task }; func (XAction) Run() {}; func (XAction) Preview() {}; func (XAction) help() {}; type Actions struct{ X XAction }`},
+		{name: "no ready actions", code: `type XAction struct{ T int }; func (XAction) Start() {}`},
+		{name: "second use case", code: `type XAction struct{}; func (*XAction) Run() {}; func (*XAction) Remove() {}; type Actions struct{ X *XAction }`, forbidden: true},
+		{name: "visible dependency", code: `type XAction struct{ Store int }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "no Run", code: `type XAction struct{}; func (XAction) Preview() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "something else in Actions", code: `type XAction struct{}; func (XAction) Run() {}; type Store struct{}; type Actions struct{ X XAction; S Store }`, forbidden: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			file, _, positions := architectureTypeFixture(t, architectureWorkouts, tt.code, architectureFixtureImporter{})
+
+			core, err := (&types.Config{}).Check(architectureWorkouts, positions, []*ast.File{file}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if violations := architectureActionViolations(core); (len(violations) > 0) != tt.forbidden {
 				t.Fatalf("violations=%v forbidden=%t", violations, tt.forbidden)
 			}
 		})

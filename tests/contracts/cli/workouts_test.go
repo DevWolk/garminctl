@@ -38,6 +38,11 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "create and send", args: []string{workoutCreateCommand, "-send"}, file: true, normalize: true, hash: "ad8c9e800c0f8511847ab98f1a533b51aa30d1171b4375eb57ed9d229a1d8605"},
 		{name: "partial create", args: []string{workoutCreateCommand, "-send"}, file: true, mode: "queue failure", code: 1, hash: "e6605ba52ee0061d4464f7665ff751ba73dcd1fa33160ed384364179eafc536f"},
 		{name: workoutSendCommand, args: []string{workoutSendCommand, "42"}, normalize: true, hash: "0b94d4ec570b2e28299a91798415d6ba46138738d97b1c9853c2186bbfe0fdda"},
+		{name: "remove", args: []string{"rm", "42"}, hash: "de8b0736958e703e0df953d048464b951380f372e90d2d480cd55f57b1d0af45"},
+		{name: "remove JSON", args: []string{"rm", "42"}, json: true, hash: "db45720b3e25b94f603a044a1223c51095314916e364a1957a3bc79757e2f68a"},
+		{name: "remove without an id", args: []string{"rm"}, code: 2, hash: "41f7b6622c6f8a1185ba7a1e0a02947cf8c32fca20d25dd8adf6d4ef46ef3d70"},
+		{name: "remove an id that is no number", args: []string{"rm", "x"}, code: 2, hash: "a695568f0873f27e536e0e3cf1067ab329e72be152771b867f5e332242e34110"},
+		{name: "remove a missing workout", args: []string{"rm", "44"}, code: 1, hash: "b4053e12ace14a0cded94dd4124fd1e660402a0603d3a387cf4841b232ef1009"},
 		{name: "missing send id", args: []string{workoutSendCommand}, code: 2, hash: "85836e234740b2d056e2c411517e8cd4fd3501ba70e6cf2c37621586bc9f3ae9"},
 		{name: "invalid id", args: []string{workoutSendCommand, "x"}, code: 1, hash: "d1e6fece5b7a110343fb38259666069bdd0a7ae41695ba96128c5f3c6d1e0995"},
 		{name: "exercises", args: []string{exercisesCommand, catalogFlag, "yoga", "downward", "dog"}, hash: "c0d93b7b2280f5a5688103308311b52471f467083e4e23460460971de8122b4b"},
@@ -89,6 +94,17 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 			data = []byte(strings.ReplaceAll(string(data), root, "<root>"))
 			testdump.CheckDigest(t, data, test.hash)
 		})
+	}
+}
+
+func TestWorkoutRemoveCLINeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+	testdump.WorkoutCLIEnvironment(t, "")
+
+	var output, diagnostics bytes.Buffer
+
+	missing := filepath.Join(t.TempDir(), "no-watch")
+	if err := run([]string{rootFlag, missing, "workouts", "rm", "42"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
+		t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 	}
 }
 

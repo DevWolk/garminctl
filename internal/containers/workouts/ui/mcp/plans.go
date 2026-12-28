@@ -49,8 +49,6 @@ type (
 // registerPlans adds the Garmin Connect training plan tools. None needs the
 // watch.
 func (t *Tools) registerPlans(srv *mcpx.Server) {
-	plans := func() workouts.PlansAction { return workouts.PlansAction{Client: t.Client} }
-
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plans",
 		Description: "List the Garmin Connect training plans active on a day. Works without a watch.",
@@ -61,7 +59,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 			date = time.Now().Format(time.DateOnly)
 		}
 
-		list, err := plans().Active(ctx, date)
+		list, err := t.Actions.ActivePlans.Run(ctx, date)
 
 		return plansResult{Plans: list}, err
 	}))
@@ -71,7 +69,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		Description: "List the workouts of a Garmin Connect training plan.",
 		Annotations: mcpx.ReadOnly("Training plan workouts", true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planIn) (planTasks, error) {
-		tasks, err := plans().Tasks(ctx, in.PlanID)
+		tasks, err := t.Actions.PlanTasks.Run(ctx, in.PlanID)
 		return planTasks{Tasks: tasks}, err
 	}))
 	srv.Narrow("training_plan_tasks", "The plan is too large to list whole; look at it in Garmin Connect.")
@@ -86,7 +84,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 			limit = 20
 		}
 
-		list, err := plans().Search(ctx, in.Start, limit)
+		list, err := t.Actions.SearchPlans.Run(ctx, in.Start, limit)
 
 		return plansResult{Plans: list}, err
 	}))
@@ -97,7 +95,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		Description: "Start a catalogue training plan on a day; its workouts appear in the Garmin Connect calendar. garminctl never repeats the request on its own; check training_plans before calling it again.",
 		Annotations: mcpx.Writes("Start training plan", false, true),
 	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planScheduleIn) (planScheduled, error) {
-		plan, err := plans().Schedule(ctx, in.PlanID, in.Date)
+		plan, err := t.Actions.StartPlan.Run(ctx, in.PlanID, in.Date)
 		if err != nil {
 			return planScheduled{}, err
 		}
@@ -114,7 +112,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 			return planRemoved{WouldRemove: in.PlanID, Note: confirmNote}, nil
 		}
 
-		if err := plans().Remove(ctx, in.PlanID); err != nil {
+		if err := t.Actions.RemovePlan.Run(ctx, in.PlanID); err != nil {
 			return planRemoved{}, err
 		}
 

@@ -15,13 +15,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command borrows the caller's watch lease, account protocol and writers.
+// Command borrows the caller's watch lease and writers.
 type Command struct {
-	Out      *clix.Printer
-	ErrOut   *clix.Printer
-	JSON     bool
-	Client   workouts.Account
-	Delivery workouts.Delivery
+	Out     *clix.Printer
+	ErrOut  *clix.Printer
+	JSON    bool
+	Actions workouts.Actions
 }
 
 // Run preserves workouts command dispatch, flags and output.
@@ -43,7 +42,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 			return err
 		}
 
-		return c.reportPulled(c.send(ctx, id, ""))
+		return c.reportPulled(c.Actions.Send.Run(ctx, sess, id, ""))
 	}
 
 	return clix.UsageErrorf("unknown workouts command %q", args[0])
@@ -62,7 +61,7 @@ func (c *Command) Exercises(args []string) error {
 		return err
 	}
 
-	found, err := (workouts.FindExercisesAction{}).Run(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
+	found, err := c.Actions.FindExercises.Run(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
 	if err != nil {
 		return err
 	}
@@ -78,8 +77,37 @@ func (c *Command) Exercises(args []string) error {
 	return nil
 }
 
+// Remove deletes a workout from Garmin Connect and prints which one it was.
+func (c *Command) Remove(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return clix.UsageErrorf("usage: workouts rm ID")
+	}
+
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return clix.UsageErrorf("ID is the number of a workout from the workouts list")
+	}
+
+	wk, err := c.Actions.Delete.Preview(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if err := c.Actions.Delete.Run(ctx, id); err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, wk)
+	}
+
+	c.Out.Printf("deleted workout %d %s from Garmin Connect\n", wk.ID, wk.Name)
+
+	return nil
+}
+
 func (c *Command) workoutsList(ctx context.Context) error {
-	list, err := (workouts.ListAction{Client: c.Client}).Run(ctx, 0) // default page
+	list, err := c.Actions.List.Run(ctx, 0) // default page
 	if err != nil {
 		return err
 	}
@@ -120,7 +148,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 	}
 
 	if *local {
-		p, err := (workouts.WriteLocalAction{}).Run(ctx, sess, &spec)
+		p, err := c.Actions.WriteLocal.Run(ctx, sess, &spec)
 		if err != nil {
 			return err
 		}
@@ -131,7 +159,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 		return nil
 	}
 
-	wk, err := (workouts.CreateAction{Client: c.Client}).Run(ctx, &spec)
+	wk, err := c.Actions.Create.Run(ctx, &spec)
 	if err != nil {
 		return err
 	}
@@ -143,7 +171,7 @@ func (c *Command) workoutsCreate(ctx context.Context, sess *watchsession.Session
 		return nil
 	}
 
-	return c.reportPulled(c.send(ctx, wk.ID, wk.Name))
+	return c.reportPulled(c.Actions.Send.Run(ctx, sess, wk.ID, wk.Name))
 }
 
 // printExercises names the exercises the saved workout's steps show.
@@ -172,10 +200,6 @@ func (c *Command) reportPulled(pulled []workouts.PulledFile, err error) error {
 	}
 
 	return nil
-}
-
-func (c *Command) send(ctx context.Context, id int64, name string) ([]workouts.PulledFile, error) {
-	return (workouts.SendAction{Client: c.Client, Queue: c.Delivery}).Run(ctx, id, name)
 }
 
 func trunc(s string, n int) string {

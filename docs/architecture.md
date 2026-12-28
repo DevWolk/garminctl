@@ -205,6 +205,7 @@ fails when the code breaks one of these rules:
 | A core imports no interface code: not the shells, the adapters or the helpers `httpx`, `mcpx` and `clix`, and not `net/http`'s server types, the MCP SDK or Wails. | The behavior can be tested without an interface and reused by all of them. |
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
 | An adapter calls the actions of its feature, takes leases and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
+| In a feature with a type `Actions`, an action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
 | An HTTP route that is not a `GET` has `httpx.Admit` around its handler. | Nothing changes the watch or the account while garminctl is being updated. |
 | Features import each other only through four declared edges: `connect`, `store` and `updates` use `apps`; `workouts` uses `connect`. | A new dependency between features is a reviewed decision. |
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
@@ -223,7 +224,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 
 | To add | Do this |
 | --- | --- |
-| An operation | Write an action in the feature's core. It receives a watch session from its caller and imports no interface code. |
+| An operation | Write an action in the feature's core. It receives a watch session from its caller and imports no interface code. A feature with a type `Actions`, such as `workouts`, builds its actions once in `New`: add a field there. |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch` and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `plainCommands` for commands without a watch, `sessionCommands` for one bounded operation, `jobCommands` for long jobs. Add the line to the usage text in `cli.go`. |

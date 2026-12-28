@@ -203,7 +203,7 @@ const (
 func exerciseSpec() *WorkoutSpec {
 	return &WorkoutSpec{Name: "flow", Sport: yoga, Steps: []StepSpec{
 		{Exercise: "pose/downward facing dog", Duration: "30s"},
-		{Repeat: 2, Steps: []StepSpec{{Exercise: "hip raise/clams", Duration: "20s"}, {Type: "rest", Duration: "10s"}}},
+		{Repeat: 2, Steps: []StepSpec{{Exercise: "hip raise/clams", Duration: "20s"}, {Type: restStep, Duration: "10s"}}},
 		{Exercise: dogID, Duration: "30s"},
 		{Name: "breathe", Duration: "1m"},
 	}}
@@ -248,7 +248,7 @@ func TestWorkoutValidateRejectsExercises(t *testing.T) {
 func TestWorkoutValidateLimitsExercisesToGymSports(t *testing.T) {
 	t.Parallel()
 
-	for _, sport := range []string{"strength", "cardio", sportHIIT, yoga, pilates, mobility} {
+	for _, sport := range []string{strength, "cardio", sportHIIT, yoga, pilates, mobility} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}
 		if err := w.Validate(); err != nil {
 			t.Errorf("%s: %v", sport, err)
@@ -554,7 +554,7 @@ func TestWorkoutFITSport(t *testing.T) {
 		{sport: sportRunning, fitSport: "running", fitSubSport: "generic"},
 		{sport: yoga, fitSport: "training", fitSubSport: yoga},
 		{sport: pilates, fitSport: "fitnessEquipment", fitSubSport: pilates},
-		{sport: "strength", fitSport: "training", fitSubSport: "strengthTraining"},
+		{sport: strength, fitSport: "training", fitSubSport: "strengthTraining"},
 		{sport: "cardio", fitSport: "training", fitSubSport: "cardioTraining"},
 		{sport: sportHIIT, fitSport: "hiit", fitSubSport: "generic"},
 		{sport: mobility, fitSport: mobility, fitSubSport: "generic"},
