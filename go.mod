@@ -1,6 +1,6 @@
 module github.com/DevWolk/garminctl
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/google/gousb v1.1.3
