@@ -48,11 +48,14 @@ func (a *App) beforeClose(_ context.Context) bool {
 		return false
 	}
 
-	if a.postponeClose(false) {
+	// Wails asks again when the last window is gone, so a close allowed before
+	// the page is ready stays allowed.
+	ready := a.ready.Load()
+	if a.postponeClose(!ready) {
 		return true
 	}
 
-	if !a.ready.Load() {
+	if !ready {
 		return false
 	}
 

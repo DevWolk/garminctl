@@ -54,18 +54,13 @@ func (h *fakeWindowHost) ConfirmReplace(_ context.Context, path string) (bool, e
 	return h.replace, nil
 }
 
-func TestWindowCloseWaitsForReadyAndFrontendConsent(t *testing.T) {
+func TestWindowCloseWaitsForFrontendConsent(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
 	app := &App{host: host}
 	app.startup(t.Context())
 	t.Cleanup(app.operations.close)
-
-	if app.beforeClose(t.Context()) || len(host.actions) != 0 {
-		t.Fatal("unready frontend vetoed window closure")
-	}
-
 	app.Ready()
 
 	if !app.beforeClose(t.Context()) || !reflect.DeepEqual(host.actions, []string{"close"}) || host.quits != 0 {
@@ -82,6 +77,23 @@ func TestWindowCloseWaitsForReadyAndFrontendConsent(t *testing.T) {
 
 	if host.quits != 1 || app.beforeClose(t.Context()) {
 		t.Fatal("confirmed close was vetoed or did not quit")
+	}
+}
+
+func TestWindowCloseBeforeReadyIsNotAskedAboutLater(t *testing.T) {
+	t.Parallel()
+
+	host := new(fakeWindowHost)
+	app := &App{host: host}
+
+	if app.beforeClose(t.Context()) {
+		t.Fatal("unready frontend vetoed window closure")
+	}
+
+	app.Ready()
+
+	if app.beforeClose(t.Context()) || len(host.actions) != 0 {
+		t.Fatal("the page became ready while the window closed and vetoed the exit")
 	}
 }
 
