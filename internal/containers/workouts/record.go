@@ -89,7 +89,7 @@ func readWorkout(ctx context.Context, client Account, id int64) (*rawWorkout, er
 func (r *rawWorkout) record() *WorkoutRecord {
 	out := &WorkoutRecord{
 		ID: r.ID, EstimatedSec: int(math.Round(r.Duration)), Provider: r.Provider, Updated: day(r.Updated),
-		WorkoutSpec: WorkoutSpec{Name: r.Name, Sport: specSport(r.Sport.Key), Description: r.Description, Steps: []StepSpec{}},
+		Name: r.Name, Sport: specSport(r.Sport.Key), Description: r.Description, Steps: []StepSpec{},
 	}
 
 	if r.PoolLength > 0 {
@@ -127,8 +127,11 @@ func (w *WorkoutRecord) steps(raw []rawStep) []StepSpec {
 		}
 
 		left := []struct{ what, value string }{
-			{"end", r.end(&st)}, {"target", r.target(&st, w.Sport)}, {"secondary target", r.SecondaryTarget.Key},
-			{"stroke", r.Stroke.Key}, {"equipment", r.Equipment.Key},
+			{"end", r.end(&st)},
+			{"target", r.target(&st, w.Sport)},
+			{"secondary target", r.SecondaryTarget.Key},
+			{"stroke", r.Stroke.Key},
+			{"equipment", r.Equipment.Key},
 		}
 		if st.Exercise == "" {
 			left = append(left, struct{ what, value string }{"exercise category", r.Category})

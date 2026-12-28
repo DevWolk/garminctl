@@ -48,14 +48,14 @@ func TestGetReturnsTheWorkoutAsASpec(t *testing.T) {
 
 	want := &WorkoutRecord{
 		ID: 42, EstimatedSec: 2400, Provider: "MSN", Updated: "2026-07-22",
-		WorkoutSpec: WorkoutSpec{Name: "Fixture", Sport: "strength", Description: "About", Steps: []StepSpec{
+		Name: "Fixture", Sport: strength, Description: "About", Steps: []StepSpec{
 			{Type: "warmup", Name: "Easy", Duration: "5:30"},
 			{Repeat: 3, Steps: []StepSpec{
 				{Type: stepInterval, Reps: 10, WeightKg: 16, Exercise: "SQUAT/GOBLET_SQUAT"},
-				{Type: "rest", Lap: true},
+				{Type: restStep, Lap: true},
 			}},
 			{Type: "cooldown", Duration: "1:02:05"},
-		}},
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("record = %+v\nwant %+v", got, want)

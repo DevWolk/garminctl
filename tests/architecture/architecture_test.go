@@ -586,27 +586,44 @@ func architectureActionViolations(core *types.Package) []string {
 			continue
 		}
 
-		if structure, ok := object.Type().Underlying().(*types.Struct); ok {
-			for field := range structure.Fields() {
-				if name == "Actions" && !strings.HasSuffix(field.Type().String(), "Action") {
-					violations = append(violations, core.Path()+".Actions holds "+field.Name()+", which is not an action")
-				}
-
-				if name != "Actions" && field.Exported() {
-					violations = append(violations, core.Path()+"."+name+" shows its dependency "+field.Name())
-				}
-			}
-		}
-
-		methods := types.NewMethodSet(types.NewPointer(object.Type()))
-		for method := range methods.Methods() {
-			if fn := method.Obj(); fn.Exported() && fn.Name() != "Run" && fn.Name() != "Preview" {
-				violations = append(violations, core.Path()+"."+name+" has a second use case, "+fn.Name())
-			}
+		for _, issue := range append(architectureActionFields(object), architectureActionMethods(object)...) {
+			violations = append(violations, core.Path()+"."+name+" "+issue)
 		}
 	}
 
 	return violations
+}
+
+func architectureActionFields(object *types.TypeName) []string {
+	structure, ok := object.Type().Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
+
+	var issues []string
+
+	for field := range structure.Fields() {
+		switch {
+		case object.Name() != "Actions" && field.Exported():
+			issues = append(issues, "shows its dependency "+field.Name())
+		case object.Name() == "Actions" && !strings.HasSuffix(field.Type().String(), "Action"):
+			issues = append(issues, "holds "+field.Name()+", which is not an action")
+		}
+	}
+
+	return issues
+}
+
+func architectureActionMethods(object *types.TypeName) []string {
+	var issues []string
+
+	for method := range types.NewMethodSet(types.NewPointer(object.Type())).Methods() {
+		if fn := method.Obj(); fn.Exported() && fn.Name() != "Run" && fn.Name() != "Preview" {
+			issues = append(issues, "has a second use case, "+fn.Name())
+		}
+	}
+
+	return issues
 }
 
 func architectureHasActions(core *types.Package) bool {
