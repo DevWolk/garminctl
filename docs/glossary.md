@@ -8,7 +8,7 @@ Terms used in the garminctl guides. The internal terms of the code are in
 | Term | Meaning |
 | --- | --- |
 | Activity | A recording made by the watch, such as a run. Stored on the watch as a FIT file. |
-| App registry | The watch's list of installed apps and whether each one is shown. Stored in `GARMIN/Apps/OUT.BIN`; a pending change is in `IN.BIN`. |
+| App registry | The watch's list of installed apps, their order, and whether each one is shown or a favourite. Stored in `GARMIN/Apps/OUT.BIN`; a pending change is in `IN.BIN`. |
 | Connect IQ | Garmin's platform for watch apps, watch faces, glances and data fields, and the store they come from. |
 | Firmware | The watch's main software. One of the parts that the **Updates** tab can install. |
 | FIT | Garmin's binary file format for settings, activities and workouts. |

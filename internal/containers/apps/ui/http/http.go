@@ -74,6 +74,7 @@ func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Kind        string   `json:"kind"`
 		Order       []string `json:"order"`
+		Before      string   `json:"before"`
 		Favourite   []string `json:"favourite"`
 		Unfavourite []string `json:"unfavourite"`
 	}
@@ -83,7 +84,7 @@ func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
+		return h.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Before: in.Before, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
 	})
 }
 

@@ -21,12 +21,13 @@ const (
 	LayoutRequest = "request"
 )
 
-// Arrangement places entries of one kind first, in the given order, and marks
-// favourites.
+// Arrangement places entries of one kind first, or right before another entry,
+// in the given order, and marks favourites.
 type Arrangement struct {
 	Layout      string
 	Kind        string   // app, glance, activity, ...
 	Order       []string // refs placed first; the others keep their order after them
+	Before      string   // ref the entries of Order go before instead of first
 	Favourite   []string
 	Unfavourite []string
 }
@@ -49,6 +50,7 @@ type ArrangeAction struct{}
 type registryEntry struct {
 	app    App
 	fields []pbField
+	slot   int // place in the registry, which tells entries apart
 }
 
 // Run stages the arrangement using the caller's leased Session.
@@ -72,15 +74,11 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 
 	in, ordered, err := a.encode(queueBase(out, pending))
 	if err != nil {
-		return nil, err
+		return nil, inQueue(err, pending)
 	}
 
-	backup, err := backupRegistry(out, pending)
+	backup, err := stageRegistry(ctx, sess, out, pending, in)
 	if err != nil {
-		return nil, fmt.Errorf("back up app registry before staging changes: %w", err)
-	}
-
-	if err := sess.WriteFile(ctx, PathAppsIn, in); err != nil {
 		return nil, err
 	}
 
@@ -103,6 +101,8 @@ func (a Arrangement) validate() error {
 		return fmt.Errorf("layout is %s or %s", LayoutRegistry, LayoutRequest)
 	case len(a.Order)+len(a.Favourite)+len(a.Unfavourite) == 0:
 		return errors.New("name entries to order or mark as favourites")
+	case a.Before != "" && len(a.Order) == 0:
+		return errors.New("name the entries to move before " + a.Before)
 	}
 
 	return nil
@@ -116,7 +116,7 @@ func (a Arrangement) encode(base []byte) ([]byte, []registryEntry, error) {
 		return nil, nil, err
 	}
 
-	ordered, err := arrange(entries, a.Kind, a.Order)
+	ordered, err := arrange(entries, a)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -130,14 +130,14 @@ func (a Arrangement) encode(base []byte) ([]byte, []registryEntry, error) {
 		in, err := requestLayout(entries, ordered, favourites)
 
 		for i := range ordered {
-			ordered[i].app.Favourite = favourites[entryRef(ordered[i].app)]
+			ordered[i].app.Favourite = favourites[ordered[i].slot]
 		}
 
 		return in, ordered, err
 	}
 
 	for i, e := range ordered {
-		on, named := favourites[entryRef(e.app)]
+		on, named := favourites[e.slot]
 		if !named {
 			continue
 		}
@@ -160,7 +160,7 @@ func registryEntries(out []byte) ([]registryEntry, error) {
 	var entries []registryEntry
 
 	identity, err := rewriteApps(out, func(app App, f []pbField) ([]pbField, error) {
-		entries = append(entries, registryEntry{app: app, fields: f})
+		entries = append(entries, registryEntry{app: app, fields: f, slot: len(entries)})
 		return f, nil
 	})
 	if err != nil {
@@ -174,86 +174,96 @@ func registryEntries(out []byte) ([]registryEntry, error) {
 	return entries, nil
 }
 
-// arrange returns the entries of kind with the named ones first, in the
-// given order, and the rest after them in their current order.
-func arrange(entries []registryEntry, kind string, refs []string) ([]registryEntry, error) {
+// arrange returns the entries of the kind with the named ones first, or right
+// before a.Before, in the given order; the rest keep their current order.
+func arrange(entries []registryEntry, a Arrangement) ([]registryEntry, error) {
 	var of []registryEntry
 
 	for _, e := range entries {
-		if strings.EqualFold(e.app.TypeName, kind) {
+		if strings.EqualFold(e.app.TypeName, a.Kind) {
 			of = append(of, e)
 		}
 	}
 
 	if len(of) == 0 {
-		return nil, fmt.Errorf("the watch's app registry has no %q entries", kind)
+		return nil, fmt.Errorf("the app list has no %q entries", a.Kind)
 	}
 
-	var first []registryEntry
+	var named []registryEntry
 
-	for _, ref := range refs {
-		i, err := findEntry(of, ref)
+	is := func(e registryEntry) func(registryEntry) bool {
+		return func(o registryEntry) bool { return o.slot == e.slot }
+	}
+
+	for _, ref := range a.Order {
+		e, err := findEntry(of, ref)
 		if err != nil {
 			return nil, err
 		}
 
-		if slices.ContainsFunc(first, func(e registryEntry) bool { return entryRef(e.app) == entryRef(of[i].app) }) {
+		if slices.ContainsFunc(named, is(e)) {
 			return nil, fmt.Errorf("%q is named twice", ref)
 		}
 
-		first = append(first, of[i])
+		named = append(named, e)
 	}
 
-	rest := slices.DeleteFunc(slices.Clone(of), func(e registryEntry) bool {
-		return slices.ContainsFunc(first, func(f registryEntry) bool { return entryRef(f.app) == entryRef(e.app) })
-	})
+	rest := slices.DeleteFunc(slices.Clone(of), func(e registryEntry) bool { return slices.ContainsFunc(named, is(e)) })
+	at := 0
 
-	return append(first, rest...), nil
+	if a.Before != "" {
+		e, err := findEntry(of, a.Before)
+		if err != nil {
+			return nil, err
+		}
+
+		if at = slices.IndexFunc(rest, is(e)); at < 0 {
+			return nil, fmt.Errorf("%q cannot go before itself", a.Before)
+		}
+	}
+
+	return slices.Insert(rest, at, named...), nil
 }
 
 // findEntry finds the one entry ref names among entries of one kind.
-func findEntry(of []registryEntry, ref string) (int, error) {
-	found := -1
+func findEntry(of []registryEntry, ref string) (registryEntry, error) {
+	var found []registryEntry
 
-	for i, e := range of {
-		if !matchesApp(e.app, ref) {
-			continue
+	for _, e := range of {
+		if matchesApp(e.app, ref) {
+			found = append(found, e)
 		}
-
-		if found >= 0 {
-			return 0, fmt.Errorf("%q matches several %s entries; use its id", ref, e.app.TypeName)
-		}
-
-		found = i
 	}
 
-	if found < 0 {
-		return 0, fmt.Errorf("%q is not a %s in the watch's app registry", ref, of[0].app.TypeName)
+	switch len(found) {
+	case 0:
+		return registryEntry{}, fmt.Errorf("the app list has no %s entry %q", of[0].app.TypeName, ref)
+	case 1:
+		return found[0], nil
 	}
 
-	return found, nil
+	return registryEntry{}, severalEntries(ref, found)
 }
 
-// favouriteFlags resolves the favourite and unfavourite refs to entry refs.
-func favouriteFlags(of []registryEntry, a Arrangement) (map[string]bool, error) {
-	flags := map[string]bool{}
+// favouriteFlags resolves the favourite and unfavourite refs to slots.
+func favouriteFlags(of []registryEntry, a Arrangement) (map[int]bool, error) {
+	flags := map[int]bool{}
 
 	for _, set := range []struct {
 		refs []string
 		on   bool
 	}{{a.Favourite, true}, {a.Unfavourite, false}} {
 		for _, ref := range set.refs {
-			i, err := findEntry(of, ref)
+			e, err := findEntry(of, ref)
 			if err != nil {
 				return nil, err
 			}
 
-			key := entryRef(of[i].app)
-			if _, dup := flags[key]; dup {
+			if _, dup := flags[e.slot]; dup {
 				return nil, fmt.Errorf("%q is named twice", ref)
 			}
 
-			flags[key] = set.on
+			flags[e.slot] = set.on
 		}
 	}
 
@@ -281,7 +291,7 @@ func reorderRegistry(base []byte, ordered []registryEntry) ([]byte, error) {
 // requestLayout lists every entry, the kind's in the new order, as
 // {1 id, 2 type, 3 disabled, 4 favourite}. Favourite is written only for the
 // entries named; the others leave it out.
-func requestLayout(entries, ordered []registryEntry, favourites map[string]bool) ([]byte, error) {
+func requestLayout(entries, ordered []registryEntry, favourites map[int]bool) ([]byte, error) {
 	kind := ordered[0].app.TypeName
 	next := 0
 
@@ -304,7 +314,7 @@ func requestLayout(entries, ordered []registryEntry, favourites map[string]bool)
 			{num: 3, wire: 0, varint: boolVarint(e.app.Hidden)},
 		}
 
-		if fav, ok := favourites[entryRef(e.app)]; ok {
+		if fav, ok := favourites[e.slot]; ok {
 			item = append(item, pbField{num: 4, wire: 0, varint: boolVarint(fav)})
 		}
 

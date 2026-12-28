@@ -23,7 +23,7 @@ rather than assuming that every device has the same files.
 | Pending FIT input | `GARMIN/NewFiles/<uuid>.FIT` | Settings changes, workouts and downloaded FIT messages. |
 | Sport profiles | `GARMIN/Sports/*.fit` | FIT files. |
 | App settings | `GARMIN/Apps/SETTINGS/<file>.SET` | Read and rewrite the settings dictionary. |
-| App registry | `GARMIN/Apps/OUT.BIN`, `GARMIN/Apps/IN.BIN` | Read current entries; stage visibility changes in `IN.BIN`. |
+| App registry | `GARMIN/Apps/OUT.BIN`, `GARMIN/Apps/IN.BIN` | Read current entries; stage visibility, order and favourites in `IN.BIN`. |
 | App binaries | `GARMIN/APPS/MEDIA/<file>.PRG` | Use hidden-object operations when needed. |
 | Activities and local audio | `GARMIN/Activity`, `Music`, `Audiobooks`, `Podcasts` | Activity FIT files and user-managed audio. |
 

@@ -1,9 +1,12 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -177,20 +180,24 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 	}
 
 	base := queueBase(out, pending)
-	if _, err := registryEntries(base); err != nil {
+
+	entries, err := registryEntries(base)
+	if err != nil {
 		return "", err
 	}
 
-	var hits []App
+	entries = slices.DeleteFunc(entries, func(e registryEntry) bool { return !matchesApp(e.app, ref) })
+
+	switch len(entries) {
+	case 0:
+		return "", inQueue(fmt.Errorf("%q is not in the app list", ref), pending)
+	case 1:
+	default:
+		return "", severalEntries(ref, entries)
+	}
 
 	in, err := rewriteApps(base, func(app App, f []pbField) ([]pbField, error) {
-		if !matchesApp(app, ref) {
-			return f, nil
-		}
-
-		hits = append(hits, app)
-
-		if !setFlag(f, fieldHidden, hidden) {
+		if matchesApp(app, ref) && !setFlag(f, fieldHidden, hidden) {
 			return nil, fmt.Errorf("%s has no flag field in the registry", app.Name)
 		}
 
@@ -200,26 +207,40 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 		return "", err
 	}
 
-	if len(hits) == 0 {
-		return "", fmt.Errorf("%q is not in the watch's app registry", ref)
+	return stageRegistry(ctx, sess, out, pending, in)
+}
+
+// severalEntries refuses a ref and lists the refs that name one entry each.
+func severalEntries(ref string, found []registryEntry) error {
+	refs := make([]string, len(found))
+	for i, e := range found {
+		refs[i] = entryRef(e.app)
 	}
 
-	if len(hits) > 1 {
-		refs := make([]string, len(hits))
-		for i, h := range hits {
-			refs[i] = entryRef(h)
-		}
+	return fmt.Errorf("%q matches %d registry entries; name one as kind:id: %s", ref, len(found), strings.Join(refs, ", "))
+}
 
-		return "", fmt.Errorf("%q matches %d registry entries; name one as kind:id: %s", ref, len(hits), strings.Join(refs, ", "))
+// inQueue adds to a lookup error that the entries come from the pending file,
+// which may differ from the watch's own list.
+func inQueue(err error, pending []byte) error {
+	if pending == nil {
+		return err
 	}
 
+	return fmt.Errorf("%w; looked in the changes waiting in %s", err, PathAppsIn)
+}
+
+// stageRegistry saves a private copy of the registry and of the queue, then
+// replaces IN.BIN. A transport deletes the old IN.BIN before it writes the new
+// one, so a failed write names the copy.
+func stageRegistry(ctx context.Context, sess *watchsession.Session, out, pending, in []byte) (backup string, err error) {
 	backup, err = backupRegistry(out, pending)
 	if err != nil {
 		return "", fmt.Errorf("back up app registry before staging changes: %w", err)
 	}
 
 	if err := sess.WriteFile(ctx, PathAppsIn, in); err != nil {
-		return backup, err
+		return backup, fmt.Errorf("write %s (the registry and the changes that were waiting are saved in %s): %w", PathAppsIn, filepath.Dir(backup), err)
 	}
 
 	return backup, nil
@@ -228,7 +249,7 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 // readRegistryQueue reads OUT.BIN and the pending registry-layout IN.BIN that
 // more changes can be queued on, nil when there is none. Only a missing IN.BIN
 // means an empty queue; any other read failure would silently drop the changes
-// already queued there.
+// already queued there. A file that changes nothing counts as an empty queue.
 func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
 	out, err = sess.ReadThrough(ctx, PathAppsConfig, false)
 	if err != nil {
@@ -240,7 +261,7 @@ func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pe
 		return nil, nil, fmt.Errorf("read pending %s: %w", PathAppsIn, err)
 	}
 
-	if len(pending) == 0 {
+	if len(pending) == 0 || bytes.Equal(pending, out) {
 		return out, nil, nil
 	}
 

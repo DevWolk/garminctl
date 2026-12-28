@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -202,7 +203,7 @@ func TestSetAppHiddenWriteFailureRetainsBackup(t *testing.T) { //nolint:parallel
 	d.fail = errors.New("synthetic device write failure")
 
 	backup, err := (VisibilityAction{}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
-	if !errors.Is(err, d.fail) || backup == "" {
+	if !errors.Is(err, d.fail) || backup == "" || !strings.Contains(err.Error(), filepath.Dir(backup)) {
 		t.Fatalf("write failure lost its backup: %q, %v", backup, err)
 	}
 

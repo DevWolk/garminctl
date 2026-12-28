@@ -15,12 +15,12 @@ func (PendingRegistryAction) Run(ctx context.Context, sess *watchsession.Session
 	none := &PendingChanges{Entries: []AppChange{}, Order: []KindOrder{}}
 
 	pending, err := sess.ReadFile(ctx, PathAppsIn)
-	if err != nil {
-		if isNotFound(err) {
-			return none, nil
-		}
-
+	if err != nil && !isNotFound(err) {
 		return nil, err
+	}
+
+	if len(pending) == 0 {
+		return none, nil
 	}
 
 	cur, err := readRegistry(ctx, sess)

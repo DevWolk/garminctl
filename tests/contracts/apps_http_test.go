@@ -51,7 +51,8 @@ func TestAppsArrangeHTTPAddsUp(t *testing.T) { //nolint:paralleltest // isolates
 	ts := newAppsContractServer(t)
 
 	for _, change := range []struct{ path, body string }{
-		{"/api/apps/arrangement", `{"kind":"glance","order":["Stress"],"favourite":["Weather"]}`},
+		{"/api/apps/arrangement", `{"kind":"glance","order":["Stress"],"favourite":["Weather","Steps"]}`},
+		{"/api/apps/arrangement", `{"kind":"glance","order":["Calendar"],"before":"Weather","unfavourite":["Steps"]}`},
 		{"/api/apps/glance:Calendar/hidden", `{"hidden":true}`},
 	} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, ts.URL+change.path, strings.NewReader(change.body))
@@ -71,5 +72,5 @@ func TestAppsArrangeHTTPAddsUp(t *testing.T) { //nolint:paralleltest // isolates
 		}
 	}
 
-	checkHTTPContract(t, ts, http.MethodGet, "/api/apps/pending", "", http.StatusOK, "4c33390231b59ef67fe11d0bbb2e4da6ed79d3c11bd3396c520894ddbca467d7")
+	checkHTTPContract(t, ts, http.MethodGet, "/api/apps/pending", "", http.StatusOK, "c4b1b277fbbdb8b791b14ccc05858ec6956ecd1c192831b6101625a4502bf6f4")
 }

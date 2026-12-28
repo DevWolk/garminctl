@@ -9,18 +9,19 @@ const source = readFileSync(path.join(__dirname, '../../internal/ship/web/ui/app
 const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
 
 function appsPage(api = async () => ({entries: [], order: []})) {
-  const calls = [], toasts = [], renders = [];
+  const calls = [], toasts = [], renders = [], busy = [];
   const context = {
+    $: () => ({setAttribute: (name, value) => busy.push(`${name}=${value}`), removeAttribute: name => busy.push(`no ${name}`)}),
     state: {installed: {busy: false, pending: null}}, toast: (msg, kind) => toasts.push([msg, kind]),
     api: async (method, url, body) => { calls.push([method, url, body]); return api(method, url); },
     renderInstalled: () => renders.push(1), loadNewFiles: () => {},
   };
   vm.runInNewContext([
     between('const kindLabel = ', 'async function loadInstalled('),
-    between('const setAppHidden = ', "$('#inst-filter').addEventListener"),
-    'Object.assign(this, {appChangeTexts, appsAfterUnplug, movedOrder, arrangeApps, setAppHidden});',
+    between('async function queueAppChange(', "$('#inst-filter').addEventListener"),
+    'Object.assign(this, {appChangeTexts, appsAfterUnplug, appButtons, queueAppChange});',
   ].join('\n'), context);
-  return {...context, calls, toasts, renders};
+  return {...context, calls, toasts, renders, busy};
 }
 
 const activity = (id, more) => ({id, name: id, typeName: 'activity', hidden: false, ...more});
@@ -32,34 +33,48 @@ const pending = {
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('the list shows the order and flags the unplug applies, each kind apart', () => {
-  const after = appsPage().appsAfterUnplug(watch(), pending);
-  assert.deepEqual(plain(after.map(a => [a.typeName, a.id, a.hidden, Boolean(a.favourite), Boolean(a.change)])), [
-    ['activity', 'yoga', false, false, false], ['activity', 'walk', false, false, false], ['activity', 'run', false, true, true],
+  const after = appsPage().appsAfterUnplug([...watch(), activity('new')], pending);
+  assert.deepEqual(plain(after.map(a => [a.typeName, a.id, a.hidden, Boolean(a.favourite), a.waiting])), [
+    ['activity', 'yoga', false, false, true], ['activity', 'walk', false, false, true], ['activity', 'run', false, true, true], ['activity', 'new', false, false, true],
     ['glance', 'walk', false, false, false],
   ]);
 });
 
-test('a move passes the visible neighbour and keeps the rows a filter hides', () => {
-  const page = appsPage(), all = page.appsAfterUnplug(watch(), {entries: [], order: []});
-  const [walk, run, yoga] = all, shown = [walk, yoga];
-  assert.deepEqual(plain(page.movedOrder(all, shown, yoga, true)), ['activity:yoga', 'activity:walk', 'activity:run']);
-  assert.deepEqual(plain(page.movedOrder(all, all, walk, false)), ['activity:run', 'activity:walk', 'activity:yoga']);
-  assert.equal(page.movedOrder(all, shown, walk, true), null);
-  assert.equal(page.movedOrder(all, shown, yoga, false), null);
-  assert.equal(run.id, 'run');
+test('the buttons of an entry name it and its visible neighbour', () => {
+  const page = appsPage(), all = page.appsAfterUnplug(watch(), {entries: [], order: []}), [walk, run, yoga] = all;
+  const buttons = (a, visible, movable) => plain(page.appButtons(a, all, visible, movable).map(b => [b.name, b.body || null]));
+  const arrange = change => ({kind: 'activity', ...change});
+  assert.deepEqual(buttons(yoga, [walk, yoga], true), [
+    ['top', arrange({order: ['activity:yoga']})], ['up', arrange({order: ['activity:yoga'], before: 'activity:walk'})], ['down', null],
+    ['favourite', arrange({favourite: ['activity:yoga']})], ['hidden', {hidden: true}],
+  ]);
+  assert.deepEqual(buttons(walk, all, true).slice(0, 3), [['top', null], ['up', null], ['down', arrange({order: ['activity:run'], before: 'activity:walk'})]]);
+  assert.deepEqual(buttons(yoga, [yoga], true)[0], ['top', arrange({order: ['activity:yoga']})], 'a search result can still go to the top');
+  assert.deepEqual(buttons({...run, favourite: true}, all, false), [['favourite', arrange({unfavourite: ['activity:run']})], ['hidden', {hidden: false}]]);
+  assert.equal(page.appButtons(run, all, all, false)[1].url, '/api/apps/activity%3Arun/hidden');
 });
 
 test('waiting changes are named one by one', () => {
   assert.deepEqual(plain(appsPage().appChangeTexts(pending)), ['run → shown, favourite', 'Activities in a new order']);
 });
 
-test('a second change waits for the first, and a refused one is reported', async () => {
-  let release;
-  const page = appsPage(method => method === 'PUT' ? new Promise((resolve, reject) => { release = reject; }) : pending);
-  const first = page.arrangeApps(activity('walk'), {favourite: ['activity:walk']}, 'done');
-  await page.setAppHidden(activity('run'), true);
-  assert.deepEqual(plain(page.calls), [['PUT', '/api/apps/arrangement', {kind: 'activity', favourite: ['activity:walk']}]]);
-  release(new Error('watch busy'));
+test('a change is sent, then the page shows what is waiting now', async () => {
+  const page = appsPage(async method => method === 'GET' ? pending : {});
+  await page.queueAppChange('/api/apps/arrangement', {kind: 'activity'}, 'done');
+  assert.deepEqual(plain(page.calls), [['PUT', '/api/apps/arrangement', {kind: 'activity'}], ['GET', '/api/apps/pending', null]]);
+  assert.deepEqual(page.toasts, [['done', undefined]]);
+  assert.equal(page.state.installed.pending, pending);
+  assert.deepEqual(page.busy, ['aria-busy=true', 'no aria-busy']);
+  assert.equal(page.renders.length, 1);
+});
+
+test('a click during a change is ignored, and a refused change is reported', async () => {
+  let refuse;
+  const page = appsPage(method => method === 'PUT' ? new Promise((resolve, reject) => { refuse = reject; }) : pending);
+  const first = page.queueAppChange('/first', {}, 'done');
+  await page.queueAppChange('/second', {}, 'done');
+  assert.deepEqual(page.calls.map(c => c[1]), ['/first']);
+  refuse(new Error('watch busy'));
   await first;
   assert.deepEqual(page.toasts, [['watch busy', 'bad']]);
   assert.equal(page.state.installed.busy, false);
