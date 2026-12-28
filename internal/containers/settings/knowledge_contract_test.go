@@ -7,11 +7,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestReadActionKnowledgeViewsAreIndependent(t *testing.T) {
+func TestKnowledgeViewsAreIndependent(t *testing.T) {
 	t.Parallel()
 
 	sess, _ := actionFixture(t)
-	read := NewReadAction(fit.MustProfile())
 
 	want := knowledgeJSON(t, DefaultKnowledge())
 	accessor := DefaultKnowledge()
@@ -19,7 +18,7 @@ func TestReadActionKnowledgeViewsAreIndependent(t *testing.T) {
 	clear(accessor.Messages)
 	accessor.ConnectManaged[0] = "accessor change"
 
-	view, err := read.Run(t.Context(), sess)
+	view, err := loadSettingsTask(t.Context(), sess, fit.MustProfile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +31,7 @@ func TestReadActionKnowledgeViewsAreIndependent(t *testing.T) {
 	clear(view.Knowledge.Messages)
 	view.Knowledge.ConnectManaged[0] = "view change"
 
-	next, err := read.Run(t.Context(), sess)
+	next, err := loadSettingsTask(t.Context(), sess, fit.MustProfile())
 	if err != nil {
 		t.Fatal(err)
 	}

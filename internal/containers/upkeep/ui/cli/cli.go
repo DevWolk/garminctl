@@ -98,7 +98,7 @@ func (c *Command) storage(ctx context.Context, sess *watchsession.Session) error
 }
 
 func (c *Command) dumps(ctx context.Context, sess *watchsession.Session) error {
-	d, err := upkeep.ListDumps(ctx, sess)
+	d, err := (upkeep.FreeSpaceAction{}).Preview(ctx, sess)
 	if err != nil {
 		return err
 	}

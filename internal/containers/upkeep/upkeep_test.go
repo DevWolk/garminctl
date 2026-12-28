@@ -171,7 +171,7 @@ func TestDumpsWithUnreliableTimesOfferNothing(t *testing.T) {
 		}
 	}
 
-	d, err := ListDumps(t.Context(), session(t, dirFS(t, root)))
+	d, err := (FreeSpaceAction{}).Preview(t.Context(), session(t, dirFS(t, root)))
 	if err != nil {
 		t.Fatal(err)
 	}

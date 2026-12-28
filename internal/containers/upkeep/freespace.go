@@ -24,7 +24,7 @@ type Freed struct {
 	Notes      []string `json:"notes,omitempty"`
 }
 
-// FreeSpaceAction removes the memory dumps ListDumps marks removable. Each
+// FreeSpaceAction removes the memory dumps listDumps marks removable. Each
 // is copied under the cache directory first, and removed only when the copy
 // has the size the watch reported.
 type FreeSpaceAction struct {
@@ -32,9 +32,14 @@ type FreeSpaceAction struct {
 	Now      func() time.Time
 }
 
+// Preview lists the dumps and which of them Run would remove.
+func (FreeSpaceAction) Preview(ctx context.Context, sess *watchsession.Session) (*Dumps, error) {
+	return listDumps(ctx, sess)
+}
+
 // Run copies and removes every removable dump.
 func (a FreeSpaceAction) Run(ctx context.Context, sess *watchsession.Session) (*Freed, error) {
-	dumps, err := ListDumps(ctx, sess)
+	dumps, err := listDumps(ctx, sess)
 	if err != nil {
 		return nil, err
 	}

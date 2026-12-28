@@ -174,10 +174,12 @@ tests/                 architecture tests, contract tests, native acceptance, UI
 tools/                 icon generation and the Garmin Express release monitor
 ```
 
-The features are `watch`, `settings`, `apps`, `health`, `workouts`, `music`,
-`store`, `updates`, `connect` and `application`. `application` is the update of
-garminctl itself; it has a CLI adapter and a `ui/native` adapter for the
-desktop window instead of HTTP and MCP adapters.
+The features are `watch`, `settings`, `apps`, `health`, `workouts`,
+`navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
+`application`. `navigation` holds GPX files, courses and saved locations;
+`upkeep` holds crash reports, storage and satellite data. `application` is the
+update of garminctl itself; it has a CLI adapter and a `ui/native` adapter for
+the desktop window instead of HTTP and MCP adapters.
 
 ### Terms used on this page
 
@@ -193,23 +195,26 @@ desktop window instead of HTTP and MCP adapters.
 | Account client | The Garmin Connect client, [`gc.Client`](../internal/ship/gc/client.go), with the saved sign-in. |
 | Composition | The code in `internal/app` that creates these objects and hands the adapters to the shells. |
 
-### Import rules
+### Rules
 
 [`tests/architecture`](../tests/architecture) is part of `make check`. It
-fails when an import breaks one of these rules:
+fails when the code breaks one of these rules:
 
 | Rule | Reason |
 | --- | --- |
 | A core imports no interface code: not the shells, the adapters or the helpers `httpx`, `mcpx` and `clix`, and not `net/http`'s server types, the MCP SDK or Wails. | The behavior can be tested without an interface and reused by all of them. |
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
+| An adapter calls the actions of its feature, takes leases and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
+| An HTTP route that is not a `GET` has `httpx.Admit` around its handler. | Nothing changes the watch or the account while garminctl is being updated. |
 | Features import each other only through four declared edges: `connect`, `store` and `updates` use `apps`; `workouts` uses `connect`. | A new dependency between features is a reviewed decision. |
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
 | Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` and its CLI package build the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
 | The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program or restore data; that starts only in the native window, after a confirmation. |
 | A third-party library in a core or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
 
-The declared edges are in `architectureFeatureEdges`, and the library
-allowances in `architectureApprovedLibrary`, both in
+The declared edges are in `architectureFeatureEdges`, the declared calls of
+adapters in `architectureAdapterCalls` and the library allowances in
+`architectureApprovedLibrary`, all in
 [`architecture_test.go`](../tests/architecture/architecture_test.go).
 
 ### Where to add things
@@ -328,7 +333,7 @@ in [updating garminctl](updating.md).
   MCP tool definitions, and check that the HTTP and stdio MCP servers offer the
   same tools.
 - **Architecture tests** ([`tests/architecture`](../tests/architecture)) check
-  the [import rules](#import-rules).
+  the [rules](#rules).
 - **Package acceptance.** CI installs the Windows, Ubuntu and Fedora packages,
   opens the native window, calls MCP against fixtures and uninstalls.
 
@@ -347,4 +352,4 @@ Physical USB behavior is not covered by automated tests.
 | Codecs keep unknown data | Rewritten files keep every byte that was not edited. | Models hold raw records as well as decoded values. |
 | Local server guarded by request checks, not a login | A single-user tool on one computer; the checks stop other websites. | Unsafe on a non-loopback address: there is no second barrier. |
 | No application updates over HTTP or MCP | Replacing the program needs a person's confirmation in the native window. | The browser UI can only link to Releases. |
-| Import rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |
+| Rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |

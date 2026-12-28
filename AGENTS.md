@@ -9,7 +9,7 @@ and its reasons.
 `mcpserver` and `desktop` shells. Some ship code has one consumer on purpose
 (`updatetransport`, `hostinfo`, hostfile's snapshots, `notify`, `devicehost`):
 it holds native handles, host processes or host files that features must not
-import. `tests/architecture` enforces who may import whom.
+import. `tests/architecture` enforces the rules in `docs/architecture.md`.
 
 Module map:
 

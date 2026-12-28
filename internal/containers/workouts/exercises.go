@@ -131,18 +131,21 @@ func (c *exerciseCatalog) add(p *fit.Profile, catalog, category, name string) er
 	return nil
 }
 
-// ExerciseQuery narrows FindExercises; an empty field does not narrow.
+// ExerciseQuery narrows FindExercisesAction; an empty field does not narrow.
 type ExerciseQuery struct {
 	Catalog string // one Garmin Connect list: strength, yoga, pilates or mobility
 	Muscle  string // a primary muscle, such as glutes or lower back
 	Words   string // words of the id or title
 }
 
-// FindExercises lists the exercises that match the query: every word in the
-// id or title, the catalog and the primary muscle. A word of one or two
-// characters must be a whole word of the id or title; a longer word may be
-// part of one.
-func FindExercises(q ExerciseQuery) ([]Exercise, error) {
+// FindExercisesAction looks exercises up in Garmin Connect's lists. It needs
+// neither the watch nor the account.
+type FindExercisesAction struct{}
+
+// Run lists the exercises that match the query: every word in the id or
+// title, the catalog and the primary muscle. A word of one or two characters
+// must be a whole word of the id or title; a longer word may be part of one.
+func (FindExercisesAction) Run(q ExerciseQuery) ([]Exercise, error) {
 	c, err := loadExercises()
 	if err != nil {
 		return nil, err
@@ -181,7 +184,7 @@ func FindExercises(q ExerciseQuery) ([]Exercise, error) {
 // spaces.
 var muscleSpaces = strings.NewReplacer("_", " ", "-", " ")
 
-// Muscles lists the primary muscles FindExercises can filter by, as
+// Muscles lists the primary muscles FindExercisesAction can filter by, as
 // MuscleNames writes them.
 func Muscles() ([]string, error) {
 	c, err := loadExercises()

@@ -37,7 +37,7 @@ func TestSnapshotStoreSavesLoadsAndListsNewestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snaps, err := store.Snapshots()
+	snaps, err := store.snapshots()
 	if err != nil || len(snaps) != 2 || snaps[0].ID != newer.ID || snaps[1].ID != old.ID {
 		t.Fatalf("snapshots = %+v, error = %v", snaps, err)
 	}
@@ -74,7 +74,7 @@ func TestSnapshotStoreRefusesPathsOutsideGarmin(t *testing.T) {
 		}
 	}
 
-	if snaps, err := store.Snapshots(); err != nil || len(snaps) != 0 {
+	if snaps, err := store.snapshots(); err != nil || len(snaps) != 0 {
 		t.Fatalf("refused saves left snapshots: %+v, error = %v", snaps, err)
 	}
 }
@@ -91,7 +91,7 @@ func TestSnapshotStoreKeepsTheNewestSnapshots(t *testing.T) {
 		}
 	}
 
-	snaps, err := store.Snapshots()
+	snaps, err := store.snapshots()
 	if err != nil || len(snaps) != snapshotKeep {
 		t.Fatalf("kept %d snapshots, error = %v", len(snaps), err)
 	}
@@ -213,7 +213,7 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 	profile := fit.MustProfile()
 	store := &SnapshotStore{Dir: t.TempDir()}
 
-	view, err := NewReadAction(profile).Run(t.Context(), sess)
+	view, err := loadSettingsTask(t.Context(), sess, profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,8 +299,8 @@ func TestFindRowsMatchesNamesValuesNotesAndOptions(t *testing.T) {
 		{query: "devicesettings", want: 2},
 		{query: "nothing", want: 0},
 	} {
-		if got := FindRows(rows, test.query); len(got) != test.want {
-			t.Fatalf("FindRows(%q) = %d rows, want %d", test.query, len(got), test.want)
+		if got := findRows(rows, test.query); len(got) != test.want {
+			t.Fatalf("findRows(%q) = %d rows, want %d", test.query, len(got), test.want)
 		}
 	}
 }

@@ -48,8 +48,8 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 
 	read := NewReadAction(profile)
 	for range 2 {
-		if view, err := read.Run(t.Context(), sess); err != nil || len(view.Rows()) == 0 {
-			t.Fatalf("read=%+v error=%v", view, err)
+		if rows, err := read.Run(t.Context(), sess, ""); err != nil || len(rows) == 0 {
+			t.Fatalf("read=%+v error=%v", rows, err)
 		}
 	}
 
@@ -71,7 +71,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 		t.Fatalf("apply bypassed shared cache: %v", d.reads)
 	}
 
-	if _, err := read.Run(t.Context(), sess); err != nil {
+	if _, err := read.Run(t.Context(), sess, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -109,7 +109,7 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 	sess, d := actionFixture(t)
 	profile := fit.MustProfile()
 
-	view, err := NewReadAction(profile).Run(t.Context(), sess)
+	view, err := loadSettingsTask(t.Context(), sess, profile)
 	if err != nil {
 		t.Fatal(err)
 	}

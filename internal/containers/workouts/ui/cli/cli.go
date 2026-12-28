@@ -62,7 +62,7 @@ func (c *Command) Exercises(args []string) error {
 		return err
 	}
 
-	found, err := workouts.FindExercises(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
+	found, err := (workouts.FindExercisesAction{}).Run(workouts.ExerciseQuery{Catalog: *catalog, Muscle: *muscle, Words: strings.Join(fs.Args(), " ")})
 	if err != nil {
 		return err
 	}

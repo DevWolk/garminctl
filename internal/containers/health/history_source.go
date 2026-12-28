@@ -142,9 +142,9 @@ func (h *ActivityHistory) same(t time.Time) int {
 	})
 }
 
-// Filter keeps activities of sport (any when empty) between from and to
+// filter keeps activities of sport (any when empty) between from and to
 // (local days, open when zero), at most limit (all when 0).
-func (h *ActivityHistory) Filter(sport string, from, to time.Time, limit int) {
+func (h *ActivityHistory) filter(sport string, from, to time.Time, limit int) {
 	h.Activities = slices.DeleteFunc(h.Activities, func(a HistoryEntry) bool {
 		t := a.Start.Local()
 

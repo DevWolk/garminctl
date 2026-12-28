@@ -55,7 +55,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Free space", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in freeIn) (freeResult, error) {
 		if !in.Confirm {
-			d, err := upkeep.ListDumps(ctx, lease.Session())
+			d, err := (upkeep.FreeSpaceAction{}).Preview(ctx, lease.Session())
 			if err != nil {
 				return freeResult{}, err
 			}

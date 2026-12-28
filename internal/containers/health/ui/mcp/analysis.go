@@ -109,14 +109,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		h, err := t.analyst().History(ctx, in.Connect, from)
-		if err != nil {
-			return nil, err
-		}
-
-		h.Filter(in.Sport, from, to, in.Limit)
-
-		return h, nil
+		return t.analyst().History(ctx, health.HistoryQuery{Sport: in.Sport, From: from, To: to, Limit: in.Limit, Connect: in.Connect})
 	}))
 	srv.Narrow("activity_history", "Pass a smaller limit, a sport or a from/to day range.")
 

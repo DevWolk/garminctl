@@ -32,12 +32,12 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		view, err := settings.NewReadAction(h.Profile).Run(ctx, lease.Session())
+		rows, err := settings.NewReadAction(h.Profile).Run(ctx, lease.Session(), r.URL.Query().Get("find"))
 		if err != nil {
 			return nil, err
 		}
 
-		return map[string]any{"rows": settings.FindRows(view.Rows(), r.URL.Query().Get("find"))}, nil
+		return map[string]any{"rows": rows}, nil
 	})
 }
 
@@ -68,7 +68,7 @@ func (h *Handler) schema(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
-	snaps, err := h.Snapshots.Snapshots()
+	snaps, err := settings.NewListSnapshotsAction(h.Snapshots).Run()
 	if err != nil {
 		httpx.WriteErr(w, err)
 		return

@@ -62,12 +62,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read watch settings with values, types, options and notes. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in settingsIn) (settingsResult, error) {
-		view, err := settings.NewReadAction(t.Profile).Run(ctx, lease.Session())
+		rows, err := settings.NewReadAction(t.Profile).Run(ctx, lease.Session(), in.Find)
 		if err != nil {
 			return settingsResult{}, err
 		}
 
-		return settingsResult{Rows: filterRows(view.Rows(), in)}, nil
+		return settingsResult{Rows: filterRows(rows, in)}, nil
 	}))
 	srv.Narrow("watch_settings", "Pass message (e.g. deviceSettings) or find to read fewer rows.")
 	srv.Narrow("watch_settings_diff", "Compare two snapshots taken closer together.")
@@ -104,7 +104,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return snapshotResult{}, err
 		}
 
-		saved, err := t.Snapshots.Snapshots()
+		saved, err := settings.NewListSnapshotsAction(t.Snapshots).Run()
 		res := snapshotResult{Snapshot: snap, Saved: make([]string, 0, len(saved))}
 
 		for _, s := range saved {
@@ -132,10 +132,6 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 }
 
 func filterRows(rows []settings.Row, in settingsIn) []settings.Row {
-	if in.Find != "" {
-		rows = settings.FindRows(rows, in.Find)
-	}
-
 	out := make([]settings.Row, 0, len(rows))
 
 	for _, r := range rows {

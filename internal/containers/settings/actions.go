@@ -15,15 +15,21 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// ReadAction reads the watch settings with independent knowledge snapshots.
+// ReadAction reads the watch settings, all or those that match a query.
 type ReadAction struct{ profile *fit.Profile }
 
 // NewReadAction uses the supplied FIT profile.
 func NewReadAction(profile *fit.Profile) *ReadAction { return &ReadAction{profile: profile} }
 
-// Run reads the cached FIT bytes and returns a described view.
-func (a *ReadAction) Run(ctx context.Context, sess *watchsession.Session) (*View, error) {
-	return loadSettingsTask(ctx, sess, a.profile)
+// Run reads the cached FIT bytes and returns the rows whose names, value,
+// units, note or options contain query; an empty query returns every row.
+func (a *ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string) ([]Row, error) {
+	view, err := loadSettingsTask(ctx, sess, a.profile)
+	if err != nil {
+		return nil, err
+	}
+
+	return findRows(view.Rows(), query), nil
 }
 
 // ApplyAction resolves edits and queues one new FIT file per invocation.

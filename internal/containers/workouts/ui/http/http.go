@@ -49,7 +49,7 @@ func (h *Handler) workoutsPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := req.Spec.ConnectJSON()
+	doc, err := (workouts.CreateAction{}).Preview(&req.Spec)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return

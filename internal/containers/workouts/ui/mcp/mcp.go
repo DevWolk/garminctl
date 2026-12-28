@@ -196,7 +196,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises, with the muscles each works. Put an id into a step's exercise field: the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Find workout exercises", false),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in exercisesIn) (*mcp.CallToolResult, exercisesResult, error) {
-		found, err := workouts.FindExercises(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
+		found, err := (workouts.FindExercisesAction{}).Run(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
 		if err != nil {
 			return nil, exercisesResult{}, err
 		}
@@ -240,7 +240,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 			return nil, previewResult{}, err
 		}
 
-		doc, err := spec.ConnectJSON()
+		doc, err := (workouts.CreateAction{}).Preview(&spec)
 		if err != nil {
 			return nil, previewResult{}, err
 		}

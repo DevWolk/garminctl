@@ -35,10 +35,30 @@ type Analyst struct {
 	Wait bool
 }
 
-// History reads the watch history and, with connect, Garmin Connect's
-// activities that start on or after from (any when zero). A Connect failure is kept in
-// Errors.
-func (a Analyst) History(ctx context.Context, connect bool, from time.Time) (*ActivityHistory, error) {
+// HistoryQuery narrows the activity history; an empty field does not narrow.
+type HistoryQuery struct {
+	Sport    string    // sport or sub-sport
+	From, To time.Time // local days, To exclusive, as DayRange returns them
+	Limit    int       // how many of the newest
+	Connect  bool      // add Garmin Connect's activities
+}
+
+// History returns the activities that match the query, newest first.
+func (a Analyst) History(ctx context.Context, q HistoryQuery) (*ActivityHistory, error) {
+	h, err := a.history(ctx, q.Connect, q.From)
+	if err != nil {
+		return nil, err
+	}
+
+	h.filter(q.Sport, q.From, q.To, q.Limit)
+
+	return h, nil
+}
+
+// history reads the watch history and, with connect, Garmin Connect's
+// activities that start on or after from (any when zero). A Connect failure is
+// kept in Errors.
+func (a Analyst) history(ctx context.Context, connect bool, from time.Time) (*ActivityHistory, error) {
 	h, err := a.Activities.History(ctx, a.Wait)
 	if err != nil || !connect {
 		return h, err
@@ -60,7 +80,7 @@ func (a Analyst) History(ctx context.Context, connect bool, from time.Time) (*Ac
 // CompareFiles compares 2 to 5 activities of the history by file (connect:ID
 // for Garmin Connect).
 func (a Analyst) CompareFiles(ctx context.Context, files []string) (*Comparison, error) {
-	h, err := a.History(ctx, HasConnect(files), time.Time{})
+	h, err := a.history(ctx, HasConnect(files), time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +101,7 @@ type SimilarReport struct {
 
 // SimilarTo finds up to limit activities like file (default 10).
 func (a Analyst) SimilarTo(ctx context.Context, file string, limit int, connect bool) (*SimilarReport, error) {
-	h, err := a.History(ctx, connect || HasConnect([]string{file}), time.Time{})
+	h, err := a.history(ctx, connect || HasConnect([]string{file}), time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +136,7 @@ func (a Analyst) TrainingVolume(ctx context.Context, period string, from, to tim
 		count = DefaultVolumeCount
 	}
 
-	h, err := a.History(ctx, connect, time.Time{})
+	h, err := a.history(ctx, connect, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +158,7 @@ func (a Analyst) TrainingLoad(ctx context.Context, in LoadInputs, days int, conn
 
 	now := time.Now()
 
-	h, err := a.History(ctx, connect, now.AddDate(0, 0, -days-loadWarmupDays))
+	h, err := a.history(ctx, connect, now.AddDate(0, 0, -days-loadWarmupDays))
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +232,7 @@ type StrengthReport struct {
 // Strength reads the sets of every strength activity: Connect's (as edited,
 // up to 20) when the history found it in Garmin Connect, else the watch file's.
 func (a Analyst) Strength(ctx context.Context, exercise string, connect bool) (*StrengthReport, error) {
-	h, err := a.History(ctx, connect, time.Time{})
+	h, err := a.history(ctx, connect, time.Time{})
 	if err != nil {
 		return nil, err
 	}
