@@ -15,6 +15,7 @@ import (
 type (
 	Tools struct {
 		Manager     *watchsession.Manager
+		Actions     navigation.Actions
 		BindContext func(context.Context) (context.Context, context.CancelFunc)
 	}
 	empty  struct{}
@@ -43,7 +44,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names. Positions are not listed.",
 		Annotations: mcpx.ReadOnly("List navigation files", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*navigation.Library, error) {
-		return (navigation.ListAction{}).Run(ctx, lease.Session())
+		return t.Actions.List.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -56,7 +57,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return (navigation.SendGPXAction{}).Run(ctx, lease.Session(), in.Name, data)
+		return t.Actions.SendGPX.Run(ctx, lease.Session(), in.Name, data)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -65,7 +66,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Remove navigation file", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
 		if !in.Confirm {
-			r, err := (navigation.RemoveAction{}).Preview(ctx, lease.Session(), in.Path)
+			r, err := t.Actions.Remove.Preview(ctx, lease.Session(), in.Path)
 			if err != nil {
 				return removeResult{}, err
 			}
@@ -73,7 +74,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removeResult{WouldRemove: r.Path, Bytes: r.Size, What: r.What, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		r, err := (navigation.RemoveAction{}).Run(ctx, lease.Session(), in.Path, in.Size)
+		r, err := t.Actions.Remove.Run(ctx, lease.Session(), in.Path, in.Size)
 		if err != nil {
 			return removeResult{}, err
 		}

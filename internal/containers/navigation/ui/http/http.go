@@ -12,7 +12,10 @@ import (
 )
 
 // Handler uses the backend's existing watch Manager.
-type Handler struct{ Manager *watchsession.Manager }
+type Handler struct {
+	Manager *watchsession.Manager
+	Actions navigation.Actions
+}
 
 // RegisterRoutes adds the list, GPX upload and remove routes.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
@@ -23,7 +26,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (navigation.ListAction{}).Run(ctx, lease.Session())
+		return h.Actions.List.Run(ctx, lease.Session())
 	})
 }
 
@@ -34,7 +37,7 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (navigation.SendGPXAction{}).Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+		return h.Actions.SendGPX.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -46,6 +49,6 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (navigation.RemoveAction{}).Run(ctx, lease.Session(), r.URL.Query().Get("path"), size)
+		return h.Actions.Remove.Run(ctx, lease.Session(), r.URL.Query().Get("path"), size)
 	})
 }

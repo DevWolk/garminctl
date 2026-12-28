@@ -139,15 +139,15 @@ func TestRemoveAction(t *testing.T) {
 	sess := session(t, root)
 	p := "Garmin/NewFiles/" + testdump.NavigationWaiting
 
-	if _, err := (RemoveAction{}).Run(t.Context(), sess, "GARMIN/Settings/Settings.fit", 1); err == nil {
+	if _, err := New().Remove.Run(t.Context(), sess, "GARMIN/Settings/Settings.fit", 1); err == nil {
 		t.Fatal("an unlisted file was removed")
 	}
 
-	if _, err := (RemoveAction{}).Run(t.Context(), sess, p, 1); err == nil || !strings.Contains(err.Error(), "list again") {
+	if _, err := New().Remove.Run(t.Context(), sess, p, 1); err == nil || !strings.Contains(err.Error(), "list again") {
 		t.Fatalf("size mismatch: %v", err)
 	}
 
-	r, err := (RemoveAction{}).Run(t.Context(), sess, p, int64(len(testdump.NavigationGPX)))
+	r, err := New().Remove.Run(t.Context(), sess, p, int64(len(testdump.NavigationGPX)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestRemoveAction(t *testing.T) {
 		t.Fatalf("file still there: %v", err)
 	}
 
-	loc, err := (RemoveAction{}).Preview(t.Context(), sess, "Garmin/Location/"+testdump.NavigationLocations)
+	loc, err := New().Remove.Preview(t.Context(), sess, "Garmin/Location/"+testdump.NavigationLocations)
 	if err != nil || !strings.Contains(loc.What, "2 locations") {
 		t.Fatalf("locations preview = %+v, %v", loc, err)
 	}

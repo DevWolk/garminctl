@@ -15,8 +15,9 @@ import (
 
 // Command receives output writers from the entry point.
 type Command struct {
-	Out  *clix.Printer
-	JSON bool
+	Out     *clix.Printer
+	JSON    bool
+	Actions navigation.Actions
 }
 
 const usage = "usage: gpx ls | gpx send FILE | gpx rm PATH SIZE"
@@ -45,7 +46,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 }
 
 func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
-	lib, err := (navigation.ListAction{}).Run(ctx, sess)
+	lib, err := c.Actions.List.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (c *Command) send(ctx context.Context, sess *watchsession.Session, file str
 		return err
 	}
 
-	sent, err := (navigation.SendGPXAction{}).Run(ctx, sess, filepath.Base(file), data)
+	sent, err := c.Actions.SendGPX.Run(ctx, sess, filepath.Base(file), data)
 	if err != nil {
 		return err
 	}
@@ -111,7 +112,7 @@ func (c *Command) send(ctx context.Context, sess *watchsession.Session, file str
 }
 
 func (c *Command) remove(ctx context.Context, sess *watchsession.Session, p string, size int64) error {
-	r, err := (navigation.RemoveAction{}).Run(ctx, sess, p, size)
+	r, err := c.Actions.Remove.Run(ctx, sess, p, size)
 	if err != nil {
 		return err
 	}

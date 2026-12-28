@@ -51,6 +51,18 @@ const (
 // ErrNoGPXInput reports a watch that declares no GPX input.
 var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
 
+// Actions are the operations of the navigation feature, ready to call.
+type Actions struct {
+	List    ListAction
+	SendGPX SendGPXAction
+	Remove  RemoveAction
+}
+
+// New builds the actions.
+func New() Actions {
+	return Actions{Remove: RemoveAction{list: ListAction{}}}
+}
+
 // File is one file on the watch.
 type File struct {
 	Path string `json:"path"`
@@ -331,11 +343,11 @@ func asUint(v any) uint64 {
 
 // RemoveAction deletes one file that ListAction lists, only while its size
 // still matches what the caller saw.
-type RemoveAction struct{}
+type RemoveAction struct{ list ListAction }
 
 // Preview finds the listed file without deleting it.
-func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (*Removable, error) {
-	lib, err := (ListAction{}).Run(ctx, sess)
+func (a RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (*Removable, error) {
+	lib, err := a.list.Run(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
