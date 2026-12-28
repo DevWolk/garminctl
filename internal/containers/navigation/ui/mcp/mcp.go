@@ -41,7 +41,7 @@ type (
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_list",
-		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names. Positions are not listed.",
+		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names; warning says when the watch takes no courses. Positions are not listed.",
 		Annotations: mcpx.ReadOnly("List navigation files", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*navigation.Library, error) {
 		return t.Actions.List.Run(ctx, lease.Session())
@@ -62,7 +62,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_send_course",
-		Description: "Turn the track, or else the route, of a GPX file into a FIT course file and copy it to the folder the watch declares for courses; use it when the watch ignores GPX files. The file must hold exactly one track or route. Named route points and waypoints within 50 m of the path become course points. After the unplug the course should be in the watch's course list.",
+		Description: "Turn the track, or else the route, of a GPX file into a FIT course file and copy it to the folder the watch declares for courses. Refuses a watch that declares none (FIT_TYPE_6), such as one without course navigation. The file must hold exactly one track, or one route when it has no track. Named route points and waypoints within 50 m of the path become course points. The watch reads the file when unplugged but may ignore it.",
 		Annotations: mcpx.Writes("Send course", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentCourse, error) {
 		data, err := mcpx.DecodeFile(in.Data)

@@ -187,7 +187,7 @@ the store tools.
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
 | `music_add` | Copy an audio file to the watch. | Yes | |
 | `music_remove` | Delete a track or playlist. Without `confirm` it only names the file. | Yes | |
-| `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names. | | |
+| `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names; a warning when the watch takes no courses. | | |
 | `navigation_send_gpx` | Copy a GPX file to the watch; a watch may ignore it. | Yes | |
 | `navigation_send_course` | Turn the track or route of a GPX file into a course file on the watch. | Yes | |
 | `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |

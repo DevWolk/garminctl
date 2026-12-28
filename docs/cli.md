@@ -400,12 +400,15 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
 - A watch can declare GPX input and still ignore the file. `gpx ls` shows it
   as waiting after the unplug; `gpx rm` deletes it. `gpx course` is the other
   way: it writes a FIT course file into the folder the watch declares for
-  courses (`FIT_TYPE_6`), creating the folder when it is missing, and refuses
-  a watch that declares none. After the unplug the course should be in the
-  watch's course list.
+  courses (`FIT_TYPE_6`), creating the folder when it is missing. After the
+  unplug the course should be in the watch's course list; a watch may ignore
+  the file, and `gpx rm` deletes it then.
+- A watch that declares no folder for courses, such as one without course
+  navigation, takes none: `gpx ls` shows a ⚠ line and `gpx course` refuses.
 - `gpx course` takes a file with exactly one track, or one route when it has
   no track. Named route points and waypoints within 50 m of the path become
-  course points; the output names the waypoints it left out. The course has no
+  course points, and the road a route follows between its points is kept when
+  the file holds it; the output names the waypoints it left out. The course has no
   sport, and its times run at an even 3 m/s.
 - The name keeps ASCII letters, digits and `._-()`, other characters become
   `_`, and it is at most 64 characters. An existing file is never replaced;

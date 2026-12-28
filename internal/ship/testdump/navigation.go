@@ -59,16 +59,23 @@ func NavigationCourseInput(tb testing.TB, root string) {
 
 	const course = `<DataType><Name>FIT_TYPE_6</Name><File><Location><Path>Garmin/Courses</Path><FileExtension>FIT</FileExtension></Location><TransferDirection>InputOutput</TransferDirection></File></DataType>`
 
-	file := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		tb.Fatal(err)
+	}
 
-	data, err := os.ReadFile(file) //nolint:gosec // fixture under the test's temp dir
+	defer dir.Close()
+
+	const file = "GARMIN/GarminDevice.xml"
+
+	data, err := dir.ReadFile(file)
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	data = bytes.Replace(data, []byte("<DataType>"), []byte(course+"<DataType>"), 1)
 
-	if err := os.WriteFile(file, data, 0o600); err != nil {
+	if err := dir.WriteFile(file, data, 0o600); err != nil {
 		tb.Fatal(err)
 	}
 }

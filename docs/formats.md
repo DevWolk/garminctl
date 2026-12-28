@@ -311,7 +311,7 @@ the file and leave it there.
 
 [`course.go`](../internal/containers/navigation/course.go) writes a course as
 Garmin's FIT documentation orders it: `file_id` (type 6, manufacturer 255,
-"development"), `course` with the name, one `lap`, a timer start `event`,
+"development", a serial number from the GPX file), `course` with the name, one `lap`, a timer start `event`,
 `record` messages, `course_point` messages and a timer stop. A record carries
 the position in semicircles, the distance from the start in centimetres, the
 altitude when the GPX has one, and a timestamp. Timestamps only matter

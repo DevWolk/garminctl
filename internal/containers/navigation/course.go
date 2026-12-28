@@ -2,12 +2,15 @@ package navigation
 
 import (
 	"cmp"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"math"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +29,9 @@ const (
 	// Manufacturer "development", which Garmin's cookbook gives files that no
 	// Garmin product made.
 	courseMfr = 255
+	// maxCourse is the longest path in metres whose time the lap can hold: 32 bits
+	// of milliseconds.
+	maxCourse = math.MaxUint32 / 1000 * courseSpeed
 )
 
 // FIT messages and codes of a course file.
@@ -43,24 +49,34 @@ const (
 // gpxDoc is what a course takes from a GPX file.
 type gpxDoc struct {
 	Name      string     `xml:"metadata>name"`
+	Title     string     `xml:"name"` // GPX 1.0
 	Waypoints []gpxPoint `xml:"wpt"`
-	Tracks    []gpxPath  `xml:"trk"`
-	Routes    []gpxPath  `xml:"rte"`
+	Tracks    []gpxTrack `xml:"trk"`
+	Routes    []gpxRoute `xml:"rte"`
 }
 
-type gpxPath struct {
+type gpxTrack struct {
 	Name     string `xml:"name"`
 	Segments []struct {
 		Points []gpxPoint `xml:"trkpt"`
 	} `xml:"trkseg"`
-	RoutePoints []gpxPoint `xml:"rtept"`
+}
+
+type gpxRoute struct {
+	Name   string `xml:"name"`
+	Points []struct {
+		gpxPoint
+
+		// Shape is the road or trail Garmin's programs calculated to the next point.
+		Shape []gpxPoint `xml:"extensions>RoutePointExtension>rpt"`
+	} `xml:"rtept"`
 }
 
 type gpxPoint struct {
-	Lat       float64  `xml:"lat,attr"`
-	Lon       float64  `xml:"lon,attr"`
-	Elevation *float64 `xml:"ele"`
-	Name      string   `xml:"name"`
+	Lat       float64 `xml:"lat,attr"`
+	Lon       float64 `xml:"lon,attr"`
+	Elevation string  `xml:"ele"`
+	Name      string  `xml:"name"`
 }
 
 // course is one path with its distances and the points of interest on it.
@@ -68,6 +84,7 @@ type course struct {
 	name     string
 	points   []gpxPoint
 	distance []float64     // metres from the start, one per point
+	route    []int         // the named route points among points
 	stops    []coursePoint // in the order of the path
 	leftOut  []string      // names of waypoints away from the path
 }
@@ -82,7 +99,7 @@ type coursePoint struct {
 // no track. Track segments are joined. Named route points and the waypoints
 // within coursePointReach become course points. fallback names a course whose
 // file does not.
-func parseCourse(data []byte, fallback string) (*course, error) {
+func parseCourse(ctx context.Context, data []byte, fallback string) (*course, error) {
 	if _, err := ValidateGPX(data); err != nil {
 		return nil, err
 	}
@@ -92,14 +109,21 @@ func parseCourse(data []byte, fallback string) (*course, error) {
 		return nil, fmt.Errorf("not a valid GPX file: %w", err)
 	}
 
-	p, err := doc.path()
+	c, err := doc.path()
 	if err != nil {
 		return nil, err
 	}
 
-	c := &course{name: cmp.Or(strings.TrimSpace(p.Name), strings.TrimSpace(doc.Name), fallback), points: p.points()}
+	c.name = cmp.Or(c.name, oneLine(doc.Name), oneLine(doc.Title), fallback)
+
 	if len(c.points) < 2 {
 		return nil, errors.New("a course needs at least 2 points")
+	}
+
+	for _, p := range c.points {
+		if err := p.check(); err != nil {
+			return nil, err
+		}
 	}
 
 	c.distance = make([]float64, len(c.points))
@@ -111,53 +135,96 @@ func parseCourse(data []byte, fallback string) (*course, error) {
 		return nil, errors.New("every point of the path is at the same place")
 	}
 
-	c.addStops(p.RoutePoints, doc.Waypoints)
+	if c.length() > maxCourse {
+		return nil, fmt.Errorf("the path is %.0f km long; a course holds at most %d km", c.length()/1000, maxCourse/1000)
+	}
 
-	return c, nil
+	return c, c.addStops(ctx, doc.Waypoints)
 }
 
-// path returns the only track, or else the only route.
-func (d *gpxDoc) path() (gpxPath, error) {
-	paths, kind := d.Tracks, "tracks"
-	if len(paths) == 0 {
-		paths, kind = d.Routes, "routes"
+// path returns the only track, or else the only route, with its name and points.
+func (d *gpxDoc) path() (*course, error) {
+	switch {
+	case len(d.Tracks) == 1:
+		c := &course{name: oneLine(d.Tracks[0].Name)}
+		for _, s := range d.Tracks[0].Segments {
+			c.points = append(c.points, s.Points...)
+		}
+
+		return c, nil
+	case len(d.Tracks) == 0 && len(d.Routes) == 1:
+		c := &course{name: oneLine(d.Routes[0].Name)}
+
+		for _, p := range d.Routes[0].Points {
+			if p.Name = oneLine(p.Name); p.Name != "" {
+				c.route = append(c.route, len(c.points))
+			}
+
+			c.points = append(append(c.points, p.gpxPoint), p.Shape...)
+		}
+
+		return c, nil
+	case len(d.Tracks)+len(d.Routes) == 0:
+		return nil, errors.New("the GPX file has only waypoints; a course needs a track or a route")
 	}
 
-	switch len(paths) {
-	case 0:
-		return gpxPath{}, errors.New("the GPX file has only waypoints; a course needs a track or a route")
-	case 1:
-		return paths[0], nil
+	kind, names := "tracks", []string{}
+	for _, t := range d.Tracks {
+		names = append(names, cmp.Or(oneLine(t.Name), "unnamed"))
 	}
 
-	names := make([]string, len(paths))
-	for i, p := range paths {
-		names[i] = cmp.Or(strings.TrimSpace(p.Name), "unnamed")
-	}
+	if len(names) == 0 {
+		kind = "routes"
 
-	return gpxPath{}, fmt.Errorf("the GPX file has %d %s (%s) and a course holds one; send one file for each", len(paths), kind, strings.Join(names, ", "))
-}
-
-func (p gpxPath) points() []gpxPoint {
-	points := p.RoutePoints
-	for _, s := range p.Segments {
-		points = append(points, s.Points...)
-	}
-
-	return points
-}
-
-func (c *course) length() float64 { return c.distance[len(c.distance)-1] }
-
-func (c *course) addStops(route, waypoints []gpxPoint) {
-	for i, p := range route {
-		if p.Name = strings.TrimSpace(p.Name); p.Name != "" {
-			c.stops = append(c.stops, coursePoint{gpxPoint: p, distance: c.distance[i]})
+		for _, p := range d.Routes {
+			names = append(names, cmp.Or(oneLine(p.Name), "unnamed"))
 		}
 	}
 
+	return nil, fmt.Errorf("the GPX file has %d %s (%s) and a course holds one; send one file for each", len(names), kind, strings.Join(names, ", "))
+}
+
+// check refuses values ValidateGPX does not look at: the points of a route's
+// shape and elevations.
+func (p gpxPoint) check() error {
+	if math.IsNaN(p.Lat) || math.IsNaN(p.Lon) || math.Abs(p.Lat) > 90 || math.Abs(p.Lon) > 180 {
+		return fmt.Errorf("a point of the path is at latitude %g and longitude %g, which is not on the globe", p.Lat, p.Lon)
+	}
+
+	if ele := strings.TrimSpace(p.Elevation); ele != "" {
+		if _, err := strconv.ParseFloat(ele, 64); err != nil {
+			return fmt.Errorf("a point has elevation %q, which is not a number", ele)
+		}
+	}
+
+	return nil
+}
+
+// oneLine trims a name and turns its line breaks into spaces.
+func oneLine(name string) string { return strings.Join(strings.Fields(name), " ") }
+
+func (c *course) length() float64 { return c.distance[len(c.distance)-1] }
+
+func (c *course) addStops(ctx context.Context, waypoints []gpxPoint) error {
+	for _, i := range c.route {
+		p := c.points[i]
+		p.Name = oneLine(p.Name)
+		c.stops = append(c.stops, coursePoint{gpxPoint: p, distance: c.distance[i]})
+	}
+
+	named := len(c.stops)
+
 	for _, w := range waypoints {
-		w.Name = cmp.Or(strings.TrimSpace(w.Name), "Waypoint")
+		// A long path with many waypoints takes seconds, and the watch may be gone.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		w.Name = cmp.Or(oneLine(w.Name), "Waypoint")
+
+		if slices.ContainsFunc(c.stops[:named], func(s coursePoint) bool { return s.Name == w.Name && s.Lat == w.Lat && s.Lon == w.Lon }) {
+			continue // the route names the same place
+		}
 
 		away, distance := c.nearest(w)
 		if away > coursePointReach {
@@ -169,17 +236,21 @@ func (c *course) addStops(route, waypoints []gpxPoint) {
 	}
 
 	slices.SortStableFunc(c.stops, func(a, b coursePoint) int { return cmp.Compare(a.distance, b.distance) })
+
+	return nil
 }
 
 // nearest returns how far w is from the path and the distance along it to the
 // closest place.
 func (c *course) nearest(w gpxPoint) (away, distance float64) {
 	away = math.Inf(1)
+	scale := math.Cos(radians(w.Lat))
 
 	for i := 1; i < len(c.points); i++ {
-		ax, ay := offset(w, c.points[i-1])
-		bx, by := offset(w, c.points[i])
-		dx, dy := bx-ax, by-ay
+		a, b := c.points[i-1], c.points[i]
+		ax, ay := offset(w, a, scale)
+		// From a to b, not from w to b: the segment may cross the meridian opposite w.
+		dx, dy := offset(a, b, scale)
 
 		along := 0.0
 		if l := dx*dx + dy*dy; l > 0 {
@@ -194,11 +265,10 @@ func (c *course) nearest(w gpxPoint) (away, distance float64) {
 	return away, distance
 }
 
-// offset is where p is from origin in metres east and north, on a plane.
-func offset(origin, p gpxPoint) (east, north float64) {
-	lon := math.Remainder(p.Lon-origin.Lon, 360)
-
-	return radians(lon) * math.Cos(radians(origin.Lat)) * earthRadius, radians(p.Lat-origin.Lat) * earthRadius
+// offset is where p is from origin in metres east and north, on a plane whose
+// degrees of longitude are scale as long as at the equator.
+func offset(origin, p gpxPoint, scale float64) (east, north float64) {
+	return radians(math.Remainder(p.Lon-origin.Lon, 360)) * scale * earthRadius, radians(p.Lat-origin.Lat) * earthRadius
 }
 
 // metres is the great-circle distance (haversine).
@@ -233,7 +303,9 @@ var (
 // fit renders the course in the message order Garmin's FIT documentation asks
 // for: file_id, course, lap, timer start, records, course points, timer stop.
 // The optional sport is left out, so the course is not tied to one activity.
-func (c *course) fit(now time.Time) ([]byte, error) {
+// serial tells apart files written in the same second: type, maker, product and
+// serial number must be unique on a watch.
+func (c *course) fit(now time.Time, serial uint32) ([]byte, error) {
 	start := int64(fit.Timestamp(now))
 	at := func(distance float64) int64 { return start + int64(math.Round(distance/courseSpeed)) }
 	first, last, end := c.points[0], c.points[len(c.points)-1], at(c.length())
@@ -246,7 +318,7 @@ func (c *course) fit(now time.Time) ([]byte, error) {
 		defs   []fit.FieldDef
 		values map[uint8]any
 	}{
-		{fileIDMesg, courseFileIDDefs, map[uint8]any{fieldFileType: courseFileType, fieldMfr: courseMfr, fieldProduct: 0, 3: start, 4: start}},
+		{fileIDMesg, courseFileIDDefs, map[uint8]any{fieldFileType: courseFileType, fieldMfr: courseMfr, fieldProduct: 0, 3: serial, 4: start}},
 		{courseMesg, []fit.FieldDef{stringDef(fieldCourseName, len(name))}, map[uint8]any{fieldCourseName: name}},
 		{lapMesg, lapDefs, map[uint8]any{
 			fieldTimestamp: start, 2: start,
@@ -313,16 +385,25 @@ func stringDef(num uint8, length int) fit.FieldDef {
 // altitude is the FIT form of a point's elevation: fifths of a metre above
 // -500. ok is false without an elevation the field can hold.
 func altitude(p gpxPoint) (raw int64, ok bool) {
-	if p.Elevation == nil {
+	metres, err := strconv.ParseFloat(strings.TrimSpace(p.Elevation), 64)
+	if err != nil {
 		return 0, false
 	}
 
-	a := math.Round((*p.Elevation + 500) * 5)
+	a := math.Round((metres + 500) * 5)
 
 	return int64(a), a >= 0 && a < math.MaxUint16
 }
 
 // courseName is the name of a course after its file.
 func courseName(file string) string {
-	return strings.TrimSuffix(path.Base(strings.ReplaceAll(file, `\`, "/")), path.Ext(file))
+	base := path.Base(strings.ReplaceAll(file, `\`, "/"))
+
+	return cmp.Or(strings.Trim(strings.TrimSuffix(base, path.Ext(base)), "./"), "route")
+}
+
+// serialNumber derives a course's serial number from its GPX file; 0 would mean
+// "no value".
+func serialNumber(data []byte) uint32 {
+	return max(1, crc32.ChecksumIEEE(data))
 }

@@ -62,6 +62,10 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 		c.Out.Println("This watch takes no GPX files over USB.")
 	}
 
+	if lib.Warning != "" {
+		c.Out.Println("⚠ " + lib.Warning)
+	}
+
 	for _, f := range lib.Waiting {
 		c.Out.Printf("waiting   %-40s %8d  GPX still waiting; a watch may ignore it\n", f.Path, f.Size)
 	}

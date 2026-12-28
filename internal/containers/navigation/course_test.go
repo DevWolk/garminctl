@@ -1,12 +1,15 @@
 package navigation
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,12 +25,12 @@ var courseTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 func courseRows(t *testing.T, gpx string) (*course, []string) {
 	t.Helper()
 
-	c, err := parseCourse([]byte(gpx), "fallback")
+	c, err := parseCourse(t.Context(), []byte(gpx), "fallback")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	data, err := c.fit(courseTime)
+	data, err := c.fit(courseTime, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +49,8 @@ func courseRows(t *testing.T, gpx string) (*course, []string) {
 
 		for _, v := range m.Fields {
 			raw := fmt.Sprint(v.Raw)
-			if n, ok := v.Raw.(uint64); ok && int64(n) >= start && v.Name != "serialNumber" { //nolint:gosec // fixture timestamps are small
-				raw = fmt.Sprintf("T+%d", int64(n)-start) //nolint:gosec // fixture timestamps are small
+			if n, ok := v.Raw.(uint64); ok && int64(n) >= start { //nolint:gosec // fixture timestamps are small
+				raw = "T+" + strconv.FormatInt(int64(n)-start, 10) //nolint:gosec // fixture timestamps are small
 			}
 
 			row = append(row, v.Name+"="+raw)
@@ -62,8 +65,9 @@ func courseRows(t *testing.T, gpx string) (*course, []string) {
 const courseTrack = `<gpx version="1.1"><metadata><name>File name</name></metadata>
 <wpt lat="0.0005" lon="0.0002"><name>Spring</name></wpt><wpt lat="1" lon="1"><name>Far hut</name></wpt><wpt lat="0" lon="0"/>
 <rte><name>Unused route</name><rtept lat="5" lon="5"/><rtept lat="6" lon="6"/></rte>
-<trk><name> Ridge </name><trkseg><trkpt lat="0" lon="0"><ele>100.1</ele></trkpt><trkpt lat="0.001" lon="0"><ele>-600</ele></trkpt></trkseg>
-<trkseg><trkpt lat="0.002" lon="0"/></trkseg></trk></gpx>`
+<trk><name> Ridge
+ </name><trkseg><trkpt lat="0" lon="0"><ele>100.1</ele></trkpt><trkpt lat="0.001" lon="0"><ele>-600</ele></trkpt></trkseg>
+<trkseg><trkpt lat="0.002" lon="0"><ele/></trkpt></trkseg></trk></gpx>`
 
 // TestCourseFromTrack pins the whole file: 0.001 degrees north are 111.195
 // m or 11930 semicircles, 37 s at the even pace.
@@ -71,10 +75,9 @@ func TestCourseFromTrack(t *testing.T) {
 	t.Parallel()
 
 	c, got := courseRows(t, courseTrack)
-	serial := fmt.Sprint(fit.Timestamp(courseTime))
 
 	want := []string{
-		"fileId type=6 manufacturer=255 product=0 serialNumber=" + serial + " timeCreated=T+0",
+		"fileId type=6 manufacturer=255 product=0 serialNumber=7 timeCreated=T+0",
 		"course name=Ridge",
 		"lap timestamp=T+0 startTime=T+0 startPositionLat=0 startPositionLong=0 endPositionLat=23861 endPositionLong=0 totalElapsedTime=74000 totalTimerTime=74000 totalDistance=22239",
 		"event timestamp=T+0 event=0 eventType=0",
@@ -128,6 +131,94 @@ func TestCourseFromRouteAcrossTheDateLine(t *testing.T) {
 	}
 }
 
+// TestCourseReach takes waypoints up to 50 m from the path, also where a degree
+// of longitude is half as long as at the equator, and past its end.
+func TestCourseReach(t *testing.T) {
+	t.Parallel()
+
+	c, _ := courseRows(t, `<gpx>
+<wpt lat="60.005" lon="10.00088"><name>49 m east</name></wpt><wpt lat="60.005" lon="10.00092"><name>51 m east</name></wpt>
+<wpt lat="60.0104" lon="10"><name>44 m past</name></wpt><wpt lat="60.0105" lon="10"><name>56 m past</name></wpt>
+<trk><trkseg><trkpt lat="60" lon="10"/><trkpt lat="60.01" lon="10"/></trkseg></trk></gpx>`)
+
+	var names []string
+	for _, s := range c.stops {
+		names = append(names, s.Name)
+	}
+
+	if !slices.Equal(names, []string{"49 m east", "44 m past"}) || !slices.Equal(c.leftOut, []string{"51 m east", "56 m past"}) {
+		t.Fatalf("stops %q, left out %q", names, c.leftOut)
+	}
+
+	if end := c.stops[1].distance; end != c.length() {
+		t.Fatalf("the point past the end is at %.1f of %.1f m", end, c.length())
+	}
+}
+
+// TestCourseFarSideOfTheGlobe has a path across the date line and a waypoint on
+// the meridian opposite it.
+func TestCourseFarSideOfTheGlobe(t *testing.T) {
+	t.Parallel()
+
+	c, _ := courseRows(t, `<gpx><wpt lat="0" lon="0"><name>Gulf</name></wpt><trk><trkseg><trkpt lat="0" lon="179.999"/><trkpt lat="0" lon="-179.999"/></trkseg></trk></gpx>`)
+	if len(c.stops) != 0 || !slices.Equal(c.leftOut, []string{"Gulf"}) {
+		t.Fatalf("stops %+v, left out %q", c.stops, c.leftOut)
+	}
+}
+
+// TestCourseFollowsTheShapeOfARoute reads the road Garmin's programs store
+// between two route points, and a waypoint that repeats a route point once.
+func TestCourseFollowsTheShapeOfARoute(t *testing.T) {
+	t.Parallel()
+
+	c, _ := courseRows(t, `<gpx version="1.0" xmlns:gpxx="http://www.garmin.com/xmlschemas/GpxExtensions/v3"><name>Old file</name>
+<wpt lat="0" lon="0"><name>Start</name></wpt>
+<rte><rtept lat="0" lon="0"><name>Start</name><extensions><gpxx:RoutePointExtension><gpxx:rpt lat="0.001" lon="0"/><gpxx:rpt lat="0.001" lon="0.001"/></gpxx:RoutePointExtension></extensions></rtept>
+<rtept lat="0" lon="0.001"><name>End</name></rtept></rte></gpx>`)
+
+	if c.name != "Old file" || len(c.points) != 4 || math.Abs(c.length()-333.58) > 0.01 {
+		t.Fatalf("course %q has %d points over %.2f m", c.name, len(c.points), c.length())
+	}
+
+	if len(c.stops) != 2 || c.stops[0].Name != "Start" || c.stops[1].Name != "End" || c.stops[1].distance != c.length() {
+		t.Fatalf("stops = %+v", c.stops)
+	}
+}
+
+func TestCourseStopsWithTheRequest(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := parseCourse(ctx, []byte(courseTrack), "x"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestCourseNameFromTheFile(t *testing.T) {
+	t.Parallel()
+
+	files := []string{"", ".", "/", ".gpx", `C:\GPX\Day 1.gpx`, "a/v1.2.gpx"}
+
+	var names []string
+	for _, file := range files {
+		names = append(names, courseName(file))
+	}
+
+	if want := "route|route|route|route|Day 1|v1.2"; strings.Join(names, "|") != want {
+		t.Fatalf("names of %q = %q, want %q", files, names, want)
+	}
+}
+
+func TestSerialNumbersTellFilesApart(t *testing.T) {
+	t.Parallel()
+
+	if a, b := serialNumber([]byte("a")), serialNumber([]byte("b")); a == b || serialNumber(nil) == 0 {
+		t.Fatalf("serial numbers %d, %d, %d", a, b, serialNumber(nil))
+	}
+}
+
 func TestCourseNamesFitTheirFields(t *testing.T) {
 	t.Parallel()
 
@@ -153,14 +244,16 @@ func TestCourseRefusals(t *testing.T) {
 		{"two tracks", `<gpx>` + track("Day 1", two) + track("", two) + `</gpx>`, "2 tracks (Day 1, unnamed)"},
 		{"points outside a segment", `<gpx><trk>` + two + `</trk></gpx>`, "at least 2 points"},
 		{"no length", `<gpx>` + track("", `<trkpt lat="1" lon="1"/><trkpt lat="1" lon="1"/>`) + `</gpx>`, "same place"},
-		{"elevation in words", `<gpx>` + track("", `<trkpt lat="0" lon="0"><ele>high</ele></trkpt><trkpt lat="1" lon="0"/>`) + `</gpx>`, "not a valid GPX file"},
+		{"elevation in words", `<gpx>` + track("", `<trkpt lat="0" lon="0"><ele>high</ele></trkpt><trkpt lat="1" lon="0"/>`) + `</gpx>`, `elevation "high", which is not a number`},
 		{"NaN latitude", `<gpx>` + track("", `<trkpt lat="NaN" lon="0"/><trkpt lat="1" lon="0"/>`) + `</gpx>`, "between -90 and 90"},
 		{"NaN longitude", `<gpx>` + track("", `<trkpt lat="0" lon="NaN"/><trkpt lat="1" lon="0"/>`) + `</gpx>`, "between -180 and 180"},
+		{"shape off the globe", `<gpx><rte><rtept lat="0" lon="0"><extensions><RoutePointExtension><rpt lat="91" lon="0"/></RoutePointExtension></extensions></rtept><rtept lat="1" lon="0"/></rte></gpx>`, "not on the globe"},
+		{"half the globe", `<gpx>` + track("", `<trkpt lat="0" lon="0"/><trkpt lat="0" lon="90"/><trkpt lat="0" lon="179"/>`) + `</gpx>`, "19904 km long; a course holds at most 12884 km"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := parseCourse([]byte(test.gpx), "x"); err == nil || !strings.Contains(err.Error(), test.want) {
+			if _, err := parseCourse(t.Context(), []byte(test.gpx), "x"); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
 		})
@@ -174,12 +267,12 @@ func TestSendCourseWritesAListedCourse(t *testing.T) {
 	withCourses(t, root)
 	sess := session(t, root)
 
-	sent, err := New().SendCourse.Run(t.Context(), sess, "lake.gpx", []byte(testdump.NavigationGPX))
+	sent, err := New().SendCourse.Run(t.Context(), sess, "lake.gpx", []byte(strings.Replace(testdump.NavigationGPX, "<trk>", `<wpt lat="1" lon="1"><name>Far hut</name></wpt><trk>`, 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := &SentCourse{Name: "Fixture track", Points: 3, DistanceM: 3119, CoursePoints: 1, Path: "Garmin/Courses/lake_2.fit", Bytes: sent.Bytes, Note: sent.Note}
+	want := &SentCourse{Name: "Fixture track", Points: 3, DistanceM: 3119, CoursePoints: 1, Path: "Garmin/Courses/lake_2.fit", LeftOut: []string{"Far hut"}, Bytes: sent.Bytes, Note: sent.Note}
 	if !reflect.DeepEqual(sent, want) || sent.Bytes == 0 || !strings.Contains(sent.Note, "Unplug") {
 		t.Fatalf("sent = %+v", sent)
 	}
