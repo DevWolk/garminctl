@@ -251,9 +251,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"application": "garminctl", "version": s.version, "desktopAPI": "1", "source": s.features.Source})
 	})
 	mux.HandleFunc("GET /api/status", s.status)
-	mux.HandleFunc("POST /api/connect", s.admittedOperation(s.connect))
-	mux.HandleFunc("POST /api/disconnect", s.admittedOperation(s.disconnectHandler))
-	mux.HandleFunc("POST /api/refresh", s.admittedOperation(s.refresh))
+	mux.HandleFunc("POST /api/connect", httpx.Admit(s.manager.Gate(), s.connect))
+	mux.HandleFunc("POST /api/disconnect", httpx.Admit(s.manager.Gate(), s.disconnectHandler))
+	mux.HandleFunc("POST /api/refresh", httpx.Admit(s.manager.Gate(), s.refresh))
 }
 
 func logRequests(h http.Handler) http.Handler {
@@ -305,12 +305,6 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		s.features.Refresh(lease.Session())
 		return map[string]any{"ok": true}, nil
 	})
-}
-
-// admittedOperation admits mutating requests before body reads or account-store
-// work, without acquiring a watch or serializing the network through USB.
-func (s *Server) admittedOperation(next http.HandlerFunc) http.HandlerFunc {
-	return httpx.Admit(s.manager.Gate(), next)
 }
 
 // ---------- Garmin Connect ----------
