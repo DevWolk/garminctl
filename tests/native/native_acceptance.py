@@ -25,8 +25,8 @@ def run_native_acceptance(desktop, cli, dump, env, work, free_port, stop_app, ve
         ], stdout=log, stderr=log, env=env, start_new_session=os.name != 'nt')
     try:
         if os.name != 'nt':
-            result['dbus'] = missing_bus(desktop, dump, env, work, free_port, stop_app)
-            result['passed'].append('linux-missing-dbus-diagnostic')
+            result['dbus'] = session_bus_scenarios(desktop, dump, env, work, free_port, stop_app)
+            result['passed'] += ['linux-without-session-bus', 'linux-refused-instance-name-diagnostic']
         def server_ready():
             assert server.poll() is None, 'Native fixture backend exited'
             try:
@@ -52,7 +52,7 @@ def run_native_acceptance(desktop, cli, dump, env, work, free_port, stop_app, ve
     finally:
         stop_app(server)
         print(json.dumps({'nativeAcceptance': result}, sort_keys=True))
-        logs = (log_path, work / 'native-runtime.log', server_log, work / 'native-missing-dbus.log')
+        logs = (log_path, work / 'native-runtime.log', server_log, work / 'native-without-bus.log', work / 'native-refusing-bus.log')
         for log in logs:
             if log.exists():
                 print(log.read_text(errors='replace'))
@@ -100,24 +100,57 @@ def run_native_window(suite, scenario, desktop, dump, env, work, upstream, resul
             traces.extend(dict(event, suite=suite) for event in commands.events)
 
 
-def missing_bus(desktop, dump, env, work, free_port, stop_app):
-    port = free_port()
-    missing = work / 'missing-session-bus'
-    log_path = work / 'native-missing-dbus.log'
+def session_bus_scenarios(desktop, dump, env, work, free_port, stop_app):
+    return {'withoutBus': without_bus(desktop, dump, env, work, free_port, stop_app),
+            'refusingBus': refusing_bus(desktop, dump, env, work, free_port, stop_app)}
+
+
+def start_on_bus(desktop, dump, env, port, address, log_path):
     with log_path.open('wb') as log:
-        child = subprocess.Popen([
+        return subprocess.Popen([
             str(desktop), '-root', str(dump), '-addr', f'127.0.0.1:{port}',
-        ], env=dict(env, DBUS_SESSION_BUS_ADDRESS='unix:path=' + str(missing)),
-            stdout=log, stderr=log, start_new_session=True)
+        ], env=dict(env, DBUS_SESSION_BUS_ADDRESS=address), stdout=log, stderr=log, start_new_session=True)
+
+
+def without_bus(desktop, dump, env, work, free_port, stop_app):
+    """Without a session bus only the single-instance handoff is lost."""
+    log_path = work / 'native-without-bus.log'
+    child = start_on_bus(desktop, dump, env, free_port(), 'unix:path=' + str(work / 'missing-session-bus'), log_path)
     try:
-        code = child.wait(timeout=15)
+        def ready():
+            assert child.poll() is None, log_path.read_text(errors='replace')
+            return 'desktop window ready' in log_path.read_text(errors='replace')
+        wait_for(ready, timeout=45)
+        return {'ready': True}
+    finally:
+        stop_app(child)
+
+
+def refusing_bus(desktop, dump, env, work, free_port, stop_app):
+    """A host error during initialization is reported and starts no backend."""
+    port = free_port()
+    log_path = work / 'native-refusing-bus.log'
+    address = work / 'refusing-bus'
+    config = work / 'refusing-bus.conf'
+    config.write_text(f'''<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={address}</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><deny own="*"/></policy></busconfig>''')
+    bus = subprocess.Popen(['dbus-daemon', '--config-file=' + str(config), '--nofork', '--nopidfile'], start_new_session=True)
+    try:
+        wait_for(address.exists)
+        child = start_on_bus(desktop, dump, env, port, 'unix:path=' + str(address), log_path)
+        try:
+            code = child.wait(timeout=15)
+        finally:
+            stop_app(child)
         diagnostic = log_path.read_text(errors='replace')
-        assert 'desktop host error' in diagnostic, diagnostic
+        assert code != 0 and 'desktop host error' in diagnostic, diagnostic
         with socket.socket() as connection:
             assert connection.connect_ex(('127.0.0.1', port)) != 0, 'Failed native initialization started a backend'
         return {'exitCode': code, 'diagnostic': diagnostic}
     finally:
-        stop_app(child)
+        stop_app(bus)
 
 
 def check_scenario(result, name, action):
