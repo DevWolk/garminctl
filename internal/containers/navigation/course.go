@@ -68,7 +68,10 @@ type gpxRoute struct {
 		gpxPoint
 
 		// Shape is the road or trail Garmin's programs calculated to the next point.
-		Shape []gpxPoint `xml:"extensions>RoutePointExtension>rpt"`
+		Shape []struct {
+			Lat *float64 `xml:"lat,attr"`
+			Lon *float64 `xml:"lon,attr"`
+		} `xml:"extensions>RoutePointExtension>rpt"`
 	} `xml:"rtept"`
 }
 
@@ -160,7 +163,15 @@ func (d *gpxDoc) path() (*course, error) {
 				c.route = append(c.route, len(c.points))
 			}
 
-			c.points = append(append(c.points, p.gpxPoint), p.Shape...)
+			c.points = append(c.points, p.gpxPoint)
+
+			for _, s := range p.Shape {
+				if s.Lat == nil || s.Lon == nil {
+					return nil, errors.New("a point of the route's shape has no latitude or no longitude")
+				}
+
+				c.points = append(c.points, gpxPoint{Lat: *s.Lat, Lon: *s.Lon})
+			}
 		}
 
 		return c, nil

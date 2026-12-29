@@ -26,11 +26,22 @@ func architectureRouteViolations(files []*ast.File, info *types.Info, positions 
 	var violations []string
 
 	for _, file := range files {
+		called := map[*ast.Ident]bool{}
+
 		ast.Inspect(file, func(node ast.Node) bool {
+			// A method value would register routes this test cannot see.
+			if name, ok := node.(*ast.Ident); ok && !called[name] {
+				if fn, _ := info.Uses[name].(*types.Func); architectureRouteMethod(fn) {
+					violations = append(violations, fmt.Sprintf("%s: call %s directly", positions.Position(name.Pos()), name.Name))
+				}
+			}
+
 			call, ok := node.(*ast.CallExpr)
-			if !ok || !architectureRegistersRoute(call, info) {
+			if !ok || !architectureRouteMethod(architectureCallee(call, info)) {
 				return true
 			}
+
+			called[architectureCalleeName(call)] = true
 
 			if reason := architectureRouteViolation(call, info); reason != "" {
 				violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(call.Pos()), reason))
@@ -43,8 +54,7 @@ func architectureRouteViolations(files []*ast.File, info *types.Info, positions 
 	return violations
 }
 
-func architectureRegistersRoute(call *ast.CallExpr, info *types.Info) bool {
-	fn := architectureCallee(call, info)
+func architectureRouteMethod(fn *types.Func) bool {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "net/http" {
 		return false
 	}
@@ -74,20 +84,21 @@ func architectureRouteViolation(call *ast.CallExpr, info *types.Info) string {
 	return fmt.Sprintf("route %q can change something; wrap its handler in httpx.Admit", pattern)
 }
 
-// architectureCallee returns the function or method a call names, or nil.
-func architectureCallee(call *ast.CallExpr, info *types.Info) *types.Func {
-	var name *ast.Ident
-
+// architectureCalleeName returns the name a call uses, or nil.
+func architectureCalleeName(call *ast.CallExpr) *ast.Ident {
 	switch fun := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
-		name = fun
+		return fun
 	case *ast.SelectorExpr:
-		name = fun.Sel
+		return fun.Sel
 	default:
 		return nil
 	}
+}
 
-	fn, _ := info.Uses[name].(*types.Func)
+// architectureCallee returns the function or method a call names, or nil.
+func architectureCallee(call *ast.CallExpr, info *types.Info) *types.Func {
+	fn, _ := info.Uses[architectureCalleeName(call)].(*types.Func)
 
 	return fn
 }
@@ -117,6 +128,7 @@ func TestArchitectureRouteRules(t *testing.T) {
 		{name: "handler value", code: `func r(mux *http.ServeMux) { mux.Handle("POST /api/x", http.HandlerFunc(h)) }`, forbidden: true},
 		{name: "another name for the mux", code: `func r(routes *http.ServeMux) { routes.HandleFunc("POST /api/x", h) }`, forbidden: true},
 		{name: "named pattern", code: `const p = "POST /api/x"; func r(mux *http.ServeMux) { mux.HandleFunc(p, h) }`, forbidden: true},
+		{name: "method value", code: `func r(mux *http.ServeMux) { register := mux.HandleFunc; register("POST /api/x", h) }`, forbidden: true},
 		{name: "computed pattern", code: `func r(mux *http.ServeMux, p string) { mux.HandleFunc(p, httpx.Admit(nil, h)) }`, forbidden: true},
 		{name: "another wrapper", code: `func wrap(http.HandlerFunc) http.HandlerFunc { return h }; func r(mux *http.ServeMux) { mux.HandleFunc("POST /api/x", wrap(h)) }`, forbidden: true},
 	} {

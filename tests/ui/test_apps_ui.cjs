@@ -68,6 +68,14 @@ test('a change is sent, then the page shows what is waiting now', async () => {
   assert.equal(page.renders.length, 1);
 });
 
+test('a failed read of the queue is not shown as an empty one', async () => {
+  const page = appsPage(async method => { if (method === 'GET') throw new Error('watch busy'); return {}; });
+  await page.queueAppChange('/api/apps/arrangement', {kind: 'activity'}, 'done');
+  assert.deepEqual(page.toasts, [['done', undefined]]);
+  assert.deepEqual(plain(page.appChangeTexts(page.state.installed.pending)), ['the waiting changes could not be read: watch busy']);
+  assert.equal(page.appsAfterUnplug(watch(), page.state.installed.pending).length, watch().length);
+});
+
 test('a click during a change is ignored, and a refused change is reported', async () => {
   let refuse;
   const page = appsPage(method => method === 'PUT' ? new Promise((resolve, reject) => { refuse = reject; }) : pending);

@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+# Two runs at once would push the same branch over each other.
+concurrency:
+  group: ${{ github.workflow }}
+
 jobs:
   watch:
     runs-on: ubuntu-latest

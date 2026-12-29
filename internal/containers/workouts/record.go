@@ -60,6 +60,7 @@ type rawStep struct {
 	High       float64   `json:"targetValueTwo"`
 	Zone       int       `json:"zoneNumber"`
 	SkipRest   bool      `json:"skipLastRestStep"`
+	Smart      bool      `json:"smartRepeat"`
 	SecondLow  float64   `json:"secondaryTargetValueOne"`
 	SecondHigh float64   `json:"secondaryTargetValueTwo"`
 	SecondZone int       `json:"secondaryZoneNumber"`
@@ -181,6 +182,14 @@ func (w *WorkoutRecord) group(r rawStep) StepSpec {
 		w.leave(r, "skips the last rest")
 	}
 
+	if r.Smart {
+		w.leave(r, "smart repeat")
+	}
+
+	if note := strings.Join(strings.Fields(r.Note), " "); note != "" {
+		w.leave(r, "note "+strconv.Quote(note))
+	}
+
 	return StepSpec{Repeat: max(r.Iterations, 1), Steps: w.steps(r.Steps)}
 }
 
@@ -238,7 +247,7 @@ func (r *rawStep) target(st *StepSpec, sport string) string {
 		return targetText(r.Target.Key, r.Zone, low, high) + " " + r.Unit.Key
 	case r.Target.Key == "heart.rate.zone" && r.Zone > 0:
 		st.Target = fmt.Sprintf("hr zone %d", r.Zone)
-	case r.Target.Key == connectNoTarget || low <= 0:
+	case r.Target.Key == connectNoTarget || high <= 0 || low < 0 || low == 0 && r.Target.Key == "pace.zone": // no pace for standing still
 		return targetText(r.Target.Key, r.Zone, low, high)
 	case r.Target.Key == "heart.rate.zone":
 		st.Target = "hr " + span(low, high)

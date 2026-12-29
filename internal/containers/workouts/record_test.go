@@ -120,6 +120,7 @@ func TestGetRoundsAndOrdersTargets(t *testing.T) {
 		{sportSwimming, target("pace.zone", 0.8, 0.75), "pace 2:05-2:13"},
 		{"cycling", target("speed.zone", 8.3333, 7.7777), "speed 28-30"},
 		{"cycling", target("cadence", 95, 85), "cadence 85-95"},
+		{"cycling", target("power.zone", 0, 100), "power 0-100"},
 	} {
 		got := getRecord(t, connectWorkout(test.sport, "", test.step))
 		if got.Steps[0].Target != test.want || got.LeftOut != nil {
@@ -148,14 +149,14 @@ func TestGetNamesWhatAnUpdateWouldDrop(t *testing.T) {
 	untargeted := `"targetType":{"workoutTargetTypeKey":"no.target"},"targetValueTwo":2,"targetValueOne":1`
 
 	got := getRecord(t, strings.Replace(connectWorkout("cycling", "",
-		`{"type":"RepeatGroupDTO","stepOrder":1,"numberOfIterations":null,"skipLastRestStep":true,"endCondition":{"conditionTypeKey":"time"},"endConditionValue":600,"workoutSteps":[`+
+		`{"type":"RepeatGroupDTO","stepOrder":1,"numberOfIterations":null,"skipLastRestStep":true,"smartRepeat":true,"description":"Until\nthe bell","endCondition":{"conditionTypeKey":"time"},"endConditionValue":600,"workoutSteps":[`+
 			strings.Replace(connectStep(2, stepInterval, "time", 60, ""), target, percent, 1)+`]}`,
 		strings.Replace(connectStep(3, stepInterval, "heart.rate", 150, `,"endConditionCompare":"gt","secondaryTargetType":{"workoutTargetTypeKey":"cadence"},"secondaryTargetValueOne":80,"secondaryTargetValueTwo":90`), target, untargeted, 1),
 	), `"subSportType":"GENERIC"`, `"subSportType":"INDOOR_CYCLING"`, 1))
 
 	wantSteps := []StepSpec{{Repeat: 1, Steps: []StepSpec{{Type: stepInterval, Duration: "1:00"}}}, {Type: stepInterval}}
 	wantLeft := []string{
-		"sub-sport INDOOR_CYCLING", "step 1: repeats until time 600", "step 1: skips the last rest", "step 2: target power.zone 85-95 percent",
+		"sub-sport INDOOR_CYCLING", "step 1: repeats until time 600", "step 1: skips the last rest", "step 1: smart repeat", `step 1: note "Until the bell"`, "step 2: target power.zone 85-95 percent",
 		"step 3: end heart.rate gt 150", "step 3: secondary target cadence 80-90",
 	}
 

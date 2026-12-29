@@ -561,8 +561,8 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 		return ""
 	case architectureInfrastructure(target) && architectureTransport(target):
 		return "" // httpx, mcpx and clix
-	case architectureInternal(target) == "ship/watchsession" && (receiver == "Manager" || receiver == "Lease"):
-		return ""
+	case architectureInternal(target) == "ship/watchsession" && (receiver == "Lease" || receiver == "Manager" && slices.Contains([]string{"Acquire", "Gate", "DropAt"}, fn.Name())):
+		return "" // a lease for an action, not the life of the connection
 	case slices.Contains(architectureAdapterCalls[architectureFeature(adapter)], architectureCallName(fn)):
 		return ""
 	}
