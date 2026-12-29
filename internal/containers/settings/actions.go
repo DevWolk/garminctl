@@ -28,8 +28,7 @@ type Actions struct {
 }
 
 // New builds the actions. The profile names FIT fields; store keeps snapshots
-// and the applied plans Verify checks. A nil store records no plan and serves
-// Read, Schema and Apply only.
+// and the applied plans Verify checks.
 func New(profile *fit.Profile, store *SnapshotStore) Actions {
 	return Actions{
 		Read:   ReadAction{profile},
@@ -127,10 +126,8 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 
 	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
 
-	if a.plans != nil {
-		if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
-			note += " The change could not be recorded for a later check: " + err.Error()
-		}
+	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
+		note += " The change could not be recorded for a later check: " + err.Error()
 	}
 
 	return &ApplyResult{Path: name, Bytes: len(data), Changes: resolved, Note: note}, nil

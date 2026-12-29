@@ -17,8 +17,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-const rangeDays = 14
-
 // Handler uses the backend's existing watch Manager.
 type Handler struct {
 	Manager *watchsession.Manager
@@ -111,7 +109,7 @@ func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if days > rangeDays {
+		if days > health.DefaultDays {
 			return h.Actions.History.Run(ctx, lease.Session(), days)
 		}
 

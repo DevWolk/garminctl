@@ -3,7 +3,6 @@ package health
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -42,6 +41,7 @@ type Actions struct {
 	ListActivities ListActivitiesAction
 	ReadActivity   ReadActivityAction
 	ExportActivity ExportActivityAction
+	SaveExport     SaveExportAction
 
 	Daily     DailyAction
 	History   HistoryAction
@@ -74,14 +74,16 @@ type Actions struct {
 }
 
 // New builds the actions. profile decodes FIT files, jobs decodes the activities
-// of the watch in the background and accessFor reaches Garmin Connect.
-func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, decodeFirst DecodeFirst) Actions {
-	source := historySource{jobs: jobs, lease: jobs.withLease, accessFor: accessFor, wait: bool(decodeFirst)}
+// of the watch in the background, accessFor reaches Garmin Connect and exports is
+// where files go that nobody chose a place for.
+func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, decodeFirst DecodeFirst, exports ExportDir) Actions {
+	history := historyTask{jobs: jobs, lease: jobs.withLease, accessFor: accessFor, wait: bool(decodeFirst)}
 
 	return Actions{
 		ListActivities: ListActivitiesAction{jobs},
 		ReadActivity:   ReadActivityAction{profile},
 		ExportActivity: ExportActivityAction{profile},
+		SaveExport:     SaveExportAction{profile: profile, directory: exports},
 
 		Daily:     DailyAction{accessFor},
 		History:   HistoryAction{accessFor},
@@ -104,13 +106,13 @@ func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, d
 		Gear:          GearAction{accessFor},
 		LinkGear:      LinkGearAction{accessFor},
 
-		ActivityHistory:   ActivityHistoryAction{source},
-		CompareActivities: CompareActivitiesAction{source},
-		SimilarActivities: SimilarActivitiesAction{source},
-		TrainingVolume:    TrainingVolumeAction{source},
-		TrainingLoad:      TrainingLoadAction{source},
+		ActivityHistory:   ActivityHistoryAction{history},
+		CompareActivities: CompareActivitiesAction{history},
+		SimilarActivities: SimilarActivitiesAction{history},
+		TrainingVolume:    TrainingVolumeAction{history},
+		TrainingLoad:      TrainingLoadAction{history},
 		Effort:            EffortAction{profile: profile, lease: jobs.withLease},
-		Strength:          StrengthAction{source: source, profile: profile},
+		Strength:          StrengthAction{history: history, profile: profile},
 	}
 }
 
@@ -152,42 +154,14 @@ func (a ListActivitiesAction) Run(ctx context.Context, wait bool) (*ActivityList
 	return a.jobs.Activities(ctx, wait)
 }
 
+// DefaultDays is how many days DailyAction covers when nobody says. A longer
+// span is read with HistoryAction.
+const DefaultDays = 14
+
 // DailyAction reads short daily summaries.
 type DailyAction struct{ accessFor AccessFor }
 
 // Run preserves defaults, bounds, concurrency and per-day errors.
 func (a DailyAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
-	return newAccountReader(a.accessFor(sess)).daily(ctx, days)
-}
-
-// HistoryAction reads/cache-merges Connect range endpoints.
-type HistoryAction struct{ accessFor AccessFor }
-
-// Run retains windows, final-day policy and partial range behavior.
-func (a HistoryAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
-	return newAccountReader(a.accessFor(sess)).history(ctx, days)
-}
-
-// DayAction reads intraday series and sleep.
-type DayAction struct{ accessFor AccessFor }
-
-// Run retains date validation and endpoint-specific warnings.
-func (a DayAction) Run(ctx context.Context, sess *watchsession.Session, date string) (*DayDetail, error) {
-	return newAccountReader(a.accessFor(sess)).day(ctx, date)
-}
-
-// ExtrasAction reads optional fitness metrics, records, badges and weight.
-type ExtrasAction struct{ accessFor AccessFor }
-
-// Run retains optional failures in the result's errors list.
-func (a ExtrasAction) Run(ctx context.Context, sess *watchsession.Session) (*Extras, error) {
-	return newAccountReader(a.accessFor(sess)).extras(ctx)
-}
-
-// LogWeightAction records one manual weigh-in.
-type LogWeightAction struct{ accessFor AccessFor }
-
-// Run preserves validation and timestamp/unit payloads without retries.
-func (a LogWeightAction) Run(ctx context.Context, sess *watchsession.Session, kg float64, when time.Time) error {
-	return newAccountReader(a.accessFor(sess)).logWeight(ctx, kg, when)
+	return dailyHealth(ctx, newAccountReader(a.accessFor(sess)), days)
 }

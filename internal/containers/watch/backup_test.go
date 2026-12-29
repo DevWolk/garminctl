@@ -105,3 +105,30 @@ func requireBackupResult(t *testing.T, got *watch.BackupResult, want watch.Backu
 		t.Fatalf("backup result=%+v want %+v", got, want)
 	}
 }
+
+func TestBackupToCacheChoosesANewFolderAndLeavesOutMedia(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "backups")
+	source := backupFiles{entries: []device.Entry{{Name: backupMissingPath}, {Name: "good"}, {Name: "Music"}, {Name: "Podcasts"}, {Name: "Audiobooks"}}, err: device.ErrNotFound}
+	action := watch.New(nil, nil, func() string { return root }, nil).BackupToCache
+
+	first, err := action.Run(t.Context(), source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := watch.CacheBackup{Files: 1, Bytes: 3, Destination: first.Destination, Skipped: 1}
+	if *first != want || filepath.Dir(first.Destination) != root {
+		t.Fatalf("backup=%+v, want %+v", first, want)
+	}
+
+	if data, err := os.ReadFile(filepath.Join(first.Destination, "good")); err != nil || len(data) != 3 {
+		t.Fatalf("copied file=%v error=%v", data, err)
+	}
+
+	second, err := action.Run(t.Context(), source, []string{})
+	if err != nil || second.Destination == first.Destination || second.Files != 4 {
+		t.Fatalf("backup with media=%+v error=%v", second, err)
+	}
+}

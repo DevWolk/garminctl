@@ -138,11 +138,14 @@ linters:
       # The FIT base-type switches handle the common case in `default`.
       default-signifies-exhaustive: true
     exhaustruct_v5:
-      # The container builds these and cannot see a field nobody set. Every other
-      # struct keeps the zero-value idiom.
+      # A field nobody set would show only when its command runs. Every other struct
+      # keeps the zero-value idiom.
       explicit-mode: true
       enforce-patterns:
         - '.+/containers/.+/ui/(http|mcp|cli)\.(Handler|Tools|Commands?)'
+        - '.+/containers/\w+\.Actions'
+        - '.+/containers/connect\.Config'
+        - '.+/ship/clix\.Output'
         - '.+/internal/app/container\.(Host|Command)'
     gocyclo:
       # 15 rather than the stricter 13: the FIT, .SET and protobuf codecs are

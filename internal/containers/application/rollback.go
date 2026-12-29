@@ -65,7 +65,7 @@ type RollbackSubAction struct {
 
 // Prepare retains an older verified pair and a fresh safety copy before review.
 func (a *RollbackSubAction) Prepare(ctx context.Context, request RollbackRequest) (result *PreparedRollback, err error) {
-	if a.preflight == nil || a.backup == nil || a.restore == nil || a.handoff == nil || !validPackageHash(request.SnapshotID) {
+	if !validPackageHash(request.SnapshotID) {
 		return nil, errors.New("rollback requires configured owned ports and an explicit data snapshot")
 	}
 

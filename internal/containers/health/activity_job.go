@@ -13,6 +13,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// activityDecodeJob is one background decode that several callers may wait for.
+type activityDecodeJob struct {
+	done chan struct{}
+	err  error // published before closing done
+}
+
 type activityJobKey struct {
 	epoch watchsession.ConnectionEpoch
 	path  string

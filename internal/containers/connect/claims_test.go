@@ -92,7 +92,7 @@ func TestConcurrentPullsDeliverQueuedMessageOnce(t *testing.T) {
 		}
 
 		wg.Go(func() {
-			results[i], errs[i] = cloud.Pull(context.WithoutCancel(t.Context()), nil)
+			results[i], errs[i] = PullTask{}.Run(context.WithoutCancel(t.Context()), cloud, nil)
 
 			if i == 1 {
 				close(race.secondDone)
@@ -146,7 +146,7 @@ func TestPullWithStaleListingSkipsDeliveredMessage(t *testing.T) {
 	sess := watchsession.New(dev)
 
 	for i := range 2 {
-		if _, err := NewCloud(sess, client, config).Pull(t.Context(), nil); err != nil {
+		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config), nil); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -201,7 +201,7 @@ func TestPullRetriesFailedAckWithoutWritingAgain(t *testing.T) {
 	sess := watchsession.New(dev)
 
 	for i := range 3 {
-		if _, err := NewCloud(sess, client, config).Pull(t.Context(), nil); err != nil {
+		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config), nil); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -245,7 +245,7 @@ func TestQueuedPullDoesNotWaitForMessageAnotherPullDelivers(t *testing.T) {
 
 	cloud := NewCloud(watchsession.New(dev), client, Config{CacheDir: t.TempDir(), Claims: claims})
 
-	pulled, delivering, err := cloud.pullQueued(t.Context(), "settings-change")
+	pulled, delivering, err := PullTask{}.Queued(t.Context(), cloud, "settings-change")
 	if err != nil || len(pulled) != 0 || !delivering {
 		t.Fatalf("pulled=%+v delivering=%t err=%v", pulled, delivering, err)
 	}
@@ -272,12 +272,12 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 	config := Config{CacheDir: t.TempDir(), Claims: new(MessageClaims)}
 	sess := watchsession.New(dev)
 
-	first, err := NewCloud(sess, client, config).Pull(t.Context(), nil)
+	first, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
 	if err != nil || len(first) != 1 || first[0].Path == "" || first[0].Error == "" {
 		t.Fatalf("first pull: %+v %v", first, err)
 	}
 
-	second, err := NewCloud(sess, client, config).Pull(t.Context(), nil)
+	second, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
 	if err != nil || len(second) != 1 {
 		t.Fatalf("second pull: %+v %v", second, err)
 	}
@@ -286,7 +286,7 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 		t.Fatalf("acknowledged file reported as %+v, written as %+v", second[0], first[0])
 	}
 
-	third, err := NewCloud(sess, client, config).Pull(t.Context(), nil)
+	third, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
 	if err != nil || len(third) != 0 || downloads.Load() != 1 {
 		t.Fatalf("delivered and acknowledged message handled again: %+v %v downloads=%d", third, err, downloads.Load())
 	}
@@ -318,7 +318,7 @@ func TestSettingsChangeNamesRunningSyncInsteadOfEmptyQueue(t *testing.T) {
 
 	cloud := NewCloud(watchsession.New(dev), client, Config{CacheDir: t.TempDir(), Claims: claims})
 
-	res, err := cloud.SetSettings(t.Context(), map[string]any{"timeFormat": "time_twenty_four_hr"})
+	res, err := ApplySettingsAction{cloudFor: func(*watchsession.Session) *Cloud { return cloud }}.Run(t.Context(), nil, map[string]any{"timeFormat": "time_twenty_four_hr"})
 	if err != nil || len(res.Pulled) != 0 || !strings.Contains(res.Note, "running sync") {
 		t.Fatalf("result=%+v err=%v", res, err)
 	}

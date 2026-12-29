@@ -22,6 +22,7 @@ func Module(r *di.Registry) {
 			di.Need[*health.ActivityCoordinator](r),
 			di.Need[health.AccessFor](r),
 			di.Need[health.DecodeFirst](r),
+			di.Need[health.ExportDir](r),
 		), nil
 	})
 	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {

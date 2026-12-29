@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // historyWindow is the longest span Connect's range endpoints accept.
@@ -182,12 +184,17 @@ func (h *historyBuild) rows(cache map[string]DailyHealth, start, end time.Time, 
 // historyFetch fills the rows of one window (from..to, inclusive dates).
 type historyFetch func(ctx context.Context, h *historyBuild, from, to string) error
 
-// History returns one row per day for up to a year from Connect's range
+// HistoryAction reads and caches what Connect's range endpoints return.
+type HistoryAction struct{ accessFor AccessFor }
+
+// Run returns one row per day for up to a year from Connect's range
 // endpoints (steps, resting heart rate, stress, body battery, sleep). Each of
 // them accepts at most 28 days per request, so the span is fetched in 28-day
 // windows, a few at a time, and days older than two days are cached on disk.
 // Calories and intensity minutes are not available this way and stay zero.
-func (c *accountReader) history(ctx context.Context, days int) ([]DailyHealth, error) {
+func (a HistoryAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
+	c := newAccountReader(a.accessFor(sess))
+
 	if days < 1 {
 		days = 30
 	}
@@ -559,8 +566,13 @@ func FormatDuration(sec float64) string {
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
-// Extras fetches fitness metrics, records, badges and weight history.
-func (c *accountReader) extras(ctx context.Context) (*Extras, error) {
+// ExtrasAction reads optional fitness metrics, records, badges and weight.
+type ExtrasAction struct{ accessFor AccessFor }
+
+// Run retains optional failures in the result's errors list.
+func (a ExtrasAction) Run(ctx context.Context, sess *watchsession.Session) (*Extras, error) {
+	c := newAccountReader(a.accessFor(sess))
+
 	dn, err := c.displayName(ctx)
 	if err != nil {
 		return nil, err
@@ -714,8 +726,11 @@ func datePart(ts string) string {
 	return ts
 }
 
-// LogWeight records a manual weigh-in in Garmin Connect (kg).
-func (c *accountReader) logWeight(ctx context.Context, kg float64, when time.Time) error {
+// LogWeightAction records one manual weigh-in.
+type LogWeightAction struct{ accessFor AccessFor }
+
+// Run takes kilograms and sends the weigh-in once.
+func (a LogWeightAction) Run(ctx context.Context, sess *watchsession.Session, kg float64, when time.Time) error {
 	if kg < 20 || kg > 400 {
 		return fmt.Errorf("weight %.1f kg is out of range", kg)
 	}
@@ -732,7 +747,7 @@ func (c *accountReader) logWeight(ctx context.Context, kg float64, when time.Tim
 		"value":         kg,
 	}
 
-	return c.gc.SendJSON(ctx, http.MethodPost, "/weight-service/user-weight", body, nil)
+	return a.accessFor(sess).Client.SendJSON(ctx, http.MethodPost, "/weight-service/user-weight", body, nil)
 }
 
 // titleCase upper-cases the first letter of every word and lower-cases the

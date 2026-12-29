@@ -43,7 +43,7 @@ func TestSummaryUsesSuppliedRegistryCapability(t *testing.T) {
 				return 8, test.err
 			}
 
-			sum, err := watch.New(fit.MustProfile(), count, nil).Summary.Run(t.Context(), sess)
+			sum, err := watch.New(fit.MustProfile(), count, nil, nil).Summary.Run(t.Context(), sess)
 			if err != nil || sum == nil || sum.AppCount != test.want || sum.NewFiles != 2 || calls != 1 {
 				t.Fatalf("summary=%+v error=%v counter calls=%d", sum, err, calls)
 			}
@@ -70,7 +70,7 @@ func TestDecodeRetainsFreshReadAndCachePopulation(t *testing.T) {
 
 	t.Cleanup(func() { _ = sess.Close() })
 
-	action := watch.New(fit.MustProfile(), nil, nil).Decode
+	action := watch.New(fit.MustProfile(), nil, nil, nil).Decode
 
 	first, err := action.Run(t.Context(), sess, watchsession.PathSettings)
 	if err != nil {
@@ -84,5 +84,23 @@ func TestDecodeRetainsFreshReadAndCachePopulation(t *testing.T) {
 
 	if _, err := sess.ReadCached(t.Context(), watchsession.PathSettings); err != nil || d.reads != 2 {
 		t.Fatalf("decode did not populate shared cache: reads=%d error=%v", d.reads, err)
+	}
+}
+
+func TestDeleteFilePreviewRefusesAFolder(t *testing.T) {
+	t.Parallel()
+
+	dev, _ := testdump.Watch(t)
+	sess := watchsession.New(dev)
+
+	t.Cleanup(func() { _ = sess.Close() })
+
+	if _, err := (watch.DeleteFileAction{}).Preview(t.Context(), sess, "GARMIN/Settings"); err == nil || err.Error() != "GARMIN/Settings is a folder; only files can be deleted" {
+		t.Fatalf("folder=%v", err)
+	}
+
+	entry, err := watch.DeleteFileAction{}.Preview(t.Context(), sess, "GARMIN/Settings/Settings.fit")
+	if err != nil || entry.Name != "Settings.fit" || entry.Dir {
+		t.Fatalf("file=%+v error=%v", entry, err)
 	}
 }

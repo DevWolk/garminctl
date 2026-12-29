@@ -364,7 +364,7 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 	t.Parallel()
 
 	access, sent := connectAccess(t, "", nil)
-	a := StrengthAction{source: historySource{
+	a := StrengthAction{history: historyTask{
 		accessFor: func(*watchsession.Session) AccountAccess { return access },
 		lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
 			return fn(ctx, nil)

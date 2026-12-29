@@ -167,7 +167,7 @@ func TestUploadLedgerSaveFailureReturnsAcceptedResultWithoutReplay(t *testing.T)
 
 	c, requests := ledgerTestCloud(t, http.StatusCreated, true)
 
-	up, err := c.Upload(t.Context(), nil)
+	up, err := UploadTask{}.Run(t.Context(), c, quiet)
 	if err == nil || !strings.Contains(err.Error(), "save upload ledger") || up == nil {
 		t.Fatalf("upload=%+v error=%v", up, err)
 	}
@@ -176,7 +176,7 @@ func TestUploadLedgerSaveFailureReturnsAcceptedResultWithoutReplay(t *testing.T)
 		t.Fatalf("accepted upload lost/replayed: %+v requests=%d", up, requests.Load())
 	}
 
-	if _, err := c.Upload(t.Context(), nil); err == nil || requests.Load() != 1 {
+	if _, err := (UploadTask{}).Run(t.Context(), c, quiet); err == nil || requests.Load() != 1 {
 		t.Fatalf("invalid ledger caused replay: error=%v requests=%d", err, requests.Load())
 	}
 }
@@ -186,7 +186,7 @@ func TestSyncKeepsUploadAndAggregateLedgerError(t *testing.T) {
 
 	c, requests := ledgerTestCloud(t, http.StatusCreated, true)
 
-	res, err := c.Sync(t.Context(), true, false, nil)
+	res, err := SyncSubAction{}.steps(t.Context(), c, SyncOptions{Upload: true}, quiet)
 	if err != nil || res == nil || res.Upload == nil || res.Upload.Uploaded != 1 {
 		t.Fatalf("sync lost partial upload: result=%+v error=%v", res, err)
 	}
@@ -204,7 +204,7 @@ func TestUploadCorruptLedgerStopsBeforeNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := c.Upload(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "load upload ledger") || requests.Load() != 0 {
+	if _, err := (UploadTask{}).Run(t.Context(), c, quiet); err == nil || !strings.Contains(err.Error(), "load upload ledger") || requests.Load() != 0 {
 		t.Fatalf("corrupt ledger was ignored: error=%v requests=%d", err, requests.Load())
 	}
 }
@@ -217,11 +217,11 @@ func TestUploadLedgerRemembersAcceptedAndDuplicateFiles(t *testing.T) {
 			t.Parallel()
 
 			c, requests := ledgerTestCloud(t, status, false)
-			if _, err := c.Upload(t.Context(), nil); err != nil {
+			if _, err := (UploadTask{}).Run(t.Context(), c, quiet); err != nil {
 				t.Fatal(err)
 			}
 
-			res, err := c.Upload(t.Context(), nil)
+			res, err := UploadTask{}.Run(t.Context(), c, quiet)
 			if err != nil || res.Skipped != 1 || requests.Load() != 1 {
 				t.Fatalf("saved upload not skipped: result=%+v error=%v requests=%d", res, err, requests.Load())
 			}
@@ -261,7 +261,7 @@ func TestUploadRemembersAcceptedFilesWhenSessionEnds(t *testing.T) {
 	c := NewCloud(watchsession.New(&twoFileWatch{}), client)
 	c.cacheDir = t.TempDir()
 
-	up, err := c.Upload(t.Context(), nil)
+	up, err := UploadTask{}.Run(t.Context(), c, quiet)
 	if !errors.Is(err, gc.ErrNotLoggedIn) || up == nil || up.Uploaded != 1 || requests != 1 {
 		t.Fatalf("upload=%+v error=%v requests=%d", up, err, requests)
 	}

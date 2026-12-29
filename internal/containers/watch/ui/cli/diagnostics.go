@@ -27,9 +27,12 @@ func (c *Commands) Hidden(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: hidden [-write-test] PATH")
 	}
 
-	request := watch.HiddenRequest{Path: fs.Arg(0), WriteTest: *writeTest}
+	path, listing := fs.Arg(0), c.printHidden(fs.Arg(0))
+	if *writeTest {
+		return c.Actions.TestHiddenWrite.Run(ctx, sess, path, c.printHiddenTest(listing))
+	}
 
-	return c.Actions.Hidden.Run(ctx, sess, request, c.printHidden(request.Path))
+	return c.Actions.ListHidden.Run(ctx, sess, path, listing)
 }
 
 func (c *Commands) printHidden(path string) watch.HiddenObserver {
@@ -42,6 +45,12 @@ func (c *Commands) printHidden(path string) watch.HiddenObserver {
 				c.Out.Printf("  0x%08X  %-24s %s %d\n", k.Handle, k.Name, onOff(k.IsDir(), "dir ", "file"), k.Size)
 			}
 		},
+	}
+}
+
+func (c *Commands) printHiddenTest(listing watch.HiddenObserver) watch.HiddenTestObserver {
+	return watch.HiddenTestObserver{
+		HiddenObserver: listing,
 		Leftover: func(old device.MTPObject) {
 			c.Out.Printf("leftover %s (handle 0x%08X, %d bytes) from an earlier run: deleting\n", old.Name, old.Handle, old.Size)
 		},

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -134,14 +135,28 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 
 	defer func() { _ = lease.Release() }()
 
+	var requests []string
+
 	account := testdump.WorkoutClient(t, "")
+	account.HTTP.Transport = deliveryTransport(func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, req.Method+" "+req.URL.Path)
+
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
+	})
 	cache := runtime.AppSchemaCacheFor(lease.Session())
 
 	services := testServices(t, runtime, account)
 
 	queue := resolve[workouts.DeliveryFor](t, services)(lease.Session())
-	if resolve[workouts.Account](t, services) != workouts.Account(account) {
-		t.Fatal("the workouts use a separate account")
+	shared := resolve[workouts.Account](t, services)
+
+	var out map[string]any
+	if err := errors.Join(shared.GetJSON(ctx, "/get", &out), shared.SendJSON(ctx, http.MethodPut, "/json", out, nil), shared.SendForm(ctx, http.MethodPost, "/form", strings.NewReader("a=b"), &out)); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"GET /get", "PUT /json", "POST /form"}; !slices.Equal(requests, want) {
+		t.Fatalf("requests of the shared account=%q, want %q", requests, want)
 	}
 
 	if dx, err := queue.DeviceXML(ctx); err != nil || dx.UnitID == 0 {

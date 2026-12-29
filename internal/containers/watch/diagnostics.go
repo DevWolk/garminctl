@@ -13,18 +13,17 @@ import (
 // hiddenTestFile is written, read back and deleted by the write test.
 const hiddenTestFile = "GCTLTEST.TMP"
 
-// HiddenRequest names a folder, which may be hidden from ordinary listings.
-type HiddenRequest struct {
-	Path string
-	// WriteTest writes, reads and deletes a temporary file in the folder.
-	WriteTest bool
+// HiddenObserver receives what a listing finds while the watch is held, so the
+// steps before a failure are known. Its functions are all required.
+type HiddenObserver struct {
+	Found  func(storage, handle uint32)
+	Listed func([]device.MTPObject)
 }
 
-// HiddenObserver receives each step while the watch is held, so the steps
-// before a failure are known.
-type HiddenObserver struct {
-	Found     func(storage, handle uint32)
-	Listed    func([]device.MTPObject)
+// HiddenTestObserver also receives each step of the write test.
+type HiddenTestObserver struct {
+	HiddenObserver
+
 	Leftover  func(device.MTPObject) // of an earlier test, deleted next
 	Wrote     func(name string, handle uint32, bytes int)
 	Checked   func(file device.MTPObject, found bool, err error)
@@ -32,14 +31,30 @@ type HiddenObserver struct {
 	TestEnded func(stillListed bool, err error)
 }
 
-// HiddenAction lists a folder through the vendor's MTP operations and can test
-// writing to it, all in one session.
-type HiddenAction struct{}
+// ListHiddenAction lists a folder, which may be hidden from ordinary listings,
+// through the vendor's MTP operations.
+type ListHiddenAction struct{}
 
-// Run reports to observer, whose functions are all required.
-func (HiddenAction) Run(ctx context.Context, sess *watchsession.Session, request HiddenRequest, observer HiddenObserver) error {
+// Run lists the folder at path.
+func (ListHiddenAction) Run(ctx context.Context, sess *watchsession.Session, path string, observer HiddenObserver) error {
+	return withHidden(ctx, sess, path, observer, func(*watchsession.Diagnostics, uint32, uint32) error { return nil })
+}
+
+// HiddenWriteTestAction checks whether such a folder takes a file.
+type HiddenWriteTestAction struct{}
+
+// Run lists the folder at path, then writes, reads back and deletes a temporary
+// file in it, all in one session.
+func (HiddenWriteTestAction) Run(ctx context.Context, sess *watchsession.Session, path string, observer HiddenTestObserver) error {
+	return withHidden(ctx, sess, path, observer.HiddenObserver, func(dev *watchsession.Diagnostics, storage, handle uint32) error {
+		return testHiddenWrite(dev, storage, handle, observer)
+	})
+}
+
+// withHidden lists a folder and hands it to next within the same session.
+func withHidden(ctx context.Context, sess *watchsession.Session, path string, observer HiddenObserver, next func(dev *watchsession.Diagnostics, storage, handle uint32) error) error {
 	err := sess.WithDiagnostics(ctx, func(dev *watchsession.Diagnostics) error {
-		storage, handle, err := walkHidden(dev, request.Path)
+		storage, handle, err := walkHidden(dev, path)
 		if err != nil {
 			return err
 		}
@@ -53,11 +68,7 @@ func (HiddenAction) Run(ctx context.Context, sess *watchsession.Session, request
 
 		observer.Listed(kids)
 
-		if !request.WriteTest {
-			return nil
-		}
-
-		return testHiddenWrite(dev, storage, handle, observer)
+		return next(dev, storage, handle)
 	})
 	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
 		return errors.New("hidden requires the Windows MTP bridge")
@@ -99,7 +110,7 @@ func walkHidden(dev *watchsession.Diagnostics, p string) (storage, handle uint32
 	return storage, handle, nil
 }
 
-func testHiddenWrite(dev *watchsession.Diagnostics, storage, handle uint32, observer HiddenObserver) error {
+func testHiddenWrite(dev *watchsession.Diagnostics, storage, handle uint32, observer HiddenTestObserver) error {
 	if old, found, err := dev.FindChild(storage, handle, hiddenTestFile); err == nil && found {
 		observer.Leftover(old)
 

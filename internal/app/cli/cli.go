@@ -12,13 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DevWolk/garminctl/internal/ship/di"
-
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -220,7 +219,7 @@ func (c *cli) run(args []string) error {
 		return fn(ctx, rest)
 	}
 
-	if cmd != devicesCommand && cmd != applicationCommand && c.jobCommands()[cmd] == nil && c.sessionCommands()[cmd] == nil {
+	if c.withoutWatch(cmd, rest) == nil && c.jobCommands()[cmd] == nil && c.sessionCommands()[cmd] == nil {
 		fs.Usage()
 		return clix.UsageErrorf("unknown command %q", cmd)
 	}

@@ -53,7 +53,8 @@ Module map:
   bounded commands receive a scoped Session, while jobs start after releasing
   the initial lease and use their existing coordinator or per-file leases.
   `commands.go` is the table of feature commands; `session` and `job` build the
-  feature's `ui/cli` command from the graph when it runs. `session_commands.go`
+  feature's `ui/cli` command from the graph when it runs, and
+  `watchFreeCommands` lists those that leave the watch alone. `session_commands.go`
   holds the leases and jobs around them, `serve.go` and `autostart.go` the
   program's own commands.
 - `cmd/garmin-desktop`, `internal/ship/desktop`: pinned Wails v3 native window (build tag
@@ -253,21 +254,22 @@ Module map:
   IN.BIN; Arrange also writes the request layout, which combines with nothing.
   `apps.New` gives the Actions the function that finds a Session's schema
   cache. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
-  Find/SET/schema Actions and SchemaCache logic are apps-owned. SessionSchemas
+  SET/schema Actions, app lookup and SchemaCache logic are apps-owned. SessionSchemas
   retains one cache, for the newest connection that asked; the current
   Session's first lookup replaces it, other lookups never do, and Close drops
-  it. PRG staging/named delivery/list/removal Actions are apps-owned and use
-  the same Session/cache. `ui/cli` owns ten app commands and calls Actions
+  it. PRG staging and removal Actions are apps-owned and use the same
+  Session/cache; `WriteAppFile` is the delivery step connect shares. `ui/cli` owns ten app commands and calls Actions
   over scoped Sessions. The process runtime's
   AppSchemaCacheFor supplies the current connection's cache under the caller's
   lease without acquiring/opening again. `ui/http` registers ten app
   routes and `ui/mcp` registers eight typed app tools with that same Manager and
   Actions. App supplies both registrars and watch's count from apps.
-- `internal/containers/watch` owns Summary/FIT Decode Actions over Session and
-  BackupAction over a caller-supplied file source.
+- `internal/containers/watch` owns device listing, Summary/FIT Decode, file and
+  hidden-folder Actions over Session and the two backup Actions over a
+  caller-supplied file source.
   Summary receives an AppCount capability from its caller; registry parsing
-  stays with its existing owner. `ui/cli` owns discovery, ordinary file commands,
-  summary/decode formatting and CLI-only scoped diagnostics. App supplies the
+  stays with its existing owner. `ui/cli` owns the output of devices, file
+  commands, summary/decode and the scoped diagnostics. App supplies the
   registry-count adapter without device ownership. Backup CLI flags/output live in
   `ui/cli`; the existing CLI job wrapper owns admission/epoch binding, with each
   source call leasing Session separately and host writes outside that lease.
@@ -303,19 +305,22 @@ Module map:
   `analysis.go` holds the pure analysis (compare, similar, volume, hrTSS load,
   drift, climbs, strength); `history_source.go` the history that merges the
   activity cache (which keeps summaries of deleted files) with Connect;
-  `analyst.go` the shared orchestration both ui/cli `analyze` and ui/mcp use,
-  taking leases through a caller-supplied function. Import uses
+  `analyst.go` the analysis Actions over the shared `historyTask`, which take
+  their leases through the ActivityCoordinator. Import uses
   the client's Upload through a type assertion. AccountAccess borrows protocol,
   caller-owned Connect identity/metadata, cache path and the profile id. The
   process runtime builds the one ActivityCoordinator; no second
-  decoder or watch owner is created. ui/cli owns health/activity output and the
-  daily/history cutoff; activities keeps its initial connect/release dispatch.
+  decoder or watch owner is created. ui/cli owns health/activity output; `DefaultDays`
+  is where the daily summaries end and the history begins; activities keeps its initial connect/release dispatch.
   ui/http owns 21 routes and ui/mcp 27 typed tools and five analysis prompts
   over the shared decoder, plus the `garminctl://health/today` resource.
-- `internal/containers/connect` owns Cloud status/profile cache/Forget policy,
-  cloud settings, message queue routing/delivery/ack (TrueUp `check_back`
-  files are acknowledged unwritten), uploads/ledger and the
-  existing SyncCoordinator. Bounded Actions borrow Session; job Actions use the
+- `internal/containers/connect` owns the account, status, cloud settings, queue
+  and sync Actions. Cloud joins the account with one Session or one job's
+  connection and holds no use case: PullTask routes, delivers and acknowledges
+  queued messages (TrueUp `check_back` files are acknowledged unwritten),
+  UploadTask sends recorded files and keeps the ledger, and SyncSubAction runs
+  both as the one job of the SyncCoordinator. OpenAccount opens the account file
+  with its first use. Bounded Actions borrow Session; job Actions use the
   same Manager and epoch with per-group leases. Named PRG delivery uses apps;
   app supplies canonical schema invalidation and health/workout consumer ports.
   ui/cli owns account/raw/status/settings/messages/sync formatting. ui/http owns

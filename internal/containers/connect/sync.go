@@ -2,59 +2,143 @@ package connect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// runnerFor builds the work of one sync job. progress also receives the lines
-// of the job's log; it may be nil.
-type runnerFor func(options SyncOptions, progress Progress) SyncRunner
+// SyncResult is a full sync: upload, then pull.
+type SyncResult struct {
+	Upload *UploadResult `json:"upload,omitempty"`
+	Pulled []PulledFile  `json:"pulled"`
+	Errors []string      `json:"errors,omitempty"`
+}
 
-func syncRunner(jobFor JobFor) runnerFor {
-	return func(options SyncOptions, progress Progress) SyncRunner {
-		cloud := jobFor(options.Epoch)
+// SyncSubAction runs a sync as the one job of the process: it uploads what the
+// watch recorded, then delivers what Connect has queued. Starting a sync,
+// joining one and syncing a watch that was plugged in share it.
+type SyncSubAction struct {
+	jobs   *SyncCoordinator
+	jobFor JobFor
+	upload UploadTask
+	pull   PullTask
+}
 
-		return func(ctx context.Context, log Progress) (*SyncResult, error) {
-			return cloud.Sync(ctx, options.Upload, options.Download, func(line string) {
-				log(line)
+// start runs a job of its own. progress also receives the lines of the job's
+// log; it may be nil.
+func (s SyncSubAction) start(ctx context.Context, options SyncOptions, progress Progress) (*SyncJob, error) {
+	job, _, err := s.jobs.Start(ctx, options, s.runner(options, progress))
 
-				if progress != nil {
-					progress(line)
-				}
-			})
+	return job, err
+}
+
+// join also accepts the running job if it has the same options.
+func (s SyncSubAction) join(ctx context.Context, options SyncOptions) (*SyncJob, error) {
+	job, _, err := s.jobs.JoinOrStart(ctx, options, s.runner(options, nil))
+
+	return job, err
+}
+
+func (s SyncSubAction) runner(options SyncOptions, progress Progress) SyncRunner {
+	cloud := s.jobFor(options.Epoch)
+
+	return func(ctx context.Context, log Progress) (*SyncResult, error) {
+		return s.run(ctx, cloud, options, func(line string) {
+			log(line)
+
+			if progress != nil {
+				progress(line)
+			}
+		})
+	}
+}
+
+// run ends with the watch connection the job was started for.
+func (s SyncSubAction) run(ctx context.Context, c *Cloud, options SyncOptions, progress Progress) (*SyncResult, error) {
+	bound, release, err := c.watch.BindEpoch(ctx, c.epoch)
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := s.steps(bound, c, options, progress)
+	cause := errors.Join(context.Cause(bound), c.watch.EpochError(c.epoch))
+
+	release()
+
+	if cause != nil && !errors.Is(err, cause) {
+		err = errors.Join(err, cause)
+	}
+
+	return result, err
+}
+
+func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions, progress Progress) (*SyncResult, error) {
+	if !c.gc.LoggedIn() {
+		return nil, gc.ErrNotLoggedIn
+	}
+
+	res := &SyncResult{}
+
+	if options.Upload {
+		up, err := s.upload.Run(ctx, c, progress)
+		if err != nil {
+			if errors.Is(err, gc.ErrNotLoggedIn) {
+				return nil, err
+			}
+
+			res.Errors = append(res.Errors, "upload: "+err.Error())
+		}
+
+		res.Upload = up
+	}
+
+	if options.Download {
+		pulled, err := s.pull.Run(ctx, c, nil)
+		if err != nil {
+			if errors.Is(err, gc.ErrNotLoggedIn) {
+				return nil, err
+			}
+
+			res.Errors = append(res.Errors, "download: "+err.Error())
+		}
+
+		res.Pulled = pulled
+		reportPulled(progress, pulled)
+	}
+
+	return res, nil
+}
+
+// reportPulled tells the progress callback about each delivered message.
+func reportPulled(progress Progress, pulled []PulledFile) {
+	for _, p := range pulled {
+		switch {
+		case p.Error != "":
+			progress(fmt.Sprintf("%s (%s): %s", p.Name, p.Type, p.Error))
+		case p.Skipped != "":
+			progress(fmt.Sprintf("%s (%s): skipped, %s", p.Name, p.Type, p.Skipped))
+		default:
+			progress(fmt.Sprintf("%s (%s) -> %s", p.Name, p.Type, p.Path))
 		}
 	}
 }
 
 // StartSyncAction starts a sync of its own.
-type StartSyncAction struct {
-	jobs *SyncCoordinator
-	run  runnerFor
-}
+type StartSyncAction struct{ sync SyncSubAction }
 
-// Run returns ErrSyncBusy while another sync runs.
+// Run returns ErrSyncBusy while another sync runs. progress may be nil.
 func (a StartSyncAction) Run(ctx context.Context, options SyncOptions, progress Progress) (*SyncJob, error) {
-	job, _, err := a.jobs.Start(ctx, options, a.run(options, progress))
-
-	return job, err
+	return a.sync.start(ctx, options, progress)
 }
 
 // JoinSyncAction starts a sync or joins the running one with the same options.
-type JoinSyncAction struct {
-	jobs *SyncCoordinator
-	run  runnerFor
-}
+type JoinSyncAction struct{ sync SyncSubAction }
 
 // Run returns ErrSyncBusy while a sync with other options runs.
 func (a JoinSyncAction) Run(ctx context.Context, options SyncOptions) (*SyncJob, error) {
-	return joinSync(ctx, a.jobs, a.run, options)
-}
-
-func joinSync(ctx context.Context, jobs *SyncCoordinator, run runnerFor, options SyncOptions) (*SyncJob, error) {
-	job, _, err := jobs.JoinOrStart(ctx, options, run(options, nil))
-
-	return job, err
+	return a.sync.join(ctx, options)
 }
 
 // SyncStateAction reports the running or the last sync.
@@ -65,20 +149,19 @@ func (a SyncStateAction) Run() SyncSnapshot { return a.jobs.Snapshot() }
 
 // AutoSyncAction syncs a watch that was just plugged in.
 type AutoSyncAction struct {
-	signedIn func() bool
-	jobs     *SyncCoordinator
-	run      runnerFor
+	account OpenAccount
+	sync    SyncSubAction
 }
 
 // Run runs or joins the sync of epoch and describes its outcome. Without a
 // signed-in account it has nothing to do and starts no sync. ok is false when
 // ctx ended before the sync finished.
 func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEpoch) (notes []string, ok bool) {
-	if !a.signedIn() {
+	if !a.account().LoggedIn() {
 		return nil, true
 	}
 
-	job, err := joinSync(ctx, a.jobs, a.run, SyncOptions{Upload: true, Download: true, Epoch: epoch})
+	job, err := a.sync.join(ctx, SyncOptions{Upload: true, Download: true, Epoch: epoch})
 	if err != nil {
 		return []string{"sync failed: " + err.Error()}, true
 	}

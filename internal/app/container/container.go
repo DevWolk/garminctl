@@ -6,6 +6,7 @@ package container
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
@@ -47,7 +48,7 @@ var features = []di.Module{
 
 // Host is what the process supplies beside its runtime.
 type Host struct {
-	// Account opens the one Garmin Connect client of the process.
+	// Account opens the one Garmin Connect client of the process; it is called once.
 	Account func() *gc.Client
 	// Snapshots keeps the watch settings saved before a change.
 	Snapshots *settings.SnapshotStore
@@ -69,8 +70,13 @@ type Command struct {
 //
 // The graph owns nothing: runtime opens and closes the watch and its jobs.
 func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Container, error) {
+	account := host.Account() // a server opens it at the start
+	host.Account = func() *gc.Client { return account }
+
 	modules := append(shared(runtime, host), func(r *di.Registry) {
-		di.Value(r, clix.Output{}) // a server prints no command output
+		var silent clix.Output // a server prints no command output
+
+		di.Value(r, silent)
 		di.Value(r, health.DecodeFirst(false))
 	})
 
@@ -95,7 +101,7 @@ func commandModules(runtime *process.Runtime, host Host, command Command) []di.M
 func shared(runtime *process.Runtime, host Host) []di.Module {
 	return append(slices.Clone(features), ports, func(r *di.Registry) {
 		di.Value(r, runtime)
-		di.Provide(r, func(*di.Resolver) (*gc.Client, error) { return host.Account(), nil })
+		di.Value(r, connect.OpenAccount(sync.OnceValue(host.Account)))
 		di.Value(r, host.Snapshots)
 		di.Value(r, host.ForgetCopies)
 	})

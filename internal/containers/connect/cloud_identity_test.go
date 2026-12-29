@@ -63,7 +63,7 @@ func TestHealthIdentitySkipsWatchRegistrationButStatusRetainsIt(t *testing.T) {
 		t.Fatalf("health identity: profile=%d registration=%d watch reads=%d", profileCalls, registrations, watch.reads)
 	}
 
-	st := cloud.Status(t.Context())
+	st := statusOf(t, cloud)
 
 	want := &CloudStatus{
 		LoggedIn: true, Registered: true, DeviceName: "synthetic watch", Email: "sync@example.invalid",
@@ -78,7 +78,7 @@ func TestHealthIdentitySkipsWatchRegistrationButStatusRetainsIt(t *testing.T) {
 	}
 }
 
-func TestCloudProfileCacheRemainsPerCloudAndForgettable(t *testing.T) {
+func TestCloudProfileCacheRemainsPerCloud(t *testing.T) {
 	t.Parallel()
 
 	requests := 0
@@ -94,7 +94,7 @@ func TestCloudProfileCacheRemainsPerCloudAndForgettable(t *testing.T) {
 
 	first, second := NewCloud(nil, client), NewCloud(nil, client)
 	for _, cloud := range []*Cloud{first, first, second} {
-		st := cloud.Status(t.Context())
+		st := statusOf(t, cloud)
 		if st.Profile == nil || st.Profile.Name != "Synthetic User" || st.Error != "" {
 			t.Fatalf("profile status = %+v", st)
 		}
@@ -104,17 +104,11 @@ func TestCloudProfileCacheRemainsPerCloudAndForgettable(t *testing.T) {
 		t.Fatalf("per-Cloud requests=%d, want 2", requests)
 	}
 
-	first.Forget()
-
-	if st := first.Status(t.Context()); st.Profile == nil || requests != 3 {
-		t.Fatalf("after Forget: status=%+v requests=%d", st, requests)
-	}
-
 	if err := client.Logout(); err != nil {
 		t.Fatal(err)
 	}
 
-	if st := first.Status(t.Context()); st.LoggedIn || st.Profile != nil || requests != 3 {
+	if st := statusOf(t, first); st.LoggedIn || st.Profile != nil || requests != 2 {
 		t.Fatalf("after logout: status=%+v requests=%d", st, requests)
 	}
 }
@@ -141,7 +135,7 @@ func TestCloudStatusRegistrationErrorsRemainDistinctFromIdentity(t *testing.T) {
 				return resp, nil
 			})
 
-			st := NewCloud(watchsession.New(&identityWatch{}), client).Status(t.Context())
+			st := statusOf(t, NewCloud(watchsession.New(&identityWatch{}), client))
 			if !st.LoggedIn || st.Profile == nil || st.Registered != (status == http.StatusOK) {
 				t.Fatalf("registration %d status=%+v", status, st)
 			}
@@ -189,7 +183,7 @@ func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
 			})
 			cloud := NewCloud(watchsession.New(watch), client)
 
-			st := cloud.Status(t.Context())
+			st := statusOf(t, cloud)
 			if st.LoggedIn != tt.loggedIn || st.Profile != nil && st.Profile.DisplayName != "" {
 				t.Fatalf("failed-profile status=%+v", st)
 			}
@@ -212,7 +206,7 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 			watch := &identityWatch{}
 			cloud := NewCloud(watchsession.New(watch), gc.New(store))
 
-			st := cloud.Status(t.Context())
+			st := statusOf(t, cloud)
 			if st.LoggedIn || st.Profile != nil || watch.reads != 0 {
 				t.Fatalf("unavailable account status=%+v watch reads=%d", st, watch.reads)
 			}
@@ -247,7 +241,7 @@ func TestCloudStatusReportsWatchReadError(t *testing.T) {
 		return syncResponse(req, []byte(`{"displayName":"status-identity"}`)), nil
 	})
 
-	st := NewCloud(watchsession.New(&unreadableWatch{}), client).Status(t.Context())
+	st := statusOf(t, NewCloud(watchsession.New(&unreadableWatch{}), client))
 	if !st.LoggedIn || st.Registered || !strings.Contains(st.Error, "synthetic read failure") {
 		t.Fatalf("status=%+v, want the watch read error", st)
 	}

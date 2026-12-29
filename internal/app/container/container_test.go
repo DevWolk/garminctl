@@ -8,7 +8,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
+	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
+	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -62,13 +64,25 @@ func TestACommandOpensTheAccountOnlyWhenItNeedsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := di.Get[application.Actions](services); err != nil || opened != 0 {
-		t.Fatalf("application command: account opened %d times, error=%v", opened, err)
+	for name, build := range map[string]func() error{
+		"application": func() error { _, err := di.Get[application.Actions](services); return err },
+		"activities":  func() error { _, err := di.Get[health.Actions](services); return err },
+		"workouts":    func() error { _, err := di.Get[workouts.Actions](services); return err },
+		"cloud":       func() error { _, err := di.Get[connect.Actions](services); return err },
+	} {
+		if err := build(); err != nil || opened != 0 {
+			t.Fatalf("%s command: account opened %d times, error=%v", name, opened, err)
+		}
+	}
+
+	cloud, err := di.Get[connect.Actions](services)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	for range 2 {
-		if _, err := di.Get[connect.Actions](services); err != nil || opened != 1 {
-			t.Fatalf("cloud command: account opened %d times, error=%v", opened, err)
+		if account := cloud.Account.Run(); account.SignedIn || opened != 1 {
+			t.Fatalf("account=%+v opened %d times", account, opened)
 		}
 	}
 }

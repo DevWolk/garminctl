@@ -91,7 +91,7 @@ func TestApplicationBackupSelectsStateWrittenByItsOwners(t *testing.T) {
 			return err
 		}
 
-		_, err = resolve[connect.CloudFor](t, testServices(t, runtime, account))(lease.Session()).Upload(lease.Context(), nil)
+		_, err = (connect.UploadTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, testServices(t, runtime, account))(lease.Session()), func(string) {})
 
 		return errors.Join(err, lease.Release())
 	})

@@ -21,7 +21,14 @@ type Actions struct {
 }
 
 // New builds the actions; they need nothing but the watch session.
-func New() Actions { return Actions{} }
+func New() Actions {
+	return Actions{
+		List:          ListAction{},
+		AddTrack:      AddTrackAction{},
+		RemoveTrack:   RemoveTrackAction{},
+		WritePlaylist: WritePlaylistAction{},
+	}
+}
 
 // ListAction lists local files, playlists and XML-reported provider caches.
 type ListAction struct{}

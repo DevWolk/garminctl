@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 
-	"github.com/DevWolk/garminctl/internal/ship/di"
-
 	applicationcli "github.com/DevWolk/garminctl/internal/containers/application/ui/cli"
 	appscli "github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
 	connectcli "github.com/DevWolk/garminctl/internal/containers/connect/ui/cli"
@@ -17,6 +15,7 @@ import (
 	upkeepcli "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/cli"
 	watchcli "github.com/DevWolk/garminctl/internal/containers/watch/ui/cli"
 	workoutscli "github.com/DevWolk/garminctl/internal/containers/workouts/ui/cli"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -100,31 +99,35 @@ func (c *cli) jobCommands() map[string]jobCommand {
 	}
 }
 
+// watchFreeCommands are the feature commands that leave the watch alone. The key
+// is the command and its first argument, which is empty where every form is one.
+func (c *cli) watchFreeCommands() map[[2]string]jobCommand {
+	account := job(c, (*connectcli.Command).Account)
+
+	return map[[2]string]jobCommand{
+		{devicesCommand}:         job(c, (*watchcli.Commands).Devices),
+		{applicationCommand}:     job(c, (*applicationcli.Command).Run),
+		{cloudCommand, "login"}:  account,
+		{cloudCommand, "mfa"}:    account,
+		{cloudCommand, "logout"}: account,
+		{workoutsCommand, "exercises"}: job(c, func(workouts *workoutscli.Command, _ context.Context, args []string) error {
+			return workouts.Exercises(args[1:])
+		}),
+		{workoutsCommand, "rm"}: job(c, func(workouts *workoutscli.Command, ctx context.Context, args []string) error {
+			return workouts.Remove(ctx, args[1:])
+		}),
+	}
+}
+
 // withoutWatch returns the command that leaves the watch alone, or nil.
 func (c *cli) withoutWatch(cmd string, args []string) jobCommand {
-	switch cmd {
-	case devicesCommand:
-		return job(c, (*watchcli.Commands).Devices)
-	case applicationCommand:
-		return job(c, (*applicationcli.Command).Run)
+	commands := c.watchFreeCommands()
+
+	if len(args) > 0 {
+		if command := commands[[2]string{cmd, args[0]}]; command != nil {
+			return command
+		}
 	}
 
-	if len(args) == 0 {
-		return nil
-	}
-
-	switch cmd + " " + args[0] {
-	case cloudCommand + " login", cloudCommand + " mfa", cloudCommand + " logout":
-		return job(c, (*connectcli.Command).Account)
-	case workoutsCommand + " exercises":
-		return job(c, func(workouts *workoutscli.Command, _ context.Context, args []string) error {
-			return workouts.Exercises(args[1:])
-		})
-	case workoutsCommand + " rm":
-		return job(c, func(workouts *workoutscli.Command, ctx context.Context, args []string) error {
-			return workouts.Remove(ctx, args[1:])
-		})
-	}
-
-	return nil
+	return commands[[2]string{cmd}]
 }

@@ -12,9 +12,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // A feature whose provider is missing from the container would disappear from
@@ -47,6 +49,42 @@ func TestServerOffersEveryFeature(t *testing.T) {
 
 	if !slices.Equal(routes, ToolProfiles) || !slices.Equal(tools, ToolProfiles) {
 		t.Fatalf("HTTP=%v MCP=%v, want %v", routes, tools, ToolProfiles)
+	}
+}
+
+// The web shell calls these without asking which of them are set.
+func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	root := testdump.ConnectRoot(t)
+	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
+
+	host := host()
+	host.Account = func() *gc.Client { return testdump.ConnectClient(t, "") }
+
+	features, err := webFeatures(runtime, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if features.WatchSummary == nil || features.WatchModel == nil || features.SoftwareUpdates == nil || features.Refresh == nil {
+		t.Fatalf("features=%+v", features)
+	}
+
+	lease, err := runtime.Manager().Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	epoch := lease.Epoch()
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	if notes, ok := features.AutoSync(t.Context(), epoch); !ok || len(notes) != 2 {
+		t.Fatalf("notes=%q ok=%t", notes, ok)
 	}
 }
 

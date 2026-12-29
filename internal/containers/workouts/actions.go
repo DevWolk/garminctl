@@ -62,12 +62,14 @@ type Actions struct {
 // Create.Preview use neither.
 func New(account Account, deliveryFor DeliveryFor) Actions {
 	return Actions{
-		List:   ListAction{account},
-		Get:    GetAction{account},
-		Create: CreateAction{account},
-		Update: UpdateAction{account},
-		Delete: DeleteAction{account},
-		Send:   SendAction{account, deliveryFor},
+		FindExercises: FindExercisesAction{},
+		List:          ListAction{account},
+		Get:           GetAction{account},
+		Create:        CreateAction{account},
+		Update:        UpdateAction{account},
+		Delete:        DeleteAction{account},
+		WriteLocal:    WriteLocalAction{},
+		Send:          SendAction{account, deliveryFor},
 
 		Month:         MonthAction{account},
 		Week:          WeekAction{account},

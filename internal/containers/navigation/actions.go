@@ -66,7 +66,14 @@ type Actions struct {
 }
 
 // New builds the actions.
-func New() Actions { return Actions{} }
+func New() Actions {
+	return Actions{
+		List:       ListAction{},
+		SendGPX:    SendGPXAction{},
+		SendCourse: SendCourseAction{},
+		Remove:     RemoveAction{},
+	}
+}
 
 // File is one file on the watch.
 type File struct {

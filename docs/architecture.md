@@ -217,7 +217,9 @@ adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch ses
 - An adapter receives `Actions`, and the watch owner to take leases from. It
   reads its input, runs an action and writes the result.
 - The watch session is never part of an action. The caller holds the lease and
-  passes the session to `Run`.
+  passes the session to `Run`. An action that outlasts one lease, such as a sync
+  or the analysis of the activity history, takes its own leases through the job
+  coordinators; its `Run` has no session parameter and is called without a lease.
 - An action does not use another action. What two of them share is a task or a
   sub-action.
 
@@ -231,10 +233,12 @@ are connected.
 
 [`ship/di`](../internal/ship/di/di.go) turns the registrations into a graph:
 
-- A **server** builds everything at the start. A missing, repeated, empty or
-  circular dependency stops it with an error that names all of them.
-- A **command** builds only what it asks for, so a command that needs no account
-  does not open the account file. A test builds the whole graph of a command.
+- A **server** builds everything at the start. A dependency that is missing,
+  registered twice, nil or circular stops it with an error that names every
+  service that could not be built. Whether the right value is bound is for tests:
+  `ports_test.go` checks the folders and callbacks.
+- A **command** builds only what it asks for, and the account is opened with its
+  first use, so a command that needs none leaves the account file alone. A test builds the whole graph of a command.
 - The graph holds objects that live as long as the process. A watch session, a
   lease or a cloud of one connection is never in it; the function that makes one
   is.
@@ -257,7 +261,7 @@ fails when the code breaks one of these rules:
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
 | An adapter calls the actions of its feature, takes leases and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
 | Every core has a type `Actions`. An action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
-| An action uses no other action. A sub-action holds tasks only; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
+| An action uses no other action. A sub-action holds tasks and the ports they share, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
 | Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |
 | Nothing bound to a lease or a connection is registered in the graph. | Such an object would outlive the watch connection it belongs to. |
 | An HTTP route that is not a `GET` has `httpx.Admit` around its handler. | Nothing changes the watch or the account while garminctl is being updated. |
@@ -265,10 +269,11 @@ fails when the code breaks one of these rules:
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
 | Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` builds the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
 | The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program or restore data; that starts only in the native window, after a confirmation. |
-| A third-party library in a core or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
+| A third-party library in a core, a provider or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
 
 The linter `exhaustruct_v5` adds one more: production code that builds an adapter
-sets all its fields. The compiler and the graph cannot see one that was forgotten.
+or a feature's `Actions` sets all fields. The compiler and the graph cannot see one
+that was forgotten.
 
 The declared edges are in `architectureFeatureEdges`, the declared calls of
 adapters in `architectureAdapterCalls` and the library allowances in
@@ -284,7 +289,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 | An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch` and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
-| A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `plainCommands` for commands without a watch, `sessionCommands` for one bounded operation, `jobCommands` for long jobs. Add the line to the usage text in `cli.go`. |
+| A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `sessionCommands` for one bounded operation, `jobCommands` for long jobs, `watchFreeCommands` for what needs no watch. `plainCommands` holds the commands of the program itself, such as `serve`. Add the line to the usage text in `cli.go`. |
 | A new feature | Create the directories above, with a `Module` in `provider`. Add the module to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and the commands to [`internal/app/cli`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |
 
@@ -427,4 +432,4 @@ Physical USB behavior is not covered by automated tests.
 | Local server guarded by request checks, not a login | A single-user tool on one computer; the checks stop other websites. | Unsafe on a non-loopback address: there is no second barrier. |
 | No application updates over HTTP or MCP | Replacing the program needs a person's confirmation in the native window. | The browser UI can only link to Releases. |
 | Rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |
-| A service graph instead of wiring by hand | A feature is wired in its own provider, and one line adds it to the server, the CLI and MCP. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |
+| A service graph instead of wiring by hand | A feature is wired in its own provider, and one line in the container adds its routes, tools and services. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |

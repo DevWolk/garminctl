@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -18,8 +19,13 @@ type AppCount func(context.Context, *watchsession.Session) (int, error)
 // place for.
 type BackupRoot func() string
 
+// Discover lists the devices the computer sees.
+type Discover func(context.Context) ([]device.Info, error)
+
 // Actions are the operations of the watch feature, ready to call.
 type Actions struct {
+	ListDevices ListDevicesAction
+
 	Summary SummaryAction
 	Decode  DecodeAction
 
@@ -32,19 +38,40 @@ type Actions struct {
 	Backup        BackupAction
 	BackupToCache BackupToCacheAction
 
-	Hidden  HiddenAction
-	ReadMTP ReadMTPAction
+	ListHidden      ListHiddenAction
+	TestHiddenWrite HiddenWriteTestAction
+	ReadMTP         ReadMTPAction
 }
 
 // New builds the actions. The profile names FIT records, apps counts the
 // installed entries of a session.
-func New(profile *fit.Profile, apps AppCount, backups BackupRoot) Actions {
+func New(profile *fit.Profile, apps AppCount, backups BackupRoot, discover Discover) Actions {
 	return Actions{
-		Summary:       SummaryAction{profile: profile, apps: apps},
-		Decode:        DecodeAction{profile},
+		ListDevices: ListDevicesAction{discover},
+
+		Summary: SummaryAction{profile: profile, apps: apps},
+		Decode:  DecodeAction{profile},
+
+		ListFiles:     ListFilesAction{},
+		ReadFile:      ReadFileAction{},
+		WriteFile:     WriteFileAction{},
+		DeleteFile:    DeleteFileAction{},
+		MakeDirectory: MakeDirectoryAction{},
+
+		Backup:        BackupAction{},
 		BackupToCache: BackupToCacheAction{backups},
+
+		ListHidden:      ListHiddenAction{},
+		TestHiddenWrite: HiddenWriteTestAction{},
+		ReadMTP:         ReadMTPAction{},
 	}
 }
+
+// ListDevicesAction lists the devices the computer sees.
+type ListDevicesAction struct{ discover Discover }
+
+// Run opens none of them.
+func (a ListDevicesAction) Run(ctx context.Context) ([]device.Info, error) { return a.discover(ctx) }
 
 // SummaryAction combines required metadata with optional headline counts/storage.
 type SummaryAction struct {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 )
@@ -30,7 +31,7 @@ func TestDevicesUsesInjectedDiscoveryWithoutSession(t *testing.T) {
 
 			var out bytes.Buffer
 
-			command := &Commands{Out: clix.NewPrinter(&out), JSON: test.json, Discover: func(ctx context.Context) ([]device.Info, error) {
+			command := &Commands{Out: clix.NewPrinter(&out), JSON: test.json, Actions: watch.New(nil, nil, nil, func(ctx context.Context) ([]device.Info, error) {
 				calls++
 
 				if ctx != t.Context() {
@@ -38,7 +39,7 @@ func TestDevicesUsesInjectedDiscoveryWithoutSession(t *testing.T) {
 				}
 
 				return test.devices, nil
-			}}
+			})}
 			if err := command.Devices(t.Context(), nil); err != nil || calls != 1 || out.String() != test.want {
 				t.Fatalf("discovery error=%v calls=%d output=%q", err, calls, &out)
 			}
@@ -53,7 +54,7 @@ func TestDevicesRetainsDiscoveryError(t *testing.T) {
 
 	var out bytes.Buffer
 
-	command := &Commands{Out: clix.NewPrinter(&out), Discover: func(context.Context) ([]device.Info, error) { return nil, failure }}
+	command := &Commands{Out: clix.NewPrinter(&out), Actions: watch.New(nil, nil, nil, func(context.Context) ([]device.Info, error) { return nil, failure })}
 	if err := command.Devices(t.Context(), nil); !errors.Is(err, failure) || out.Len() != 0 {
 		t.Fatalf("discovery error=%v output=%q", err, &out)
 	}

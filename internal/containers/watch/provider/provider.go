@@ -17,10 +17,10 @@ import (
 // Module builds the feature's actions once and hands them to its adapters.
 func Module(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (watch.Actions, error) {
-		return watch.New(di.Need[*fit.Profile](r), di.Need[watch.AppCount](r), di.Need[watch.BackupRoot](r)), nil
+		return watch.New(di.Need[*fit.Profile](r), di.Need[watch.AppCount](r), di.Need[watch.BackupRoot](r), di.Need[watch.Discover](r)), nil
 	})
 	di.Provide(r, func(r *di.Resolver) (*cli.Commands, error) {
-		return &cli.Commands{Output: di.Need[clix.Output](r), Actions: di.Need[watch.Actions](r), Discover: di.Need[cli.Discover](r)}, nil
+		return &cli.Commands{Output: di.Need[clix.Output](r), Actions: di.Need[watch.Actions](r)}, nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[watch.Actions](r)}, nil

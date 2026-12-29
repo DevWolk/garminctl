@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"os"
 	"path"
@@ -167,25 +166,13 @@ func (s *activityReader) summarize(data []byte, name string) (ActivitySummary, e
 	return a, nil
 }
 
-// ActivityList is the result of Activities: what is known so far.
+// ActivityList is what is known so far of the activities on the watch.
 type ActivityList struct {
 	Activities []ActivitySummary `json:"activities"`
 	Pending    int               `json:"pending"` // files not decoded yet
 	Total      int               `json:"total"`
 
 	cachePath string // the watch's summary cache, which also keeps deleted files
-}
-
-// activityJobs shares decode ownership for Services using the same cache file.
-// Runtime-owned job cancellation and per-file leases are integrated separately.
-var activityJobs = struct {
-	sync.Mutex
-	running map[string]*activityDecodeJob
-}{running: map[string]*activityDecodeJob{}}
-
-type activityDecodeJob struct {
-	done chan struct{}
-	err  error // published before closing done
 }
 
 // activityCacheMu serialises access to the on-disk activity caches, which
@@ -370,84 +357,6 @@ func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry)
 	}
 
 	return &a, nil
-}
-
-// reserveActivityJob publishes ownership before either background or wait=true
-// decoding begins. A waiter joins its handle rather than starting another read.
-func reserveActivityJob(cp string) (*activityDecodeJob, bool) {
-	activityJobs.Lock()
-	defer activityJobs.Unlock()
-
-	if job := activityJobs.running[cp]; job != nil {
-		return job, false
-	}
-
-	job := &activityDecodeJob{done: make(chan struct{})}
-	activityJobs.running[cp] = job
-
-	return job, true
-}
-
-func (s *activityReader) runActivityJob(ctx context.Context, cp string, todo []device.Entry, job *activityDecodeJob) {
-	job.err = s.decodeActivities(ctx, cp, todo)
-
-	activityJobs.Lock()
-	delete(activityJobs.running, cp)
-	close(job.done)
-	activityJobs.Unlock()
-}
-
-func (s *activityReader) decodeOrJoin(ctx context.Context, cp string, todo []device.Entry, wait bool) error {
-	job, started := reserveActivityJob(cp)
-	if started {
-		if wait {
-			s.runActivityJob(ctx, cp, todo, job)
-		} else {
-			bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)
-			go func() {
-				defer cancel()
-
-				s.runActivityJob(bctx, cp, todo, job)
-
-				if job.err != nil {
-					slog.WarnContext(bctx, "activity decode failed", "error", job.err)
-				}
-			}()
-		}
-	}
-
-	if !wait {
-		return nil
-	}
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-job.done:
-		return job.err
-	}
-}
-
-// Activities lists the activities on the watch. Files not decoded before are
-// decoded in the background (reading 200 files over USB takes a while);
-// call again until Pending is 0.
-func (s *activityReader) Activities(ctx context.Context, wait bool) (*ActivityList, error) {
-	scan, err := s.scanActivities(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(scan.todo) > 0 {
-		if err := s.decodeOrJoin(ctx, scan.cachePath, scan.todo, wait); err != nil {
-			return nil, err
-		}
-
-		if wait {
-			return s.Activities(ctx, false)
-		}
-	}
-
-	return scan.list, nil
 }
 
 type activityScan struct {

@@ -24,7 +24,6 @@ type Command struct {
 
 const (
 	defaultActivities = 30
-	defaultHealthDays = 14
 	defaultHistory    = 90
 	maxBadgesShown    = 10
 )
@@ -336,7 +335,7 @@ type dailyHealthReader interface {
 func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args []string) error {
 	fs := flag.NewFlagSet("health", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
-	days := fs.Int("days", defaultHealthDays, "days to show")
+	days := fs.Int("days", health.DefaultDays, "days to show")
 
 	if err := clix.ParseFlags(fs, args); err != nil {
 		return err
@@ -346,7 +345,7 @@ func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args
 		rows []health.DailyHealth
 		err  error
 	)
-	if *days > defaultHealthDays {
+	if *days > health.DefaultDays {
 		rows, err = cloud.History(ctx, *days)
 	} else {
 		rows, err = cloud.Daily(ctx, *days)

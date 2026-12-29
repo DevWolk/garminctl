@@ -23,6 +23,7 @@ const (
 	architectureModule      = "github.com/DevWolk/garminctl"
 	architectureCGODisabled = "CGO_ENABLED=0"
 	architectureContainer   = "github.com/samber/do"
+	architectureNew         = "New"
 	architectureGraph       = "ship/di"
 	architectureUpdater     = "github.com/wailsapp/wails/v3/pkg/updater"
 	architectureWindows     = "golang.org/x/sys/windows"
@@ -62,7 +63,7 @@ var architectureAdapterCalls = map[string][]string{
 	// status request without a watch.
 	"connect": {"connect.SyncJob.Wait", "connect.Written", "lifecycle.Gate.Enter"},
 	// Input, wording, and where an exported file goes.
-	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks", "paths.Cache"},
+	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks"},
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// The watch's model, which the store filters by.
@@ -88,11 +89,11 @@ const (
 )
 
 var architectureOwners = []architectureOwner{
-	{pkg: ownerProcess, names: []string{"New"}, callers: []string{ownerApp}},
+	{pkg: ownerProcess, names: []string{architectureNew}, callers: []string{ownerApp}},
 	{pkg: "internal/ship/watchsession", names: []string{"NewManager", "NewManagerWithGate"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/connect", names: []string{"NewSyncCoordinator"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/health", names: []string{"NewActivityCoordinator"}, callers: []string{ownerProcess}},
-	{pkg: "internal/ship/gc", names: []string{"New"}, callers: []string{ownerApp, "internal/ship/testdump"}},
+	{pkg: "internal/ship/gc", names: []string{architectureNew}, callers: []string{ownerApp, "internal/ship/testdump"}},
 }
 
 // architectureRoot finds the module above the working directory, which go test
@@ -479,6 +480,15 @@ func architectureProviderImportViolation(from, to string) string {
 		return "a provider registers its own feature only"
 	}
 
+	return architectureLibraryViolation(from, to)
+}
+
+// architectureLibraryViolation reports a third-party import without an allowance.
+func architectureLibraryViolation(from, to string) string {
+	if !strings.HasPrefix(to, architectureModule+"/") && strings.Contains(strings.Split(to, "/")[0], ".") && !architectureApprovedLibrary(from, to) {
+		return "a third-party dependency needs an explicit reviewed allowance"
+	}
+
 	return ""
 }
 
@@ -491,11 +501,7 @@ func architectureCoreImportViolation(from, to string) string {
 		return "feature core may import another feature only through a declared edge"
 	}
 
-	if !strings.HasPrefix(to, architectureModule+"/") && strings.Contains(strings.Split(to, "/")[0], ".") && !architectureApprovedLibrary(from, to) {
-		return "third-party core dependency needs an explicit reviewed allowance"
-	}
-
-	return ""
+	return architectureLibraryViolation(from, to)
 }
 
 func architectureApprovedLibrary(from, to string) bool {
@@ -551,7 +557,10 @@ func architectureHTTPRole(name string) bool {
 
 // architectureLeased are the types that live as long as a lease or a connection,
 // not as long as the process. A graph holds the function that makes one.
-var architectureLeased = []string{"watchsession.Session", "watchsession.Lease", "watchsession.ConnectionEpoch", "connect.Cloud"}
+var architectureLeased = []string{
+	"watchsession.Session", "watchsession.Lease", "watchsession.ConnectionEpoch",
+	"connect.Cloud", "apps.SchemaCache", "health.AccountAccess", "workouts.Delivery",
+}
 
 // architectureRegistrations checks the type arguments of a function of ship/di.
 func architectureRegistrations(pkg string, call types.Instance) []string {
@@ -576,17 +585,36 @@ func architectureRegistration(typ types.Type) string {
 		typ = pointer.Elem()
 	}
 
+	name := architectureTypeName(typ)
+	if slices.Contains(architectureLeased, name) {
+		return name + " belongs to a lease or a connection; register the function that makes it"
+	}
+
+	if structure, ok := typ.Underlying().(*types.Struct); ok {
+		for field := range structure.Fields() {
+			// The package that makes a leased object also has its owner.
+			held := architectureTypeName(field.Type())
+			if slices.Contains(architectureLeased, held) && strings.Split(held, ".")[0] != strings.Split(name, ".")[0] {
+				return name + " holds " + held + ", which belongs to a lease or a connection"
+			}
+		}
+	}
+
+	return ""
+}
+
+// architectureTypeName names a type or what it points to as package.Name.
+func architectureTypeName(typ types.Type) string {
+	if pointer, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = pointer.Elem()
+	}
+
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil {
 		return ""
 	}
 
-	name := path.Base(named.Obj().Pkg().Path()) + "." + named.Obj().Name()
-	if slices.Contains(architectureLeased, name) {
-		return name + " belongs to a lease or a connection; register the function that makes it"
-	}
-
-	return ""
+	return path.Base(named.Obj().Pkg().Path()) + "." + named.Obj().Name()
 }
 
 // architectureOwnerViolation reports a call to an owner constructor outside
@@ -688,7 +716,7 @@ func architectureAction(name string) bool {
 
 // architectureLayerViolations keeps the layers under the actions apart. A
 // sub-action is a sequence of tasks that several actions share, so it holds
-// tasks; a task holds neither a sub-action nor another task.
+// tasks and what they need; a task holds neither a sub-action nor another task.
 func architectureLayerViolations(core *types.Package) []string {
 	if architectureFeature(core.Path()) == "" {
 		return nil
@@ -713,7 +741,7 @@ func architectureLayerViolations(core *types.Package) []string {
 		case strings.HasSuffix(name, "Task") && len(tasks)+len(others) > 0:
 			violations = append(violations, fmt.Sprintf("%s.%s holds %s; a sequence of tasks is a sub-action", core.Path(), name, strings.Join(append(tasks, others...), ", ")))
 		case strings.HasSuffix(name, "SubAction") && (len(tasks) == 0 || len(others) > 0):
-			violations = append(violations, fmt.Sprintf("%s.%s holds tasks %v and %v; a sub-action holds tasks only", core.Path(), name, tasks, others))
+			violations = append(violations, fmt.Sprintf("%s.%s holds tasks %v and %v; a sub-action holds at least one task and neither an action nor another sub-action", core.Path(), name, tasks, others))
 		}
 	}
 
@@ -769,8 +797,8 @@ func architectureSharedActions(core *types.Package, files []*ast.File, info *typ
 				return true
 			}
 
-			if name, ok := info.Uses[id].(*types.TypeName); ok && name.Pkg() != nil && architectureFeature(name.Pkg().Path()) != "" && architectureAction(name.Name()) {
-				violations = append(violations, fmt.Sprintf("%s: the core uses %s; share a task instead", positions.Position(id.Pos()), name.Name()))
+			if object := info.Uses[id]; object != nil && object.Pkg() != nil && architectureFeature(object.Pkg().Path()) != "" && architectureReachesActions(object) {
+				violations = append(violations, fmt.Sprintf("%s: the core uses %s; share a task instead", positions.Position(id.Pos()), object.Name()))
 			}
 
 			return true
@@ -778,6 +806,19 @@ func architectureSharedActions(core *types.Package, files []*ast.File, info *typ
 	}
 
 	return violations
+}
+
+// architectureReachesActions reports an action, the set of them and the function
+// that builds the set.
+func architectureReachesActions(object types.Object) bool {
+	switch object := object.(type) {
+	case *types.TypeName:
+		return architectureAction(object.Name()) || object.Name() == architectureActions
+	case *types.Func:
+		return object.Name() == architectureNew && object.Signature().Recv() == nil
+	default:
+		return false
+	}
 }
 
 // architectureCoreCode returns the declarations that may name no action: all but
@@ -789,7 +830,7 @@ func architectureCoreCode(files []*ast.File) []ast.Node {
 		for _, declaration := range file.Decls {
 			switch declaration := declaration.(type) {
 			case *ast.FuncDecl:
-				if declaration.Recv == nil && declaration.Name.Name == "New" {
+				if declaration.Recv == nil && declaration.Name.Name == architectureNew {
 					continue
 				}
 

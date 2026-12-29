@@ -11,9 +11,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Devices prints the injected discovery result without opening a Session.
+// Devices prints what the computer sees without opening a Session.
 func (c *Commands) Devices(ctx context.Context, _ []string) error {
-	devs, err := c.Discover(ctx)
+	devs, err := c.Actions.ListDevices.Run(ctx)
 	if err != nil {
 		return err
 	}

@@ -27,10 +27,18 @@ type Actions struct {
 // session an action runs in; the actions share it.
 func New(cacheFor SchemaCacheFor) Actions {
 	return Actions{
+		Registry:   ReadRegistryAction{},
+		Visibility: VisibilityAction{},
+		Arrange:    ArrangeAction{},
+		Pending:    PendingRegistryAction{},
+		Restore:    RestoreRegistryAction{},
+		Cancel:     CancelRegistryAction{},
+
 		ReadSettings:  ReadSettingsAction{cacheFor},
 		ApplySettings: ApplySettingsAction{cacheFor},
 		Schema:        SchemaAction{cacheFor},
-		Install:       InstallPRGAction{cacheFor},
-		Remove:        RemoveAction{cacheFor},
+
+		Install: InstallPRGAction{cacheFor},
+		Remove:  RemoveAction{cacheFor},
 	}
 }

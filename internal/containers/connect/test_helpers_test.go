@@ -8,6 +8,15 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// statusOf reads the status through the one cloud of a test.
+func statusOf(t *testing.T, cloud *Cloud) *CloudStatus {
+	t.Helper()
+
+	return StatusAction{func(*watchsession.Session) *Cloud { return cloud }}.Run(t.Context(), cloud.session)
+}
+
+func quiet(string) {}
+
 func acquireLease(t *testing.T, manager *watchsession.Manager) *watchsession.Lease {
 	t.Helper()
 

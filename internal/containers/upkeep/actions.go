@@ -18,7 +18,10 @@ type Actions struct {
 // New builds the actions over the satellite data service in satellite.
 func New(satellite SatelliteConfig, cache CacheDir) Actions {
 	return Actions{
-		FreeSpace:       FreeSpaceAction{cache: cache, now: time.Now},
+		Crashes:   CrashesAction{},
+		Storage:   StorageAction{},
+		FreeSpace: FreeSpaceAction{cache: cache, now: time.Now},
+
 		SatelliteStatus: SatelliteStatusAction{satellite},
 		SatelliteUpdate: SatelliteUpdateAction{satellite},
 	}

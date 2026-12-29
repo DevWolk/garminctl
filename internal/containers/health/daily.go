@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // DailyHealth is one day as Garmin Connect summarises it.
@@ -47,10 +49,10 @@ func asInt(m map[string]any, k string) int {
 	return 0
 }
 
-// Daily fetches the last n days (today included) from Garmin Connect.
-func (c *accountReader) daily(ctx context.Context, n int) ([]DailyHealth, error) {
+// dailyHealth fetches the last n days (today included) from Garmin Connect.
+func dailyHealth(ctx context.Context, c *accountReader, n int) ([]DailyHealth, error) {
 	if n <= 0 {
-		n = 14
+		n = DefaultDays
 	}
 
 	if n > 90 {
@@ -187,8 +189,13 @@ func pairs(v any, idxTime, idxVal int) Series {
 	return out
 }
 
-// Day fetches heart rate, stress, body battery and sleep of one day.
-func (c *accountReader) day(ctx context.Context, date string) (*DayDetail, error) {
+// DayAction reads intraday series and sleep.
+type DayAction struct{ accessFor AccessFor }
+
+// Run retains date validation and endpoint-specific warnings.
+func (a DayAction) Run(ctx context.Context, sess *watchsession.Session, date string) (*DayDetail, error) {
+	c := newAccountReader(a.accessFor(sess))
+
 	dn, err := c.displayName(ctx)
 	if err != nil {
 		return nil, err

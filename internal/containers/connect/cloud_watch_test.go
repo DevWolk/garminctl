@@ -140,9 +140,7 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 		}
 	})
 
-	job, _, err := coordinator.Start(t.Context(), SyncOptions{Download: true, Epoch: epoch}, func(ctx context.Context, progress Progress) (*SyncResult, error) {
-		return c.Sync(ctx, false, true, progress)
-	})
+	job, err := testSync(coordinator, c).start(t.Context(), SyncOptions{Download: true, Epoch: epoch}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +225,7 @@ func TestManagedSyncDropCancelsNetworkBeforeAnyDeliveryOrAck(t *testing.T) {
 	}))
 	done := make(chan error, 1)
 
-	go func() { _, err := c.Sync(t.Context(), false, true, nil); done <- err }()
+	go func() { _, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Download: true}, quiet); done <- err }()
 
 	<-entered
 
@@ -347,14 +345,17 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 		}
 	})
 
-	job, _, err := coordinator.Start(t.Context(), options, func(ctx context.Context, progress Progress) (*SyncResult, error) {
-		return c.Sync(ctx, options.Upload, options.Download, progress)
-	})
+	job, err := testSync(coordinator, c).start(t.Context(), options, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return job
+}
+
+// testSync runs every job on c.
+func testSync(coordinator *SyncCoordinator, c *Cloud) SyncSubAction {
+	return SyncSubAction{jobs: coordinator, jobFor: func(watchsession.ConnectionEpoch) *Cloud { return c }}
 }
 
 func awaitSyncStage(t *testing.T, entered <-chan struct{}, job *SyncJob) {

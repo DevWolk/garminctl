@@ -36,6 +36,7 @@ func New(config Config, installed InstalledApps, invalidateFor InvalidateFor) Ac
 		CheckSoftware:    CheckSoftwareAction{config},
 		InstallSoftware:  InstallSoftwareAction{config: config, invalidateFor: invalidateFor},
 		RemoveUpdateFile: RemoveUpdateFileAction{config},
+		Inventory:        InventoryAction{},
 		CheckApps:        CheckAppsAction{installed},
 	}
 }

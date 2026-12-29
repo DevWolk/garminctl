@@ -42,6 +42,7 @@ func TestArchitectureImportRules(t *testing.T) {
 		{name: "UI cannot import other feature", from: architectureSettings + "/ui/http", to: architectureApps, forbidden: true},
 		{name: "provider joins its own adapters", from: architectureSettings + "/provider", to: architectureSettings + "/ui/http"},
 		{name: "provider uses the service graph", from: architectureSettings + "/provider", to: architectureDI},
+		{name: "provider imports a library", from: architectureSettings + "/provider", to: "github.com/some/library", forbidden: true},
 		{name: "provider cannot import the container library", from: architectureSettings + "/provider", to: architectureContainer + "/v2", forbidden: true},
 		{name: "app cannot import the container library", from: architectureModule + "/internal/app/container", to: architectureContainer + "/v2", forbidden: true},
 		{name: "the service graph wraps the container library", from: architectureDI, to: architectureContainer + "/v2"},
@@ -214,6 +215,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "the core shares functions", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.Resolve`},
 		{name: "provider registers a function that makes a cloud", owner: architectureSettings + "/provider", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; c "github.com/DevWolk/garminctl/internal/containers/connect"); func x(r *di.Registry, f c.CloudFor) { di.Value(r, f) }`},
 		{name: "provider registers a cloud", owner: architectureSettings + "/provider", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; c "github.com/DevWolk/garminctl/internal/containers/connect"); func x(r *di.Registry, cloud *c.Cloud) { di.Value(r, cloud) }`, forbidden: true},
+		{name: "app registers what holds a session", owner: architectureModule + "/internal/app/container", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; ws "github.com/DevWolk/garminctl/internal/ship/watchsession"); type held struct{ s *ws.Session }; func x(r *di.Registry, h *held) { di.Value(r, h) }`, forbidden: true},
 		{name: "app registers a leased session", owner: architectureModule + "/internal/app/container", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; ws "github.com/DevWolk/garminctl/internal/ship/watchsession"); func x(r *di.Registry) { di.Provide(r, func(*di.Resolver) (*ws.Session, error) { return nil, nil }) }`, forbidden: true},
 		{name: "process runtime builds sync coordinator", owner: architectureProcess, code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`},
 	} {
@@ -256,6 +258,8 @@ func TestArchitectureActionRules(t *testing.T) {
 		{name: "sub-action without a task", code: `type ShareSubAction struct{ n int }; type XAction struct{ s ShareSubAction }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
 		{name: "sub-action holds another", code: `type ATask struct{}; type OneSubAction struct{ a ATask }; type TwoSubAction struct{ a ATask; one OneSubAction }; type XAction struct{ s TwoSubAction }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
 		{name: "task holds a task", code: `type ATask struct{}; type BTask struct{ a *ATask }; type XAction struct{ b BTask }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "action reaches the others through Actions", code: `type XAction struct{}; func (XAction) Run() {}; type YAction struct{ all *Actions }; func (YAction) Run() {}; type Actions struct{ X XAction; Y YAction }`, forbidden: true},
+		{name: "action builds the others", code: `type XAction struct{}; func (XAction) Run() {}; type YAction struct{}; func (YAction) Run() { New().X.Run() }; type Actions struct{ X XAction; Y YAction }; func New() Actions { return Actions{} }`, forbidden: true},
 		{name: "something else in Actions", code: `type XAction struct{}; func (XAction) Run() {}; type Store struct{}; type Actions struct{ X XAction; S Store }`, forbidden: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
