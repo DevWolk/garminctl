@@ -27,7 +27,11 @@ const (
 )
 
 func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	client := newMCPContractClient(t)
+	root := testdump.Root(t)
+	testdump.ActivityProfile(t, root)
+	isolateContractAccount(t)
+	client := newMCPContractClientForRoot(t, root)
+
 	for _, test := range []struct {
 		name, tool string
 		args       map[string]any

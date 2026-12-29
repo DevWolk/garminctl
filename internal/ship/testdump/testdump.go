@@ -3,13 +3,14 @@
 package testdump
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 // Root returns a temporary GARMIN tree holding the shared XML and registry
-// fixtures, FIT Settings.fit and one activity profile, with the folders a watch has. A missing
+// fixtures and FIT Settings.fit, with the folders a watch has. A missing
 // fixture fails the test.
 func Root(tb testing.TB) string {
 	tb.Helper()
@@ -17,7 +18,7 @@ func Root(tb testing.TB) string {
 	shared := filepath.Join(repositoryRoot(tb), "internal", "ship")
 	root := tb.TempDir()
 
-	for _, d := range []string{"Apps", "Settings", "Activity", "Music", "Sports"} {
+	for _, d := range []string{"Apps", "Settings", "Activity", "Music"} {
 		if err := os.MkdirAll(filepath.Join(root, "GARMIN", d), 0o750); err != nil {
 			tb.Fatal(err)
 		}
@@ -27,7 +28,6 @@ func Root(tb testing.TB) string {
 		filepath.Join("testdump", "testdata", "GarminDevice.xml"): filepath.Join("GARMIN", "GarminDevice.xml"),
 		filepath.Join("testdump", "testdata", "OUT.BIN"):          filepath.Join("GARMIN", "Apps", "OUT.BIN"),
 		filepath.Join("fit", "testdata", "Settings.fit"):          filepath.Join("GARMIN", "Settings", "Settings.fit"),
-		filepath.Join("fit", "testdata", "WalkingWalk.fit"):       filepath.Join("GARMIN", "Sports", "WalkingWalk.fit"),
 	} {
 		b, err := os.ReadFile(filepath.Join(shared, src)) //nolint:gosec // testdata fixture
 		if err != nil {
@@ -40,6 +40,23 @@ func Root(tb testing.TB) string {
 	}
 
 	return root
+}
+
+// ActivityProfile adds the activity profile WalkingWalk.fit to a GARMIN tree.
+func ActivityProfile(tb testing.TB, root string) {
+	tb.Helper()
+
+	const name = "WalkingWalk.fit"
+
+	data, err := os.ReadFile(filepath.Join(repositoryRoot(tb), "internal", "ship", "fit", "testdata", name)) //nolint:gosec // testdata fixture
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	dir := filepath.Join(root, "GARMIN", "Sports")
+	if err := errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 // Locate fixtures from the test's working directory, including when a test

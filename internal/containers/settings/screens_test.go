@@ -18,6 +18,8 @@ func TestScreensListsTheProfilesByName(t *testing.T) {
 	t.Parallel()
 
 	root := testdump.Root(t)
+	testdump.ActivityProfile(t, root)
+
 	sports := filepath.Join(root, "GARMIN", "Sports")
 
 	dev, err := device.NewDirFS(root)

@@ -139,7 +139,7 @@ func TestSnapshotAndDiffWithTheWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkSnapshotPaths(t, snap, watchsession.PathAppsConfig, appSetFile, PathSettings, sportsFile, watchsession.PathSports+"/WalkingWalk.fit")
+	checkSnapshotPaths(t, snap, watchsession.PathAppsConfig, appSetFile, PathSettings, sportsFile)
 
 	same, err := New(fit.MustProfile(), store).Diff.Run(t.Context(), sess, "", "")
 	if err != nil || len(same.Files) != 0 || len(same.Fields) != 0 || same.From != snap.ID || same.To != CurrentWatch {

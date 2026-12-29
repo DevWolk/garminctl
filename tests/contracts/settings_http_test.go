@@ -24,7 +24,9 @@ func newSettingsContractServer(t *testing.T) (*contractServer, string) {
 }
 
 func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	ts, _ := newSettingsContractServer(t)
+	ts, root := newSettingsContractServer(t)
+	testdump.ActivityProfile(t, root)
+
 	for _, test := range []struct {
 		name, method, path, body string
 		status                   int

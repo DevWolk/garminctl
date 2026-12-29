@@ -34,7 +34,10 @@ func TestSettingsCLIContracts(t *testing.T) {
 
 			var out, errOut bytes.Buffer
 
-			args := append([]string{rootFlag, testdump.Root(t)}, test.args...)
+			root := testdump.Root(t)
+			testdump.ActivityProfile(t, root)
+
+			args := append([]string{rootFlag, root}, test.args...)
 			if err := run(args, &out, &errOut); err != nil || errOut.Len() != 0 {
 				t.Fatalf("CLI error=%v stderr=%s", err, errOut.String())
 			}
