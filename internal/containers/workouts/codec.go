@@ -32,18 +32,22 @@ type WorkoutSpec struct {
 
 // StepSpec is one step or a repeat group.
 type StepSpec struct {
-	Type     string     `json:"type,omitempty"`     // warmup, cooldown, interval, recovery, rest, other
-	Name     string     `json:"name,omitempty"`     // a note the watch shows with the step, at most 254 bytes
-	Duration string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
-	Distance string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
-	Calories int        `json:"calories,omitempty"`
-	Reps     int        `json:"reps,omitempty"`     // end after this many repetitions; gym sports only
-	Lap      bool       `json:"lap,omitempty"`      // end with the lap button
-	WeightKg float64    `json:"weightKg,omitempty"` // the weight to lift, in kilograms; gym sports only
-	Target   string     `json:"target,omitempty"`   // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km; min/100m for swimming), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
-	Exercise string     `json:"exercise,omitempty"` // CATEGORY/NAME from FindExercisesAction; the watch titles the step with it
-	Repeat   int        `json:"repeat,omitempty"`   // >0: a repeat group of Steps; groups nest up to MaxRepeatDepth
-	Steps    []StepSpec `json:"steps,omitempty"`
+	Type      string     `json:"type,omitempty"`     // warmup, cooldown, interval, recovery, rest, other
+	Name      string     `json:"name,omitempty"`     // a note the watch shows with the step, at most 254 bytes
+	Duration  string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
+	Distance  string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
+	Calories  int        `json:"calories,omitempty"`
+	Reps      int        `json:"reps,omitempty"`      // end after this many repetitions; gym sports only
+	Lap       bool       `json:"lap,omitempty"`       // end with the lap button
+	WeightKg  float64    `json:"weightKg,omitempty"`  // the weight to lift, in kilograms; gym sports only
+	Target    string     `json:"target,omitempty"`    // "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km; min/100m for swimming), "speed 10-12" (km/h), "cadence 170-180", "power 200-250"
+	SendOff   string     `json:"sendOff,omitempty"`   // swimming: ends a rest this long after the step before it began, "2:00"
+	Stroke    string     `json:"stroke,omitempty"`    // swimming: a name from swimStrokes, "freestyle"
+	Drill     string     `json:"drill,omitempty"`     // swimming: "kick", "pull" or "drill"
+	Equipment string     `json:"equipment,omitempty"` // swimming: a name from swimEquipment, "fins"
+	Exercise  string     `json:"exercise,omitempty"`  // CATEGORY/NAME from FindExercisesAction; the watch titles the step with it
+	Repeat    int        `json:"repeat,omitempty"`    // >0: a repeat group of Steps; groups nest up to MaxRepeatDepth
+	Steps     []StepSpec `json:"steps,omitempty"`
 }
 
 // Target kinds as parseTarget names them.
@@ -60,6 +64,7 @@ const (
 // Step types and sports that appear in several tables.
 const (
 	stepInterval  = "interval"
+	stepRest      = "rest"
 	sportRunning  = "running"
 	sportSwimming = "swimming"
 	sportHIIT     = "hiit"
@@ -95,14 +100,14 @@ var (
 	// sportIDs are Connect's workout sport types. Connect has none for walking
 	// or hiking; those workouts go to the watch as FIT only.
 	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, sportSwimming: {4, sportSwimming}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
-	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, "rest": {5, "rest"}, kindOther: {7, kindOther}, "main": {8, "main"}}
+	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, stepRest: {5, stepRest}, kindOther: {7, kindOther}, "main": {8, "main"}}
 	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
 	// use the pairs Garmin Connect writes into its own workout files.
 	fitSport = map[string][2]int{
 		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, sportSwimming: {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
 		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0}, sportMobility: {86, 0},
 	}
-	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, "rest": 1, kindOther: 6, "main": 0}
+	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, stepRest: 1, kindOther: 6, "main": 0}
 	reRange    = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
 	reDuration = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
 	reDistance = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(km|k|m|mi|miles?|yd)?$`)
@@ -352,6 +357,10 @@ func (w *WorkoutSpec) Validate() error {
 		return err
 	}
 
+	if err := w.validateSwim(w.Steps); err != nil {
+		return err
+	}
+
 	if hasExercises(w.Steps) && !slices.Contains(exerciseSports, w.Sport) {
 		return fmt.Errorf("a %s workout cannot name exercises; use %s", w.Sport, strings.Join(exerciseSports, ", "))
 	}
@@ -434,7 +443,7 @@ func validateStep(st *StepSpec) error {
 
 	n := 0
 
-	for _, has := range []bool{st.Duration != "", st.Distance != "", st.Calories > 0, st.Reps > 0, st.Lap} {
+	for _, has := range []bool{st.Duration != "", st.Distance != "", st.Calories > 0, st.Reps > 0, st.Lap, st.SendOff != ""} {
 		if has {
 			n++
 		}
@@ -444,7 +453,7 @@ func validateStep(st *StepSpec) error {
 	case n == 0:
 		st.Lap = true
 	case n > 1:
-		return fmt.Errorf("step %q: give one of duration, distance, calories, reps or lap", st.Type)
+		return fmt.Errorf("step %q: give one of duration, distance, calories, reps, lap or sendOff", st.Type)
 	}
 
 	return validateStepNumbers(*st)
@@ -479,6 +488,7 @@ func targetType(id int, key string) map[string]any {
 type connectSteps struct {
 	order int
 	est   float64 // seconds
+	began float64 // est when the step before the current one began
 }
 
 func (b *connectSteps) convert(steps []StepSpec) []map[string]any {
@@ -533,7 +543,12 @@ func (b *connectSteps) step(st StepSpec) map[string]any {
 		e["weightValue"], e["weightUnit"] = st.WeightKg*1000, maps.Clone(weightUnitKilogram)
 	}
 
+	connectSwim(e, st)
+
+	before := b.est
 	b.end(e, st)
+	b.began = before
+
 	connectTarget(e, st.Target)
 
 	return e
@@ -556,6 +571,11 @@ func (b *connectSteps) end(e map[string]any, st StepSpec) {
 		e["endCondition"] = endCondition(4, "calories")
 		e["endConditionValue"] = float64(st.Calories)
 		b.est += float64(st.Calories) * 6
+	case st.SendOff != "":
+		sec, _ := parseDurationSec(st.SendOff)
+		e["endCondition"] = endCondition(9, "fixed.repetition")
+		e["endConditionValue"] = sec
+		b.est = max(b.est, b.began+sec)
 	case st.Reps > 0:
 		e["endCondition"] = endCondition(10, "reps")
 		e["endConditionValue"] = float64(st.Reps)
@@ -759,6 +779,11 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	}
 
 	exercises, weights := hasExercises(w.Steps), hasWeights(w.Steps)
+	equipment := anyStep(w.Steps, func(st StepSpec) bool { return st.Equipment != "" })
+
+	if !swim && anyStep(w.Steps, StepSpec.swims) {
+		return nil, errors.New("a swim needs poolLength for the watch to take strokes, drills, equipment and sendOff")
+	}
 
 	for i, f := range steps {
 		name := ""
@@ -769,6 +794,9 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 		layout, v := fitStepLayout(name, exercises, weights), fitStepValues(i, f)
 		if swim {
 			layout = append(layout, fitSwimStepDefs...)
+			if equipment {
+				layout = append(layout, fit.FieldDef{Num: 9, Size: 1, BaseType: fit.BaseEnum})
+			}
 
 			swimStep(v, f)
 		}
@@ -884,6 +912,9 @@ func fitDuration(v map[uint8]any, st StepSpec) {
 		v[1], v[2] = 1, uint32(m*100)
 	case st.Calories > 0:
 		v[1], v[2] = 4, uint32(st.Calories) //nolint:gosec // Validate bounds calories to maxStepCalories
+	case st.SendOff != "":
+		sec, _ := parseDurationSec(st.SendOff)
+		v[1], v[2] = 28, uint32(sec*1000)
 	case st.Reps > 0:
 		v[1], v[2] = 29, uint32(st.Reps) //nolint:gosec // Validate bounds reps to maxStepReps
 	default:

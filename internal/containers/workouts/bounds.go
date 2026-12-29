@@ -90,8 +90,12 @@ func countFITSteps(steps []StepSpec, limit int) int {
 }
 
 func validateStepNumbers(st StepSpec) error {
-	if st.Duration != "" {
-		sec, err := parseDurationSec(st.Duration)
+	for _, duration := range []string{st.Duration, st.SendOff} {
+		if duration == "" {
+			continue
+		}
+
+		sec, err := parseDurationSec(duration)
 		if err != nil {
 			return err
 		}

@@ -281,9 +281,12 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
   to the nearest mm/s like every speed target. As in Garmin Connect's files,
   the workout carries `capabilities` (5) TCX, and each step carries
   `secondary_target_type` (19) and `secondary_target_value` (20): a step
-  without another target gets the swim stroke target (11, value 0, any
-  stroke) as both, a pace step the stroke as its secondary target, a rest
-  step stays open. Intervals are written as active (0), and a repeat step
+  without another target gets the swim stroke target (11) as both, a pace
+  step the stroke as its secondary target, a rest step stays open. The value
+  is the FIT `swim_stroke`; a kick, a pull and a drill are all 4. Without a
+  stroke, and for any stroke, it is 0, the value of freestyle, as in Garmin
+  Connect's files. `equipment` is field 9, and a send-off is a rest step with
+  `duration_type` 28 (`repetition_time`) in milliseconds. Intervals are written as active (0), and a repeat step
   has no intensity.
 - A watch drops a swim workout from `NewFiles` when it has no pool swim
   workouts; one did so with Garmin Connect's own file.
@@ -297,7 +300,12 @@ refreshes it from Connect.
 Garmin Connect's workout JSON uses the same steps: reps are end condition 10
 (`reps`) and a weight is `weightValue` in grams with `weightUnit` kilogram
 (unit 8). A pool swim has `poolLength` in the pool's unit with
-`poolLengthUnit` meter (unit 1) or yard (unit 230). Connect has no workout sport type for walking or hiking; those
+`poolLengthUnit` meter (unit 1) or yard (unit 230). Its steps have
+`strokeType`, `drillType` and `equipmentType`, whose numbers differ from FIT's;
+a send-off is end condition 9 (`fixed.repetition`) in seconds. Garmin Connect
+lists all of them at `/workout-service/workout/types`. Connect's own editor
+keeps a swim pace as the secondary target; garminctl reads it from there and
+writes it as the first one. Connect has no workout sport type for walking or hiking; those
 workouts can only be written to the watch as FIT.
 
 Workout validation checks duration, distance and target units before converting

@@ -54,16 +54,20 @@ type innerGroupIn struct {
 // leafStepIn is one executable step: exactly one end condition and an
 // optional target.
 type leafStepIn struct {
-	Type     string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
-	Name     string  `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
-	Duration string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
-	Distance string  `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
-	Calories int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
-	Reps     int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`
-	Lap      bool    `json:"lap,omitempty" jsonschema:"end with the lap button"`
-	Target   string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km; min/100m in a swimming workout), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
-	WeightKg float64 `json:"weightKg,omitempty" jsonschema:"the weight to lift in kilograms, up to 650; the same sports as reps"`
-	Exercise string  `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
+	Type      string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
+	Name      string  `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
+	Duration  string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
+	Distance  string  `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
+	Calories  int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
+	Reps      int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`
+	Lap       bool    `json:"lap,omitempty" jsonschema:"end with the lap button"`
+	Target    string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km; min/100m in a swimming workout), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
+	SendOff   string  `json:"sendOff,omitempty" jsonschema:"rest step of a swim: end the rest this long after the step before it began, '2:00'"`
+	Stroke    string  `json:"stroke,omitempty" jsonschema:"swimming only: any, freestyle, backstroke, breaststroke, butterfly, drill, mixed, medley, 'medley by round' or 'reverse medley by round'"`
+	Drill     string  `json:"drill,omitempty" jsonschema:"swimming only: kick, pull or drill"`
+	Equipment string  `json:"equipment,omitempty" jsonschema:"swimming only: fins, kickboard, paddles, 'pull buoy' or snorkel"`
+	WeightKg  float64 `json:"weightKg,omitempty" jsonschema:"the weight to lift in kilograms, up to 650; the same sports as reps"`
+	Exercise  string  `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
 }
 
 // maxExercises bounds one workout_exercises answer; a query narrows it and
