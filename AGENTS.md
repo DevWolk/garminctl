@@ -35,7 +35,11 @@ Module map:
   the version inside the package, then runs the package manager on the copy.
   Its private CLI scope handles SIGPIPE so a lost reply returns EPIPE without
   terminating an accepted executor; ordinary command signal policy is unchanged.
-  An acknowledged handoff does not prove installation/startup. Native Apply is
+  An acknowledged handoff does not prove installation/startup. The helper then
+  watches the restarted window until it reports Ready, shows an error instead of
+  the application, or closes; `StartupNotice` in the window writes those reports
+  into the operation. An open window that has not reported by the helper's own
+  deadline is recorded as unknown, not failed. Native Apply is
   composed over the same owned backend; installer/GUI execution and rollback
   acceptance remain open.
   Normal dispatch
@@ -48,9 +52,10 @@ Module map:
   per-file Session leases. Both watch paths use the same runtime/Manager lifecycle;
   bounded commands receive a scoped Session, while jobs start after releasing
   the initial lease and use their existing coordinator or per-file leases.
-  One file per command group: `files.go`, `settings.go`, `updates.go`,
-  `cloud.go`, `health.go`, `workouts.go`, `music.go`, `store.go`,
-  `serve.go`, `autostart.go`; extracted app CLI wrappers live in `apps_cli.go`.
+  `commands.go` is the table of feature commands; `session` and `job` build the
+  feature's `ui/cli` command from the graph when it runs. `session_commands.go`
+  holds the leases and jobs around them, `serve.go` and `autostart.go` the
+  program's own commands.
 - `cmd/garmin-desktop`, `internal/ship/desktop`: pinned Wails v3 native window (build tag
   `desktop`), owned/reused loopback backend, private-origin proxy, native Save
   dialog and lifecycle/edit protection. A failed page navigation disarms the edit
@@ -80,29 +85,29 @@ Module map:
   owned runtime only after the native host reserves its listener. Reused or stale
   backend capabilities fail; the Wails Service exposes no maintenance method.
   Cancellation returns the existing Gate ticket; stopping cannot be reversed.
-  Application's PreflightAction borrows that ticket, re-observes installation,
+  Application's PreflightTask borrows that ticket, re-observes installation,
   and verifies both selected and current-version retained packages offline.
   App supplies PackageCache.Open through a narrow port with the compiled key.
   PreparedUpdate owns independent copies until Close; errors close partial
   copies and return admission. Preflight is internal to native installation;
   HTTP/MCP receive no installation or maintenance capability.
-  BackupDataAction selects opaque account/MFA, upload-ledger and existing watch
+  BackupDataTask selects opaque account/MFA, upload-ledger and existing watch
   recovery files. App binds it to the same owned runtime and hostfile's protected
   atomic snapshots under the config directory's application-backups. Close cancels
   and joins an active copy before releasing verified packages; a competing copy
   refuses without cancelling the first. Snapshot errors resume the live backend.
   Browser profiles and retained package/history stores remain in place. Native
   installation consumes this snapshot; no standalone backup/restore method exists.
-  RestoreDataAction is internal: it reviews an explicit older data snapshot
+  RestoreDataTask is internal: it reviews an explicit older data snapshot
   against a current safety copy and borrowed verified package pair. Its one-use
   plan requires exact consent and resolved edits. App binds it to successful
-  stop/join of the same owned backend and excludes concurrent restore actions.
+  stop/join of the same owned backend and excludes concurrent restores.
   Hostfile rechecks retained/live bytes, stages selected files privately, then
   replaces/removes only reviewed selected state. Partial results keep both
   backups and never replay/undo automatically. No public restore method or
   compatibility verdict exists. Native rollback uses an explicit data review.
-  RollbackAction privately composes preflight/backup/restore/handoff for an
-  explicit older package and data snapshot. PreparedRollback owns its package
+  RollbackSubAction is the shared sequence of those tasks behind ListRollbacks,
+  PrepareRollback and Rollback, for an explicit older package and data snapshot. PreparedRollback owns its package
   copies and maintenance; ordinary update admission still refuses downgrades.
   Exact data consent and installer confirmation precede payload preparation,
   owned stop, restore and at most one Commit. Partial/uncertain outcomes retain
@@ -120,7 +125,7 @@ Module map:
   modes have different review identities. Persisted account/watch files are not
   migrated. Native/OS acceptance remains open; no standalone public restore API
   is added.
-  InstallHandoffAction consumes a preparation with its own retained snapshot,
+  InstallHandoffTask consumes a preparation with its own retained snapshot,
   requires explicit consent and resolved edits, and rechecks inventory before
   payload preparation and owned-backend stop. Its platform ports prepare an
   independently owned payload, join the backend, then attempt Commit once.
@@ -186,6 +191,18 @@ Module map:
 - `internal/ship/deviceinfo`: pure GarminDevice.xml models, parsing and software
   version formatting. watchsession and the connect, health, music and workouts
   containers import it directly.
+- `internal/ship/di` wraps samber/do and is its only importer. `New` builds the
+  whole graph and reports every fault, `Lazy` builds what `Get` asks for;
+  `Provide` registers one instance of a type, `Contribute` a member of a group
+  (routes, tools). `Need` works only inside a build function.
+- `internal/app/container` lists the providers of all features and binds the
+  process owners and cross-feature ports (`ports.go`). Each feature has a
+  `provider` package with one `Module`; cores and adapters take plain
+  dependencies and never see `di`. Register named types only, and never a
+  Session, a lease or anything bound to one: register the function that makes
+  it. The graph closes nothing. To add a feature, write its `provider.Module`,
+  add one line to `container.go` and its name to `ToolProfiles`. The server
+  leaves `application` out; the native window builds its Actions itself.
 - `internal/app` assembles runtime/account owners for entry points and supplies
   them to HTTP/MCP shells. `internal/app/process` owns one process's watch
   Manager, sync and activity jobs, Connect message claims and app schema cache;
@@ -234,8 +251,8 @@ Module map:
   ReadRegistry/Visibility/Pending/Restore/Cancel/Arrange Actions over the
   caller's Session. Arrange and Visibility add up in one registry-layout
   IN.BIN; Arrange also writes the request layout, which combines with nothing.
-  `apps.New` builds the Actions once for all adapters and gives them the
-  function that finds a Session's schema cache. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
+  `apps.New` gives the Actions the function that finds a Session's schema
+  cache. SET/item/hint DTOs and immutable CIQ Knowledge also belong to apps.
   Find/SET/schema Actions and SchemaCache logic are apps-owned. SessionSchemas
   retains one cache, for the newest connection that asked; the current
   Session's first lookup replaces it, other lookups never do, and Close drops
@@ -266,8 +283,7 @@ Module map:
   in gym sports; walking and hiking are FIT-only because Connect has no such
   workout sport), local/list/create/send/delete/get/update Actions, the
   Connect calendar and schedule Actions (`calendar.go`) and training plan
-  Actions (`plans.go`), one use case each; `New` builds them once as
-  `Actions` and app hands that to all three adapters. Also here: the
+  Actions (`plans.go`), one use case each. Also here: the
   embedded exercise catalog (`knowledge/exercises.json`, regenerated by
   `tools/exercisecatalog`) that step exercises resolve against. Account and
   workout-only Delivery ports are supplied by callers. Connect owns PulledFile;

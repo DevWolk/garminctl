@@ -162,14 +162,17 @@ are in [formats.md](formats.md).
 ```text
 cmd/garminctl          CLI entry point
 cmd/garmin-desktop     native window entry point
-internal/app           builds the process: one runtime, one account client, the adapters
+internal/app           starts a process: its runtime, the server or the command
+    container/         lists the features and binds what they need
 internal/containers/   one directory per feature
     <feature>/         models and actions: the feature's behavior (its core)
     <feature>/ui/cli   command-line adapter
     <feature>/ui/http  HTTP adapter
     <feature>/ui/mcp   MCP adapter
+    <feature>/provider registers the feature's actions and adapters
 internal/ship/         shared code: transports, codecs, Garmin clients, and the
                        web, MCP and desktop shells
+    di/                the service graph that puts a process together
 tests/                 architecture tests, contract tests, native acceptance, UI tests
 tools/                 icon generation and the Garmin Express release monitor
 ```
@@ -187,13 +190,61 @@ the desktop window instead of HTTP and MCP adapters.
 | --- | --- |
 | Feature | One directory under `internal/containers`. |
 | Core | A feature's own package: models and actions, without any interface code. |
-| Action | One operation of a feature, such as "apply settings changes". Adapters call actions. |
+| Action | One operation of a feature, such as "apply settings changes": a type `…Action` with `Run`, and `Preview` where a person confirms first. Adapters call actions. |
+| Task | A step that several actions share. Most are plain functions; one that keeps dependencies is a type `…Task`. |
+| Sub-action | A sequence of tasks that several actions share: a type `…SubAction`. |
+| Port | A named type for what a core needs from outside, such as `apps.SchemaCacheFor`. The core declares it, and the container binds it. |
+| Provider | The `provider` package of a feature. Its `Module` registers the feature in the service graph. |
 | Adapter | A `ui/cli`, `ui/http`, `ui/mcp` or `ui/native` package that turns one interface's input and output into calls to actions. |
 | Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |
 | Process runtime | The object in [`internal/app/process`](../internal/app/process/runtime.go) that owns the watch owner and the long-running jobs of one process. |
 | Watch owner | The `watchsession.Manager`. It hands out leases. |
 | Account client | The Garmin Connect client, [`gc.Client`](../internal/ship/gc/client.go), with the saved sign-in. |
 | Composition | The code in `internal/app` that creates these objects and hands the adapters to the shells. |
+
+### One form for every feature
+
+All twelve features are built the same way:
+
+```text
+adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch session, account, files
+             (Run)     (only where a sequence      │
+                        of tasks is shared)        └─ or a port, bound by the container
+```
+
+- The core has a type `Actions` with one field per operation, and `New`, which
+  takes the ports and returns the actions ready to call.
+- An adapter receives `Actions`, and the watch owner to take leases from. It
+  reads its input, runs an action and writes the result.
+- The watch session is never part of an action. The caller holds the lease and
+  passes the session to `Run`.
+- An action does not use another action. What two of them share is a task or a
+  sub-action.
+
+### How a process is put together
+
+[`internal/app/container`](../internal/app/container/container.go) lists the
+providers of all features and binds the ports. A feature that needs another one
+asks for its own port type; [`ports.go`](../internal/app/container/ports.go)
+says which feature supplies it. That file is the place to read how the features
+are connected.
+
+[`ship/di`](../internal/ship/di/di.go) turns the registrations into a graph:
+
+- A **server** builds everything at the start. A missing, repeated, empty or
+  circular dependency stops it with an error that names all of them.
+- A **command** builds only what it asks for, so a command that needs no account
+  does not open the account file. A test builds the whole graph of a command.
+- The graph holds objects that live as long as the process. A watch session, a
+  lease or a cloud of one connection is never in it; the function that makes one
+  is.
+- The graph closes nothing. The process runtime ends the watch and its jobs, and
+  the shells own the order of shutdown.
+
+`ship/di` is a small wrapper over
+[samber/do](https://github.com/samber/do), and the only package that imports it.
+The desktop window builds the actions of `application` itself, because it knows
+its server only after it has started.
 
 ### Rules
 
@@ -205,13 +256,19 @@ fails when the code breaks one of these rules:
 | A core imports no interface code: not the shells, the adapters or the helpers `httpx`, `mcpx` and `clix`, and not `net/http`'s server types, the MCP SDK or Wails. | The behavior can be tested without an interface and reused by all of them. |
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
 | An adapter calls the actions of its feature, takes leases and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
-| In a feature with a type `Actions`, an action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
+| Every core has a type `Actions`. An action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
+| An action uses no other action. A sub-action holds tasks only; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
+| Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |
+| Nothing bound to a lease or a connection is registered in the graph. | Such an object would outlive the watch connection it belongs to. |
 | An HTTP route that is not a `GET` has `httpx.Admit` around its handler. | Nothing changes the watch or the account while garminctl is being updated. |
 | Features import each other only through four declared edges: `connect`, `store` and `updates` use `apps`; `workouts` uses `connect`. | A new dependency between features is a reviewed decision. |
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
-| Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` and its CLI package build the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
+| Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` builds the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
 | The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program or restore data; that starts only in the native window, after a confirmation. |
 | A third-party library in a core or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
+
+The linter `exhaustruct_v5` adds one more: production code that builds an adapter
+sets all its fields. The compiler and the graph cannot see one that was forgotten.
 
 The declared edges are in `architectureFeatureEdges`, the declared calls of
 adapters in `architectureAdapterCalls` and the library allowances in
@@ -224,15 +281,31 @@ adapters in `architectureAdapterCalls` and the library allowances in
 
 | To add | Do this |
 | --- | --- |
-| An operation | Write an action in the feature's core. It receives a watch session from its caller and imports no interface code. A feature with a type `Actions`, such as `workouts`, builds its actions once in `New`: add a field there. |
+| An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch` and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `plainCommands` for commands without a watch, `sessionCommands` for one bounded operation, `jobCommands` for long jobs. Add the line to the usage text in `cli.go`. |
-| A new feature | Create the directories above and list the adapters in [`internal/app/serve.go`](../internal/app/serve.go): the HTTP adapters in `web.Features`, the MCP adapters in `mcpTools`. |
+| A new feature | Create the directories above, with a `Module` in `provider`. Add the module to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and the commands to [`internal/app/cli`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#documentation) lists the guides to update
 with each of these.
+
+### Where this differs from Porto
+
+The layout follows [Porto](https://github.com/Mahmoudz/Porto): containers hold
+the features, the ship holds what they share, and every operation is an action.
+Go and the watch ask for these differences:
+
+| Porto | Here | Why |
+| --- | --- | --- |
+| Containers are grouped in sections. | One flat list. | Twelve features do not need a level above them. |
+| Every component is a class with `run()`. | Actions and sub-actions are types. A task without dependencies is a function. | A type with one method and no fields says less than a function. |
+| Containers of a section call each other's tasks directly. | Four declared edges between cores; everything else goes through a port. | Go refuses import cycles, and a port shows the exact function that is borrowed. |
+| Components extend parent classes of the ship. | No parents. The ship offers functions and small interfaces. | Go has no inheritance; embedding a parent would only hide where a method comes from. |
+| Controllers call actions through requests and transformers. | An adapter decodes, runs the action and encodes in one method. | The core returns plain structs, so there is nothing to transform between. |
+| The framework finds and injects classes. | Each provider registers its feature by hand. | Reading the providers shows the whole wiring; nothing is found by name or scanned at the start. |
+| Models are stored through repositories. | There is no database. A core works on a watch session, Garmin's services and a few files. | The watch is the store. |
 
 ## The local server
 
@@ -354,3 +427,4 @@ Physical USB behavior is not covered by automated tests.
 | Local server guarded by request checks, not a login | A single-user tool on one computer; the checks stop other websites. | Unsafe on a non-loopback address: there is no second barrier. |
 | No application updates over HTTP or MCP | Replacing the program needs a person's confirmation in the native window. | The browser UI can only link to Releases. |
 | Rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |
+| A service graph instead of wiring by hand | A feature is wired in its own provider, and one line adds it to the server, the CLI and MCP. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |
