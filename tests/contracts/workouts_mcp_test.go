@@ -153,7 +153,7 @@ func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the 
 	writes := testdump.WorkoutCLIEnvironment(t, "")
 	client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return nil, errNoWatch })
 
-	call := func(tool string, args map[string]any) map[string]any {
+	call := func(tool string, args any) map[string]any {
 		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
 		if err != nil || result.IsError {
 			t.Fatalf("%s: %+v, %v", tool, result, err)
@@ -167,14 +167,14 @@ func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the 
 		return content
 	}
 
-	record, ok := call("workout_get", map[string]any{"id": 42})["workout"].(map[string]any)
+	record, ok := call("workout_get", json.RawMessage(workoutID))["workout"].(map[string]any)
 	if !ok {
 		t.Fatal("no workout")
 	}
 
 	call(workoutUpdateTool, map[string]any{"id": 42, "spec": map[string]any{"name": record["name"], "sport": record["sport"], "description": record["description"], "steps": record["steps"]}})
-	call(workoutDeleteTool, map[string]any{"id": 42})
-	call(workoutDeleteTool, map[string]any{"id": 42, "confirm": true})
+	call(workoutDeleteTool, json.RawMessage(workoutID))
+	call(workoutDeleteTool, json.RawMessage(`{"id":42,"confirm":true}`))
 
 	testdump.CheckDigest(t, []byte(strings.Join(writes(), "\n")), "cab6c2f01ae8a6ff4852cc298bcf8113a8343fdbd60999a72f159b8a58e039cd")
 }

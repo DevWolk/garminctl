@@ -128,6 +128,10 @@ func (f *workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		return nil, err
 	}
 
+	return f.answer(req)
+}
+
+func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusOK, `{}`
 	key := req.Method + " " + req.URL.Path
 

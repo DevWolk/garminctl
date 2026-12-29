@@ -115,12 +115,14 @@ func TestGetRoundsAndOrdersTargets(t *testing.T) {
 			fmt.Sprintf(`"targetType":{"workoutTargetTypeKey":%q},"targetValueOne":%g,"targetValueTwo":%g`, key, one, two), 1)
 	}
 
+	const cycling = "cycling"
+
 	for _, test := range []struct{ sport, step, want string }{
 		{sportRunning, target("pace.zone", 3.7253, 3.8317), "pace 4:21-4:28"},
 		{sportSwimming, target("pace.zone", 0.8, 0.75), "pace 2:05-2:13"},
-		{"cycling", target("speed.zone", 8.3333, 7.7777), "speed 28-30"},
-		{"cycling", target("cadence", 95, 85), "cadence 85-95"},
-		{"cycling", target("power.zone", 0, 100), "power 0-100"},
+		{cycling, target("speed.zone", 8.3333, 7.7777), "speed 28-30"},
+		{cycling, target("cadence", 95, 85), "cadence 85-95"},
+		{cycling, target("power.zone", 0, 100), "power 0-100"},
 	} {
 		got := getRecord(t, connectWorkout(test.sport, "", test.step))
 		if got.Steps[0].Target != test.want || got.LeftOut != nil {
