@@ -46,14 +46,9 @@ type VerifyAction struct {
 	store   *SnapshotStore
 }
 
-// NewVerifyAction reads plans from the store.
-func NewVerifyAction(profile *fit.Profile, store *SnapshotStore) *VerifyAction {
-	return &VerifyAction{profile: profile, store: store}
-}
-
 // Run reports for each recorded change whether the watch has its value. A
 // change that a newer applied plan changes again is marked replaced.
-func (a *VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*VerifyResult, error) {
+func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*VerifyResult, error) {
 	plans, err := a.store.Plans()
 	if err != nil {
 		return nil, err

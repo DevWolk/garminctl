@@ -11,13 +11,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Tools borrows the same account, coordinator and Manager as HTTP/auto.
+// Tools uses the runtime's shared Manager and lifecycle context binding.
 type Tools struct {
 	Manager     *watchsession.Manager
-	Coordinator *connect.SyncCoordinator
-	CloudFor    func(*watchsession.Session) *connect.Cloud
-	JobFor      func(watchsession.ConnectionEpoch) *connect.Cloud
-	BindContext func(context.Context) (context.Context, context.CancelFunc)
+	Actions     connect.Actions
+	BindContext mcpx.Binder
 }
 type empty struct{}
 
@@ -74,10 +72,10 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			}
 			defer release()
 
-			return nil, (connect.StatusAction{Cloud: t.CloudFor(nil)}).Run(ctx), nil
+			return nil, t.Actions.Status.Run(ctx, nil), nil
 		}
 
-		out := (connect.StatusAction{Cloud: t.CloudFor(lease.Session())}).Run(lease.Context())
+		out := t.Actions.Status.Run(lease.Context(), lease.Session())
 
 		return nil, out, lease.Release()
 	})
@@ -93,7 +91,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read watch settings saved in Garmin Connect. Use cloud_set_settings to keep Connect's values consistent with local changes.",
 		Annotations: mcpx.ReadOnly("Garmin Connect settings", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (cloudSettingsResult, error) {
-		items, err := (connect.SettingsAction{Cloud: t.CloudFor(lease.Session())}).Run(ctx)
+		items, err := t.Actions.Settings.Run(ctx, lease.Session())
 		return cloudSettingsResult{Settings: items}, err
 	}))
 
@@ -102,7 +100,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Save Garmin Connect settings and fetch any settings file it queues. Unplug to apply downloaded changes. Use for fields marked managedByConnect.",
 		Annotations: mcpx.Writes("Change Connect settings", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in cloudSetIn) (*connect.CloudApplyResult, error) {
-		return (connect.ApplySettingsAction{Cloud: t.CloudFor(lease.Session())}).Run(ctx, in.Changes)
+		return t.Actions.ApplySettings.Run(ctx, lease.Session(), in.Changes)
 	}))
 
 	t.registerQueue(srv)
@@ -116,7 +114,7 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 		Description: "List what Garmin Connect has queued for the watch: workouts, courses, settings and apps that cloud_sync downloads. Delivers nothing.",
 		Annotations: mcpx.ReadOnly("Queued for the watch", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (messagesResult, error) {
-		msgs, err := (connect.MessagesAction{Cloud: t.CloudFor(lease.Session())}).Run(ctx)
+		msgs, err := t.Actions.Messages.Run(ctx, lease.Session())
 		if err != nil {
 			return messagesResult{}, err
 		}
@@ -134,7 +132,7 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 		Description: "Report the running or last Garmin Connect sync of this session: its log, result and error. Starts nothing.",
 		Annotations: mcpx.ReadOnly("Sync status", false),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, syncStatusResult, error) {
-		state := t.Coordinator.Snapshot()
+		state := t.Actions.SyncState.Run()
 		out := syncStatusResult{Running: state.Running, Log: state.Log, Result: state.Result, Error: state.Error}
 
 		if out.Log == nil {
@@ -169,11 +167,8 @@ func (t *Tools) syncTool() mcp.ToolHandlerFor[syncIn, *connect.SyncResult] {
 		}
 
 		up, down := in.Upload == nil || *in.Upload, in.Download == nil || *in.Download
-		cloud := t.JobFor(epoch)
 
-		job, _, err := t.Coordinator.JoinOrStart(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch}, func(ctx context.Context, progress connect.Progress) (*connect.SyncResult, error) {
-			return (connect.SyncAction{Cloud: cloud}).Run(ctx, up, down, progress)
-		})
+		job, err := t.Actions.JoinSync.Run(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch})
 		if err != nil {
 			return nil, nil, err
 		}

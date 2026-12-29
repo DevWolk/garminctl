@@ -6,37 +6,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/samber/do/v2"
+
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestConnectCloudsShareRuntimeMessageClaims(t *testing.T) {
-	t.Parallel()
-
-	open := func(context.Context) (device.Device, error) { return nil, device.ErrDisconnected }
-	first, second := NewRuntime(t.Context(), open), NewRuntime(t.Context(), open)
-
-	t.Cleanup(func() {
-		for _, runtime := range []*process.Runtime{first, second} {
-			if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
-				t.Error(err)
-			}
-		}
-	})
-
-	// connectConfig hands every Cloud of one runtime the runtime's registry.
-	claims := connectConfig(first).Claims
-	if claims == nil || claims != connectConfig(first).Claims || claims != first.MessageClaims() {
-		t.Fatal("clouds of one runtime do not share its message claims")
-	}
-
-	if connectConfig(second).Claims == claims {
-		t.Fatal("two runtimes share message claims")
-	}
-}
-
-func TestConnectForAndJobConnectDeliverQueuedMessageOnce(t *testing.T) {
+func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	t.Parallel()
 
 	root := testdump.ConnectRoot(t)
@@ -50,7 +30,7 @@ func TestConnectForAndJobConnectDeliverQueuedMessageOnce(t *testing.T) {
 
 	// The fake Connect lists the message as new on every request, as a listing
 	// taken before another pull's acknowledgement would.
-	account := testdump.ConnectClient(t, "")
+	services := testContainer(watch, testdump.ConnectClient(t, ""))
 
 	lease, err := watch.Manager().Acquire(t.Context())
 	if err != nil {
@@ -58,7 +38,7 @@ func TestConnectForAndJobConnectDeliverQueuedMessageOnce(t *testing.T) {
 	}
 
 	for i := range 2 {
-		if _, err := ConnectFor(watch, account)(lease.Session()).Pull(lease.Context(), nil); err != nil {
+		if _, err := do.MustInvoke[connect.CloudFor](services)(lease.Session()).Pull(lease.Context(), nil); err != nil {
 			t.Fatalf("bounded pull %d: %v", i, err)
 		}
 	}
@@ -68,7 +48,7 @@ func TestConnectForAndJobConnectDeliverQueuedMessageOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := JobConnect(watch, account, epoch).Pull(t.Context(), nil); err != nil {
+	if _, err := do.MustInvoke[connect.JobFor](services)(epoch).Pull(t.Context(), nil); err != nil {
 		t.Fatalf("job pull: %v", err)
 	}
 
@@ -80,4 +60,9 @@ func TestConnectForAndJobConnectDeliverQueuedMessageOnce(t *testing.T) {
 	if len(written) != 1 {
 		t.Fatalf("queued message written %d times", len(written))
 	}
+}
+
+// testContainer builds the features over runtime and the given account.
+func testContainer(runtime *process.Runtime, account *gc.Client) do.Injector {
+	return container.New(runtime, container.Host{Account: func() *gc.Client { return account }, ForgetCopies: func(context.Context) error { return nil }})
 }

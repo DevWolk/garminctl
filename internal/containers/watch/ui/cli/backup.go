@@ -30,9 +30,9 @@ func (c *Commands) Backup(ctx context.Context, source watch.BackupSource, args [
 		Skipped: func(path string, err error) { c.ErrOut.Printf("skip %s: %v\n", path, err) },
 	}
 
-	result, err := watch.NewBackupAction(source, observer).Run(ctx, watch.BackupRequest{
-		Destination: fs.Arg(0), Skip: strings.Split(*skip, ","),
-	})
+	request := watch.BackupRequest{Destination: fs.Arg(0), Skip: strings.Split(*skip, ",")}
+
+	result, err := c.Actions.Backup.Run(ctx, source, request, observer)
 	if err != nil {
 		return err
 	}

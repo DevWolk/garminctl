@@ -15,20 +15,37 @@ import (
 )
 
 // InstalledApps reads the apps-owned registry within the caller's watch lease.
-type (
-	InstalledApps func(context.Context) ([]apps.App, error)
-	// CheckSoftwareAction reads Garmin's offered watch updates.
-	CheckSoftwareAction struct{ config Config }
-)
+type InstalledApps func(context.Context, *watchsession.Session) ([]apps.App, error)
 
-// NewCheckSoftwareAction supplies the feature's endpoint and client.
-func NewCheckSoftwareAction(config Config) *CheckSoftwareAction {
-	return &CheckSoftwareAction{config: config}
+// InvalidateFor returns what drops the app schemas cached for a watch session.
+// The result must not retain the Session or do I/O.
+type InvalidateFor func(*watchsession.Session) func(generation uint64)
+
+// Actions are the operations of the updates feature, ready to call.
+type Actions struct {
+	CheckSoftware    CheckSoftwareAction
+	InstallSoftware  InstallSoftwareAction
+	RemoveUpdateFile RemoveUpdateFileAction
+	Inventory        InventoryAction
+	CheckApps        CheckAppsAction
 }
+
+// New builds the actions over the update service in config.
+func New(config Config, installed InstalledApps, invalidateFor InvalidateFor) Actions {
+	return Actions{
+		CheckSoftware:    CheckSoftwareAction{config},
+		InstallSoftware:  InstallSoftwareAction{config: config, invalidateFor: invalidateFor},
+		RemoveUpdateFile: RemoveUpdateFileAction{config},
+		CheckApps:        CheckAppsAction{installed},
+	}
+}
+
+// CheckSoftwareAction reads Garmin's offered watch updates.
+type CheckSoftwareAction struct{ config Config }
 
 // Run checks firmware/data updates without writing to the watch and marks
 // those whose file is already on it.
-func (a *CheckSoftwareAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwareUpdate, error) {
+func (a CheckSoftwareAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwareUpdate, error) {
 	offered, err := checkSoftwareUpdates(ctx, sess, a.config)
 	if err != nil {
 		return nil, err
@@ -72,11 +89,11 @@ type RemovedUpdateFile struct {
 // watch after an unplug: the watch did not install it. Files in the main
 // Garmin folder (GUPDATE.GCD/GSP waiting to install), Garmin/SID, Garmin/GPS
 // and .sid files are never touched.
-type RemoveUpdateFileAction struct{ Config Config }
+type RemoveUpdateFileAction struct{ config Config }
 
 // Preview names the file Run would remove.
 func (a RemoveUpdateFileAction) Preview(ctx context.Context, sess *watchsession.Session, partNumber string) (*RemovedUpdateFile, error) {
-	offered, err := checkSoftwareUpdates(ctx, sess, a.Config)
+	offered, err := checkSoftwareUpdates(ctx, sess, a.config)
 	if err != nil {
 		return nil, err
 	}
@@ -144,18 +161,12 @@ func removable(target string) error {
 
 // InstallSoftwareAction downloads, verifies and stages one offered update.
 type InstallSoftwareAction struct {
-	config      Config
-	invalidated func(uint64)
-}
-
-// NewInstallSoftwareAction reports successful invalidation to the caller-owned
-// feature cache. The optional callback must not retain the Session or do I/O.
-func NewInstallSoftwareAction(config Config, invalidated func(uint64)) *InstallSoftwareAction {
-	return &InstallSoftwareAction{config: config, invalidated: invalidated}
+	config        Config
+	invalidateFor InvalidateFor
 }
 
 // Run stages an update using the existing lease and invalidation generation.
-func (a *InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*InstallResult, error) {
+func (a InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*InstallResult, error) {
 	updates, err := checkSoftwareUpdates(ctx, sess, a.config)
 	if err != nil {
 		return nil, err
@@ -180,10 +191,7 @@ func (a *InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Sess
 		return nil, fmt.Errorf("write %s: %w", target, err)
 	}
 
-	generation := sess.Invalidate(watchsession.PathDeviceXML)
-	if a.invalidated != nil {
-		a.invalidated(generation)
-	}
+	a.invalidateFor(sess)(sess.Invalidate(watchsession.PathDeviceXML))
 
 	restart := u.IsRestartRequired || u.IsPrimaryFirmware
 
@@ -240,14 +248,9 @@ func (InventoryAction) Run(ctx context.Context, sess *watchsession.Session) ([]S
 // CheckAppsAction compares the installed registry against public store metadata.
 type CheckAppsAction struct{ installed InstalledApps }
 
-// NewCheckAppsAction supplies a registry reader for this operation scope.
-func NewCheckAppsAction(installed InstalledApps) *CheckAppsAction {
-	return &CheckAppsAction{installed: installed}
-}
-
 // Run preserves per-app errors and deduplicates registry ids without regard to case.
-func (a *CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
-	entries, err := a.installed(ctx)
+func (a CheckAppsAction) Run(ctx context.Context, sess *watchsession.Session) ([]AppUpdate, error) {
+	entries, err := a.installed(ctx, sess)
 	if err != nil {
 		return nil, err
 	}

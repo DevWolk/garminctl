@@ -12,12 +12,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command uses an existing watch lease and its caller-scoped registry reader.
+// Command uses an existing watch lease.
 type Command struct {
-	Out       *clix.Printer
-	ErrOut    *clix.Printer
-	JSON      bool
-	Installed store.InstalledApps
+	clix.Output
+
+	Actions store.Actions
 }
 
 // Run preserves the required watch XML before dispatching store subcommands.
@@ -37,16 +36,16 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 			return clix.UsageErrorf("usage: store info APP_ID")
 		}
 
-		return c.storeInfo(ctx, dx.PartNumber, args[1])
+		return c.storeInfo(ctx, sess, dx.PartNumber, args[1])
 	case "search", "list":
-		return c.storeSearch(ctx, dx.PartNumber, args)
+		return c.storeSearch(ctx, sess, dx.PartNumber, args)
 	}
 
 	return clix.UsageErrorf("unknown store command %q", args[0])
 }
 
-func (c *Command) storeInfo(ctx context.Context, part, id string) error {
-	d, err := store.NewDetailAction(c.Installed).Run(ctx, part, id)
+func (c *Command) storeInfo(ctx context.Context, sess *watchsession.Session, part, id string) error {
+	d, err := c.Actions.Detail.Run(ctx, sess, part, id)
 	if err != nil {
 		return err
 	}
@@ -77,7 +76,7 @@ func (c *Command) storeInfo(ctx context.Context, part, id string) error {
 	return nil
 }
 
-func (c *Command) storeSearch(ctx context.Context, part string, args []string) error {
+func (c *Command) storeSearch(ctx context.Context, sess *watchsession.Session, part string, args []string) error {
 	fs := flag.NewFlagSet("store "+args[0], flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	typ := fs.String("type", "", "watchface, watch-app, widget, datafield, audio-content-provider-app")
@@ -100,7 +99,7 @@ func (c *Command) storeSearch(ctx context.Context, part string, args []string) e
 
 	q := ciqstore.StoreQuery{Keywords: strings.Join(words, " "), Type: *typ, Sort: *sortBy, Page: *page, PageSize: 0} // the store's default page
 
-	view, err := store.NewBrowseAction(c.Installed).Run(ctx, part, q)
+	view, err := c.Actions.Browse.Run(ctx, sess, part, q)
 	if err != nil {
 		return err
 	}

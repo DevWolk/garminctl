@@ -38,6 +38,15 @@ func TestArchitectureImportRules(t *testing.T) {
 		{name: "core cannot import HTTP helper", from: architectureSettings, to: architectureModule + "/internal/ship/httpx", forbidden: true},
 		{name: "own UI uses core", from: architectureSettings + "/ui/http", to: architectureSettings},
 		{name: "UI cannot import other feature", from: architectureSettings + "/ui/http", to: architectureApps, forbidden: true},
+		{name: "provider joins its own adapters", from: architectureSettings + "/provider", to: architectureSettings + "/ui/http"},
+		{name: "provider uses the container", from: architectureSettings + "/provider", to: architectureContainer + "/v2"},
+		{name: "provider cannot import other feature", from: architectureSettings + "/provider", to: architectureApps, forbidden: true},
+		{name: "core cannot import the container", from: architectureSettings, to: architectureContainer + "/v2", forbidden: true},
+		{name: "UI cannot import the container", from: architectureSettings + "/ui/http", to: architectureContainer + "/v2", forbidden: true},
+		{name: "shell cannot import the container", from: architectureModule + "/internal/ship/web", to: architectureContainer + "/v2", forbidden: true},
+		{name: "app resolves services", from: architectureModule + "/internal/app/cli", to: architectureContainer + "/v2"},
+		{name: "container registers providers", from: architectureModule + "/internal/app/container", to: architectureSettings + "/provider"},
+		{name: "app does not register providers", from: architectureModule + "/internal/app", to: architectureSettings + "/provider", forbidden: true},
 		{name: "core cannot import own UI", from: architectureSettings, to: architectureSettings + "/ui/http", forbidden: true},
 		{name: "process runtime builds feature owners", from: architectureProcess, to: architectureModule + "/internal/containers/connect"},
 		{name: "shell cannot import process runtime", from: architectureModule + "/internal/ship/web", to: architectureProcess, forbidden: true},
@@ -178,12 +187,12 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "account built by feature UI", owner: architectureSettings + "/ui/http", code: architectureBuildsAccount, forbidden: true},
 		{name: "entry point does not build account", owner: architectureModule + "/cmd/garminctl", code: architectureBuildsAccount, forbidden: true},
 		{name: "app wiring builds account", owner: architectureModule + "/internal/app", code: architectureBuildsAccount},
-		{name: "app CLI builds account", owner: architectureModule + "/internal/app/cli", code: architectureBuildsAccount},
+		{name: "app CLI does not build account", owner: architectureModule + "/internal/app/cli", code: architectureBuildsAccount, forbidden: true},
 		{name: "dump fixtures build account", owner: architectureTestdump, code: architectureBuildsAccount},
 		{name: "app CLI cannot build process runtime", owner: architectureModule + "/internal/app/cli", code: `import rt "github.com/DevWolk/garminctl/internal/app/process"; var factory = rt.New`, forbidden: true},
 		{name: "app wiring cannot build watch manager", owner: architectureModule + "/internal/app", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; var _ = ws.NewManagerWithGate`, forbidden: true},
 		{name: "app wiring cannot build sync coordinator", owner: architectureModule + "/internal/app", code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`, forbidden: true},
-		{name: "adapter runs an action", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x() { _, _ = s.NewListSnapshotsAction(nil).Run() }`},
+		{name: "adapter runs an action", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x(a s.Actions) { _, _ = a.ListSnapshots.Run() }`},
 		{name: "adapter calls a function of its core", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x() { _, _ = s.BuildChangeFile(nil, 0, 0, s.Snapshot{}.Created) }`, forbidden: true},
 		{name: "adapter holds a function of its core", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.Resolve`, forbidden: true},
 		{name: "adapter hides the package name", owner: architectureSettings + "/ui/http", code: `import . "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = Resolve`, forbidden: true},
@@ -192,7 +201,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "adapter uses the helper of its interface", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/httpx"; var _ = httpx.WriteJSON`},
 		{name: "adapter passes a lease's session on", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(l *ws.Lease) *ws.Session { return l.Session() }`},
 		{name: "adapter reads a watch file itself", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
-		{name: "the watch feature reads files", owner: architectureModule + "/internal/containers/watch/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`},
+		{name: "the watch feature reads files through an action too", owner: architectureModule + "/internal/containers/watch/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
 		{name: "adapter calls Connect itself", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/gc"; func x(c *gc.Client) { _ = c.LoggedIn() }`, forbidden: true},
 		{name: "adapter runs a ready action", owner: architectureWorkouts + "/ui/http", code: `import w "github.com/DevWolk/garminctl/internal/containers/workouts"; func x(a w.Actions) { _, _ = a.FindExercises.Run(w.ExerciseQuery{}) }`},
 		{name: "adapter builds a ready action", owner: architectureWorkouts + "/ui/http", code: `import w "github.com/DevWolk/garminctl/internal/containers/workouts"; var _ = w.FindExercisesAction{}`, forbidden: true},
@@ -230,19 +239,25 @@ func TestArchitectureActionRules(t *testing.T) {
 		{name: "second use case", code: `type XAction struct{}; func (*XAction) Run() {}; func (*XAction) Remove() {}; type Actions struct{ X *XAction }`, forbidden: true},
 		{name: "visible dependency", code: `type XAction struct{ Store int }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
 		{name: "no Run", code: `type XAction struct{}; func (XAction) Preview() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "action outside Actions", code: `type XAction struct{}; func (XAction) Run() {}; type YAction struct{}; func (YAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
+		{name: "New builds the actions", code: `type XAction struct{}; func (XAction) Run() {}; type Actions struct{ X XAction }; func New() Actions { return Actions{X: XAction{}} }`},
+		{name: "action runs another", code: `type XAction struct{}; func (XAction) Run() {}; type YAction struct{}; func (YAction) Run() { XAction{}.Run() }; type Actions struct{ X XAction; Y YAction }`, forbidden: true},
+		{name: "action holds another", code: `type XAction struct{}; func (XAction) Run() {}; type YAction struct{ x XAction }; func (YAction) Run() {}; type Actions struct{ X XAction; Y YAction }`, forbidden: true},
 		{name: "something else in Actions", code: `type XAction struct{}; func (XAction) Run() {}; type Store struct{}; type Actions struct{ X XAction; S Store }`, forbidden: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			file, _, positions := architectureTypeFixture(t, architectureWorkouts, tt.code, architectureFixtureImporter{})
+			info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
 
-			core, err := (&types.Config{}).Check(architectureWorkouts, positions, []*ast.File{file}, nil)
+			core, err := (&types.Config{}).Check(architectureWorkouts, positions, []*ast.File{file}, info)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if violations := architectureActionViolations(core); (len(violations) > 0) != tt.forbidden {
+			violations := append(architectureActionViolations(core), architectureSharedActions(core, []*ast.File{file}, info, positions)...)
+			if (len(violations) > 0) != tt.forbidden {
 				t.Fatalf("violations=%v forbidden=%t", violations, tt.forbidden)
 			}
 		})

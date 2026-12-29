@@ -12,6 +12,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const connectUsage = `usage: health activities [-n N] [-start N] [-from DAY] [-to DAY] [-type KEY] [-search WORDS]
@@ -30,8 +31,8 @@ const connectUsage = `usage: health activities [-n N] [-start N] [-from DAY] [-t
 
 // connect runs the Garmin Connect subcommands of health; ok is false for
 // an unknown subcommand.
-func (c *Command) connect(ctx context.Context, sub string, args []string) (bool, error) {
-	run, ok := map[string]func(context.Context, []string) error{
+func (c *Command) connect(ctx context.Context, sess *watchsession.Session, sub string, args []string) (bool, error) {
+	run, ok := map[string]func(context.Context, *watchsession.Session, []string) error{
 		"activities":  c.connectActivities,
 		"activity":    c.connectActivity,
 		"edit":        c.connectEdit,
@@ -50,7 +51,7 @@ func (c *Command) connect(ctx context.Context, sub string, args []string) (bool,
 		return false, nil
 	}
 
-	return true, run(ctx, args)
+	return true, run(ctx, sess, args)
 }
 
 func (c *Command) print(v any, text func()) error {
@@ -76,7 +77,7 @@ func idArg(args []string, i int) (int64, error) {
 	return id, nil
 }
 
-func (c *Command) connectActivities(ctx context.Context, args []string) error {
+func (c *Command) connectActivities(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("health activities", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 
@@ -92,7 +93,7 @@ func (c *Command) connectActivities(ctx context.Context, args []string) error {
 		return err
 	}
 
-	list, err := (health.ConnectActivitiesAction{Access: c.Access}).Run(ctx, q)
+	list, err := c.Actions.ConnectActivities.Run(ctx, sess, q)
 	if err != nil {
 		return err
 	}
@@ -104,13 +105,13 @@ func (c *Command) connectActivities(ctx context.Context, args []string) error {
 	})
 }
 
-func (c *Command) connectActivity(ctx context.Context, args []string) error {
+func (c *Command) connectActivity(ctx context.Context, sess *watchsession.Session, args []string) error {
 	id, err := idArg(args, 0)
 	if err != nil {
 		return err
 	}
 
-	d, err := (health.ConnectActivityAction{Access: c.Access}).Run(ctx, id)
+	d, err := c.Actions.ConnectActivity.Run(ctx, sess, id)
 	if err != nil {
 		return err
 	}
@@ -146,7 +147,7 @@ func (c *Command) printDetail(d *health.ConnectActivityDetail) {
 	}
 }
 
-func (c *Command) connectEdit(ctx context.Context, args []string) error {
+func (c *Command) connectEdit(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("health edit", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	name := fs.String("name", "", "new name")
@@ -177,7 +178,7 @@ func (c *Command) connectEdit(ctx context.Context, args []string) error {
 		}
 	})
 
-	d, err := (health.UpdateActivityAction{Access: c.Access}).Run(ctx, id, ch)
+	d, err := c.Actions.UpdateActivity.Run(ctx, sess, id, ch)
 	if err != nil {
 		return err
 	}
@@ -185,7 +186,7 @@ func (c *Command) connectEdit(ctx context.Context, args []string) error {
 	return c.print(d, func() { c.printDetail(d) })
 }
 
-func (c *Command) connectSets(ctx context.Context, args []string) error {
+func (c *Command) connectSets(ctx context.Context, sess *watchsession.Session, args []string) error {
 	id, err := idArg(args, 0)
 	if err != nil {
 		return err
@@ -205,7 +206,7 @@ func (c *Command) connectSets(ctx context.Context, args []string) error {
 		return fmt.Errorf("%s: %w", args[1], err)
 	}
 
-	d, err := (health.SetExercisesAction{Access: c.Access}).Run(ctx, id, sets)
+	d, err := c.Actions.SetExercises.Run(ctx, sess, id, sets)
 	if err != nil {
 		return err
 	}
@@ -213,13 +214,13 @@ func (c *Command) connectSets(ctx context.Context, args []string) error {
 	return c.print(d, func() { c.printDetail(d) })
 }
 
-func (c *Command) connectDelete(ctx context.Context, args []string) error {
+func (c *Command) connectDelete(ctx context.Context, sess *watchsession.Session, args []string) error {
 	id, err := idArg(args, 0)
 	if err != nil {
 		return err
 	}
 
-	act, err := (health.DeleteActivityAction{Access: c.Access}).Run(ctx, id)
+	act, err := c.Actions.DeleteActivity.Run(ctx, sess, id)
 	if err != nil {
 		return err
 	}
@@ -227,7 +228,7 @@ func (c *Command) connectDelete(ctx context.Context, args []string) error {
 	return c.print(act, func() { c.Out.Printf("deleted %d %s %s from Garmin Connect\n", act.ID, act.Start, act.Name) })
 }
 
-func (c *Command) connectImport(ctx context.Context, args []string) error {
+func (c *Command) connectImport(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) != 1 {
 		return clix.UsageErrorf("usage: health import FILE.fit|gpx|tcx")
 	}
@@ -237,7 +238,7 @@ func (c *Command) connectImport(ctx context.Context, args []string) error {
 		return err
 	}
 
-	out, err := (health.ImportAction{Access: c.Access}).Run(ctx, filepath.Base(args[0]), data)
+	out, err := c.Actions.Import.Run(ctx, sess, filepath.Base(args[0]), data)
 	if err != nil {
 		return err
 	}
@@ -254,7 +255,7 @@ func (c *Command) connectImport(ctx context.Context, args []string) error {
 	})
 }
 
-func (c *Command) water(ctx context.Context, args []string) error {
+func (c *Command) water(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) < 1 || len(args) > 2 {
 		return clix.UsageErrorf("usage: health water ML [YYYY-MM-DD]")
 	}
@@ -269,7 +270,7 @@ func (c *Command) water(ctx context.Context, args []string) error {
 		date = args[1]
 	}
 
-	h, err := (health.LogHydrationAction{Access: c.Access}).Run(ctx, ml, date, time.Time{})
+	h, err := c.Actions.LogHydration.Run(ctx, sess, ml, date, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -277,12 +278,12 @@ func (c *Command) water(ctx context.Context, args []string) error {
 	return c.print(h, func() { c.Out.Printf("%s: %.0f ml of %.0f ml\n", h.Date, h.ML, h.GoalML) })
 }
 
-func (c *Command) weighIns(ctx context.Context, args []string) error {
+func (c *Command) weighIns(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) != 1 {
 		return clix.UsageErrorf("usage: health weigh-ins YYYY-MM-DD")
 	}
 
-	list, err := (health.WeighInsAction{Access: c.Access}).Run(ctx, args[0])
+	list, err := c.Actions.WeighIns.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}
@@ -294,7 +295,7 @@ func (c *Command) weighIns(ctx context.Context, args []string) error {
 	})
 }
 
-func (c *Command) deleteWeighIn(ctx context.Context, args []string) error {
+func (c *Command) deleteWeighIn(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) != 2 {
 		return clix.UsageErrorf("usage: health rm-weight YYYY-MM-DD ID  (ids from health weigh-ins)")
 	}
@@ -304,7 +305,7 @@ func (c *Command) deleteWeighIn(ctx context.Context, args []string) error {
 		return err
 	}
 
-	w, err := (health.DeleteWeighInAction{Access: c.Access}).Run(ctx, args[0], id)
+	w, err := c.Actions.DeleteWeighIn.Run(ctx, sess, args[0], id)
 	if err != nil {
 		return err
 	}
@@ -312,13 +313,13 @@ func (c *Command) deleteWeighIn(ctx context.Context, args []string) error {
 	return c.print(w, func() { c.Out.Printf("deleted %s %s %.2f kg from Garmin Connect\n", w.Date, w.Time, w.Kg) })
 }
 
-func (c *Command) goals(ctx context.Context, args []string) error {
+func (c *Command) goals(ctx context.Context, sess *watchsession.Session, args []string) error {
 	status := ""
 	if len(args) > 0 {
 		status = args[0]
 	}
 
-	goals, err := (health.GoalsAction{Access: c.Access}).Run(ctx, status)
+	goals, err := c.Actions.Goals.Run(ctx, sess, status)
 	if err != nil {
 		return err
 	}
@@ -331,8 +332,8 @@ func (c *Command) goals(ctx context.Context, args []string) error {
 	return clix.PrintJSON(c.Out, goals)
 }
 
-func (c *Command) challenges(ctx context.Context, _ []string) error {
-	out, err := (health.ChallengesAction{Access: c.Access}).Run(ctx)
+func (c *Command) challenges(ctx context.Context, sess *watchsession.Session, _ []string) error {
+	out, err := c.Actions.Challenges.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -348,8 +349,8 @@ func (c *Command) challenges(ctx context.Context, _ []string) error {
 	})
 }
 
-func (c *Command) gear(ctx context.Context, _ []string) error {
-	gear, err := (health.GearAction{Access: c.Access}).Run(ctx)
+func (c *Command) gear(ctx context.Context, sess *watchsession.Session, _ []string) error {
+	gear, err := c.Actions.Gear.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -361,7 +362,7 @@ func (c *Command) gear(ctx context.Context, _ []string) error {
 	})
 }
 
-func (c *Command) gearLink(ctx context.Context, args []string) error {
+func (c *Command) gearLink(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("health gear-link", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	unlink := fs.Bool("unlink", false, "remove the gear from the activity")
@@ -379,7 +380,7 @@ func (c *Command) gearLink(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if err := (health.LinkGearAction{Access: c.Access}).Run(ctx, fs.Arg(0), id, *unlink); err != nil {
+	if err := c.Actions.LinkGear.Run(ctx, sess, fs.Arg(0), id, *unlink); err != nil {
 		return err
 	}
 

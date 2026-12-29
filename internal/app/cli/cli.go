@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/samber/do/v2"
+
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -148,16 +150,23 @@ Commands:
 Exit status: 0 ok, 1 failure, 2 usage error, 130 interrupted.
 `
 
-const cloudCommand = "cloud"
+const (
+	cloudCommand   = "cloud"
+	devicesCommand = "devices"
+	musicCommand   = "music"
+
+	workoutsCommand = "workouts"
+)
 
 type cli struct {
-	runtime *process.Runtime
-	epoch   watchsession.ConnectionEpoch
-	root    string
-	devID   string
-	asJSON  bool
-	out     *clix.Printer // program output
-	errOut  *clix.Printer // prompts and diagnostics
+	runtime  *process.Runtime
+	services do.Injector // the features over runtime
+	epoch    watchsession.ConnectionEpoch
+	root     string
+	devID    string
+	asJSON   bool
+	out      *clix.Printer // program output
+	errOut   *clix.Printer // prompts and diagnostics
 	// buildVersion names the build for the version command and the servers.
 	buildVersion    string
 	updatePublicKey string
@@ -206,35 +215,29 @@ func (c *cli) run(args []string) error {
 
 	cmd, rest := rest[0], rest[1:]
 
-	if cmd == cloudCommand && len(rest) > 0 && (rest[0] == "login" || rest[0] == "mfa" || rest[0] == "logout") {
-		return c.cloudAccount(ctx, rest) // account commands need no watch
-	}
-
-	if cmd == "workouts" && len(rest) > 0 {
-		switch rest[0] { // neither needs the watch
-		case "exercises":
-			return c.workoutExercises(rest[1:])
-		case "rm":
-			return c.workoutRemove(ctx, rest[1:])
-		}
-	}
-
 	if fn, ok := c.plainCommands()[cmd]; ok {
 		return fn(ctx, rest)
 	}
 
-	fn, ok := c.jobCommands()[cmd]
-	if !ok && c.sessionCommands()[cmd] == nil {
+	if cmd != devicesCommand && c.jobCommands()[cmd] == nil && c.sessionCommands()[cmd] == nil {
 		fs.Usage()
 		return clix.UsageErrorf("unknown command %q", cmd)
 	}
 
-	return c.runDevice(ctx, cmd, fn, rest)
+	return c.runFeature(ctx, cmd, rest)
 }
 
-func (c *cli) runDevice(ctx context.Context, cmd string, fn jobCommand, args []string) (err error) {
-	runtime := app.NewRuntime(ctx, func(ctx context.Context) (device.Device, error) { return openDevice(ctx, c.root, c.devID) })
+// bind builds the features over runtime. They are resolved when a command asks
+// for them, and nothing opens the watch before that command runs.
+func (c *cli) bind(runtime *process.Runtime) {
 	c.runtime = runtime
+	c.services = app.NewContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, true)
+}
+
+// runFeature runs a feature's command over a runtime that ends with it.
+func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err error) {
+	runtime := app.NewRuntime(ctx, func(ctx context.Context) (device.Device, error) { return openDevice(ctx, c.root, c.devID) })
+	c.bind(runtime)
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -242,6 +245,10 @@ func (c *cli) runDevice(ctx context.Context, cmd string, fn jobCommand, args []s
 
 		err = errors.Join(err, runtime.Close(closeCtx))
 	}()
+
+	if command := c.withoutWatch(cmd, args); command != nil {
+		return command(ctx, args)
+	}
 
 	if job := c.sessionJob(cmd, args); job != nil {
 		return c.runSessionJob(runtime.Context(), job, args)
@@ -262,14 +269,14 @@ func (c *cli) runDevice(ctx context.Context, cmd string, fn jobCommand, args []s
 		return err
 	}
 
-	return c.runDeviceJob(runtime.Context(), cmd, fn, args)
+	return c.runDeviceJob(runtime.Context(), cmd, c.jobCommands()[cmd], args)
 }
 
-// plainCommands are the commands that do not need the watch.
+// plainCommands are the commands of the program itself. A server they start has
+// a runtime of its own.
 func (c *cli) plainCommands() map[string]plainCommand {
 	return map[string]plainCommand{
 		"version":              c.version,
-		"devices":              c.devices,
 		"serve":                c.serve,
 		"desktop":              c.desktop,
 		"autostart":            c.autostart,
@@ -281,15 +288,6 @@ func (c *cli) plainCommands() map[string]plainCommand {
 func (c *cli) version(_ context.Context, _ []string) error {
 	c.out.Println("garminctl", c.buildVersion)
 	return nil
-}
-
-func (c *cli) jobCommands() map[string]jobCommand {
-	return map[string]jobCommand{
-		cloudCommand: c.cloudSync,
-		"activities": c.activities,
-		"analyze":    c.analyze,
-		"backup":     c.backup,
-	}
 }
 
 func openDevice(ctx context.Context, root, devID string) (device.Device, error) {

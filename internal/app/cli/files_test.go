@@ -83,7 +83,7 @@ func TestBackupRetainsJobWhileReleasingEachDeviceGroup(t *testing.T) {
 	}}
 
 	err = c.runDeviceJob(t.Context(), "backup", func(ctx context.Context, _ []string) error {
-		_, err := watch.NewBackupAction(&backupSource{cli: c}, observer).Run(ctx, watch.BackupRequest{Destination: t.TempDir()})
+		_, err := (watch.BackupAction{}).Run(ctx, &backupSource{cli: c}, watch.BackupRequest{Destination: t.TempDir()}, observer)
 		return err
 	}, nil)
 	if err != nil || copied == 0 || operations <= copied {

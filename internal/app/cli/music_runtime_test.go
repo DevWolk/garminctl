@@ -55,7 +55,8 @@ func newMusicJobFixture(t *testing.T, dropAfterWrite bool) *musicJobFixture {
 			}
 		}}, err
 	})
-	f.cli = &cli{runtime: runtime, out: clix.NewPrinter(io.Discard), errOut: clix.NewPrinter(io.Discard)}
+	f.cli = &cli{out: clix.NewPrinter(io.Discard), errOut: clix.NewPrinter(io.Discard)}
+	f.cli.bind(runtime)
 
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
@@ -123,7 +124,9 @@ func TestMusicJobsKeepPerFileLeaseAndProgressTiming(t *testing.T) {
 			probe := &musicProgressProbe{t: t, gate: f.cli.runtime.Manager().Gate(), operations: test.operations}
 
 			f.cli.out = clix.NewPrinter(probe)
-			if err := f.cli.runSessionJob(t.Context(), f.cli.musicJob, args); err != nil {
+			f.cli.bind(f.cli.runtime)
+
+			if err := f.cli.runSessionJob(t.Context(), f.cli.sessionJob(musicCommand, args), args); err != nil {
 				t.Fatal(err)
 			}
 
@@ -139,7 +142,7 @@ func TestMusicJobDoesNotContinueAfterEpochDrop(t *testing.T) {
 	t.Parallel()
 	f := newMusicJobFixture(t, true)
 	args := append([]string{musicAddSubcommand}, musicJobInputs(t)...)
-	err := f.cli.runSessionJob(t.Context(), f.cli.musicJob, args)
+	err := f.cli.runSessionJob(t.Context(), f.cli.sessionJob(musicCommand, args), args)
 
 	state := f.cli.runtime.Manager().Gate().Snapshot()
 	if err == nil || f.writes.Load() != 1 || f.opens.Load() != 1 || state.Operations != 0 || state.Jobs != 0 {

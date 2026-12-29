@@ -15,7 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/do/v2"
+
 	"github.com/DevWolk/garminctl/internal/containers/connect"
+	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -79,7 +83,7 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 		return delegate.RoundTrip(req)
 	})
 	cache := runtime.AppSchemaCacheFor(lease.Session())
-	accessFor := HealthAccess(runtime, client)
+	accessFor := do.MustInvoke[health.AccessFor](testContainer(runtime, client))
 
 	access := accessFor(lease.Session())
 	if access.Client != client {
@@ -135,9 +139,11 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 	account := testdump.WorkoutClient(t, "")
 	cache := runtime.AppSchemaCacheFor(lease.Session())
 
-	queue, ok := workoutDelivery(runtime, account)(lease.Session()).(workoutQueue)
-	if !ok || queue.cloud.Client() != account {
-		t.Fatal("workout delivery created a separate account")
+	services := testContainer(runtime, account)
+
+	queue := do.MustInvoke[workouts.DeliveryFor](services)(lease.Session())
+	if do.MustInvoke[workouts.Account](services) != workouts.Account(account) {
+		t.Fatal("the workouts use a separate account")
 	}
 
 	if dx, err := queue.DeviceXML(ctx); err != nil || dx.UnitID == 0 {
@@ -209,7 +215,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 
 	defer func() { _ = lease.Release() }()
 
-	pulled, err := WorkoutActions(runtime, client).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
+	pulled, err := do.MustInvoke[workouts.Actions](testContainer(runtime, client)).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("pulled=%+v error=%v queue=%d downloads=%d opens=%d", pulled, err, queued.Load(), downloads.Load(), opens.Load())
 	}

@@ -16,8 +16,8 @@ const storePageSize = 20
 // Tools shares the runtime's existing watch owner and request context binding.
 type Tools struct {
 	Manager     *watchsession.Manager
-	Registry    func(*watchsession.Session) store.InstalledApps
-	BindContext func(context.Context) (context.Context, context.CancelFunc)
+	Actions     store.Actions
+	BindContext mcpx.Binder
 }
 type storeSearchIn struct {
 	Query string `json:"query,omitempty" jsonschema:"words to search for; empty lists by type"`
@@ -44,7 +44,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		q := ciqstore.StoreQuery{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
-		return store.NewBrowseAction(t.Registry(lease.Session())).Run(ctx, dx.PartNumber, q)
+		return t.Actions.Browse.Run(ctx, lease.Session(), dx.PartNumber, q)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -57,7 +57,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return store.NewDetailAction(t.Registry(lease.Session())).Run(ctx, dx.PartNumber, in.ID)
+		return t.Actions.Detail.Run(ctx, lease.Session(), dx.PartNumber, in.ID)
 	}))
 }
 

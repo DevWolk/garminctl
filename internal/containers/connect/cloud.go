@@ -44,6 +44,13 @@ type Config struct {
 	Claims      *MessageClaims
 }
 
+// CloudFor returns the Connect access of a leased watch session. A nil session
+// supports account-only reads.
+type CloudFor func(*watchsession.Session) *Cloud
+
+// JobFor returns the Connect access of a job on one watch connection.
+type JobFor func(watchsession.ConnectionEpoch) *Cloud
+
 // NewCloud borrows an already leased Session; nil supports account-only reads.
 func NewCloud(session *watchsession.Session, client *gc.Client, configs ...Config) *Cloud {
 	c := &Cloud{session: session, gc: client, cacheDir: paths.Cache()}
@@ -596,7 +603,7 @@ func (c *Cloud) pullMessage(ctx context.Context, dx *deviceinfo.DeviceXML, m Dev
 func (c *Cloud) deliver(ctx context.Context, target string, data []byte) error {
 	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) error {
 		if strings.HasPrefix(target, apps.AppFolder+"/") {
-			_, err := (apps.WriteFileAction{}).Run(ctx, sess, path.Base(target), data)
+			_, err := apps.WriteAppFile(ctx, sess, path.Base(target), data)
 			return err
 		}
 

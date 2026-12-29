@@ -64,7 +64,7 @@ func TestBackupRetainsReadFailurePolicy(t *testing.T) {
 				},
 			}
 
-			result, err := watch.NewBackupAction(source, observer).Run(t.Context(), watch.BackupRequest{Destination: t.TempDir()})
+			result, err := (watch.BackupAction{}).Run(t.Context(), source, watch.BackupRequest{Destination: t.TempDir()}, observer)
 			if test.terminal {
 				if !errors.Is(err, test.err) || result != nil || copied != 0 || skipped != 0 {
 					t.Fatalf("terminal backup result=%+v error=%v copied=%d skipped=%d", result, err, copied, skipped)
@@ -88,7 +88,7 @@ func TestBackupCannotEscapeDestinationThroughReportedNames(t *testing.T) {
 	parent := t.TempDir()
 	source := backupFiles{entries: []device.Entry{{Name: "../escape.bin"}}}
 
-	result, err := watch.NewBackupAction(source, watch.BackupObserver{}).Run(t.Context(), watch.BackupRequest{Destination: filepath.Join(parent, "dest")})
+	result, err := (watch.BackupAction{}).Run(t.Context(), source, watch.BackupRequest{Destination: filepath.Join(parent, "dest")}, watch.BackupObserver{})
 	if err == nil || result != nil {
 		t.Fatalf("escaping name accepted: result=%+v error=%v", result, err)
 	}

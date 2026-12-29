@@ -15,16 +15,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler borrows the process account, coordinator and session factories.
+// Handler uses the backend's existing watch Manager.
 type Handler struct {
-	Manager     *watchsession.Manager
-	Client      *gc.Client
-	Coordinator *connect.SyncCoordinator
-	CloudFor    func(*watchsession.Session) *connect.Cloud
-	JobFor      func(watchsession.ConnectionEpoch) *connect.Cloud
-	// ForgetSessionCopies is supplied by the composition that keeps copies of
-	// the saved session; sign-out deletes them.
-	ForgetSessionCopies func(context.Context) error
+	Manager *watchsession.Manager
+	Actions connect.Actions
 }
 
 // RegisterRoutes preserves nine account/settings/queue/sync routes and admission.
@@ -41,17 +35,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 // Snapshot preserves the shared web sync-state response shape.
-func Snapshot(coordinator *connect.SyncCoordinator) map[string]any {
-	state := coordinator.Snapshot()
+func Snapshot(state connect.SyncSnapshot) map[string]any {
 	return map[string]any{"running": state.Running, "startedAt": state.StartedAt, "endedAt": state.EndedAt, "log": state.Log, "result": state.Result, "error": state.Error}
-}
-
-func (h *Handler) startSync(ctx context.Context, epoch watchsession.ConnectionEpoch, up, down bool) (*connect.SyncJob, bool, error) {
-	cloud := h.JobFor(epoch)
-
-	return h.Coordinator.Start(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch}, func(ctx context.Context, progress connect.Progress) (*connect.SyncResult, error) {
-		return (connect.SyncAction{Cloud: cloud}).Run(ctx, up, down, progress)
-	})
 }
 
 func (h *Handler) cloudStatus(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +46,7 @@ func (h *Handler) cloudStatus(w http.ResponseWriter, r *http.Request) {
 			sess = lease.Session()
 		}
 
-		return (connect.StatusAction{Cloud: h.CloudFor(sess)}).Run(ctx), nil
+		return h.Actions.Status.Run(ctx, sess), nil
 	})
 	if err != nil {
 		httpx.WriteErr(w, err)
@@ -86,7 +71,7 @@ func (h *Handler) cloudLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := (connect.LoginAction{Client: h.Client}).Run(r.Context(), strings.TrimSpace(body.Email), body.Password)
+	res, err := h.Actions.Login.Run(r.Context(), strings.TrimSpace(body.Email), body.Password)
 	if err != nil {
 		httpx.WriteError(w, http.StatusUnauthorized, err.Error())
 		return
@@ -109,7 +94,7 @@ func (h *Handler) cloudMFA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := (connect.MFAAction{Client: h.Client}).Run(r.Context(), body.Code); err != nil {
+	if err := h.Actions.VerifyCode.Run(r.Context(), body.Code); err != nil {
 		httpx.WriteError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
@@ -118,7 +103,7 @@ func (h *Handler) cloudMFA(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) cloudLogout(w http.ResponseWriter, r *http.Request) {
-	if err := (connect.LogoutAction{Client: h.Client, ForgetCopies: h.ForgetSessionCopies}).Run(r.Context()); err != nil {
+	if err := h.Actions.Logout.Run(r.Context()); err != nil {
 		httpx.WriteErr(w, err)
 		return
 	}
@@ -142,7 +127,8 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 	up := body.Upload == nil || *body.Upload
 	down := body.Download == nil || *body.Download
 
-	if h.Client.LoggedIn() && h.Coordinator.Snapshot().Running {
+	signedIn := h.Actions.Account.Run().SignedIn
+	if signedIn && h.Actions.SyncState.Run().Running {
 		httpx.WriteError(w, http.StatusConflict, "a sync is already running")
 		return
 	}
@@ -153,7 +139,7 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.Client.LoggedIn() {
+	if !signedIn {
 		_ = lease.Release()
 
 		httpx.WriteError(w, http.StatusUnauthorized, gc.ErrNotLoggedIn.Error())
@@ -161,13 +147,13 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	epoch := lease.Epoch()
+	options := connect.SyncOptions{Upload: up, Download: down, Epoch: lease.Epoch()}
 	if err := lease.Release(); err != nil {
 		httpx.WriteErr(w, err)
 		return
 	}
 
-	if _, _, err := h.startSync(r.Context(), epoch, up, down); err != nil {
+	if _, err := h.Actions.StartSync.Run(r.Context(), options, nil); err != nil {
 		if errors.Is(err, connect.ErrSyncBusy) {
 			httpx.WriteError(w, http.StatusConflict, "a sync is already running")
 		} else {
@@ -177,22 +163,22 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusAccepted, Snapshot(h.Coordinator))
+	httpx.WriteJSON(w, http.StatusAccepted, Snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudSyncState(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, Snapshot(h.Coordinator))
+	httpx.WriteJSON(w, http.StatusOK, Snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudMessages(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (connect.MessagesAction{Cloud: h.CloudFor(lease.Session())}).Run(ctx)
+		return h.Actions.Messages.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) cloudSettings(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (connect.SettingsAction{Cloud: h.CloudFor(lease.Session())}).Run(ctx)
+		return h.Actions.Settings.Run(ctx, lease.Session())
 	})
 }
 
@@ -211,6 +197,6 @@ func (h *Handler) cloudSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (connect.ApplySettingsAction{Cloud: h.CloudFor(lease.Session())}).Run(ctx, body.Changes)
+		return h.Actions.ApplySettings.Run(ctx, lease.Session(), body.Changes)
 	})
 }

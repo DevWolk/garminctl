@@ -87,11 +87,13 @@ func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
 		var out bytes.Buffer
 
 		calls := 0
-		command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), Client: gc.New(filepath.Join(t.TempDir(), "garmin-connect.json")), ForgetSessionCopies: func(context.Context) error {
+		account := gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
+		actions := connect.New(account, nil, nil, nil, func(context.Context) error {
 			calls++
 
 			return failure
-		}}
+		})
+		command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), Actions: actions}
 
 		err := command.Account(t.Context(), []string{"logout"})
 		if !errors.Is(err, failure) || calls != 1 || (failure == nil) != strings.Contains(out.String(), "signed out") {
@@ -117,12 +119,9 @@ func TestCloudSyncFailsWhenSomethingWasNotSynced(t *testing.T) {
 		for _, asJSON := range []bool{false, true} {
 			var out bytes.Buffer
 
-			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), JSON: asJSON, RunSync: func(context.Context, bool, bool, connect.Progress) (*connect.SyncResult, error) {
-				res := tt.res
-				return &res, nil
-			}}
+			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), JSON: asJSON}
 
-			err := command.Run(t.Context(), []string{"sync"})
+			err := command.reportSync(&tt.res)
 			if (err != nil) != tt.fails {
 				t.Fatalf("%s json=%v: error=%v", tt.name, asJSON, err)
 			}

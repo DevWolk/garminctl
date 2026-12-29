@@ -30,6 +30,9 @@ type Delivery interface {
 	PullQueued(context.Context) ([]PulledFile, error)
 }
 
+// DeliveryFor binds the Connect queue to the watch session an action runs in.
+type DeliveryFor func(*watchsession.Session) Delivery
+
 // Actions are the operations of the workouts feature, ready to call.
 type Actions struct {
 	FindExercises FindExercisesAction
@@ -55,10 +58,9 @@ type Actions struct {
 	RemovePlan  RemovePlanAction
 }
 
-// New builds the actions over one account. deliveryFor binds the queue to the
-// watch session an action runs in. FindExercises, WriteLocal and
+// New builds the actions over one account. FindExercises, WriteLocal and
 // Create.Preview use neither.
-func New(account Account, deliveryFor func(*watchsession.Session) Delivery) Actions {
+func New(account Account, deliveryFor DeliveryFor) Actions {
 	return Actions{
 		List:   ListAction{account},
 		Get:    GetAction{account},

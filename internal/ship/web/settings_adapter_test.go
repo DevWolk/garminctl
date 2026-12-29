@@ -70,10 +70,10 @@ func TestSettingsAdapterPreservesBodyAndAcquisitionErrors(t *testing.T) {
 			t.Parallel()
 
 			opens := 0
-			s := newServer(t.Context(), func(context.Context) (device.Device, error) {
+			s := newServer(t, func(context.Context) (device.Device, error) {
 				opens++
 				return nil, errors.New("synthetic missing watch")
-			}, false)
+			}, nil)
 			t.Cleanup(func() { closeSettingsTestRuntime(t, s) })
 
 			w := httptest.NewRecorder()
@@ -105,10 +105,10 @@ func (*unreadSettingsBody) Close() error               { return nil }
 func TestSettingsAdapterAdmitsBeforeReadingBody(t *testing.T) {
 	t.Parallel()
 
-	s := newServer(t.Context(), func(context.Context) (device.Device, error) {
+	s := newServer(t, func(context.Context) (device.Device, error) {
 		t.Error("maintenance must reject before watch acquisition")
 		return nil, errors.New("unexpected watch open")
-	}, false)
+	}, nil)
 	t.Cleanup(func() { closeSettingsTestRuntime(t, s) })
 
 	resume, err := s.manager.Gate().TryMaintenance(t.Context())

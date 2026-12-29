@@ -13,20 +13,18 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const rangeDays = 14
 
-// Handler borrows the same Manager/account policy and runtime decoder.
+// Handler uses the backend's existing watch Manager.
 type Handler struct {
-	Manager    *watchsession.Manager
-	Profile    *fit.Profile
-	Activities *health.ActivityCoordinator
-	AccessFor  func(*watchsession.Session) health.AccountAccess
+	Manager *watchsession.Manager
+	Actions health.Actions
 }
+
 type connectionFailure struct {
 	Connected bool   `json:"connected"`
 	Error     string `json:"error,omitempty"`
@@ -47,7 +45,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 // ---------- health ----------
 
 func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
-	out, err := h.Activities.Activities(r.Context(), r.URL.Query().Get("wait") == "1")
+	out, err := h.Actions.ListActivities.Run(r.Context(), r.URL.Query().Get("wait") == "1")
 	if err != nil {
 		if _, ok := errors.AsType[*health.WatchAcquireError](err); ok {
 			httpx.WriteJSON(w, httpx.ErrorStatus(err, http.StatusServiceUnavailable), connectionFailure{Error: err.Error()})
@@ -64,7 +62,7 @@ func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.ReadActivityAction{Profile: h.Profile}).Run(ctx, lease.Session(), r.PathValue("name"), 0) // default track resolution
+		return h.Actions.ReadActivity.Run(ctx, lease.Session(), r.PathValue("name"), 0) // default track resolution
 	})
 }
 
@@ -87,7 +85,7 @@ func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out, err := (health.ExportActivityAction{Profile: h.Profile}).Run(lease.Context(), lease.Session(), r.PathValue("name"), format)
+	out, err := h.Actions.ExportActivity.Run(lease.Context(), lease.Session(), r.PathValue("name"), format)
 	if errors.Is(err, device.ErrDisconnected) {
 		err = errors.Join(err, h.Manager.DropAt(lease.Epoch()))
 	}
@@ -114,16 +112,16 @@ func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		if days > rangeDays {
-			return (health.HistoryAction{Access: h.AccessFor(lease.Session())}).Run(ctx, days)
+			return h.Actions.History.Run(ctx, lease.Session(), days)
 		}
 
-		return (health.DailyAction{Access: h.AccessFor(lease.Session())}).Run(ctx, days)
+		return h.Actions.Daily.Run(ctx, lease.Session(), days)
 	})
 }
 
 func (h *Handler) healthExtras(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.ExtrasAction{Access: h.AccessFor(lease.Session())}).Run(ctx)
+		return h.Actions.Extras.Run(ctx, lease.Session())
 	})
 }
 
@@ -137,7 +135,7 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if err := (health.LogWeightAction{Access: h.AccessFor(lease.Session())}).Run(ctx, in.Kg, time.Time{}); err != nil {
+		if err := h.Actions.LogWeight.Run(ctx, lease.Session(), in.Kg, time.Time{}); err != nil {
 			return nil, err
 		}
 
@@ -147,6 +145,6 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) healthDay(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.DayAction{Access: h.AccessFor(lease.Session())}).Run(ctx, r.URL.Query().Get("date"))
+		return h.Actions.Day.Run(ctx, lease.Session(), r.URL.Query().Get("date"))
 	})
 }

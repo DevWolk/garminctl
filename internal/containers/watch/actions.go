@@ -1,3 +1,5 @@
+// Package watch reads the connected watch: its summary, its files and the raw
+// operations for diagnosis.
 package watch
 
 import (
@@ -12,19 +14,46 @@ import (
 // Its owner defines registry parsing; Summary keeps the current optional-error policy.
 type AppCount func(context.Context, *watchsession.Session) (int, error)
 
+// BackupRoot is the folder on the computer that takes backups nobody chose a
+// place for.
+type BackupRoot func() string
+
+// Actions are the operations of the watch feature, ready to call.
+type Actions struct {
+	Summary SummaryAction
+	Decode  DecodeAction
+
+	ListFiles     ListFilesAction
+	ReadFile      ReadFileAction
+	WriteFile     WriteFileAction
+	DeleteFile    DeleteFileAction
+	MakeDirectory MakeDirectoryAction
+
+	Backup        BackupAction
+	BackupToCache BackupToCacheAction
+
+	Hidden  HiddenAction
+	ReadMTP ReadMTPAction
+}
+
+// New builds the actions. The profile names FIT records, apps counts the
+// installed entries of a session.
+func New(profile *fit.Profile, apps AppCount, backups BackupRoot) Actions {
+	return Actions{
+		Summary:       SummaryAction{profile: profile, apps: apps},
+		Decode:        DecodeAction{profile},
+		BackupToCache: BackupToCacheAction{backups},
+	}
+}
+
 // SummaryAction combines required metadata with optional headline counts/storage.
 type SummaryAction struct {
 	profile *fit.Profile
 	apps    AppCount
 }
 
-// NewSummaryAction uses the supplied profile and registry-count capability.
-func NewSummaryAction(profile *fit.Profile, apps AppCount) *SummaryAction {
-	return &SummaryAction{profile: profile, apps: apps}
-}
-
 // Run gathers the headline facts about the watch without owning its Session.
-func (a *SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
+func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -49,11 +78,8 @@ func (a *SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*S
 // DecodeAction names FIT records through the supplied profile.
 type DecodeAction struct{ profile *fit.Profile }
 
-// NewDecodeAction uses the supplied profile without owning a device or cache.
-func NewDecodeAction(profile *fit.Profile) *DecodeAction { return &DecodeAction{profile: profile} }
-
 // Run reads fresh FIT bytes while retaining the existing cache-population policy.
-func (a *DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p string) ([]fit.NamedMessage, error) {
+func (a DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p string) ([]fit.NamedMessage, error) {
 	b, err := sess.ReadThrough(ctx, p, false)
 	if err != nil {
 		return nil, err

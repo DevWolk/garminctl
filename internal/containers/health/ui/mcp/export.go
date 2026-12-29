@@ -40,7 +40,7 @@ func (t *Tools) registerExport(srv *mcpx.Server) {
 		Description: "Write every record of one activity to a file on this computer as GPX 1.1, TCX or CSV, and return its path. Files go to the garminctl/exports folder of the cache; an existing file is never replaced.",
 		Annotations: mcpx.ReadOnly("Export activity", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in exportIn) (exportResult, error) {
-		exp, err := (health.ExportActivityAction{Profile: t.Profile}).Run(ctx, lease.Session(), in.File, in.Format)
+		exp, err := t.Actions.ExportActivity.Run(ctx, lease.Session(), in.File, in.Format)
 		if err != nil {
 			return exportResult{}, err
 		}

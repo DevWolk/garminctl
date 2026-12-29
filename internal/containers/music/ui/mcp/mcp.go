@@ -14,7 +14,8 @@ import (
 type (
 	Tools struct {
 		Manager     *watchsession.Manager
-		BindContext func(context.Context) (context.Context, context.CancelFunc)
+		Actions     music.Actions
+		BindContext mcpx.Binder
 	}
 	empty struct{}
 	plIn  struct {
@@ -45,7 +46,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List audio files, playlists and streaming app cache sizes. Streaming downloads are excluded. Use track paths with music_playlist.",
 		Annotations: mcpx.ReadOnly("List music", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*music.Library, error) {
-		return (music.ListAction{}).Run(ctx, lease.Session())
+		return t.Actions.List.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -53,7 +54,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Write a playlist (Music/<name>.m3u) from tracks already on the watch; an existing playlist of that name is replaced.",
 		Annotations: mcpx.Writes("Write playlist", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in plIn) (*music.Playlist, error) {
-		return (music.WritePlaylistAction{}).Run(ctx, lease.Session(), in.Name, in.Tracks)
+		return t.Actions.WritePlaylist.Run(ctx, lease.Session(), in.Name, in.Tracks)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -66,7 +67,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return (music.AddTrackAction{}).Run(ctx, lease.Session(), in.Folder, in.Name, data)
+		return t.Actions.AddTrack.Run(ctx, lease.Session(), in.Folder, in.Name, data)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -75,7 +76,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Remove music", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
 		if !in.Confirm {
-			entry, err := (music.RemoveTrackAction{}).Preview(ctx, lease.Session(), in.Path)
+			entry, err := t.Actions.RemoveTrack.Preview(ctx, lease.Session(), in.Path)
 			if err != nil {
 				return removeResult{}, err
 			}
@@ -83,7 +84,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removeResult{WouldRemove: in.Path, Bytes: entry.Size, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		if err := (music.RemoveTrackAction{}).Run(ctx, lease.Session(), in.Path); err != nil {
+		if err := t.Actions.RemoveTrack.Run(ctx, lease.Session(), in.Path); err != nil {
 			return removeResult{}, err
 		}
 

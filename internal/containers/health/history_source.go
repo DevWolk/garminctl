@@ -212,7 +212,7 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 	var out []ConnectActivity
 
 	for range max(pages, 1) {
-		list, err := (ConnectActivitiesAction{Access: access}).Run(ctx, q)
+		list, err := connectActivities(ctx, access, q)
 		if err != nil {
 			return out, err
 		}
@@ -232,7 +232,7 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 // CATEGORY/NAME exercises.
 func ConnectSets(ctx context.Context, access AccountAccess, id int64) ([]StrengthSet, error) {
 	d := &ConnectActivityDetail{}
-	if err := (ConnectActivityAction{Access: access}).sets(ctx, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
+	if err := connectSets(ctx, access, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
 		return nil, err
 	}
 

@@ -21,13 +21,8 @@ import (
 // and the Connect IQ app settings (.SET).
 type SnapshotAction struct{ store *SnapshotStore }
 
-// NewSnapshotAction saves snapshots into the store.
-func NewSnapshotAction(store *SnapshotStore) *SnapshotAction {
-	return &SnapshotAction{store: store}
-}
-
 // Run reads the files from the watch and saves them as a new snapshot.
-func (a *SnapshotAction) Run(ctx context.Context, sess *watchsession.Session) (*Snapshot, error) {
+func (a SnapshotAction) Run(ctx context.Context, sess *watchsession.Session) (*Snapshot, error) {
 	files, err := readSettingsFiles(ctx, sess)
 	if err != nil {
 		return nil, err
@@ -39,13 +34,8 @@ func (a *SnapshotAction) Run(ctx context.Context, sess *watchsession.Session) (*
 // ListSnapshotsAction lists the saved snapshots.
 type ListSnapshotsAction struct{ store *SnapshotStore }
 
-// NewListSnapshotsAction reads snapshots from the store.
-func NewListSnapshotsAction(store *SnapshotStore) *ListSnapshotsAction {
-	return &ListSnapshotsAction{store: store}
-}
-
 // Run returns the snapshots, newest first. It reads only the computer's files.
-func (a *ListSnapshotsAction) Run() ([]Snapshot, error) {
+func (a ListSnapshotsAction) Run() ([]Snapshot, error) {
 	return a.store.snapshots()
 }
 
@@ -108,11 +98,6 @@ type DiffAction struct {
 	store   *SnapshotStore
 }
 
-// NewDiffAction decodes FIT files through the profile.
-func NewDiffAction(profile *fit.Profile, store *SnapshotStore) *DiffAction {
-	return &DiffAction{profile: profile, store: store}
-}
-
 // CurrentWatch names the watch's current files as one side of a diff.
 const CurrentWatch = "watch"
 
@@ -151,7 +136,7 @@ type SnapshotDiff struct {
 
 // Run compares from with to. An empty from is the newest snapshot, and an
 // empty to, or "watch", is the watch now.
-func (a *DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, to string) (*SnapshotDiff, error) {
+func (a DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, to string) (*SnapshotDiff, error) {
 	if from == "" {
 		snaps, err := a.store.snapshots()
 		if err != nil {
@@ -185,7 +170,7 @@ func (a *DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, 
 	return diff, nil
 }
 
-func (a *DiffAction) side(ctx context.Context, sess *watchsession.Session, id string) (map[string][]byte, error) {
+func (a DiffAction) side(ctx context.Context, sess *watchsession.Session, id string) (map[string][]byte, error) {
 	if id == CurrentWatch {
 		return readSettingsFiles(ctx, sess)
 	}
@@ -195,7 +180,7 @@ func (a *DiffAction) side(ctx context.Context, sess *watchsession.Session, id st
 	return files, err
 }
 
-func (a *DiffAction) compare(diff *SnapshotDiff, before, after map[string][]byte) {
+func (a DiffAction) compare(diff *SnapshotDiff, before, after map[string][]byte) {
 	names := slices.Sorted(func(yield func(string) bool) {
 		for p := range before {
 			if !yield(p) {
@@ -233,7 +218,7 @@ func (a *DiffAction) compare(diff *SnapshotDiff, before, after map[string][]byte
 
 // fitDiff compares the values of two versions of a FIT file. A missing or
 // undecodable version counts as empty.
-func (a *DiffAction) fitDiff(file string, before, after []byte) []FieldDiff {
+func (a DiffAction) fitDiff(file string, before, after []byte) []FieldDiff {
 	old, now := a.cells(before), a.cells(after)
 
 	keys := make([]cellKey, 0, len(old)+len(now))
@@ -295,7 +280,7 @@ type cell struct {
 
 // cells flattens a FIT file into values keyed by numbers, with array
 // elements kept apart.
-func (a *DiffAction) cells(data []byte) map[cellKey]cell {
+func (a DiffAction) cells(data []byte) map[cellKey]cell {
 	out := map[cellKey]cell{}
 	if data == nil {
 		return out

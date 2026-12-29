@@ -39,7 +39,7 @@ type ExportedActivity struct {
 }
 
 // ExportActivityAction reads one activity at full resolution and renders it.
-type ExportActivityAction struct{ Profile *fit.Profile }
+type ExportActivityAction struct{ profile *fit.Profile }
 
 // Run reads GARMIN/Activity/name and renders it as format.
 func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Session, name, format string) (*ExportedActivity, error) {
@@ -52,7 +52,7 @@ func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Sessio
 		return nil, fmt.Errorf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
 	}
 
-	d, err := newActivityReader(a.Profile, sess).Activity(ctx, name, AllPoints)
+	d, err := newActivityReader(a.profile, sess).Activity(ctx, name, AllPoints)
 	if err != nil {
 		return nil, err
 	}

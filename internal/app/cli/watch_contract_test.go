@@ -51,6 +51,8 @@ func TestWatchCLIReadContracts(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 
 			c := &cli{asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+			c.bind(app.NewRuntime(t.Context(), nil))
+
 			if err := c.sessionCommands()[test.cmd](t.Context(), sess, test.args); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("command error=%v diagnostics=%s", err, &diagnostics)
 			}
@@ -99,7 +101,9 @@ func TestWatchCLIBackupContracts(t *testing.T) {
 
 			var out, diagnostics bytes.Buffer
 
-			c := &cli{runtime: runtime, epoch: epoch, asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+			c := &cli{epoch: epoch, asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+			c.bind(runtime)
+
 			if err := c.runDeviceJob(t.Context(), "backup", c.backup, []string{dest}); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("backup error=%v diagnostics=%s", err, &diagnostics)
 			}
@@ -138,6 +142,8 @@ func TestWatchCLIMutationsAndExportPreserveBytes(t *testing.T) {
 	var out, diagnostics bytes.Buffer
 
 	c := &cli{out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+	c.bind(app.NewRuntime(t.Context(), nil))
+
 	input, exported := filepath.Join(t.TempDir(), "input"), filepath.Join(t.TempDir(), "exported")
 
 	data := []byte{0, 0xff, 0x7f, 1}

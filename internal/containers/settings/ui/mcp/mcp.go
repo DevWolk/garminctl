@@ -8,7 +8,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/containers/settings"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -17,9 +16,8 @@ import (
 // BindContext supplies the backend lifetime as well as caller cancellation.
 type Tools struct {
 	Manager     *watchsession.Manager
-	Profile     *fit.Profile
-	Snapshots   *settings.SnapshotStore
-	BindContext func(context.Context) (context.Context, context.CancelFunc)
+	Actions     settings.Actions
+	BindContext mcpx.Binder
 }
 
 type settingsIn struct {
@@ -62,7 +60,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read watch settings with values, types, options and notes. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in settingsIn) (settingsResult, error) {
-		rows, err := settings.NewReadAction(t.Profile).Run(ctx, lease.Session(), in.Find)
+		rows, err := t.Actions.Read.Run(ctx, lease.Session(), in.Find)
 		if err != nil {
 			return settingsResult{}, err
 		}
@@ -77,7 +75,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List documented settings fields, types, units and options. Use before watch_set_settings.",
 		Annotations: mcpx.ReadOnly("Settings field schema", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(_ context.Context, _ *watchsession.Lease, in schemaIn) (fieldsResult, error) {
-		fields, err := settings.NewSchemaAction(t.Profile).Run(in.Message)
+		fields, err := t.Actions.Schema.Run(in.Message)
 		return fieldsResult{Fields: fields}, err
 	}))
 
@@ -86,12 +84,11 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Queue watch settings changes and return their previous values; alreadySet marks values the watch already has. With dryRun nothing is written. Tell the user to unplug the watch to apply queued changes.",
 		Annotations: mcpx.Writes("Change watch settings", false, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in setIn) (*settings.ApplyResult, error) {
-		action := settings.NewApplyAction(t.Profile)
 		if in.DryRun {
-			return action.Plan(ctx, lease.Session(), in.Changes)
+			return t.Actions.Apply.Preview(ctx, lease.Session(), in.Changes)
 		}
 
-		return action.RecordPlans(t.Snapshots).Run(ctx, lease.Session(), in.Changes)
+		return t.Actions.Apply.Run(ctx, lease.Session(), in.Changes)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -99,12 +96,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Save the watch's settings files (Settings.fit, activity profiles, app list, app settings) on the computer, to compare later with watch_settings_diff.",
 		Annotations: mcpx.ReadOnly("Save a settings snapshot", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ struct{}) (snapshotResult, error) {
-		snap, err := settings.NewSnapshotAction(t.Snapshots).Run(ctx, lease.Session())
+		snap, err := t.Actions.Snapshot.Run(ctx, lease.Session())
 		if err != nil {
 			return snapshotResult{}, err
 		}
 
-		saved, err := settings.NewListSnapshotsAction(t.Snapshots).Run()
+		saved, err := t.Actions.ListSnapshots.Run()
 		res := snapshotResult{Snapshot: snap, Saved: make([]string, 0, len(saved))}
 
 		for _, s := range saved {
@@ -119,7 +116,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers.",
 		Annotations: mcpx.ReadOnly("Compare settings snapshots", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in diffIn) (*settings.SnapshotDiff, error) {
-		return settings.NewDiffAction(t.Profile, t.Snapshots).Run(ctx, lease.Session(), in.From, in.To)
+		return t.Actions.Diff.Run(ctx, lease.Session(), in.From, in.To)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -127,7 +124,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "After the watch was unplugged and connected again, check whether it took the settings changes queued by watch_set_settings.",
 		Annotations: mcpx.ReadOnly("Check applied settings", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ struct{}) (*settings.VerifyResult, error) {
-		return settings.NewVerifyAction(t.Profile, t.Snapshots).Run(ctx, lease.Session())
+		return t.Actions.Verify.Run(ctx, lease.Session())
 	}))
 }
 

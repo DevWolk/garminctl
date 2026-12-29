@@ -6,6 +6,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 var (
@@ -39,14 +40,14 @@ func storeDeviceType(ctx context.Context, part string) string {
 	return id
 }
 
-// installedMap returns installed store apps by apps.IDKey.
-func installedMap(ctx context.Context, read InstalledApps) map[string]apps.App {
+// installedMap returns the installed store apps of sess by apps.IDKey.
+func installedMap(ctx context.Context, sess *watchsession.Session, read InstalledApps) map[string]apps.App {
 	m := map[string]apps.App{}
-	if read == nil {
+	if sess == nil {
 		return m
 	}
 
-	entries, err := read(ctx)
+	entries, err := read(ctx, sess)
 	if err != nil {
 		return m
 	}
@@ -60,9 +61,7 @@ func installedMap(ctx context.Context, read InstalledApps) map[string]apps.App {
 	return m
 }
 
-func decorateStore(ctx context.Context, read InstalledApps, records []ciqstore.StoreApp) []App {
-	inst := installedMap(ctx, read)
-
+func decorateStore(inst map[string]apps.App, records []ciqstore.StoreApp) []App {
 	out := make([]App, 0, len(records))
 	for _, a := range records {
 		v := App{StoreApp: a}

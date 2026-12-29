@@ -16,9 +16,8 @@ import (
 
 // Commands uses supplied writers and leased Sessions without owning lifecycle.
 type Commands struct {
-	Out     *clix.Printer
-	ErrOut  *clix.Printer
-	JSON    bool
+	clix.Output
+
 	Actions apps.Actions
 }
 

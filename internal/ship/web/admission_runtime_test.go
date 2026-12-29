@@ -30,10 +30,10 @@ func (*blockedUpload) Close() error { return nil }
 
 func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 	t.Parallel()
-	s := newServer(t.Context(), func(context.Context) (device.Device, error) {
+	s := newServer(t, func(context.Context) (device.Device, error) {
 		t.Error("body-only upload must not open a watch")
 		return nil, errors.New("unexpected watch open")
-	}, false)
+	}, nil)
 
 	h, err := s.handler("127.0.0.1:8787")
 	if err != nil {
@@ -80,7 +80,7 @@ func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 
 func TestActivitiesInitialOpenFailureRetainsStatusShape(t *testing.T) {
 	t.Parallel()
-	s := newServer(t.Context(), func(context.Context) (device.Device, error) { return nil, errors.New("synthetic missing watch") }, false)
+	s := newServer(t, func(context.Context) (device.Device, error) { return nil, errors.New("synthetic missing watch") }, nil)
 	response := httptest.NewRecorder()
 
 	mux := http.NewServeMux()

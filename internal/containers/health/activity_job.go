@@ -43,6 +43,21 @@ func NewActivityCoordinator(parent context.Context, watch *watchsession.Manager,
 	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, jobs: make(map[activityJobKey]*activityDecodeJob)}
 }
 
+// withLease runs fn with the watch held for this one call.
+func (c *ActivityCoordinator) withLease(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
+	lease, err := c.watch.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = fn(lease.Context(), lease.Session())
+	if errors.Is(err, device.ErrDisconnected) {
+		err = errors.Join(err, c.watch.DropAt(lease.Epoch()))
+	}
+
+	return errors.Join(err, lease.Release())
+}
+
 // Activities returns cached progress or waits for its own stable decode handle.
 // Cancelling a waiter never cancels a shared job.
 func (c *ActivityCoordinator) Activities(ctx context.Context, wait bool) (*ActivityList, error) {

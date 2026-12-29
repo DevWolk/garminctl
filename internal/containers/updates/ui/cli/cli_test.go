@@ -97,7 +97,7 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 
 				var output bytes.Buffer
 
-				cli := &Command{Config: config, Installed: func(ctx context.Context) ([]apps.App, error) { return (apps.ReadRegistryAction{}).Run(ctx, sess) }, JSON: asJSON, Out: clix.NewPrinter(&output)}
+				cli := &Command{Out: clix.NewPrinter(&output), JSON: asJSON, Actions: updates.New(config, (apps.ReadRegistryAction{}).Run, nil)}
 				err = cli.Updates(ctx, sess, nil)
 
 				wantExit := 0
@@ -213,13 +213,13 @@ func TestUpdatesHelpAndIncompleteArgumentsContactNoService(t *testing.T) {
 
 			var output, diagnostics bytes.Buffer
 
+			installed := func(context.Context, *watchsession.Session) ([]apps.App, error) {
+				registryReads.Add(1)
+				return nil, nil
+			}
 			cli := &Command{
-				Config: updates.Config{URL: server.URL, Client: http.DefaultClient},
-				Installed: func(context.Context) ([]apps.App, error) {
-					registryReads.Add(1)
-					return nil, nil
-				},
 				Out: clix.NewPrinter(&output), ErrOut: clix.NewPrinter(&diagnostics),
+				Actions: updates.New(updates.Config{URL: server.URL, Client: http.DefaultClient}, installed, nil),
 			}
 
 			err = cli.Updates(t.Context(), watchsession.New(dev), tt.args)

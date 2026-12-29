@@ -10,12 +10,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler shares the backend's watch and current-epoch feature cache.
+// Handler uses the backend's existing watch Manager.
 type Handler struct {
-	Manager       *watchsession.Manager
-	Config        func() updates.Config
-	Registry      func(*watchsession.Session) updates.InstalledApps
-	InvalidateFor func(*watchsession.Session) func(uint64)
+	Manager *watchsession.Manager
+	Actions updates.Actions
 }
 
 // RegisterRoutes preserves existing paths and install admission/body protection.
@@ -29,7 +27,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) softwareUpdates(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return updates.NewCheckSoftwareAction(h.Config()).Run(ctx, lease.Session())
+		return h.Actions.CheckSoftware.Run(ctx, lease.Session())
 	})
 }
 
@@ -47,7 +45,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return updates.NewInstallSoftwareAction(h.Config(), h.InvalidateFor(lease.Session())).Run(ctx, lease.Session(), body.PartNumber)
+		return h.Actions.InstallSoftware.Run(ctx, lease.Session(), body.PartNumber)
 	})
 }
 
@@ -59,18 +57,18 @@ func (h *Handler) removeFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (updates.RemoveUpdateFileAction{Config: h.Config()}).Run(ctx, lease.Session(), part)
+		return h.Actions.RemoveUpdateFile.Run(ctx, lease.Session(), part)
 	})
 }
 
 func (h *Handler) appUpdates(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return updates.NewCheckAppsAction(h.Registry(lease.Session())).Run(ctx)
+		return h.Actions.CheckApps.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) inventory(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (updates.InventoryAction{}).Run(ctx, lease.Session())
+		return h.Actions.Inventory.Run(ctx, lease.Session())
 	})
 }

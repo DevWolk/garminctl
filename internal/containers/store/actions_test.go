@@ -7,6 +7,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const installedID = "app"
@@ -32,9 +33,12 @@ func TestInstalledDecoration(t *testing.T) {
 			t.Parallel()
 
 			reads := 0
-			read := func(context.Context) ([]apps.App, error) { reads++; return test.entries, test.err }
+			read := func(context.Context, *watchsession.Session) ([]apps.App, error) {
+				reads++
+				return test.entries, test.err
+			}
 
-			out := decorateStore(t.Context(), read, []ciqstore.StoreApp{{ID: installedID, InternalVersion: 3}})
+			out := decorateStore(installedMap(t.Context(), watchsession.New(nil), read), []ciqstore.StoreApp{{ID: installedID, InternalVersion: 3}})
 			if reads != 1 || len(out) != 1 || out[0].Installed != test.installed || out[0].InstalledVersion != test.version || out[0].UpdateAvailable != test.update {
 				t.Fatalf("reads=%d decoration=%+v", reads, out)
 			}
@@ -42,10 +46,10 @@ func TestInstalledDecoration(t *testing.T) {
 	}
 }
 
-func TestNoRegistryKeepsEmptyArray(t *testing.T) {
+func TestNoWatchKeepsEmptyArray(t *testing.T) {
 	t.Parallel()
 
-	if out := decorateStore(t.Context(), nil, nil); out == nil || len(out) != 0 {
+	if out := decorateStore(installedMap(t.Context(), nil, nil), nil); out == nil || len(out) != 0 {
 		t.Fatalf("empty catalog must encode as []: %#v", out)
 	}
 }

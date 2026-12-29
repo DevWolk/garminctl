@@ -7,41 +7,19 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/samber/do/v2"
 
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
-	appshttp "github.com/DevWolk/garminctl/internal/containers/apps/ui/http"
-	appsmcp "github.com/DevWolk/garminctl/internal/containers/apps/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	connecthttp "github.com/DevWolk/garminctl/internal/containers/connect/ui/http"
-	connectmcp "github.com/DevWolk/garminctl/internal/containers/connect/ui/mcp"
-	healthhttp "github.com/DevWolk/garminctl/internal/containers/health/ui/http"
-	healthmcp "github.com/DevWolk/garminctl/internal/containers/health/ui/mcp"
-	musichttp "github.com/DevWolk/garminctl/internal/containers/music/ui/http"
-	musicmcp "github.com/DevWolk/garminctl/internal/containers/music/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/navigation"
-	navigationhttp "github.com/DevWolk/garminctl/internal/containers/navigation/ui/http"
-	navigationmcp "github.com/DevWolk/garminctl/internal/containers/navigation/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/settings"
-	settingshttp "github.com/DevWolk/garminctl/internal/containers/settings/ui/http"
-	settingsmcp "github.com/DevWolk/garminctl/internal/containers/settings/ui/mcp"
-	storehttp "github.com/DevWolk/garminctl/internal/containers/store/ui/http"
-	storemcp "github.com/DevWolk/garminctl/internal/containers/store/ui/mcp"
-	updateshttp "github.com/DevWolk/garminctl/internal/containers/updates/ui/http"
-	updatesmcp "github.com/DevWolk/garminctl/internal/containers/updates/ui/mcp"
-	upkeephttp "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/http"
-	upkeepmcp "github.com/DevWolk/garminctl/internal/containers/upkeep/ui/mcp"
-	watchhttp "github.com/DevWolk/garminctl/internal/containers/watch/ui/http"
-	watchmcp "github.com/DevWolk/garminctl/internal/containers/watch/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/workouts"
-	workoutshttp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/http"
-	workoutsmcp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/updates"
+	"github.com/DevWolk/garminctl/internal/containers/watch"
+	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
-	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
@@ -105,35 +83,69 @@ func WatchSource(root, deviceID string) string {
 	}
 }
 
+// NewContainer builds the features of one process over its runtime, with the
+// saved account and what the entry point adds to host.
+func NewContainer(runtime *process.Runtime, output clix.Output, decodeFirst health.DecodeFirst) do.Injector {
+	return container.New(runtime, container.Host{
+		Account:      func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
+		ForgetCopies: ForgetApplicationSessionCopies,
+		DecodeFirst:  decodeFirst,
+		Output:       output,
+	})
+}
+
+func newServerContainer(runtime *process.Runtime) do.Injector {
+	return NewContainer(runtime, clix.Output{}, false)
+}
+
 func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {
-	account := gc.New(gc.DefaultStorePath())
-	ready := newReadyActions(runtime, account)
+	services := newServerContainer(runtime)
+	routes, tools := container.Adapters(services)
+	summary := do.MustInvoke[watch.Actions](services).Summary
 
 	return web.ServeRuntime(listener, runtime, autoSync, version, web.Features{
-		HTTP: []httpx.RouteRegistrar{
-			&connecthttp.Handler{Manager: runtime.Manager(), Client: account, Coordinator: runtime.Sync, CloudFor: ConnectFor(runtime, account), ForgetSessionCopies: ForgetApplicationSessionCopies, JobFor: func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
-				return JobConnect(runtime, account, epoch)
-			}},
-			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account)},
-			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: ready.workouts},
-			&musichttp.Handler{Manager: runtime.Manager()},
-			&navigationhttp.Handler{Manager: runtime.Manager(), Actions: ready.navigation},
-			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore()},
-			&watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
-			&appshttp.Handler{Manager: runtime.Manager(), Actions: ready.apps},
-			&storehttp.Handler{Manager: runtime.Manager(), Registry: StoreRegistry},
-			&updateshttp.Handler{Manager: runtime.Manager(), Config: WatchUpdateConfig, Registry: UpdatesRegistry, InvalidateFor: updateInvalidator(runtime)},
-			&upkeephttp.Handler{Manager: runtime.Manager(), Satellite: SatelliteConfig, CacheDir: paths.Cache},
+		HTTP:      routes,
+		MCP:       tools,
+		MCPPolicy: policy,
+		Source:    source,
+		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
+			return summary.Run(ctx, sess)
 		},
-		MCP:             mcpTools(runtime, account, ready),
-		MCPPolicy:       policy,
-		Source:          source,
-		WatchSummary:    WatchSummary,
-		WatchModel:      WatchModel,
-		SoftwareUpdates: SoftwareUpdateNames,
-		Refresh:         refreshWith(runtime.AppSchemaCacheFor),
-		AutoSync:        autoSyncNotes(account.LoggedIn, runtime.Sync, connectRunner(runtime, account)),
+		WatchModel: func(ctx context.Context, sess *watchsession.Session) (string, error) {
+			current, err := summary.Run(ctx, sess)
+			if err != nil {
+				return "", err
+			}
+
+			return current.Model, nil
+		},
+		SoftwareUpdates: softwareUpdateNames(do.MustInvoke[updates.Actions](services)),
+		Refresh:         refreshWith(do.MustInvoke[apps.SchemaCacheFor](services)),
+		AutoSync:        do.MustInvoke[connect.Actions](services).AutoSync.Run,
 	})
+}
+
+// softwareUpdateNames names the offered watch updates as "product version".
+func softwareUpdateNames(actions updates.Actions) func(context.Context, *watchsession.Session) ([]string, error) {
+	return func(ctx context.Context, sess *watchsession.Session) ([]string, error) {
+		offered, err := actions.CheckSoftware.Run(ctx, sess)
+		if err != nil {
+			return nil, err
+		}
+
+		names := make([]string, 0, len(offered))
+		for _, u := range offered {
+			names = append(names, u.ProductName+" "+u.Version)
+		}
+
+		return names, nil
+	}
+}
+
+// refreshWith drops the leased Session's cached files and the app schemas
+// cached for that connection.
+func refreshWith(cacheFor apps.SchemaCacheFor) func(*watchsession.Session) {
+	return func(sess *watchsession.Session) { cacheFor(sess).Reset(sess.Refresh()) }
 }
 
 // ServeMCP assembles a standalone stdio backend, with its own process owners.
@@ -150,75 +162,7 @@ func ServeMCPTransport(ctx context.Context, open watchsession.Opener, version st
 
 func serveMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
 	runtime := NewRuntime(ctx, open)
-	account := gc.New(gc.DefaultStorePath())
+	_, tools := container.Adapters(newServerContainer(runtime))
 
-	return mcpserver.ServeRuntime(runtime, transport, version, policy, mcpTools(runtime, account, newReadyActions(runtime, account))...)
-}
-
-// readyActions are the actions of the features that build them once for all
-// their adapters.
-type readyActions struct {
-	apps       apps.Actions
-	navigation navigation.Actions
-	workouts   workouts.Actions
-}
-
-func newReadyActions(runtime *process.Runtime, account *gc.Client) readyActions {
-	return readyActions{apps: apps.New(runtime.AppSchemaCacheFor), navigation: navigation.New(), workouts: WorkoutActions(runtime, account)}
-}
-
-func mcpTools(runtime *process.Runtime, account *gc.Client, ready readyActions) []mcpx.ToolRegistrar {
-	return []mcpx.ToolRegistrar{settingsTools(runtime), watchTools(runtime), appsTools(runtime, ready.apps), storeTools(runtime), updatesTools(runtime), upkeepTools(runtime), musicTools(runtime), navigationTools(runtime, ready.navigation), workoutsTools(runtime, ready.workouts), healthTools(runtime, account), connectTools(runtime, account)}
-}
-
-func settingsTools(runtime *process.Runtime) *settingsmcp.Tools {
-	return &settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), Snapshots: settings.DefaultSnapshotStore(), BindContext: runtime.RequestContext}
-}
-
-func watchTools(runtime *process.Runtime) *watchmcp.Tools {
-	return &watchmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), AppCount: WatchAppCount, BindContext: runtime.RequestContext}
-}
-
-func appsTools(runtime *process.Runtime, actions apps.Actions) *appsmcp.Tools {
-	return &appsmcp.Tools{Manager: runtime.Manager(), Actions: actions, BindContext: runtime.RequestContext}
-}
-
-func storeTools(runtime *process.Runtime) *storemcp.Tools {
-	return &storemcp.Tools{Manager: runtime.Manager(), Registry: StoreRegistry, BindContext: runtime.RequestContext}
-}
-
-func updatesTools(runtime *process.Runtime) *updatesmcp.Tools {
-	return &updatesmcp.Tools{
-		Manager:       runtime.Manager(),
-		Config:        WatchUpdateConfig,
-		Registry:      UpdatesRegistry,
-		InvalidateFor: updateInvalidator(runtime),
-		BindContext:   runtime.RequestContext,
-	}
-}
-
-func upkeepTools(runtime *process.Runtime) *upkeepmcp.Tools {
-	return &upkeepmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext, Satellite: SatelliteConfig, CacheDir: paths.Cache}
-}
-
-func musicTools(runtime *process.Runtime) *musicmcp.Tools {
-	return &musicmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext}
-}
-
-func navigationTools(runtime *process.Runtime, actions navigation.Actions) *navigationmcp.Tools {
-	return &navigationmcp.Tools{Manager: runtime.Manager(), Actions: actions, BindContext: runtime.RequestContext}
-}
-
-func workoutsTools(runtime *process.Runtime, actions workouts.Actions) *workoutsmcp.Tools {
-	return &workoutsmcp.Tools{Manager: runtime.Manager(), Actions: actions, BindContext: runtime.RequestContext}
-}
-
-func healthTools(runtime *process.Runtime, account *gc.Client) *healthmcp.Tools {
-	return &healthmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: HealthAccess(runtime, account), BindContext: runtime.RequestContext}
-}
-
-func connectTools(runtime *process.Runtime, account *gc.Client) *connectmcp.Tools {
-	return &connectmcp.Tools{Manager: runtime.Manager(), Coordinator: runtime.Sync, CloudFor: ConnectFor(runtime, account), JobFor: func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
-		return JobConnect(runtime, account, epoch)
-	}, BindContext: runtime.RequestContext}
+	return mcpserver.ServeRuntime(runtime, transport, version, policy, tools...)
 }

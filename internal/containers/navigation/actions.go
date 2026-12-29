@@ -242,6 +242,10 @@ type ListAction struct{}
 
 // Run reads the folders; a folder that does not exist is empty.
 func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library, error) {
+	return listLibrary(ctx, sess)
+}
+
+func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -425,7 +429,7 @@ type RemoveAction struct{}
 
 // Preview finds the listed file without deleting it.
 func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (*Removable, error) {
-	lib, err := (ListAction{}).Run(ctx, sess)
+	lib, err := listLibrary(ctx, sess)
 	if err != nil {
 		return nil, err
 	}

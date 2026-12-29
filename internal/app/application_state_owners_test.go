@@ -12,8 +12,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/samber/do/v2"
+
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
+	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
@@ -90,7 +93,7 @@ func TestApplicationBackupSelectsStateWrittenByItsOwners(t *testing.T) {
 			return err
 		}
 
-		_, err = ConnectFor(runtime, account)(lease.Session()).Upload(lease.Context(), nil)
+		_, err = do.MustInvoke[connect.CloudFor](testContainer(runtime, account))(lease.Session()).Upload(lease.Context(), nil)
 
 		return errors.Join(err, lease.Release())
 	})
