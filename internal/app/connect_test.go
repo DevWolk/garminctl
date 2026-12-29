@@ -37,7 +37,7 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	}
 
 	for i := range 2 {
-		if _, err := (connect.PullTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, services)(lease.Session()), nil); err != nil {
+		if _, err := (connect.PullTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, services)(lease.Session())); err != nil {
 			t.Fatalf("bounded pull %d: %v", i, err)
 		}
 	}
@@ -47,7 +47,7 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.JobFor](t, services)(epoch), nil); err != nil {
+	if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.JobFor](t, services)(epoch)); err != nil {
 		t.Fatalf("job pull: %v", err)
 	}
 

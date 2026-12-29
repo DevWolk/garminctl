@@ -92,7 +92,7 @@ func TestConcurrentPullsDeliverQueuedMessageOnce(t *testing.T) {
 		}
 
 		wg.Go(func() {
-			results[i], errs[i] = PullTask{}.Run(context.WithoutCancel(t.Context()), cloud, nil)
+			results[i], errs[i] = PullTask{}.Run(context.WithoutCancel(t.Context()), cloud)
 
 			if i == 1 {
 				close(race.secondDone)
@@ -146,7 +146,7 @@ func TestPullWithStaleListingSkipsDeliveredMessage(t *testing.T) {
 	sess := watchsession.New(dev)
 
 	for i := range 2 {
-		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config), nil); err != nil {
+		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config)); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -201,7 +201,7 @@ func TestPullRetriesFailedAckWithoutWritingAgain(t *testing.T) {
 	sess := watchsession.New(dev)
 
 	for i := range 3 {
-		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config), nil); err != nil {
+		if _, err := (PullTask{}).Run(t.Context(), NewCloud(sess, client, config)); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -272,12 +272,12 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 	config := Config{CacheDir: t.TempDir(), Claims: new(MessageClaims)}
 	sess := watchsession.New(dev)
 
-	first, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
+	first, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config))
 	if err != nil || len(first) != 1 || first[0].Path == "" || first[0].Error == "" {
 		t.Fatalf("first pull: %+v %v", first, err)
 	}
 
-	second, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
+	second, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config))
 	if err != nil || len(second) != 1 {
 		t.Fatalf("second pull: %+v %v", second, err)
 	}
@@ -286,7 +286,7 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 		t.Fatalf("acknowledged file reported as %+v, written as %+v", second[0], first[0])
 	}
 
-	third, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config), nil)
+	third, err := PullTask{}.Run(t.Context(), NewCloud(sess, client, config))
 	if err != nil || len(third) != 0 || downloads.Load() != 1 {
 		t.Fatalf("delivered and acknowledged message handled again: %+v %v downloads=%d", third, err, downloads.Load())
 	}

@@ -1,6 +1,7 @@
 package updatetransport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -167,8 +168,14 @@ func validateStartupTicket(ticket startupTicket) error {
 }
 
 func writeStartupReport(ctx context.Context, root *os.Root, directory, name string, report any) error {
-	data, err := json.Marshal(report)
-	if err != nil || len(data) > 4096 {
+	var data bytes.Buffer
+
+	// An error of the server or the web view may hold markup; escaped, it would
+	// outgrow the limit.
+	encoder := json.NewEncoder(&data)
+	encoder.SetEscapeHTML(false)
+
+	if err := encoder.Encode(report); err != nil || data.Len() > 4096 {
 		return errors.New("startup report exceeds its byte limit")
 	}
 
@@ -185,7 +192,7 @@ func writeStartupReport(ctx context.Context, root *os.Root, directory, name stri
 		return err
 	}
 
-	if _, err := file.Write(data); err != nil {
+	if _, err := file.Write(data.Bytes()); err != nil {
 		return err
 	}
 

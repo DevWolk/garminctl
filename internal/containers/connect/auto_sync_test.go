@@ -47,7 +47,7 @@ func TestAutoSyncUploadsAndDownloadsOnTheConnectionOfTheWatch(t *testing.T) {
 
 	c, manager, epoch := managedTestCloud(t, testdump.ConnectRoot(t), nil)
 	c.gc = testdump.ConnectClient(t, "")
-	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(testCoordinator(t, manager.Gate()), c)}
+	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}
 
 	notes, ok := action.Run(t.Context(), epoch)
 	if want := []string{"1 file(s) uploaded to Garmin Connect", "1 item(s) from Connect written to the watch"}; !ok || !slices.Equal(notes, want) {
@@ -99,7 +99,7 @@ func TestAutoSyncReportsAStartFailureAndACancelledWait(t *testing.T) {
 	stopped := new(lifecycle.Gate)
 	stopped.Stop()
 
-	notes, ok := AutoSyncAction{account: account, sync: testSync(testCoordinator(t, stopped), c)}.Run(t.Context(), epoch)
+	notes, ok := AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, stopped), c)}.Run(t.Context(), epoch)
 	if !ok || len(notes) != 1 || !strings.HasPrefix(notes[0], "sync failed: ") {
 		t.Fatalf("start failure notes=%q ok=%t", notes, ok)
 	}
@@ -108,7 +108,7 @@ func TestAutoSyncReportsAStartFailureAndACancelledWait(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		if notes, ok := (AutoSyncAction{account: account, sync: testSync(testCoordinator(t, manager.Gate()), c)}).Run(ctx, epoch); ok || notes != nil {
+		if notes, ok := (AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}).Run(ctx, epoch); ok || notes != nil {
 			done <- errors.New("a cancelled wait was reported as finished")
 		}
 

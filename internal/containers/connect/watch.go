@@ -15,8 +15,8 @@ import (
 // NewJobCloud performs sync without retaining a request's operation lease.
 // Sync binds its lifetime to epoch and acquires only bounded device groups.
 // Bounded actions use NewCloud with their already leased Session.
-func NewJobCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, client *gc.Client, configs ...Config) *Cloud {
-	c := NewCloud(nil, client, configs...)
+func NewJobCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, client *gc.Client, config Config) *Cloud {
+	c := NewCloud(nil, client, config)
 	c.watch, c.epoch = watch, epoch
 
 	return c

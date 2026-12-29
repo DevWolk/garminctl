@@ -60,13 +60,13 @@ func queuedMessages(ctx context.Context, c *Cloud) ([]DeviceMessage, error) {
 // PullTask delivers what Connect has queued to the watch.
 type PullTask struct{}
 
-// Run downloads every queued message that matches (nil = all), writes it
-// where the watch expects it and tells Connect it was received. A message
+// Run downloads every queued message, writes it where the watch expects it and
+// tells Connect it was received. A message
 // another pull of this process is delivering or has written is skipped; one it
 // wrote without telling Connect is acknowledged and reported with the earlier
 // write.
-func (t PullTask) Run(ctx context.Context, c *Cloud, match func(DeviceMessage) bool) ([]PulledFile, error) {
-	pass, err := t.pass(ctx, c, match)
+func (t PullTask) Run(ctx context.Context, c *Cloud) ([]PulledFile, error) {
+	pass, err := t.pass(ctx, c, func(DeviceMessage) bool { return true })
 
 	return pass.files, err
 }
@@ -127,7 +127,7 @@ func (PullTask) pass(ctx context.Context, c *Cloud, match func(DeviceMessage) bo
 			continue
 		}
 
-		if match != nil && !match(m) {
+		if !match(m) {
 			continue
 		}
 

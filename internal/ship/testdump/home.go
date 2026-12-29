@@ -3,6 +3,7 @@ package testdump
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -23,8 +24,9 @@ func Run(m *testing.M) int {
 		}
 	}()
 
-	for _, name := range []string{"XDG_CACHE_HOME", "LOCALAPPDATA", "XDG_CONFIG_HOME", "APPDATA"} {
-		if err := os.Setenv(name, home); err != nil {
+	// Two folders, as for a user: a file written to the wrong one must be missing.
+	for name, folder := range map[string]string{"XDG_CACHE_HOME": "cache", "LOCALAPPDATA": "cache", "XDG_CONFIG_HOME": "config", "APPDATA": "config"} {
+		if err := os.Setenv(name, filepath.Join(home, folder)); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 
 			return 1

@@ -5,6 +5,7 @@
 package container
 
 import (
+	"io"
 	"slices"
 	"sync"
 
@@ -74,9 +75,9 @@ func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Con
 	host.Account = func() *gc.Client { return account }
 
 	modules := append(shared(runtime, host), func(r *di.Registry) {
-		var silent clix.Output // a server prints no command output
+		nowhere := clix.NewPrinter(io.Discard) // a server prints no command output
 
-		di.Value(r, silent)
+		di.Value(r, clix.Output{Out: nowhere, ErrOut: nowhere, JSON: false})
 		di.Value(r, health.DecodeFirst(false))
 	})
 

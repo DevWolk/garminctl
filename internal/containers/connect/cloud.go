@@ -7,7 +7,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -31,8 +30,8 @@ type Cloud struct {
 	profile *CloudProfile
 }
 
-// Config supplies caller-owned invalidation, an optional cache directory and
-// the runtime's message claims shared by every Cloud of one watch owner.
+// Config supplies caller-owned invalidation, the cache directory and the
+// runtime's message claims shared by every Cloud of one watch owner.
 type Config struct {
 	Invalidated func(*watchsession.Session, uint64)
 	CacheDir    string
@@ -47,18 +46,8 @@ type CloudFor func(*watchsession.Session) *Cloud
 type JobFor func(watchsession.ConnectionEpoch) *Cloud
 
 // NewCloud borrows an already leased Session; nil supports account-only reads.
-func NewCloud(session *watchsession.Session, client *gc.Client, configs ...Config) *Cloud {
-	c := &Cloud{session: session, gc: client, cacheDir: paths.Cache()}
-	if len(configs) > 0 {
-		c.invalidated = configs[0].Invalidated
-		c.claims = configs[0].Claims
-
-		if configs[0].CacheDir != "" {
-			c.cacheDir = configs[0].CacheDir
-		}
-	}
-
-	return c
+func NewCloud(session *watchsession.Session, client *gc.Client, config Config) *Cloud {
+	return &Cloud{session: session, gc: client, cacheDir: config.CacheDir, invalidated: config.Invalidated, claims: config.Claims}
 }
 
 // CacheDirectory reports the existing caller-scoped history/upload cache path.
@@ -91,7 +80,7 @@ func (c *Cloud) DisplayName(ctx context.Context) (string, error) {
 	return st.Profile.DisplayName, nil
 }
 
-// Client exposes the session for login handling.
+// Client is the account the cloud works with; the health feature reads through it.
 func (c *Cloud) Client() *gc.Client { return c.gc }
 
 // CloudProfile preserves the public account profile type.

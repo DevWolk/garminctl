@@ -236,7 +236,7 @@ are connected.
 - A **server** builds everything at the start. A dependency that is missing,
   registered twice, nil or circular stops it with an error that names every
   service that could not be built. Whether the right value is bound is for tests:
-  `ports_test.go` checks the folders and callbacks.
+  `ports_test.go` checks the folders and that a tool call ends with the process.
 - A **command** builds only what it asks for, and the account is opened with its
   first use, so a command that needs none leaves the account file alone. A test builds the whole graph of a command.
 - The graph holds objects that live as long as the process. A watch session, a

@@ -230,6 +230,13 @@ func TestStartupWaitEndsUnreportedWithTheMonitoring(t *testing.T) {
 			t.Fatalf("silent window=%s", got)
 		}
 
+		stopped, stop := context.WithCancel(t.Context())
+		stop()
+
+		if _, err := awaitStartup(stopped, root, ticket, startupTestVersion, nil); !errors.Is(err, errStartupUnreported) || err.Error() != errStartupUnreported.Error()+"; the wait was stopped" {
+			t.Fatalf("stopped wait=%v", err)
+		}
+
 		notice.Trouble(errors.New("the web view process keeps failing"))
 
 		if got := unreported(t); got != errStartupUnreported.Error()+"; it recorded: the web view process keeps failing" {
@@ -249,11 +256,18 @@ func TestStartupNoticeReportsAfterALostReport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	notice.Failed(errors.New(strings.Repeat("<", 1000)))
+	notice.Failed(errors.New(strings.Repeat("\x01", 1000)))
 	notice.Trouble(errors.New("WebView2 runtime is missing"))
 
 	if got := readStartupTrouble(root, ticket); got.Error != "WebView2 runtime is missing" {
 		t.Fatalf("recorded trouble=%+v", got)
+	}
+
+	markup := strings.Repeat("<", 1000)
+	notice.Failed(errors.New(markup))
+
+	if got := readStartupTrouble(root, ticket); got.Error != markup || !got.Shown {
+		t.Fatalf("recorded markup=%+v", got)
 	}
 }
 

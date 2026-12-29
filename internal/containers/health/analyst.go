@@ -251,7 +251,6 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 	var workouts []StrengthWorkout
 
 	err := a.history.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		access := a.history.accessFor(sess)
 		connectRead := 0
 
 		for _, e := range h.Activities {
@@ -269,7 +268,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 
 				connectRead++
 
-				sets, err := ConnectSets(ctx, access, e.ConnectID)
+				sets, err := ConnectSets(ctx, a.history.accessFor(sess), e.ConnectID)
 				if err != nil {
 					out.Errors = append(out.Errors, e.File+": "+err.Error())
 					continue

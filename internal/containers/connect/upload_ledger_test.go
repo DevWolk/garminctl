@@ -156,7 +156,7 @@ func ledgerTestCloud(t *testing.T, response int, blockSave bool) (*Cloud, *atomi
 
 		return resp, nil
 	})
-	c := NewCloud(watchsession.New(&ledgerWatch{}), client)
+	c := NewCloud(watchsession.New(&ledgerWatch{}), client, Config{})
 	c.cacheDir = cacheDir
 
 	return c, &requests
@@ -258,7 +258,7 @@ func TestUploadRemembersAcceptedFilesWhenSessionEnds(t *testing.T) {
 		return resp, nil
 	})
 
-	c := NewCloud(watchsession.New(&twoFileWatch{}), client)
+	c := NewCloud(watchsession.New(&twoFileWatch{}), client, Config{})
 	c.cacheDir = t.TempDir()
 
 	up, err := UploadTask{}.Run(t.Context(), c, quiet)

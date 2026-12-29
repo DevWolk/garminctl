@@ -95,7 +95,7 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 	}
 
 	if options.Download {
-		pulled, err := s.pull.Run(ctx, c, nil)
+		pulled, err := s.pull.Run(ctx, c)
 		if err != nil {
 			if errors.Is(err, gc.ErrNotLoggedIn) {
 				return nil, err
