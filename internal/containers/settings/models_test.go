@@ -89,3 +89,35 @@ func TestRowsNameTheValuesOfUndocumentedFields(t *testing.T) {
 		t.Fatalf("rows = %+v\nwant   %+v", got, want)
 	}
 }
+
+// The watch keeps a fixed number of alarms; the ones nobody set hold zeros.
+func TestRowsHideUnusedEntriesOfAList(t *testing.T) {
+	t.Parallel()
+
+	entry := func(num uint16, known bool, index int, value any) fit.NamedMessage {
+		return fit.NamedMessage{Num: num, Known: known, Index: index, Fields: []fit.NamedField{{Num: 1, Known: known, Raw: value}, {Num: 254, Known: known, Raw: uint64(7)}}}
+	}
+
+	view := &View{
+		Messages: []fit.NamedMessage{
+			entry(900, false, 0, uint64(0)),
+			entry(900, false, 1, uint64(0)),
+			entry(900, false, 2, uint64(3)),
+			entry(900, false, 3, []any{uint64(0), uint64(5)}),
+			entry(8, true, 1, uint64(0)),
+		},
+		Knowledge: &Knowledge{Fields: map[string]Note{"900.1": {Name: "enabled", Confidence: "inferred"}}},
+	}
+
+	var hidden []bool
+
+	for i, r := range view.Rows() {
+		if i%2 == 0 { // the second field of every entry is its number
+			hidden = append(hidden, r.Hidden)
+		}
+	}
+
+	if want := []bool{false, true, false, false, false}; !slices.Equal(hidden, want) {
+		t.Fatalf("hidden = %v, want %v", hidden, want)
+	}
+}

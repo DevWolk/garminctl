@@ -50,9 +50,10 @@ func TestResolveParsesTextForUndocumentedField(t *testing.T) {
 func TestResolveRefusesInferredNames(t *testing.T) {
 	t.Parallel()
 
-	_, err := Resolve(fit.MustProfile(), Change{Mesg: deviceSettings, Field: "controlsMenu", Value: "8"}, rangeView())
-	if err == nil || !strings.Contains(err.Error(), "by its number") {
-		t.Fatalf("error = %v", err)
+	for _, change := range []Change{{Mesg: deviceSettings, Field: "controlsMenu", Value: "8"}, {Mesg: "alarm", Field: "2", Value: "1"}} {
+		if _, err := Resolve(fit.MustProfile(), change, rangeView()); err == nil || !strings.Contains(err.Error(), "by its number") {
+			t.Fatalf("%s.%s: error = %v", change.Mesg, change.Field, err)
+		}
 	}
 }
 

@@ -144,7 +144,7 @@ garminctl backup ./watch-backup
 
 ```text
 settings [-all] [-find TEXT]    Show watch settings; -all adds fields without a name or a value.
-settings screens                List the data screens of each activity.
+settings screens [TEXT]         List the data screens of each activity, or of those TEXT matches.
 settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only shows them.
 settings verify                 Check that the watch took the queued changes.
 settings snapshot               Save the watch's settings files on the computer.
@@ -195,7 +195,8 @@ value, and `replaced` when a later change set the same field.
 Garmin does not document every setting. garminctl names those whose meaning is
 known from other projects or from a watch, and prints what the number means in
 brackets, or for a list only the meanings; `guess` marks a name that is not
-confirmed. `settings set` takes the number of such a field, not its name.
+confirmed. `settings set` takes the numbers of such a field, not its name; they
+stand beside the name, for example `2.67` in `phoneNotificationFilter [2.67]`.
 `settings verify` then shows whether the watch took the change.
 
 ### Data screens

@@ -122,7 +122,7 @@ func (s *resolverTask) resolveMesg(rc *ResolvedChange) (*fit.MesgProfile, error)
 
 	m, ok := s.profile.MessageByName(rc.Mesg)
 	if !ok {
-		return nil, fmt.Errorf("unknown message %q", rc.Mesg)
+		return nil, fmt.Errorf("unknown message %q; an undocumented one is set by its number", rc.Mesg)
 	}
 
 	rc.MesgNum = m.Num

@@ -37,8 +37,8 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		args       map[string]any
 		hash       string
 	}{
-		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "435dedc8db1e4a2af3b9db0185dc4e6ea005237352fa830ca1497015db08d1fd"},
-		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "265bed61050a3501a489548080f194bdad807c44a214396e561f79630fabbffd"},
+		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "95ed7ea455367510003b90d4faba3ba44ed98628163b00751cc92e142c9ad850"},
+		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "9fc9d41f0386a3e94a7eaced22683c6c909869f523d764299c0ea0e6680cbabf"},
 		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "1d49bcf97b90ae520a7c800d4fd25722e080e482b9542a15398acffea5e4aba6"},
 		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "1d49bcf97b90ae520a7c800d4fd25722e080e482b9542a15398acffea5e4aba6"},
 		{name: "message case", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "DEVICESETTINGS"}, hash: "498f1e8b975f4ae9496188a40a34a7088467f1458d55572cea4faf2a9717d516"},
@@ -62,7 +62,7 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		settingsSchemaTool: "899386e1fb7892873a91c03e84268a5fd489f0bd2a97474a44df676a32e4c3c3",
 		settingsApplyTool:  "fc3b38aae2138dea9d521949357630b60b20466a5d9206715c85307e85d7e499",
 		settingsSnapTool:   "c21756b4d0e35083d8ed345f46e4e7979784b73ffb43e077725467585edd26ed",
-		settingsScreenTool: "b37dcd8f7d2a39152db1e90970bedcd7d9e72f66484087849bf821bfdac86444",
+		settingsScreenTool: "1f09b1187f55b4abea83cf67739089d40cdb756068cc20b10041faad92ff4e16",
 		settingsDiffTool:   "c7b19c8251eca88c71b4e92a85f43ace5570722e3c4be46a606d3b87c1346554",
 		settingsVerifyTool: "d889e156303a25130f129f843ed2da3cca8869f456f1567c6c477188c60aa781",
 	}

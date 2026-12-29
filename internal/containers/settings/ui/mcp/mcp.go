@@ -26,6 +26,10 @@ type settingsIn struct {
 	Find           string `json:"find,omitempty" jsonschema:"return only rows whose message, field, value, its meaning, units, note or option names contain this text, ignoring case; all fields are searched"`
 }
 
+type screensIn struct {
+	Find string `json:"find,omitempty" jsonschema:"return only activities whose name, sport or file contains this text, ignoring case"`
+}
+
 type diffIn struct {
 	From string `json:"from,omitempty" jsonschema:"snapshot id to compare from; default the newest snapshot"`
 	To   string `json:"to,omitempty" jsonschema:"snapshot id to compare to, or watch; default watch, the watch now"`
@@ -76,11 +80,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_data_screens",
 		Description: "List the activity profiles of the watch with the data screens of each: the fields every page shows, in the watch's order, and whether the page is on. Read only; screens are changed on the watch or in Garmin Connect.",
 		Annotations: mcpx.ReadOnly("Data screens", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ struct{}) (screensResult, error) {
-		profiles, err := t.Actions.Screens.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in screensIn) (screensResult, error) {
+		profiles, err := t.Actions.Screens.Run(ctx, lease.Session(), in.Find)
 		return screensResult{Profiles: profiles}, err
 	}))
 	srv.Narrow("watch_settings", "Pass message (e.g. deviceSettings) or find to read fewer rows.")
+	srv.Narrow("watch_data_screens", "Pass find with the name of an activity.")
 	srv.Narrow("watch_settings_diff", "Compare two snapshots taken closer together.")
 
 	mcpx.AddTool(srv, &mcp.Tool{

@@ -351,6 +351,7 @@ function resetWatchData() {
   watchEpoch++;
   state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
+  screensLoaded = false;
   $('#settings-screens').open = false;
   $('#settings-screens-list').replaceChildren();
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
@@ -395,12 +396,13 @@ async function loadSettings() {
   } catch (e) { $('#settings-groups').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 // Reading every activity profile takes a while, so it waits until the section is opened.
+let screensLoaded = false;
 async function loadScreens() {
   const list = $('#settings-screens-list'), epoch = watchEpoch;
   list.innerHTML = '<p class="muted">Reading the activity profiles…</p>';
-  let html;
-  try { html = screensHTML((await api('GET', '/api/settings/screens')).profiles); } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
-  if (epoch === watchEpoch) list.innerHTML = html;
+  let html, loaded = false;
+  try { html = screensHTML((await api('GET', '/api/settings/screens')).profiles); loaded = true; } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
+  if (epoch === watchEpoch) { list.innerHTML = html; screensLoaded = loaded; }
 }
 function screensHTML(profiles) {
   if (!profiles.length) return '<p class="muted">The watch has no activity profiles.</p>';
@@ -409,7 +411,7 @@ function screensHTML(profiles) {
     return `<li${s.on ? '' : ' class="off"'}>${esc(text)}${s.on ? '' : '<span class="tag">off</span>'}</li>`;
   }).join('')}</ol>`)).join('');
 }
-$('#settings-screens').addEventListener('toggle', (e) => { if (e.target.open && !$('#settings-screens-list').hasChildNodes()) loadScreens(); });
+$('#settings-screens').addEventListener('toggle', (e) => { if (e.target.open && !screensLoaded) loadScreens(); });
 function rowKey(r) { return `${r.mesgNum}[${r.index}].${r.fieldNum}`; }
 function isEditable(r) {
   return r.known && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
@@ -420,7 +422,7 @@ function renderSettings() {
   const showUnknown = $('#settings-unknown').checked;
   root.replaceChildren();
   const counts = {};
-  for (const r of state.rows) counts[r.mesg] = Math.max(counts[r.mesg] || 0, r.index + 1);
+  for (const r of state.rows) if (showUnknown || !r.hidden) counts[r.mesg] = Math.max(counts[r.mesg] || 0, r.index + 1);
   const groups = new Map();
   for (const r of state.rows) {
     if (r.mesgNum === 0 || r.mesgNum === 49) continue;
@@ -473,7 +475,7 @@ function settingRow(r, repeated) {
   } else {
     control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
   }
-  const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
+  const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}${r.known ? '' : ` · ${r.mesgNum}.${r.fieldNum}`}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
   const ctl = row.querySelector('[data-key]');
   if (ctl) {
     // Switches submit 1 or 0, which the settings encoder accepts for bool fields.

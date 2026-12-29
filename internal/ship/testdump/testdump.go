@@ -48,13 +48,13 @@ func ActivityProfile(tb testing.TB, root string) {
 
 	const name = "WalkingWalk.fit"
 
-	data, err := os.ReadFile(filepath.Join(repositoryRoot(tb), "internal", "ship", "fit", "testdata", name)) //nolint:gosec // testdata fixture
+	data, err := os.ReadFile(filepath.Join(repositoryRoot(tb), "internal", "ship", "fit", "testdata", name))
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	dir := filepath.Join(root, "GARMIN", "Sports")
-	if err := errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil {
+	if err := errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil { //nolint:gosec // a fixed name under the temp dir
 		tb.Fatal(err)
 	}
 }

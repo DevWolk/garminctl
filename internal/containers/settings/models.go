@@ -15,6 +15,9 @@ const (
 	PathNewFiles = watchsession.PathNewFiles
 )
 
+// fieldMessageIndex numbers the entries of a repeated message in every FIT file.
+const fieldMessageIndex = 254
+
 // View is the decoded Settings.fit plus notes.
 type View struct {
 	Path      string             `json:"path"`
@@ -102,6 +105,15 @@ func (k *Knowledge) annotate(r *Row) {
 	r.ManagedByConnect = k.ManagedByConnect(r.MesgNum, r.FieldNum)
 }
 
+// unusedEntry reports whether a message is an empty place in an undocumented
+// list, such as an alarm nobody set: past the first entry, with nothing but its
+// number and zeros.
+func unusedEntry(m fit.NamedMessage) bool {
+	return !m.Known && m.Index > 0 && !slices.ContainsFunc(m.Fields, func(f fit.NamedField) bool {
+		return f.Num != fieldMessageIndex && slices.ContainsFunc(elements(f.Raw), func(e any) bool { return e != nil && e != uint64(0) })
+	})
+}
+
 // unset reports whether the watch stores no value.
 func unset(raw any) bool {
 	return !slices.ContainsFunc(elements(raw), func(e any) bool { return e != nil })
@@ -129,6 +141,8 @@ func (v *View) rows(p *fit.Profile) []Row {
 			r := Row{Mesg: mesgName, MesgNum: m.Num, Index: m.Index, Field: f.Name, FieldNum: f.Num, Type: f.Type, Units: f.Units, Known: f.Known, Value: f.Value, Raw: f.Raw}
 
 			v.Knowledge.annotate(&r)
+
+			r.Hidden = r.Hidden || unusedEntry(m)
 
 			if mp, ok := p.Messages[m.Num]; ok {
 				if fp, ok := mp.Fields[f.Num]; ok {

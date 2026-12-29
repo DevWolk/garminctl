@@ -43,7 +43,7 @@ type ActivityProfile struct {
 	Sport    string       `json:"sport,omitempty"`
 	SubSport string       `json:"subSport,omitempty"`
 	Screens  []DataScreen `json:"screens"`
-	Error    string       `json:"error,omitempty"` // why the file could not be decoded
+	Error    string       `json:"error,omitempty"` // why the file could not be read
 }
 
 // DataScreen is one page shown during an activity.
@@ -57,8 +57,10 @@ type DataScreen struct {
 type ScreensAction struct{ profile *fit.Profile }
 
 // Run returns the activity profiles of the watch by name, with the screens in
-// the order the watch shows them. A file that does not decode carries an error.
-func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session) ([]ActivityProfile, error) {
+// the order the watch shows them. query keeps the ones whose name, sport or
+// file contains it, ignoring case. A file that cannot be read or decoded
+// carries an error.
+func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session, query string) ([]ActivityProfile, error) {
 	profiles := []ActivityProfile{}
 
 	entries, err := sess.List(ctx, watchsession.PathSports)
@@ -76,11 +78,20 @@ func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session) ([]A
 		}
 
 		data, err := sess.ReadCached(ctx, watchsession.PathSports+"/"+e.Name)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", e.Name, err)
+		if errors.Is(err, device.ErrDisconnected) || ctx.Err() != nil {
+			return nil, errors.Join(err, ctx.Err())
 		}
 
-		profiles = append(profiles, a.decode(e.Name, data))
+		profile := ActivityProfile{File: e.Name, Screens: []DataScreen{}}
+		if err != nil {
+			profile.Error = err.Error()
+		} else {
+			a.decode(&profile, data)
+		}
+
+		if strings.Contains(strings.ToLower(strings.Join([]string{profile.Name, profile.Sport, profile.SubSport, profile.File}, "\n")), strings.ToLower(query)) {
+			profiles = append(profiles, profile)
+		}
 	}
 
 	slices.SortStableFunc(profiles, func(x, y ActivityProfile) int {
@@ -90,13 +101,12 @@ func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session) ([]A
 	return profiles, nil
 }
 
-func (a ScreensAction) decode(name string, data []byte) ActivityProfile {
-	profile := ActivityProfile{File: name, Screens: []DataScreen{}}
-
+// decode fills in the names and screens of a file, or why it does not decode.
+func (a ScreensAction) decode(profile *ActivityProfile, data []byte) {
 	f, err := fit.Decode(data)
 	if err != nil {
 		profile.Error = err.Error()
-		return profile
+		return
 	}
 
 	type placed struct {
@@ -126,8 +136,6 @@ func (a ScreensAction) decode(name string, data []byte) ActivityProfile {
 	for _, s := range screens {
 		profile.Screens = append(profile.Screens, s.DataScreen)
 	}
-
-	return profile
 }
 
 // text returns a named field as text, "" when the message leaves it out.

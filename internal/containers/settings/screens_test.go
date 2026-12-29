@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -14,13 +17,54 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-func TestScreensListsTheProfilesByName(t *testing.T) {
-	t.Parallel()
+// sportsDevice lists files by name and fails to read the one called failing.
+type sportsDevice struct {
+	device.Device
+
+	failing string
+	err     error
+}
+
+func (d sportsDevice) List(ctx context.Context, dir string) ([]device.Entry, error) {
+	entries, err := d.Device.List(ctx, dir)
+	slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
+
+	return entries, err
+}
+
+func (d sportsDevice) Read(ctx context.Context, p string) ([]byte, error) {
+	if path.Base(p) == d.failing {
+		return nil, d.err
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+// sportsFolder is a watch with the activities "Walk" and "bike", a broken file,
+// a folder and a file of another kind.
+func sportsFolder(t *testing.T) sportsDevice {
+	t.Helper()
 
 	root := testdump.Root(t)
 	testdump.ActivityProfile(t, root)
 
 	sports := filepath.Join(root, "GARMIN", "Sports")
+
+	b := fit.NewBuilder(2100, true)
+	if err := b.Write(12, []fit.FieldDef{{Num: 3, Size: 8, BaseType: fit.BaseString}, {Num: 0, Size: 1, BaseType: fit.BaseEnum}}, map[uint8]any{3: "bike", 0: 2}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := errors.Join(
+		os.Mkdir(filepath.Join(sports, "Old.fit"), 0o750),
+		os.Rename(filepath.Join(sports, "WalkingWalk.fit"), filepath.Join(sports, "A_Walk.FIT")),
+		os.WriteFile(filepath.Join(sports, "B_Ride.fit"), b.Bytes(), 0o600),
+		os.WriteFile(filepath.Join(sports, "Z_Broken.fit"), []byte("broken"), 0o600),
+		os.WriteFile(filepath.Join(sports, "notes.txt"), []byte("notes"), 0o600),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	dev, err := device.NewDirFS(root)
 	if err != nil {
@@ -29,34 +73,64 @@ func TestScreensListsTheProfilesByName(t *testing.T) {
 
 	t.Cleanup(func() { _ = dev.Close() })
 
-	err = errors.Join(
-		os.Mkdir(filepath.Join(sports, "Old.fit"), 0o750),
-		os.Rename(filepath.Join(sports, "WalkingWalk.fit"), filepath.Join(sports, "A_Walk.FIT")),
-		os.WriteFile(filepath.Join(sports, "Z_Broken.fit"), []byte("broken"), 0o600),
-		os.WriteFile(filepath.Join(sports, "notes.txt"), []byte("notes"), 0o600),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	return sportsDevice{Device: dev}
+}
 
-	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev))
+func TestScreensListsTheProfilesByName(t *testing.T) {
+	t.Parallel()
+
+	sess := watchsession.New(sportsFolder(t))
+	screens := New(fit.MustProfile(), nil).Screens
+
+	got, err := screens.Run(t.Context(), sess, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	const heartRate = "heart rate"
 
+	walk := ActivityProfile{File: "A_Walk.FIT", Name: "Walk", Sport: "walking", SubSport: "generic", Screens: []DataScreen{
+		{Kind: dataPage, On: true, Fields: []string{"timer", "distance", "pace", heartRate}},
+		{Kind: dataPage, On: true, Fields: []string{"timer", "steps", "calories", heartRate}},
+		{Kind: dataPage, Fields: []string{"heart rate zone", heartRate, "average heart rate"}},
+		{Kind: "heart rate gauge", On: true, Fields: []string{"heart rate zone", heartRate, "average heart rate"}},
+	}}
+
 	want := []ActivityProfile{
 		{File: "Z_Broken.fit", Screens: []DataScreen{}, Error: "fit: not a FIT file"},
-		{File: "A_Walk.FIT", Name: "Walk", Sport: "walking", SubSport: "generic", Screens: []DataScreen{
-			{Kind: dataPage, On: true, Fields: []string{"timer", "distance", "pace", heartRate}},
-			{Kind: dataPage, On: true, Fields: []string{"timer", "steps", "calories", heartRate}},
-			{Kind: dataPage, Fields: []string{"heart rate zone", heartRate, "average heart rate"}},
-			{Kind: "heart rate gauge", On: true, Fields: []string{"heart rate zone", heartRate, "average heart rate"}},
-		}},
+		{File: "B_Ride.fit", Name: "bike", Sport: "cycling", Screens: []DataScreen{}},
+		walk,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("profiles = %+v\nwant       %+v", got, want)
+	}
+
+	for _, query := range []string{"wALK", "Walking", "a_walk"} {
+		if got, err := screens.Run(t.Context(), sess, query); err != nil || !reflect.DeepEqual(got, []ActivityProfile{walk}) {
+			t.Fatalf("profiles for %q = %+v, error = %v", query, got, err)
+		}
+	}
+}
+
+// The caller drops a lost watch only when it is told about it; any other
+// failure concerns one file.
+func TestScreensTellsALostWatchFromAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+
+	dev := sportsFolder(t)
+	dev.failing, dev.err = "B_Ride.fit", device.ErrDisconnected
+
+	if got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), ""); !errors.Is(err, device.ErrDisconnected) {
+		t.Fatalf("lost watch: profiles = %+v, error = %v", got, err)
+	}
+
+	dev.err = device.ErrBusy
+
+	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), "")
+	if err != nil || len(got) != 3 || !slices.ContainsFunc(got, func(p ActivityProfile) bool {
+		return p.File == "B_Ride.fit" && strings.Contains(p.Error, device.ErrBusy.Error())
+	}) {
+		t.Fatalf("unreadable file: profiles = %+v, error = %v", got, err)
 	}
 }
 
@@ -70,7 +144,7 @@ func TestScreensWithoutAnActivityFolder(t *testing.T) {
 
 	t.Cleanup(func() { _ = dev.Close() })
 
-	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev))
+	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), "")
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("profiles = %#v, error = %v", got, err)
 	}
@@ -106,7 +180,8 @@ func TestScreensFollowThePositionAndCount(t *testing.T) {
 		}
 	}
 
-	got := ScreensAction{fit.MustProfile()}.decode("Fixture.fit", b.Bytes())
+	got := ActivityProfile{File: "Fixture.fit", Screens: []DataScreen{}}
+	ScreensAction{fit.MustProfile()}.decode(&got, b.Bytes())
 
 	want := ActivityProfile{File: "Fixture.fit", Screens: []DataScreen{
 		{Kind: dataPage, Fields: []string{"heart rate"}},
@@ -131,7 +206,7 @@ func TestScreensReportsALostWatch(t *testing.T) {
 
 	sess := watchsession.New(lostSports{})
 
-	if _, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), sess); !errors.Is(err, device.ErrDisconnected) {
+	if _, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), sess, ""); !errors.Is(err, device.ErrDisconnected) {
 		t.Fatalf("error = %v", err)
 	}
 }

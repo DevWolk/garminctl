@@ -42,7 +42,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) screens(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		profiles, err := h.Actions.Screens.Run(ctx, lease.Session())
+		profiles, err := h.Actions.Screens.Run(ctx, lease.Session(), r.URL.Query().Get("find"))
 		if err != nil {
 			return nil, err
 		}

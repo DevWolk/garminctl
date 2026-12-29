@@ -63,10 +63,20 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 			last = head
 		}
 
-		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", r.Field, valueText(r), r.Type, noteText(r))
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", fieldText(r), valueText(r), r.Type, noteText(r))
 	}
 
 	return tw.Flush()
+}
+
+// fieldText names the field; an undocumented one also shows the numbers that
+// settings set takes for it.
+func fieldText(r settings.Row) string {
+	if r.Known {
+		return r.Field
+	}
+
+	return fmt.Sprintf("%s [%d.%d]", r.Field, r.MesgNum, r.FieldNum)
 }
 
 // valueText shows the value with its meaning; a list with named elements shows
@@ -170,11 +180,11 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 }
 
 func (c *Command) screens(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if err := noArgs("settings screens", args); err != nil {
-		return err
+	if len(args) > 1 {
+		return clix.UsageErrorf("usage: settings screens [TEXT]")
 	}
 
-	profiles, err := c.Actions.Screens.Run(ctx, sess)
+	profiles, err := c.Actions.Screens.Run(ctx, sess, strings.Join(args, ""))
 	if err != nil {
 		return err
 	}
@@ -184,7 +194,7 @@ func (c *Command) screens(ctx context.Context, sess *watchsession.Session, args 
 	}
 
 	if len(profiles) == 0 {
-		c.Out.Printf("no activity profiles on the watch\n")
+		c.Out.Printf("no such activity profiles on the watch\n")
 		return nil
 	}
 

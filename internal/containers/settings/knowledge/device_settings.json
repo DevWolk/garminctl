@@ -467,7 +467,7 @@
     },
     "2.154": {
       "name": "hydrationContainers",
-      "note": "Sizes of the three drink containers.",
+      "note": "Probably the sizes of the three drink containers.",
       "confidence": "guess"
     },
     "2.158": {
@@ -987,7 +987,7 @@
     },
     "14.10": {
       "name": "kind",
-      "note": "Numbers without a name are pages whose fields the user picks.",
+      "note": "Numbers up to 20 are pages whose fields the user picks.",
       "values": {
         "21": "clock",
         "22": "heart rate gauge",
@@ -1079,7 +1079,7 @@
     },
     "222.1": {
       "name": "repeat",
-      "note": "Sum of the days: 1 = Monday, 2 = Tuesday, 4 = Wednesday, 8 = Thursday, 16 = Friday, 32 = Saturday, 64 = Sunday; 128 = once.",
+      "note": "Days added up: 1 = Monday, 2 = Tuesday, 4 = Wednesday to 64 = Sunday; 128 = once.",
       "values": {
         "128": "once",
         "127": "every day",
