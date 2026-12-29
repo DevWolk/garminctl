@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -32,7 +33,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 
 	fs := flag.NewFlagSet("settings", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
-	all := fs.Bool("all", false, "include undocumented fields")
+	all := fs.Bool("all", false, "include fields without a name or a value")
 	find := fs.String("find", "", "show only rows that contain this text, ignoring case")
 
 	if err := clix.ParseFlags(fs, args); err != nil {
@@ -52,7 +53,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 	last := ""
 
 	for _, r := range rows {
-		if !*all && *find == "" && !r.Known && r.Note == "" {
+		if !*all && *find == "" && r.Hidden {
 			continue
 		}
 
@@ -62,26 +63,44 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 			last = head
 		}
 
-		val := fmt.Sprint(r.Value)
-		if r.Value == nil {
-			val = "-"
-		}
-
-		note := r.Note
-		if r.Units != "" {
-			note = strings.TrimSpace(r.Units + " " + note)
-		}
-
-		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", r.Field, val, r.Type, note)
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", r.Field, valueText(r), r.Type, noteText(r))
 	}
 
 	return tw.Flush()
+}
+
+// valueText shows the value with its meaning; a list with named elements shows
+// only the names, because the numbers would double a long line.
+func valueText(r settings.Row) string {
+	if r.Value == nil {
+		return "-"
+	}
+
+	if r.Meaning == "" {
+		return fmt.Sprint(r.Value)
+	}
+
+	if _, list := r.Raw.([]any); list {
+		return r.Meaning
+	}
+
+	return fmt.Sprintf("%v (%s)", r.Value, r.Meaning)
+}
+
+func noteText(r settings.Row) string {
+	note := strings.TrimSpace(r.Units + " " + r.Note)
+	if r.Confident == "guess" {
+		note = strings.TrimSpace("guess " + note)
+	}
+
+	return note
 }
 
 // subcommands maps the settings subcommands to their handlers.
 func (c *Command) subcommands() map[string]func(context.Context, *watchsession.Session, []string) error {
 	return map[string]func(context.Context, *watchsession.Session, []string) error{
 		"set":       c.set,
+		"screens":   c.screens,
 		"snapshot":  c.snapshot,
 		"snapshots": func(_ context.Context, _ *watchsession.Session, args []string) error { return c.snapshots(args) },
 		"diff":      c.diff,
@@ -146,6 +165,41 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 	}
 
 	c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note)
+
+	return nil
+}
+
+func (c *Command) screens(ctx context.Context, sess *watchsession.Session, args []string) error {
+	if err := noArgs("settings screens", args); err != nil {
+		return err
+	}
+
+	profiles, err := c.Actions.Screens.Run(ctx, sess)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, profiles)
+	}
+
+	if len(profiles) == 0 {
+		c.Out.Printf("no activity profiles on the watch\n")
+		return nil
+	}
+
+	for _, p := range profiles {
+		c.Out.Printf("%s  (%s)\n", cmp.Or(p.Name, p.File), cmp.Or(p.Error, p.File))
+
+		for _, s := range p.Screens {
+			state := "on"
+			if !s.On {
+				state = "off"
+			}
+
+			c.Out.Printf("  %-3s  %-18s %s\n", state, s.Kind, strings.Join(s.Fields, ", "))
+		}
+	}
 
 	return nil
 }

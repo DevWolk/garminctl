@@ -153,7 +153,7 @@ func resolveField(rc *ResolvedChange, mp *fit.MesgProfile) (*fit.FieldProfile, e
 
 	f, ok := mp.FieldByName(rc.Field)
 	if !ok {
-		return nil, fmt.Errorf("message %s has no field %q", rc.Mesg, rc.Field)
+		return nil, fmt.Errorf("message %s has no documented field %q; an undocumented one is set by its number", rc.Mesg, rc.Field)
 	}
 
 	rc.FieldNum = f.Num

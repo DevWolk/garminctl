@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// findRows returns the rows whose message, field, value, units, note or
-// option names contain the query, ignoring case. An empty query matches
+// findRows returns the rows whose message, field, value, its meaning, units,
+// note or option names contain the query, ignoring case. An empty query matches
 // every row.
 func findRows(rows []Row, query string) []Row {
 	q := strings.ToLower(strings.TrimSpace(query))
@@ -22,7 +22,7 @@ func findRows(rows []Row, query string) []Row {
 }
 
 func rowMatches(r Row, q string) bool {
-	texts := []string{r.Mesg, r.Field, r.Units, r.Note}
+	texts := []string{r.Mesg, r.Field, r.Units, r.Meaning, r.Note}
 	if r.Value != nil {
 		texts = append(texts, fmt.Sprint(r.Value))
 	}

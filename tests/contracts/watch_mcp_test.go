@@ -76,7 +76,7 @@ type watchMCPContractCase struct {
 func watchMCPContractCases() []watchMCPContractCase {
 	return []watchMCPContractCase{
 		{name: "info", tool: watchInfoTool, args: map[string]any{}, memoryHash: "4f4f48b07062e1915a75ed6fde5168fba14c99b726e8320a31ae70c30c311149", httpHash: "8317debeeee34c67d5782ea847815accf94abda5eccfe28494257108bbaf1a3d"},
-		{name: "files", tool: watchFilesTool, args: map[string]any{watchPathKey: "GARMIN"}, memoryHash: "91efc85b74ebfbbf45fc6dd2b62c496eb96d29a74afa05ca7935fb76baf45ce5", httpHash: "c9de54e985d57a6c9772c76a3acfda3f2c5b7b6025a4ce992ee518e733077289"},
+		{name: "files", tool: watchFilesTool, args: map[string]any{watchPathKey: "GARMIN"}, memoryHash: "8e68abaf4bb6a375bbc91d494bc36c4716a99fdae910ba3e979507a1236939b8", httpHash: "d3d4b811f82762e0c73b75603697265fa5ea6d48e934fc5e871c96085edbd253"},
 		{name: "decode", tool: watchDecodeTool, args: map[string]any{watchPathKey: settingsFITPath, settingsMessageKey: settingsMessage}, memoryHash: "6f1278500a8f2a243e533aebd905aaa122b982f192e480769c3e9bb352471aac", httpHash: "0e41383ed3e6dc7c2de07f0b25a18dc88d1d794ab1079f2b0146fad199b3cf15"},
 		{name: "decode too large", tool: watchDecodeTool, args: map[string]any{watchPathKey: settingsFITPath}, memoryHash: "e73a0b225ce3f81ff4b07cf4873e5141506ecc701a894f29b727da69ceb50d69", httpHash: "c545e1cb24a4c012786815bb90a8afb0c996a3130b57b3f0b0bfbec10358a254"},
 		{name: "delete preview", tool: watchDeleteTool, args: map[string]any{watchPathKey: "GARMIN/notes.txt"}, memoryHash: "19c02faffd73bf959012999eb5fffb81cbba99ba6bcbe2adfe45d66bf0eec57d", httpHash: "a8d53d869ce52a965199ef72e603596cc6712697e5a4952a9914b878c06f6cc7"},

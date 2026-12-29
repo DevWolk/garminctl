@@ -1,5 +1,5 @@
 {
-  "_comment": "Undocumented FIT settings keyed by '<message>.<field>' or '<message>'. Confidence: documented, inferred, guess or unknown. Use the public FIT profile for documented fields; inferred meanings may vary by device.",
+  "_comment": "Undocumented FIT settings keyed by '<message>.<field>' or '<message>'. Confidence: documented, inferred, guess or unknown. Values name the raw numbers. Use the public FIT profile for documented fields; inferred meanings may vary by device.",
   "messages": {
     "2": {
       "name": "deviceSettings",
@@ -17,131 +17,1293 @@
       "name": "hrZone",
       "note": "Heart-rate zone upper bounds."
     },
+    "14": {
+      "name": "dataScreen",
+      "note": "A page shown during an activity, in the files of GARMIN/Sports.",
+      "confidence": "inferred"
+    },
     "139": {
       "name": "unknown139",
       "confidence": "unknown"
     },
     "147": {
       "name": "sensorPairing",
-      "note": "Sensor pairing slots. Field 2 = device name, 50 = 6-byte address, 3/51/52/73 = type or flags.",
+      "note": "Paired sensors and headphones.",
       "confidence": "inferred"
     },
     "222": {
       "name": "alarm",
-      "note": "Alarm slots. Field 0 = minutes after midnight, 1 = repeat days (1 = Monday to 64 = Sunday, 128 = once), 2 = on, 3 = sound (0 = off, 1 = tone, 2 = vibration, 3 = both), 4 = backlight, 5 = creation time, 7 = snooze, 8 = label, 254 = slot.",
+      "note": "Alarms, one entry each.",
       "confidence": "inferred"
     },
     "242": {
-      "name": "unknown242",
-      "confidence": "unknown"
+      "name": "music",
+      "note": "Music controls.",
+      "confidence": "inferred"
     },
     "266": {
-      "name": "unknown266",
-      "confidence": "unknown"
+      "name": "audioPrompts",
+      "note": "Spoken alerts during an activity.",
+      "confidence": "inferred"
     },
     "296": {
-      "name": "unknown296",
-      "confidence": "unknown"
+      "name": "autoActivityStartRules",
+      "note": "Probably when the watch starts recording an activity by itself, one entry per sport.",
+      "confidence": "guess"
     },
     "373": {
       "name": "morningReport",
-      "note": "Morning report. Field 0 = shown; field 1 probably lists its items in order.",
+      "note": "Morning report.",
       "confidence": "inferred"
     },
     "379": {
       "name": "sleepSchedule",
-      "note": "Sleep schedule. Field 254 = weekday slot (which day is 0 is not known), 0 = bedtime and 1 = wake time, in seconds after midnight.",
+      "note": "Bedtime and wake time, one entry per weekday; which day comes first is not known.",
       "confidence": "inferred"
     },
     "392": {
-      "name": "unknown392",
-      "confidence": "unknown"
+      "name": "jetLagAdviser",
+      "note": "Garmin Connect lists no jet lag adviser for every watch that has this message.",
+      "confidence": "guess"
     },
     "415": {
-      "name": "unknown415",
-      "confidence": "unknown"
+      "name": "deviceSettings2",
+      "note": "More system settings.",
+      "confidence": "inferred"
     },
     "423": {
-      "name": "unknown423",
-      "confidence": "unknown"
+      "name": "timeZones",
+      "note": "Extra time zones, one entry each.",
+      "confidence": "inferred"
     }
   },
   "fields": {
+    "2.3": {
+      "name": "daylightSavingTime",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "automatic"
+      },
+      "confidence": "inferred"
+    },
+    "2.10": {
+      "name": "keyTones",
+      "values": {
+        "0": "off",
+        "1": "tone",
+        "2": "vibration",
+        "3": "tone and vibration"
+      },
+      "confidence": "inferred"
+    },
+    "2.11": {
+      "name": "alertTones",
+      "values": {
+        "0": "off",
+        "1": "tone",
+        "2": "vibration",
+        "3": "tone and vibration"
+      },
+      "confidence": "inferred"
+    },
+    "2.13": {
+      "name": "backlightTimeout",
+      "note": "Seconds.",
+      "confidence": "inferred"
+    },
+    "2.14": {
+      "name": "backlightBrightness",
+      "note": "Percent.",
+      "confidence": "inferred"
+    },
+    "2.15": {
+      "name": "contrast",
+      "note": "Percent.",
+      "confidence": "inferred"
+    },
+    "2.26": {
+      "name": "timeZoneMode",
+      "values": {
+        "253": "manual",
+        "254": "automatic"
+      },
+      "confidence": "inferred"
+    },
+    "2.35": {
+      "name": "firstDayOfWeek",
+      "values": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      },
+      "confidence": "inferred"
+    },
+    "2.38": {
+      "name": "wifiAutoUpload",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.41": {
+      "name": "recoveryAdvisor",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.45": {
+      "name": "autoGoal",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.48": {
+      "name": "recordingInterval",
+      "values": {
+        "0": "smart",
+        "1": "time",
+        "2": "distance"
+      },
+      "confidence": "inferred"
+    },
+    "2.49": {
+      "name": "recordingIntervalValue",
+      "confidence": "inferred"
+    },
+    "2.61": {
+      "name": "gestureDetectionMode",
+      "confidence": "inferred"
+    },
+    "2.62": {
+      "name": "glonassEnabled",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.63": {
+      "name": "showPace",
+      "note": "One value per sport, pace instead of speed; which sport is which is not known.",
+      "values": {
+        "0": "speed",
+        "1": "pace"
+      },
+      "confidence": "inferred"
+    },
+    "2.65": {
+      "name": "phoneNotifications",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
     "2.67": {
       "name": "phoneNotificationFilter",
-      "note": "Phone notifications outside an activity: 0 = none, 1 = calls, 2 = all, 3 = calls and texts.",
+      "note": "Phone notifications outside an activity.",
+      "values": {
+        "0": "none",
+        "1": "calls",
+        "2": "all",
+        "3": "calls and texts"
+      },
+      "confidence": "inferred"
+    },
+    "2.68": {
+      "name": "activityPhoneNotificationFilter",
+      "note": "Phone notifications during an activity.",
+      "values": {
+        "0": "none",
+        "1": "calls",
+        "2": "all",
+        "3": "calls and texts"
+      },
+      "confidence": "inferred"
+    },
+    "2.81": {
+      "name": "backlightKeys",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.82": {
+      "name": "backlightAlerts",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.83": {
+      "name": "backlightGesture",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.84": {
+      "name": "phoneConnectionAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
       "confidence": "inferred"
     },
     "2.87": {
       "name": "sleepDoNotDisturb",
       "note": "Do not disturb during sleep, not in general.",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.93": {
+      "name": "appAutoUpdate",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.98": {
+      "name": "wifiEnabled",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.101": {
+      "name": "goalAlerts",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "not during an activity"
+      },
       "confidence": "inferred"
     },
     "2.104": {
-      "name": "unknownArray104",
-      "confidence": "unknown"
+      "name": "controlsMenu",
+      "note": "Items of the controls menu in order.",
+      "values": {
+        "0": "power off",
+        "1": "lock",
+        "2": "do not disturb",
+        "3": "find my phone",
+        "4": "music",
+        "5": "VIRB",
+        "6": "save location",
+        "7": "sync",
+        "8": "phone",
+        "9": "Wi-Fi",
+        "10": "time sync",
+        "11": "flashlight",
+        "12": "alarms",
+        "13": "stopwatch",
+        "14": "timer",
+        "15": "brightness",
+        "16": "wallet",
+        "17": "altimeter",
+        "18": "barometer",
+        "19": "compass",
+        "20": "theater mode",
+        "23": "airplane mode",
+        "24": "assistance",
+        "25": "broadcast heart rate",
+        "26": "time zones",
+        "27": "sunrise and sunset",
+        "28": "night vision",
+        "29": "inReach",
+        "30": "pool mode",
+        "31": "moon phase",
+        "33": "battery saver",
+        "34": "Alipay"
+      },
+      "confidence": "inferred"
+    },
+    "2.108": {
+      "name": "autoMaxHeartRate",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.113": {
+      "name": "autoActivityStart",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.115": {
+      "name": "vibrationIntensity",
+      "confidence": "inferred"
+    },
+    "2.124": {
+      "name": "activityBacklightBrightness",
+      "note": "Percent.",
+      "confidence": "inferred"
+    },
+    "2.125": {
+      "name": "activityBacklightTimeout",
+      "note": "Seconds.",
+      "confidence": "inferred"
+    },
+    "2.126": {
+      "name": "activityBacklightKeys",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.127": {
+      "name": "activityBacklightAlerts",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.128": {
+      "name": "activityBacklightGesture",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "after sunset"
+      },
+      "confidence": "inferred"
+    },
+    "2.133": {
+      "name": "softwareAutoUpdate",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.135": {
+      "name": "autoLock",
+      "values": {
+        "0": "off",
+        "1": "always",
+        "2": "during an activity",
+        "3": "outside an activity"
+      },
+      "confidence": "inferred"
+    },
+    "2.138": {
+      "name": "hourlyAlert",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.141": {
+      "name": "pulseOx",
+      "values": {
+        "0": "off",
+        "1": "altitude acclimation",
+        "2": "during sleep"
+      },
+      "confidence": "inferred"
+    },
+    "2.143": {
+      "name": "highHeartRateAlertBpm",
+      "note": "Beats per minute.",
+      "confidence": "inferred"
     },
     "2.144": {
-      "name": "metricsFileTrueupEnabled",
-      "note": "Matches Connect metricsFileTrueupEnabled=true (1).",
-      "confidence": "guess"
+      "name": "activityTrueUp",
+      "note": "Whether activities and metrics of other devices are merged in.",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.145": {
+      "name": "notificationTimeout",
+      "values": {
+        "0": "short",
+        "1": "medium",
+        "2": "long",
+        "3": "very long",
+        "4": "never"
+      },
+      "confidence": "inferred"
+    },
+    "2.149": {
+      "name": "highHeartRateAlert",
+      "values": {
+        "0": "off",
+        "1": "on",
+        "2": "automatic"
+      },
+      "confidence": "inferred"
     },
     "2.154": {
-      "name": "unknown154",
-      "confidence": "unknown"
+      "name": "hydrationContainers",
+      "note": "Sizes of the three drink containers.",
+      "confidence": "guess"
+    },
+    "2.158": {
+      "name": "hydrationAutoGoal",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.159": {
+      "name": "userPhoneVerified",
+      "note": "Whether the phone number is verified; not LiveTrack.",
+      "values": {
+        "0": "no",
+        "1": "yes"
+      },
+      "confidence": "inferred"
+    },
+    "2.160": {
+      "name": "primaryTracker",
+      "values": {
+        "0": "no",
+        "1": "yes"
+      },
+      "confidence": "inferred"
+    },
+    "2.161": {
+      "name": "notificationPrivacy",
+      "note": "When the text of a notification stays hidden.",
+      "values": {
+        "0": "off",
+        "1": "until an action",
+        "2": "until a gesture"
+      },
+      "confidence": "inferred"
+    },
+    "2.163": {
+      "name": "lowHeartRateAlert",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.164": {
+      "name": "lowHeartRateAlertBpm",
+      "note": "Beats per minute.",
+      "confidence": "inferred"
+    },
+    "2.178": {
+      "name": "sleepBacklightTimeout",
+      "note": "Seconds.",
+      "confidence": "inferred"
+    },
+    "2.180": {
+      "name": "sleepBacklightAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.181": {
+      "name": "sleepBacklightGesture",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.186": {
+      "name": "alwaysOnDisplay",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.187": {
+      "name": "activityAlwaysOnDisplay",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.188": {
+      "name": "sleepAlwaysOnDisplay",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.189": {
+      "name": "brightnessLevel",
+      "confidence": "inferred"
+    },
+    "2.190": {
+      "name": "activityBrightnessLevel",
+      "confidence": "inferred"
+    },
+    "2.191": {
+      "name": "sleepBrightnessLevel",
+      "confidence": "inferred"
+    },
+    "2.196": {
+      "name": "batteryEstimate",
+      "confidence": "inferred"
     },
     "2.219": {
       "name": "connectIqAutoUpdate",
       "note": "Matches Connect connectIQ.autoUpdate=true (1).",
       "confidence": "guess"
     },
-    "3.24": {
-      "name": "unknown24",
-      "confidence": "unknown"
-    },
-    "3.44": {
-      "name": "unknown44",
-      "confidence": "unknown"
-    },
-    "3.45": {
-      "name": "unknown45",
-      "confidence": "unknown"
-    },
-    "3.53": {
-      "name": "unknown53",
-      "note": "Possible moderate-intensity heart-rate zone.",
-      "confidence": "guess"
-    },
-    "3.54": {
-      "name": "unknown54",
-      "note": "Possible vigorous-intensity heart-rate zone.",
-      "confidence": "guess"
-    },
-    "2.3": {
-      "name": "unknown3",
-      "confidence": "unknown"
-    },
-    "2.35": {
-      "name": "firstDayOfWeek",
-      "note": "0 = Sunday, 1 = Monday to 6 = Saturday.",
-      "confidence": "inferred"
-    },
-    "2.158": {
-      "name": "unknown158",
-      "confidence": "unknown"
-    },
-    "2.159": {
-      "name": "userPhoneVerified",
-      "note": "Whether the phone number is verified; not LiveTrack.",
-      "confidence": "inferred"
-    },
-    "2.160": {
-      "name": "unknown160",
-      "confidence": "unknown"
-    },
     "2.220": {
       "name": "unknown220",
       "confidence": "unknown"
+    },
+    "2.221": {
+      "name": "fontSize",
+      "confidence": "inferred"
+    },
+    "2.237": {
+      "name": "stressAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "2.239": {
+      "name": "restAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "3.24": {
+      "name": "birthYear",
+      "note": "Years since 1900.",
+      "confidence": "inferred"
+    },
+    "3.43": {
+      "name": "restingHeartRateAutoUpdate",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "3.44": {
+      "name": "birthDay",
+      "confidence": "inferred"
+    },
+    "3.45": {
+      "name": "birthMonth",
+      "confidence": "inferred"
+    },
+    "3.52": {
+      "name": "intensityMinutesMethod",
+      "values": {
+        "0": "automatic",
+        "1": "heart rate zones"
+      },
+      "confidence": "inferred"
+    },
+    "3.53": {
+      "name": "moderateIntensityZone",
+      "note": "Heart rate zone from which minutes count as moderate.",
+      "confidence": "inferred"
+    },
+    "3.54": {
+      "name": "vigorousIntensityZone",
+      "note": "Heart rate zone from which minutes count as vigorous.",
+      "confidence": "inferred"
+    },
+    "3.61": {
+      "name": "wheelchairMode",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "7.9": {
+      "name": "defaultHeartRateZones",
+      "values": {
+        "0": "no",
+        "1": "yes"
+      },
+      "confidence": "inferred"
+    },
+    "7.10": {
+      "name": "autoMaxHeartRate",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "14.1": {
+      "name": "enabled",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "14.3": {
+      "name": "fieldCount",
+      "note": "Entries of dataFields past this number are left over from another layout.",
+      "confidence": "inferred"
+    },
+    "14.7": {
+      "name": "dataFields",
+      "values": {
+        "0": "calories",
+        "2": "distance to course point",
+        "3": "cadence",
+        "4": "average cadence",
+        "5": "lap cadence",
+        "6": "distance",
+        "7": "lap distance",
+        "9": "elevation",
+        "11": "grade",
+        "12": "heading",
+        "13": "heart rate",
+        "14": "average heart rate",
+        "15": "lap heart rate",
+        "16": "% of maximum heart rate",
+        "17": "average % of maximum heart rate",
+        "18": "lap % of maximum heart rate",
+        "19": "% of heart rate reserve",
+        "20": "average % of heart rate reserve",
+        "21": "lap % of heart rate reserve",
+        "22": "heart rate zone",
+        "23": "heart rate zone gauge",
+        "24": "laps",
+        "27": "distance to destination",
+        "28": "time to destination",
+        "29": "distance to next point",
+        "30": "time to next point",
+        "31": "destination point",
+        "32": "next point",
+        "33": "pace",
+        "34": "average pace",
+        "35": "lap pace",
+        "36": "power",
+        "37": "average power",
+        "38": "work",
+        "39": "lap power",
+        "40": "maximum power",
+        "41": "maximum lap power",
+        "42": "% of threshold power",
+        "43": "power zone",
+        "45": "steps",
+        "48": "speed",
+        "49": "average speed",
+        "50": "lap speed",
+        "53": "sunrise",
+        "54": "sunset",
+        "55": "elapsed time",
+        "56": "timer",
+        "57": "average lap time",
+        "58": "lap time",
+        "59": "time of day",
+        "60": "total ascent",
+        "61": "total descent",
+        "62": "distance ahead",
+        "63": "time ahead",
+        "64": "calories to go",
+        "65": "distance to go",
+        "66": "heart rate to go",
+        "67": "repetitions to go",
+        "68": "time to go",
+        "77": "vertical speed",
+        "78": "temperature",
+        "79": "3 s power",
+        "80": "30 s power",
+        "81": "normalized power",
+        "82": "training stress score",
+        "83": "intensity factor",
+        "84": "last lap distance",
+        "85": "last lap pace",
+        "86": "last lap speed",
+        "87": "last lap time",
+        "88": "30 s vertical speed",
+        "91": "maximum speed",
+        "92": "bearing",
+        "93": "arrival time",
+        "94": "arrival time at next point",
+        "95": "odometer",
+        "96": "battery level",
+        "97": "GPS signal",
+        "98": "watts per kg",
+        "99": "aerobic training effect",
+        "100": "last lap power",
+        "108": "last lap cadence",
+        "146": "10 s power",
+        "147": "lap normalized power",
+        "148": "last lap normalized power",
+        "149": "balance",
+        "150": "average balance",
+        "151": "lap balance",
+        "159": "3 s balance",
+        "160": "10 s balance",
+        "161": "30 s balance",
+        "165": "last lap heart rate",
+        "170": "vertical oscillation",
+        "171": "average vertical oscillation",
+        "172": "lap vertical oscillation",
+        "173": "ground contact time",
+        "174": "average ground contact time",
+        "175": "lap ground contact time",
+        "176": "pedal smoothness",
+        "177": "torque effectiveness",
+        "178": "gears",
+        "179": "front gear",
+        "180": "rear gear",
+        "181": "gear battery",
+        "182": "gear ratio",
+        "187": "last lap % of maximum heart rate",
+        "188": "last lap % of heart rate reserve",
+        "197": "distance remaining",
+        "199": "time in heart rate zone 1",
+        "200": "time in heart rate zone 2",
+        "201": "time in heart rate zone 3",
+        "202": "time in heart rate zone 4",
+        "203": "time in heart rate zone 5",
+        "207": "time in power zone 1",
+        "208": "time in power zone 2",
+        "209": "time in power zone 3",
+        "210": "time in power zone 4",
+        "211": "time in power zone 5",
+        "212": "time in power zone 6",
+        "213": "time in power zone 7",
+        "214": "24-hour maximum temperature",
+        "215": "24-hour minimum temperature",
+        "216": "Connect IQ field",
+        "219": "average ascent",
+        "220": "average descent",
+        "221": "maximum ascent",
+        "222": "maximum descent",
+        "223": "lap ascent",
+        "224": "lap descent",
+        "225": "last lap ascent",
+        "226": "last lap descent",
+        "227": "minimum elevation",
+        "228": "maximum elevation",
+        "229": "GPS elevation",
+        "230": "vertical distance to destination",
+        "231": "ambient pressure",
+        "233": "glide ratio",
+        "234": "glide ratio to destination",
+        "235": "vertical speed to target",
+        "236": "course",
+        "237": "GPS heading",
+        "238": "compass heading",
+        "239": "off course",
+        "240": "location",
+        "241": "destination location",
+        "242": "latitude and longitude",
+        "243": "velocity made good",
+        "245": "active calories",
+        "246": "next fork",
+        "257": "time standing",
+        "258": "lap time standing",
+        "259": "time seated",
+        "260": "lap time seated",
+        "263": "platform center offset",
+        "264": "average platform center offset",
+        "265": "lap platform center offset",
+        "266": "right power phase",
+        "267": "average right power phase",
+        "268": "lap right power phase",
+        "269": "right peak power phase",
+        "270": "average right peak power phase",
+        "271": "lap right peak power phase",
+        "272": "left power phase",
+        "273": "average left power phase",
+        "274": "lap left power phase",
+        "275": "left peak power phase",
+        "276": "average left peak power phase",
+        "277": "lap left peak power phase",
+        "294": "trainer resistance",
+        "295": "target power",
+        "302": "step distance",
+        "303": "step time",
+        "304": "step speed",
+        "305": "step pace",
+        "307": "ground contact time balance",
+        "308": "average ground contact time balance",
+        "309": "lap ground contact time balance",
+        "310": "vertical ratio",
+        "311": "average vertical ratio",
+        "312": "lap vertical ratio",
+        "313": "stride length",
+        "314": "average stride length",
+        "315": "lap stride length",
+        "316": "lights connected",
+        "317": "light battery",
+        "318": "light beam angle",
+        "319": "light mode",
+        "320": "performance condition",
+        "343": "heart rate graph",
+        "344": "speed graph",
+        "345": "cadence graph",
+        "346": "power graph",
+        "347": "heart rate bars",
+        "348": "speed bars",
+        "349": "cadence bars",
+        "350": "power bars",
+        "351": "heart rate, average and maximum",
+        "352": "speed, average and maximum",
+        "353": "cadence, average and maximum",
+        "354": "power, average and maximum",
+        "358": "elevation, ascent and descent",
+        "368": "elevation graph",
+        "371": "speed over ground",
+        "395": "battery hours",
+        "408": "electronic shifting battery",
+        "409": "gear combination",
+        "411": "shift mode",
+        "418": "time in power zone 8",
+        "419": "time in power zone 9",
+        "423": "muscle oxygen saturation",
+        "424": "total hemoglobin",
+        "433": "anaerobic training effect",
+        "437": "average watts per kg",
+        "438": "lap watts per kg",
+        "439": "3 s watts per kg",
+        "440": "10 s watts per kg",
+        "441": "30 s watts per kg",
+        "442": "lap vertical speed",
+        "443": "average vertical speed",
+        "444": "ascent remaining",
+        "445": "ascent to next course point",
+        "452": "respiration rate",
+        "455": "total time",
+        "462": "estimated total distance",
+        "478": "training load",
+        "486": "grit",
+        "487": "lap grit",
+        "488": "flow",
+        "489": "lap flow",
+        "491": "assist mode",
+        "492": "shifting advice",
+        "493": "e-bike battery",
+        "494": "travel range",
+        "495": "60 s grit",
+        "497": "60 s flow",
+        "511": "workout comparison",
+        "512": "cadence gauge",
+        "520": "primary target",
+        "521": "target",
+        "522": "duration",
+        "523": "step time",
+        "524": "vertical oscillation gauge",
+        "525": "vertical ratio gauge",
+        "526": "ground contact time gauge",
+        "527": "ground contact time balance gauge",
+        "528": "power gauge",
+        "529": "compass gauge",
+        "530": "training effect gauge",
+        "531": "ascent and descent gauge",
+        "532": "overall ahead or behind",
+        "578": "secondary target",
+        "579": "smart travel range",
+        "580": "potential stamina",
+        "581": "stamina",
+        "582": "estimated distance remaining",
+        "583": "estimated time remaining",
+        "585": "distance gauge",
+        "586": "elevation chart",
+        "587": "barometer chart",
+        "588": "heart rate chart",
+        "589": "pace chart",
+        "590": "speed chart",
+        "591": "power chart",
+        "595": "distance to point",
+        "596": "time to point",
+        "597": "time gauge",
+        "610": "heart rate zone ratio",
+        "616": "time of day with seconds",
+        "654": "segment time",
+        "656": "grade-adjusted pace",
+        "725": "map",
+        "786": "descent speed",
+        "787": "30 s descent speed",
+        "788": "lap descent speed",
+        "847": "average force",
+        "848": "lap force",
+        "849": "maximum force",
+        "850": "maximum lap force",
+        "851": "3 s force",
+        "852": "10 s force",
+        "853": "30 s force",
+        "854": "last lap force",
+        "856": "normalized force",
+        "857": "lap normalized force",
+        "858": "last lap normalized force",
+        "860": "force"
+      },
+      "confidence": "inferred"
+    },
+    "14.8": {
+      "name": "layout",
+      "confidence": "inferred"
+    },
+    "14.9": {
+      "name": "position",
+      "note": "Place in the order of the screens.",
+      "confidence": "inferred"
+    },
+    "14.10": {
+      "name": "kind",
+      "note": "Numbers without a name are pages whose fields the user picks.",
+      "values": {
+        "21": "clock",
+        "22": "heart rate gauge",
+        "25": "map",
+        "26": "virtual partner",
+        "27": "running dynamics",
+        "30": "music",
+        "32": "lap banner",
+        "35": "compass",
+        "38": "workout",
+        "44": "elevation",
+        "56": "segment",
+        "57": "GroupTrack list",
+        "58": "e-bike",
+        "63": "cycling dynamics",
+        "74": "lap summary",
+        "95": "Shimano STEPS",
+        "104": "ClimbPro",
+        "109": "track laps",
+        "122": "track summary",
+        "125": "power guide",
+        "127": "stamina",
+        "162": "GroupRide",
+        "223": "radar"
+      },
+      "confidence": "inferred"
+    },
+    "14.12": {
+      "name": "hidden",
+      "values": {
+        "0": "no",
+        "1": "yes"
+      },
+      "confidence": "inferred"
+    },
+    "147.2": {
+      "name": "name",
+      "confidence": "inferred"
+    },
+    "147.3": {
+      "name": "status",
+      "confidence": "inferred"
+    },
+    "147.50": {
+      "name": "bluetoothAddress",
+      "confidence": "inferred"
+    },
+    "147.51": {
+      "name": "connection",
+      "values": {
+        "0": "ANT+",
+        "1": "Bluetooth Low Energy",
+        "2": "Bluetooth"
+      },
+      "confidence": "inferred"
+    },
+    "147.52": {
+      "name": "type",
+      "values": {
+        "22": "headphones"
+      },
+      "confidence": "inferred"
+    },
+    "188.1": {
+      "name": "measuringInterval",
+      "note": "Seconds.",
+      "confidence": "inferred"
+    },
+    "188.2": {
+      "name": "broadcast",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "188.3": {
+      "name": "broadcastDuringActivity",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "222.0": {
+      "name": "time",
+      "note": "Minutes after midnight.",
+      "confidence": "inferred"
+    },
+    "222.1": {
+      "name": "repeat",
+      "note": "Sum of the days: 1 = Monday, 2 = Tuesday, 4 = Wednesday, 8 = Thursday, 16 = Friday, 32 = Saturday, 64 = Sunday; 128 = once.",
+      "values": {
+        "128": "once",
+        "127": "every day",
+        "31": "Monday to Friday",
+        "96": "Saturday and Sunday"
+      },
+      "confidence": "inferred"
+    },
+    "222.2": {
+      "name": "enabled",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "222.3": {
+      "name": "sound",
+      "values": {
+        "0": "off",
+        "1": "tone",
+        "2": "vibration",
+        "3": "tone and vibration"
+      },
+      "confidence": "inferred"
+    },
+    "222.4": {
+      "name": "backlight",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "222.5": {
+      "name": "created",
+      "note": "FIT timestamp, which also identifies the alarm.",
+      "confidence": "inferred"
+    },
+    "222.7": {
+      "name": "snooze",
+      "confidence": "inferred"
+    },
+    "222.8": {
+      "name": "label",
+      "values": {
+        "0": "none",
+        "1": "wake up",
+        "2": "workout",
+        "3": "reminder",
+        "4": "appointment",
+        "5": "training",
+        "6": "class",
+        "7": "meditate",
+        "8": "bedtime"
+      },
+      "confidence": "inferred"
+    },
+    "242.0": {
+      "name": "source",
+      "values": {
+        "0": "watch",
+        "1": "phone",
+        "2": "Connect IQ app",
+        "3": "Spotify"
+      },
+      "confidence": "inferred"
+    },
+    "266.1": {
+      "name": "lapAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.2": {
+      "name": "paceAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.3": {
+      "name": "heartRateAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.5": {
+      "name": "paceAlertFrequency",
+      "values": {
+        "0": "every lap",
+        "1": "by time"
+      },
+      "confidence": "inferred"
+    },
+    "266.8": {
+      "name": "heartRateAlertFrequency",
+      "values": {
+        "0": "every lap",
+        "1": "by time"
+      },
+      "confidence": "inferred"
+    },
+    "266.10": {
+      "name": "dialect",
+      "values": {
+        "0": "English (US)",
+        "1": "English (UK)",
+        "2": "English (Australia)"
+      },
+      "confidence": "inferred"
+    },
+    "266.11": {
+      "name": "timerAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.12": {
+      "name": "activityAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.13": {
+      "name": "powerAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "266.15": {
+      "name": "powerAlertFrequency",
+      "values": {
+        "0": "every lap",
+        "1": "by time"
+      },
+      "confidence": "inferred"
+    },
+    "266.18": {
+      "name": "workoutAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "296.0": {
+      "name": "sport",
+      "confidence": "guess"
+    },
+    "296.1": {
+      "name": "subSport",
+      "confidence": "guess"
+    },
+    "296.2": {
+      "name": "minutes",
+      "note": "Probably how long the activity lasts before the watch starts recording it.",
+      "confidence": "guess"
+    },
+    "373.0": {
+      "name": "enabled",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "373.1": {
+      "name": "items",
+      "note": "Probably the items of the report in order.",
+      "confidence": "guess"
+    },
+    "379.0": {
+      "name": "bedtime",
+      "note": "Seconds after midnight.",
+      "confidence": "inferred"
+    },
+    "379.1": {
+      "name": "wakeTime",
+      "note": "Seconds after midnight.",
+      "confidence": "inferred"
+    },
+    "415.12": {
+      "name": "napAlerts",
+      "confidence": "inferred"
+    },
+    "415.13": {
+      "name": "findMyPhoneAlerts",
+      "values": {
+        "0": "off",
+        "1": "on"
+      },
+      "confidence": "inferred"
+    },
+    "423.0": {
+      "name": "zone",
+      "confidence": "inferred"
+    },
+    "423.1": {
+      "name": "region",
+      "confidence": "inferred"
+    },
+    "423.2": {
+      "name": "name",
+      "confidence": "inferred"
+    },
+    "423.3": {
+      "name": "abbreviation",
+      "confidence": "inferred"
+    },
+    "423.4": {
+      "name": "favourite",
+      "confidence": "inferred"
     }
   },
   "connectManaged": [

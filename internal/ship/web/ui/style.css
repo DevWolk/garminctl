@@ -215,6 +215,11 @@ th.sortable.desc::after { content: " ▼"; font-size: 9px; }
 .group-head h2 { font-size: 16px; }
 .group-head .count { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .rows { display: flex; flex-direction: column; }
+.screens { margin-bottom: 14px; }
+.screens > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.screens h3 { font-size: 14px; margin: 14px 0 4px; }
+.screens ol { margin: 0; padding-left: 30px; }
+.screens li.off { color: var(--muted); }
 .row { display: grid; grid-template-columns: minmax(220px, 1.2fr) minmax(220px, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
 .row .label { font-weight: 600; }

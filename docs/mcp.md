@@ -113,6 +113,7 @@ the store tools.
 | `watch_delete_file` | Delete one file. Without `confirm` it only names the file. There is no undo. | Yes | |
 | `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
+| `watch_data_screens` | The data screens of each activity: fields, order and whether a page is on. | | |
 | `watch_settings_schema` | List the documented settings fields, units and options. | | |
 | `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
 | `watch_settings_verify` | After the watch was unplugged and connected again, check that it took the queued changes. | | |

@@ -143,7 +143,8 @@ garminctl backup ./watch-backup
 ## Settings and apps
 
 ```text
-settings [-all] [-find TEXT]    Show watch settings; -all includes undocumented fields.
+settings [-all] [-find TEXT]    Show watch settings; -all adds fields without a name or a value.
+settings screens                List the data screens of each activity.
 settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only shows them.
 settings verify                 Check that the watch took the queued changes.
 settings snapshot               Save the watch's settings files on the computer.
@@ -182,14 +183,27 @@ The output shows each change with the watch's current value and marks values
 the watch already has. `-dry-run` shows the same list without writing
 anything.
 
-`-find TEXT` shows only the rows whose message, field, value, units, note or
-option names contain the text, ignoring case, and searches undocumented
-fields too.
+`-find TEXT` shows only the rows whose message, field, value, its meaning,
+units, note or option names contain the text, ignoring case, and searches all
+fields.
 
 After you unplug the watch and connect it again, `settings verify` reports for
 each recorded change whether the watch took it. A change is `pending` while its
 file is still in `GARMIN/NewFiles`, `not applied` when the watch has another
 value, and `replaced` when a later change set the same field.
+
+Garmin does not document every setting. garminctl names those whose meaning is
+known from other projects or from a watch, and prints what the number means in
+brackets, or for a list only the meanings; `guess` marks a name that is not
+confirmed. `settings set` takes the number of such a field, not its name.
+`settings verify` then shows whether the watch took the change.
+
+### Data screens
+
+`settings screens` lists the activity profiles in `GARMIN/Sports` with the pages
+each activity shows, in the order of the watch, their fields and whether the
+page is on. The screens are read only; change them on the watch or in Garmin
+Connect.
 
 ### Settings snapshots
 

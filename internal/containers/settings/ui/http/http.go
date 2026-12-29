@@ -22,6 +22,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", h.read)
 	mux.HandleFunc("POST /api/settings/apply", httpx.Admit(h.Manager.Gate(), h.apply))
 	mux.HandleFunc("GET /api/schema", h.schema)
+	mux.HandleFunc("GET /api/settings/screens", h.screens)
 	mux.HandleFunc("GET /api/settings/snapshots", h.snapshots)
 	mux.HandleFunc("POST /api/settings/snapshots", httpx.Admit(h.Manager.Gate(), h.snapshot))
 	mux.HandleFunc("GET /api/settings/diff", h.diff)
@@ -36,6 +37,17 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 		}
 
 		return map[string]any{"rows": rows}, nil
+	})
+}
+
+func (h *Handler) screens(w http.ResponseWriter, r *http.Request) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		profiles, err := h.Actions.Screens.Run(ctx, lease.Session())
+		if err != nil {
+			return nil, err
+		}
+
+		return map[string]any{"profiles": profiles}, nil
 	})
 }
 

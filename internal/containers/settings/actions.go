@@ -17,10 +17,11 @@ import (
 
 // Actions are the operations of the settings feature, ready to call.
 type Actions struct {
-	Read   ReadAction
-	Schema SchemaAction
-	Apply  ApplyAction
-	Verify VerifyAction
+	Read    ReadAction
+	Screens ScreensAction
+	Schema  SchemaAction
+	Apply   ApplyAction
+	Verify  VerifyAction
 
 	Snapshot      SnapshotAction
 	ListSnapshots ListSnapshotsAction
@@ -31,10 +32,11 @@ type Actions struct {
 // and the applied plans Verify checks.
 func New(profile *fit.Profile, store *SnapshotStore) Actions {
 	return Actions{
-		Read:   ReadAction{profile},
-		Schema: SchemaAction{profile},
-		Apply:  ApplyAction{profile: profile, plans: store},
-		Verify: VerifyAction{profile: profile, store: store},
+		Read:    ReadAction{profile},
+		Screens: ScreensAction{profile},
+		Schema:  SchemaAction{profile},
+		Apply:   ApplyAction{profile: profile, plans: store},
+		Verify:  VerifyAction{profile: profile, store: store},
 
 		Snapshot:      SnapshotAction{store},
 		ListSnapshots: ListSnapshotsAction{store},

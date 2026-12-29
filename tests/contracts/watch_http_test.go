@@ -29,7 +29,7 @@ func TestWatchHTTPContracts(t *testing.T) { //nolint:paralleltest // the real en
 		status                   int
 		hash                     string
 	}{
-		{name: "files", method: http.MethodGet, path: "/api/files?path=GARMIN", status: http.StatusOK, hash: "2f28549f93e9d3bca528d84ab47104764b581bc75990388be610db1b7a2748b2"},
+		{name: "files", method: http.MethodGet, path: "/api/files?path=GARMIN", status: http.StatusOK, hash: "440c0f91c5d65d552bb1b91d0bc9bceff9f14fd121e707225d52f9493fc0aaff"},
 		{name: "decode", method: http.MethodGet, path: "/api/decode?path=GARMIN/Settings/Settings.fit", status: http.StatusOK, hash: "b3df8934c98c791f9c87cb4212d1c17826eb0ec8b9f4795e711395ee853ea90c"},
 		{name: "connect", method: http.MethodPost, path: "/api/connect", status: http.StatusOK, hash: "d447e0e6888eed5d5810ad3bcccaa499dc0616fbff4cf4ee592f2f6676750f05"},
 		{name: "status idle", method: http.MethodGet, path: "/api/status", status: http.StatusOK, hash: "96be9bd16c393690286bf3382b7f5f22aacdfa584078ce6f812abdb43b520ebd"},
