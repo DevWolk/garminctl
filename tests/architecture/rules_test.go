@@ -235,7 +235,7 @@ func TestArchitectureActionRules(t *testing.T) {
 		forbidden  bool
 	}{
 		{name: "ready actions", code: `type task struct{}; type XAction struct{ t task }; func (XAction) Run() {}; func (XAction) Preview() {}; func (XAction) help() {}; type Actions struct{ X XAction }`},
-		{name: "no ready actions", code: `type XAction struct{ T int }; func (XAction) Start() {}`},
+		{name: "no ready actions", code: `type XAction struct{ T int }; func (XAction) Run() {}`, forbidden: true},
 		{name: "second use case", code: `type XAction struct{}; func (*XAction) Run() {}; func (*XAction) Remove() {}; type Actions struct{ X *XAction }`, forbidden: true},
 		{name: "visible dependency", code: `type XAction struct{ Store int }; func (XAction) Run() {}; type Actions struct{ X XAction }`, forbidden: true},
 		{name: "no Run", code: `type XAction struct{}; func (XAction) Preview() {}; type Actions struct{ X XAction }`, forbidden: true},

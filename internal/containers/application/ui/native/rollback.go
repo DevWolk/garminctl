@@ -9,19 +9,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/application"
 )
 
-// RollbackPreparation owns verified packages, data review and maintenance.
-type RollbackPreparation interface {
-	View() application.RollbackView
-	Run(context.Context, application.RollbackConsent) (*application.RollbackResult, error)
-	Close() error
-}
-
-// RollbackPreparer borrows the same owned backend as ordinary installation.
-type RollbackPreparer interface {
-	RetainedRollbacks(context.Context, bool) ([]application.RollbackOption, error)
-	PrepareRollback(context.Context, application.RollbackRequest) (RollbackPreparation, error)
-}
-
 // CloseHolder postpones native window closure while confirmed work must finish.
 // A postponed close may run from release, so release follows the Scope lease.
 type CloseHolder interface {
@@ -45,13 +32,8 @@ type SavedRollback struct {
 
 // SavedRollbacks reads local display metadata only.
 func (s *Service) SavedRollbacks(prerelease bool) ([]SavedRollback, error) {
-	result, err := invokeRead(s, func(ctx context.Context, r Reader) (*[]SavedRollback, error) {
-		source, ok := r.(RollbackPreparer)
-		if !ok {
-			return nil, errors.New("saved rollback packages are unavailable")
-		}
-
-		rows, err := source.RetainedRollbacks(ctx, prerelease)
+	result, err := invokeRead(s, func(ctx context.Context, a *application.Actions) (*[]SavedRollback, error) {
+		rows, err := a.ListRollbacks.Run(ctx, prerelease)
 		if err != nil {
 			return nil, err
 		}
@@ -72,13 +54,12 @@ func (s *Service) SavedRollbacks(prerelease bool) ([]SavedRollback, error) {
 
 // StartRollback prepares a review; it never restores or installs without confirmation.
 func (s *Service) StartRollback(request application.RollbackRequest) (*InstallationState, error) {
-	ctx, release, reader, host, err := s.ownedInstallationSource()
+	ctx, release, actions, host, err := s.ownedInstallationSource()
 	if err != nil {
 		return nil, err
 	}
 
-	source, ok := reader.(RollbackPreparer)
-	if _, holds := s.scope.(CloseHolder); !ok || !holds {
+	if _, holds := s.scope.(CloseHolder); !holds {
 		release()
 		return nil, errors.New("application rollback is unavailable")
 	}
@@ -96,7 +77,7 @@ func (s *Service) StartRollback(request application.RollbackRequest) (*Installat
 	op := &installationOperation{state: InstallationState{ID: s.nextInstall, Tag: request.Package.Tag, Kind: "rollback", Phase: "verifying", Active: true, CanCancel: true}, cancel: cancel, confirmation: make(chan application.RollbackConsent, 1)}
 
 	s.installation = op
-	go s.runRollback(ctx, sync.OnceFunc(release), source, host, op, request)
+	go s.runRollback(ctx, sync.OnceFunc(release), actions, host, op, request)
 
 	return cloneInstallationState(op.state), nil
 }
@@ -143,7 +124,7 @@ func (s *Service) ConfirmRollback(id uint64, consent application.RollbackConsent
 	return result, nil
 }
 
-func (s *Service) runRollback(ctx context.Context, release func(), source RollbackPreparer, host UpdateHost, op *installationOperation, request application.RollbackRequest) {
+func (s *Service) runRollback(ctx context.Context, release func(), actions *application.Actions, host UpdateHost, op *installationOperation, request application.RollbackRequest) {
 	var unhold func()
 
 	// A postponed window close may quit and join this operation, so the hold
@@ -165,7 +146,7 @@ func (s *Service) runRollback(ctx context.Context, release func(), source Rollba
 	detach := context.AfterFunc(ctx, cancel)
 	defer detach()
 
-	prepared, consent, err := s.reviewRollback(ctx, work, source, op, request)
+	prepared, consent, err := s.reviewRollback(ctx, work, actions, op, request)
 	if err == nil {
 		unhold, err = s.detachConfirmed(ctx, detach)
 	}
@@ -179,7 +160,7 @@ func (s *Service) runRollback(ctx context.Context, release func(), source Rollba
 		ctx, stop = context.WithTimeout(work, rollbackTimeout)
 		defer stop()
 
-		result, err = prepared.Run(ctx, consent)
+		result, err = actions.Rollback.Run(ctx, prepared, consent)
 	}
 
 	if prepared != nil {
@@ -227,22 +208,15 @@ func (s *Service) detachConfirmed(ctx context.Context, detach func() bool) (func
 	return unhold, nil
 }
 
-func (s *Service) reviewRollback(ctx, work context.Context, source RollbackPreparer, op *installationOperation, request application.RollbackRequest) (RollbackPreparation, application.RollbackConsent, error) {
+func (s *Service) reviewRollback(ctx, work context.Context, actions *application.Actions, op *installationOperation, request application.RollbackRequest) (*application.PreparedRollback, application.RollbackConsent, error) {
 	var none application.RollbackConsent
 
-	prepared, err := source.PrepareRollback(work, request)
+	prepared, err := actions.PrepareRollback.Run(work, request)
 	if err != nil {
-		return prepared, none, err
-	}
-
-	if prepared == nil {
-		return nil, none, errors.New("rollback returned no owned preparation")
+		return nil, none, err
 	}
 
 	review := prepared.View().Data
-	if review.ReviewID == "" {
-		return prepared, none, errors.New("rollback returned no exact data review")
-	}
 
 	if err := ctx.Err(); err != nil {
 		return prepared, none, err

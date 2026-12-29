@@ -2,14 +2,9 @@ package native
 
 import (
 	"context"
-	"errors"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 )
-
-type retainedUpdates interface {
-	RetainedUpdates(context.Context, bool) ([]application.PackageRecord, error)
-}
 
 // SavedPackage is display metadata, not proof of authenticated retained bytes.
 type SavedPackage struct {
@@ -20,13 +15,8 @@ type SavedPackage struct {
 
 // SavedPackages uses local metadata only, so a retained update can be chosen offline.
 func (s *Service) SavedPackages(prerelease bool) ([]SavedPackage, error) {
-	result, err := invokeRead(s, func(ctx context.Context, r Reader) (*[]SavedPackage, error) {
-		source, ok := r.(retainedUpdates)
-		if !ok {
-			return nil, errors.New("saved application packages are unavailable")
-		}
-
-		rows, err := source.RetainedUpdates(ctx, prerelease)
+	result, err := invokeRead(s, func(ctx context.Context, a *application.Actions) (*[]SavedPackage, error) {
+		rows, err := a.ListUpdates.Run(ctx, prerelease)
 		if err != nil {
 			return nil, err
 		}

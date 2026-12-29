@@ -20,7 +20,7 @@ const (
 )
 
 type recoverySnapshotFixture struct {
-	action          *application.RecoverySnapshotsAction
+	action          *application.SnapshotRecoveryTask
 	snapshot        *application.DataSnapshot
 	root            *os.Root
 	current, update application.PackageRecord
@@ -68,10 +68,7 @@ func newRecoverySnapshotFixture(t *testing.T) recoverySnapshotFixture {
 		t.Fatal(err)
 	}
 
-	action, err := NewApplicationRecoverySnapshots()
-	if err != nil {
-		t.Fatal(err)
-	}
+	action := application.NewSnapshotRecoveryTask(newApplicationRecoverySnapshots())
 
 	return recoverySnapshotFixture{action: action, snapshot: snapshot, root: root, current: current, update: update}
 }

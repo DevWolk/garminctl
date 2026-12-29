@@ -18,21 +18,16 @@ type Scope interface {
 	Backend() (string, bool, error)
 }
 
-// Reader is assembled by app with compiled version and trusted metadata sources.
-type Reader interface {
-	Info(context.Context) (*application.InventoryResult, error)
-	History(context.Context, bool, bool) (*application.ReleaseHistoryResult, error)
-}
-
-// Factory constructs a reader without IO from local backend observations.
-type Factory func(string, bool) (Reader, error)
+// Factory builds the feature's actions without IO once the window knows its
+// backend: the address, and whether the window owns it.
+type Factory func(address string, owned bool) (application.Actions, error)
 
 // Service exposes application metadata and window-owned package preparation.
 type Service struct {
 	scope        Scope
 	factory      Factory
 	mu           sync.Mutex
-	reader       Reader
+	actions      *application.Actions
 	operationMu  sync.Mutex
 	operation    *downloadOperation
 	nextDownload uint64
@@ -47,24 +42,26 @@ func NewService(scope Scope, factory Factory) *Service {
 
 // Info reads independent desktop, CLI and backend observations.
 func (s *Service) Info() (*application.InventoryResult, error) {
-	return invokeRead(s, func(ctx context.Context, r Reader) (*application.InventoryResult, error) { return r.Info(ctx) })
+	return invokeRead(s, func(ctx context.Context, a *application.Actions) (*application.InventoryResult, error) {
+		return a.ReadInventory.Run(ctx)
+	})
 }
 
 // History reads saved releases with current channel policy, without network IO.
 func (s *Service) History(includePrerelease bool) (*application.ReleaseHistoryResult, error) {
-	return invokeRead(s, func(ctx context.Context, r Reader) (*application.ReleaseHistoryResult, error) {
-		return r.History(ctx, includePrerelease, false)
+	return invokeRead(s, func(ctx context.Context, a *application.Actions) (*application.ReleaseHistoryResult, error) {
+		return a.ReadReleaseHistory.Run(ctx, includePrerelease)
 	})
 }
 
 // Check explicitly refreshes releases, with visible cached fallback on failure.
 func (s *Service) Check(includePrerelease bool) (*application.ReleaseHistoryResult, error) {
-	return invokeRead(s, func(ctx context.Context, r Reader) (*application.ReleaseHistoryResult, error) {
-		return r.History(ctx, includePrerelease, true)
+	return invokeRead(s, func(ctx context.Context, a *application.Actions) (*application.ReleaseHistoryResult, error) {
+		return a.CheckReleaseHistory.Run(ctx, includePrerelease)
 	})
 }
 
-func invokeRead[T any](s *Service, read func(context.Context, Reader) (*T, error)) (*T, error) {
+func invokeRead[T any](s *Service, read func(context.Context, *application.Actions) (*T, error)) (*T, error) {
 	if s.scope == nil {
 		return nil, errors.New("native window is not configured")
 	}
@@ -82,12 +79,12 @@ func invokeRead[T any](s *Service, read func(context.Context, Reader) (*T, error
 		return nil, err
 	}
 
-	reader, err := s.source()
+	actions, err := s.source()
 	if err != nil {
 		return nil, err
 	}
 
-	result, err := read(ctx, reader)
+	result, err := read(ctx, actions)
 	if canceled := ctx.Err(); canceled != nil {
 		return nil, canceled
 	}
@@ -95,12 +92,13 @@ func invokeRead[T any](s *Service, read func(context.Context, Reader) (*T, error
 	return result, err
 }
 
-func (s *Service) source() (Reader, error) {
+// source builds the actions once: the backend of a window does not change.
+func (s *Service) source() (*application.Actions, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.reader != nil {
-		return s.reader, nil
+	if s.actions != nil {
+		return s.actions, nil
 	}
 
 	if s.factory == nil {
@@ -112,16 +110,12 @@ func (s *Service) source() (Reader, error) {
 		return nil, err
 	}
 
-	reader, err := s.factory(address, owned)
+	actions, err := s.factory(address, owned)
 	if err != nil {
 		return nil, err
 	}
 
-	if reader == nil {
-		return nil, errors.New("application reader is unavailable")
-	}
+	s.actions = &actions
 
-	s.reader = reader
-
-	return reader, nil
+	return s.actions, nil
 }

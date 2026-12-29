@@ -15,13 +15,6 @@ type Release struct {
 	Draft       bool      `json:"draft"`
 }
 
-// CheckRequest compares a full semantic current version against one channel.
-// IncludePrerelease is false by default. A leading v is optional in versions.
-type CheckRequest struct {
-	CurrentVersion    string `json:"currentVersion"`
-	IncludePrerelease bool   `json:"includePrerelease"`
-}
-
 // CheckResult contains the channel's history and its newest newer candidate.
 // Available is nil for an empty history or when no release is newer; it is not
 // permission to install. History is ordered by semantic version, descending.

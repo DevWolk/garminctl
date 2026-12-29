@@ -11,9 +11,9 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -83,19 +83,24 @@ func WatchSource(root, deviceID string) string {
 	}
 }
 
-// NewContainer builds the features of one process over its runtime, with the
-// saved account and what the entry point adds to host.
-func NewContainer(runtime *process.Runtime, output clix.Output, decodeFirst health.DecodeFirst) do.Injector {
-	return container.New(runtime, container.Host{
+// host is what every process shares: the saved account and its copies.
+func host() container.Host {
+	return container.Host{
 		Account:      func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
 		ForgetCopies: ForgetApplicationSessionCopies,
-		DecodeFirst:  decodeFirst,
-		Output:       output,
-	})
+	}
 }
 
-func newServerContainer(runtime *process.Runtime) do.Injector {
-	return NewContainer(runtime, clix.Output{}, false)
+func newServerContainer(runtime *process.Runtime) do.Injector { return container.New(runtime, host()) }
+
+// NewCommandContainer builds the features of one command line, which ends with
+// its answer. version and updateKey name the build for the application commands.
+func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, updateKey string) do.Injector {
+	host := host()
+	host.Output, host.DecodeFirst = output, true
+	host.Application = func() application.Ports { return ApplicationRecoveryPorts(version, updateKey) }
+
+	return container.New(runtime, host)
 }
 
 func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {

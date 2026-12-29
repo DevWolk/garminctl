@@ -79,7 +79,7 @@ func applicationInstallerFixture(t *testing.T) (*preflightNativeFixture, *applic
 
 	f.local.target.CLIPath = target
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func applicationInstallerFixture(t *testing.T) (*preflightNativeFixture, *applic
 		}
 	})
 
-	if _, err := f.reader.BackupData(t.Context(), prepared); err != nil {
+	if _, err := f.backup(t.Context(), prepared); err != nil {
 		t.Fatal(err)
 	}
 

@@ -16,7 +16,7 @@ func TestApplicationStatusPrintsTheInstallerRecordWithoutWatchOrKey(t *testing.T
 	t.Setenv("LOCALAPPDATA", cache)
 
 	var out, diagnostics bytes.Buffer
-	if err := Run("v1.2.0", []string{"-root", "/missing-watch", applicationCommandName, "status"}, &out, &diagnostics); err != nil {
+	if err := Run("v1.2.0", []string{"-root", "/missing-watch", applicationCommand, "status"}, &out, &diagnostics); err != nil {
 		t.Fatalf("status without a record: %v %s", err, &diagnostics)
 	}
 
@@ -36,7 +36,7 @@ func TestApplicationStatusPrintsTheInstallerRecordWithoutWatchOrKey(t *testing.T
 
 	out.Reset()
 
-	if err := Run("v1.2.0", []string{applicationCommandName, "status"}, &out, &diagnostics); err != nil {
+	if err := Run("v1.2.0", []string{applicationCommand, "status"}, &out, &diagnostics); err != nil {
 		t.Fatalf("status with a record: %v %s", err, &diagnostics)
 	}
 

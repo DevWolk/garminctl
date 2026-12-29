@@ -11,17 +11,6 @@ import (
 	applicationnative "github.com/DevWolk/garminctl/internal/containers/application/ui/native"
 )
 
-type downloadReader struct {
-	readerFixture
-	disabled string
-	run      func(context.Context, application.DownloadRequest, func(application.DownloadProgress)) (*application.DownloadResult, error)
-}
-
-func (r *downloadReader) DownloadDisabledReason() string { return r.disabled }
-func (r *downloadReader) Download(ctx context.Context, request application.DownloadRequest, progress func(application.DownloadProgress)) (*application.DownloadResult, error) {
-	return r.run(ctx, request, progress)
-}
-
 func waitDownload(t *testing.T, s *applicationnative.Service) *applicationnative.DownloadState {
 	t.Helper()
 
@@ -49,9 +38,9 @@ func waitDownload(t *testing.T, s *applicationnative.Service) *applicationnative
 	}
 }
 
-func nativeDownload(t *testing.T, reader *downloadReader) *applicationnative.Service {
+func nativeDownload(t *testing.T, c *computer) *applicationnative.Service {
 	t.Helper()
-	return applicationnative.NewService(&windowFixture{current: t.Context}, func(string, bool) (applicationnative.Reader, error) { return reader, nil })
+	return applicationnative.NewService(&windowFixture{current: t.Context}, c.factory)
 }
 
 func TestNativeDownloadCancellationWaitsForCleanupAndRejectsSecondStart(t *testing.T) {
@@ -61,8 +50,8 @@ func TestNativeDownloadCancellationWaitsForCleanupAndRejectsSecondStart(t *testi
 	releaseCleanup := sync.OnceFunc(func() { close(cleanup) })
 	t.Cleanup(releaseCleanup)
 
-	reader := &downloadReader{run: func(ctx context.Context, request application.DownloadRequest, p func(application.DownloadProgress)) (*application.DownloadResult, error) {
-		if request.Tag != "v1.2.0" || request.IncludePrerelease {
+	c := &computer{download: func(ctx context.Context, release application.Release, target application.DownloadTarget, p func(application.DownloadProgress)) (*application.DownloadResult, error) {
+		if release.Tag != selectedTestTag || target.IncludePrerelease {
 			t.Error("selection changed")
 		}
 
@@ -73,9 +62,9 @@ func TestNativeDownloadCancellationWaitsForCleanupAndRejectsSecondStart(t *testi
 
 		return nil, ctx.Err()
 	}}
-	service := nativeDownload(t, reader)
+	service := nativeDownload(t, c)
 
-	initial, err := service.StartDownload("v1.2.0", false)
+	initial, err := service.StartDownload(selectedTestTag, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +75,7 @@ func TestNativeDownloadCancellationWaitsForCleanupAndRejectsSecondStart(t *testi
 		t.Fatal("worker did not enter")
 	}
 
-	if _, err := service.StartDownload("v1.2.0", false); err == nil {
+	if _, err := service.StartDownload(selectedTestTag, false); err == nil {
 		t.Fatal("second download admitted")
 	}
 
@@ -112,13 +101,13 @@ func TestNativeDownloadSnapshotsAndStaleCancelDoNotChangeSuccessor(t *testing.T)
 
 	var callbacks []func(application.DownloadProgress)
 
-	reader := &downloadReader{run: func(_ context.Context, request application.DownloadRequest, p func(application.DownloadProgress)) (*application.DownloadResult, error) {
+	c := &computer{download: func(_ context.Context, release application.Release, _ application.DownloadTarget, p func(application.DownloadProgress)) (*application.DownloadResult, error) {
 		callbacks = append(callbacks, p)
-		return &application.DownloadResult{Tag: request.Tag, CacheID: "cache", Digest: "digest", Bytes: 3}, nil
+		return &application.DownloadResult{Tag: release.Tag, CacheID: "cache", Digest: "digest", Bytes: 3}, nil
 	}}
-	service := nativeDownload(t, reader)
+	service := nativeDownload(t, c)
 
-	first, err := service.StartDownload("v1.2.0", false)
+	first, err := service.StartDownload(selectedTestTag, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,11 +120,11 @@ func TestNativeDownloadSnapshotsAndStaleCancelDoNotChangeSuccessor(t *testing.T)
 	snapshot.Result.Tag = "mutated"
 
 	unchanged, err := service.DownloadStatus()
-	if err != nil || unchanged.Result.Tag != "v1.2.0" {
+	if err != nil || unchanged.Result.Tag != selectedTestTag {
 		t.Fatalf("snapshot alias=%+v %v", unchanged, err)
 	}
 
-	second, err := service.StartDownload("v1.3.0", false)
+	second, err := service.StartDownload(successorTestTag, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,14 +149,14 @@ func TestNativeDownloadSnapshotsAndStaleCancelDoNotChangeSuccessor(t *testing.T)
 
 func TestNativeDownloadDisabledAndWindowCancellation(t *testing.T) {
 	t.Parallel()
-	service := nativeDownload(t, &downloadReader{disabled: "No compiled key"})
+	service := nativeDownload(t, &computer{disabled: "No compiled key"})
 
 	state, err := service.DownloadStatus()
 	if err != nil || state.DisabledReason != "No compiled key" {
 		t.Fatalf("disabled=%+v %v", state, err)
 	}
 
-	if _, err := service.StartDownload("v1.2.0", false); err == nil {
+	if _, err := service.StartDownload(selectedTestTag, false); err == nil {
 		t.Fatal("missing key started a worker")
 	}
 
@@ -176,15 +165,15 @@ func TestNativeDownloadDisabledAndWindowCancellation(t *testing.T) {
 
 	window := &windowFixture{current: func() context.Context { return ctx }}
 	entered := make(chan struct{})
-	reader := &downloadReader{run: func(ctx context.Context, _ application.DownloadRequest, _ func(application.DownloadProgress)) (*application.DownloadResult, error) {
+	c := &computer{download: func(ctx context.Context, _ application.Release, _ application.DownloadTarget, _ func(application.DownloadProgress)) (*application.DownloadResult, error) {
 		close(entered)
 		<-ctx.Done()
 
 		return nil, ctx.Err()
 	}}
 
-	service = applicationnative.NewService(window, func(string, bool) (applicationnative.Reader, error) { return reader, nil })
-	if _, err := service.StartDownload("v1.2.0", false); err != nil {
+	service = applicationnative.NewService(window, c.factory)
+	if _, err := service.StartDownload(selectedTestTag, false); err != nil {
 		t.Fatal(err)
 	}
 

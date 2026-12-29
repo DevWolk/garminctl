@@ -8,6 +8,7 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
@@ -24,7 +25,11 @@ func newTestContainer(t *testing.T) (do.Injector, *process.Runtime) {
 		}
 	})
 
-	return New(runtime, Host{Account: func() *gc.Client { return gc.New(t.TempDir() + "/account.json") }, ForgetCopies: func(context.Context) error { return nil }}), runtime
+	return New(runtime, Host{
+		Account:      func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
+		ForgetCopies: func(context.Context) error { return nil },
+		Application:  func() application.Ports { return application.Ports{} },
+	}), runtime
 }
 
 // A provider that asks for something nobody registered fails only when it is

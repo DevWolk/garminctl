@@ -109,7 +109,7 @@ func TestPreflightOwnsVerifiedPairUntilClose(t *testing.T) {
 	inventory, packages, request := preflightFixture()
 	gate := new(lifecycle.Gate)
 
-	prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+	prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 	if err != nil || prepared == nil {
 		t.Fatalf("preflight=%v %v", prepared, err)
 	}
@@ -177,7 +177,7 @@ func TestPreflightRejectsUnconfirmedInventoryBeforePackageIO(t *testing.T) {
 			test.change(inventory.value)
 
 			gate := new(lifecycle.Gate)
-			if result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request); result != nil || err == nil || packages.listCalls != 0 {
+			if result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request); result != nil || err == nil || packages.listCalls != 0 {
 				t.Fatalf("result=%v error=%v lists=%d", result, err, packages.listCalls)
 			}
 
@@ -230,7 +230,7 @@ func TestPreflightRejectsUnsafeCatalogBeforeOpen(t *testing.T) {
 
 			gate := new(lifecycle.Gate)
 
-			result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+			result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 			if result != nil || err == nil || len(packages.opened) != 0 {
 				t.Fatalf("result=%v error=%v opens=%v", result, err, packages.opened)
 			}
@@ -281,7 +281,7 @@ func TestPreflightFailuresClosePartialPairAndReturnMaintenance(t *testing.T) {
 				packages.openErr = failure
 			}
 
-			result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(ctx, request)
+			result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(ctx, request)
 			if result != nil || err == nil {
 				t.Fatalf("result=%v error=%v", result, err)
 			}
@@ -331,7 +331,7 @@ func TestPreflightBusyAndCancelledRequestsDoNoPackageIO(t *testing.T) {
 				defer release()
 			}
 
-			result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(ctx, request)
+			result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(ctx, request)
 			if result != nil || err == nil || inventory.calls != 0 || packages.listCalls != 0 {
 				t.Fatalf("result=%v error=%v inventory=%d lists=%d", result, err, inventory.calls, packages.listCalls)
 			}
@@ -376,7 +376,7 @@ func TestPreflightCurrentPrereleaseIsAllowedForRecovery(t *testing.T) {
 	packages.rows[0].Prerelease = true
 	gate := new(lifecycle.Gate)
 
-	result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+	result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 	if err != nil || result == nil {
 		t.Fatalf("recovery=%v %v", result, err)
 	}
@@ -413,7 +413,7 @@ func TestPreflightSupportedTargetsAndExplicitPrerelease(t *testing.T) {
 			packages.rows[1].Tag = downloadTestBeta
 			gate := new(lifecycle.Gate)
 
-			result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+			result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 			if err != nil || result == nil {
 				t.Fatalf("target=%v %v", result, err)
 			}
@@ -435,7 +435,7 @@ func TestPreflightCloseErrorsRemainVisibleAndReleaseMaintenance(t *testing.T) {
 	packages.closeErr = failure
 	gate := new(lifecycle.Gate)
 
-	result, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+	result, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 	if err != nil || result == nil {
 		t.Fatalf("preflight=%v %v", result, err)
 	}

@@ -10,20 +10,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 )
 
-// restoreDataAction is an internal capability, never a native/HTTP/MCP method.
-func (b *ApplicationBackend) restoreDataAction(address string, owned bool) (*application.RestoreDataAction, error) {
-	config, directory, ok := applicationDataRoot()
-	if !ok {
-		return nil, errors.New("application data directory is unavailable")
-	}
-
-	reader := hostfile.NewSnapshotReader(directory)
-	snapshots := application.NewRecoverySnapshotsAction(applicationRecoverySnapshots{reader: reader})
-	store := applicationDataRestorations{backend: b, address: address, owned: owned, reader: reader, restorer: hostfile.NewSnapshotRestorer(directory, applicationSnapshotSources(config), applicationSnapshotPath)}
-
-	return application.NewRestoreDataAction(snapshots, store, b.joinedFor(address, owned)), nil
-}
-
+// joinedFor proves that the owned backend at address has stopped and joined.
 func (b *ApplicationBackend) joinedFor(address string, owned bool) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {

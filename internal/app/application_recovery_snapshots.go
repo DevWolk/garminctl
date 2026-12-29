@@ -11,19 +11,19 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 )
 
-// NewApplicationRecoverySnapshots binds only the configured protected backup root.
-// It neither reads the account nor creates a backend, native host or watch owner.
-func NewApplicationRecoverySnapshots() (*application.RecoverySnapshotsAction, error) {
+// newApplicationRecoverySnapshots opens only the protected backup root. It reads
+// neither the account nor the watch.
+func newApplicationRecoverySnapshots() applicationRecoverySnapshots {
 	_, backups, ok := applicationDataRoot()
 	if !ok {
-		return nil, errors.New("application data directory is unavailable")
+		return applicationRecoverySnapshots{}
 	}
 
-	reader := hostfile.NewSnapshotReader(backups)
-
-	return application.NewRecoverySnapshotsAction(applicationRecoverySnapshots{reader: reader}), nil
+	return applicationRecoverySnapshots{reader: hostfile.NewSnapshotReader(backups)}
 }
 
+// applicationRecoverySnapshots has no reader when the computer offers no data
+// directory; every call then says so.
 type applicationRecoverySnapshots struct{ reader *hostfile.SnapshotReader }
 
 func (s applicationRecoverySnapshots) List(ctx context.Context) ([]application.RecoverySnapshot, error) {
@@ -41,10 +41,18 @@ func (s applicationRecoverySnapshots) Unusable(ctx context.Context) ([]applicati
 }
 
 func (s applicationRecoverySnapshots) Remove(ctx context.Context, id string) error {
+	if s.reader == nil {
+		return errApplicationDataDirectory
+	}
+
 	return s.reader.Remove(ctx, id)
 }
 
 func (s applicationRecoverySnapshots) catalog(ctx context.Context) ([]application.RecoverySnapshot, []application.UnusableEntry, error) {
+	if s.reader == nil {
+		return nil, nil, errApplicationDataDirectory
+	}
+
 	rows, unreadable, err := s.reader.Catalog(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -70,6 +78,10 @@ func (s applicationRecoverySnapshots) catalog(ctx context.Context) ([]applicatio
 }
 
 func (s applicationRecoverySnapshots) Verify(ctx context.Context, id string) (*application.RecoverySnapshot, error) {
+	if s.reader == nil {
+		return nil, errApplicationDataDirectory
+	}
+
 	value, err := s.reader.Open(ctx, id)
 	if err != nil {
 		return nil, err

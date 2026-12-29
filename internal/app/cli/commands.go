@@ -5,6 +5,7 @@ import (
 
 	"github.com/samber/do/v2"
 
+	applicationcli "github.com/DevWolk/garminctl/internal/containers/application/ui/cli"
 	appscli "github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
 	connectcli "github.com/DevWolk/garminctl/internal/containers/connect/ui/cli"
 	healthcli "github.com/DevWolk/garminctl/internal/containers/health/ui/cli"
@@ -85,8 +86,11 @@ func (c *cli) jobCommands() map[string]jobCommand {
 
 // withoutWatch returns the command that leaves the watch alone, or nil.
 func (c *cli) withoutWatch(cmd string, args []string) jobCommand {
-	if cmd == devicesCommand {
+	switch cmd {
+	case devicesCommand:
 		return job(c, (*watchcli.Commands).Devices)
+	case applicationCommand:
+		return job(c, (*applicationcli.Command).Run)
 	}
 
 	if len(args) == 0 {

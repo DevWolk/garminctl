@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
@@ -10,32 +9,19 @@ import (
 )
 
 func (c *Command) snapshots(ctx context.Context, args []string) error {
-	if c.Snapshots == nil {
-		return errors.New("application recovery snapshots are not configured")
-	}
-
-	action, err := c.Snapshots()
-	if err != nil {
-		return err
-	}
-
-	if action == nil {
-		return errors.New("snapshot recovery returned no action")
-	}
-
 	if args[0] == snapshotsCommand {
-		return c.listSnapshots(ctx, action)
+		return c.listSnapshots(ctx)
 	}
 
 	if args[0] == removeSnapshotCommand {
-		if err := action.Remove(ctx, args[1]); err != nil {
+		if err := c.Actions.RemoveBackup.Run(ctx, args[1]); err != nil {
 			return err
 		}
 
 		return c.removed("data snapshot", args[1])
 	}
 
-	value, err := action.Verify(ctx, args[1])
+	value, err := c.Actions.VerifyBackup.Run(ctx, args[1])
 	if err != nil {
 		return err
 	}
@@ -92,8 +78,8 @@ func summarizeSnapshot(value application.RecoverySnapshot) snapshotSummary {
 	return result
 }
 
-func (c *Command) listSnapshots(ctx context.Context, action *application.RecoverySnapshotsAction) error {
-	rows, unusable, err := action.Catalog(ctx)
+func (c *Command) listSnapshots(ctx context.Context) error {
+	rows, unusable, err := c.Actions.ListBackups.Run(ctx)
 	if err != nil {
 		return err
 	}

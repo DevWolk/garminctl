@@ -69,7 +69,7 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 	restart := []string{"-root", "fixture-dump"}
 	helper := &composedInstallHelper{backend: f.backend}
 
-	reader, err := f.backend.control.nativeReaderWith(ApplicationReadConfig{
+	ports, err := f.backend.control.nativePortsWith(ApplicationReadConfig{
 		Inventory:     ApplicationInventoryConfig{DesktopVersion: downloadTestBuild, BackendURL: endpoint, BackendOwned: true, LocalSource: f.local},
 		ReleaseClient: client, HistoryDirectory: filepath.Join(t.TempDir(), "history"), RestartArgs: restart,
 	}, f.pipeline.key, helper.prepare)
@@ -77,7 +77,7 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 		t.Fatal(err)
 	}
 
-	result, err := reader.Install(t.Context(), f.request(), application.InstallConsent{Confirmed: true, EditsResolved: true}, nil)
+	result, err := application.New(ports).Install.Run(t.Context(), f.request(), application.InstallConsent{Confirmed: true, EditsResolved: true}, func(string) {})
 	if err != nil || result == nil || result.State != application.HandoffAccepted || helper.prepared != 1 || helper.commits != 1 {
 		t.Fatalf("result=%+v %v prepared=%d commits=%d", result, err, helper.prepared, helper.commits)
 	}

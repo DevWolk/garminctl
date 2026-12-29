@@ -31,12 +31,12 @@ func (f applicationFixturePendingInstaller) Close() error                     { 
 func TestApplicationHandoffJoinsRealOwnedBackendBeforeFakeCommit(t *testing.T) { //nolint:paralleltest // Production backend and cached CLI fixture isolate process account/cache paths.
 	f := applicationPreflightFixture(t)
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	snapshot, err := f.reader.BackupData(t.Context(), prepared)
+	snapshot, err := f.backup(t.Context(), prepared)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestApplicationHandoffJoinsRealOwnedBackendBeforeFakeCommit(t *testing.T) {
 		}
 	}
 
-	result, err := application.NewInstallHandoffAction(f.reader.ApplicationReads, installer, stop).Run(t.Context(), prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
+	result, err := application.NewInstallHandoffTask(f.ports.Inventory, installer, stop).Run(t.Context(), prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
 	assertApplicationHandoffAccepted(t, f, prepared, snapshot, payload, result, err, commits, closes)
 }
 
@@ -116,12 +116,12 @@ func copyApplicationHandoffFixture(t *testing.T, input application.InstallationI
 func TestApplicationHandoffPrepareFailureKeepsOwnedBackendRunning(t *testing.T) { //nolint:paralleltest // Production fixture isolates process account/cache paths.
 	f := applicationPreflightFixture(t)
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := f.reader.BackupData(t.Context(), prepared); err != nil {
+	if _, err := f.backup(t.Context(), prepared); err != nil {
 		t.Fatal(err)
 	}
 
@@ -131,7 +131,7 @@ func TestApplicationHandoffPrepareFailureKeepsOwnedBackendRunning(t *testing.T) 
 	}}
 	stop := func(context.Context) error { t.Fatal("preparation failure attempted backend stop"); return nil }
 
-	result, err := application.NewInstallHandoffAction(f.reader.ApplicationReads, installer, stop).Run(t.Context(), prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
+	result, err := application.NewInstallHandoffTask(f.ports.Inventory, installer, stop).Run(t.Context(), prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
 	if !errors.Is(err, failure) || result == nil || result.State != application.HandoffUncommitted {
 		t.Fatalf("handoff=%+v %v", result, err)
 	}

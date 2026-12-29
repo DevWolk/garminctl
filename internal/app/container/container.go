@@ -7,6 +7,8 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/application"
+	applicationprovider "github.com/DevWolk/garminctl/internal/containers/application/provider"
 	appsprovider "github.com/DevWolk/garminctl/internal/containers/apps/provider"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	connectprovider "github.com/DevWolk/garminctl/internal/containers/connect/provider"
@@ -35,6 +37,9 @@ type Host struct {
 	DecodeFirst health.DecodeFirst
 	// Output takes what the CLI adapters write; a server leaves it empty.
 	Output clix.Output
+	// Application supplies the ports of the application feature. A server leaves
+	// it nil, so nothing it serves can reach an installation.
+	Application func() application.Ports
 }
 
 // New registers every feature over the process owners in runtime. A service is
@@ -43,7 +48,7 @@ type Host struct {
 // The container owns nothing: runtime opens and closes the watch and its jobs,
 // so the injector is never shut down.
 func New(runtime *process.Runtime, host Host) do.Injector {
-	return do.New(
+	injector := do.New(
 		appsprovider.Package,
 		connectprovider.Package,
 		healthprovider.Package,
@@ -62,4 +67,11 @@ func New(runtime *process.Runtime, host Host) do.Injector {
 		do.Eager(host.DecodeFirst),
 		do.Eager(host.Output),
 	)
+
+	if host.Application != nil {
+		applicationprovider.Package(injector)
+		do.Provide(injector, func(do.Injector) (application.Ports, error) { return host.Application(), nil })
+	}
+
+	return injector
 }

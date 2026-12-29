@@ -3,6 +3,8 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -15,9 +17,9 @@ func TestSavedHistoryReadsWithoutRefreshOrPersistenceAndRechecksChannel(t *testi
 	checked := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	store := &historyStore{snapshot: &application.ReleaseSnapshot{CheckedAt: checked, Releases: []application.Release{{Tag: historyStableTag}, {Tag: historyBetaTag}}}}
 
-	action := application.NewReadReleaseHistoryAction(store)
+	action := application.New(application.Ports{Version: version100, History: store}).ReadReleaseHistory
 	for _, prerelease := range []bool{false, true} {
-		result, err := action.Run(t.Context(), application.CheckRequest{CurrentVersion: version100, IncludePrerelease: prerelease})
+		result, err := action.Run(t.Context(), prerelease)
 		if err != nil || result == nil {
 			t.Fatalf("result=%+v error=%v", result, err)
 		}
@@ -39,15 +41,26 @@ func TestSavedHistoryKeepsMissingAndCanceledErrors(t *testing.T) {
 	failure := errors.New("cache missing")
 	store := &historyStore{loadErr: failure}
 
-	action := application.NewReadReleaseHistoryAction(store)
-	if _, err := action.Run(t.Context(), application.CheckRequest{CurrentVersion: version100}); !errors.Is(err, failure) {
+	action := application.New(application.Ports{Version: version100, History: store}).ReadReleaseHistory
+	if _, err := action.Run(t.Context(), false); !errors.Is(err, failure) {
 		t.Fatalf("read error=%v", err)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, err := action.Run(ctx, application.CheckRequest{CurrentVersion: version100}); !errors.Is(err, context.Canceled) || store.loads != 1 {
+	if _, err := action.Run(ctx, false); !errors.Is(err, context.Canceled) || store.loads != 1 {
 		t.Fatalf("cancel error=%v loads=%d", err, store.loads)
+	}
+}
+
+func TestSavedHistoryIsEmptyBeforeTheFirstCheck(t *testing.T) {
+	t.Parallel()
+
+	store := &historyStore{loadErr: fmt.Errorf("open history: %w", os.ErrNotExist)}
+
+	result, err := application.New(application.Ports{Version: version100, History: store}).ReadReleaseHistory.Run(t.Context(), false)
+	if err != nil || result != nil || store.loads != 1 {
+		t.Fatalf("result=%+v error=%v loads=%d", result, err, store.loads)
 	}
 }

@@ -22,16 +22,16 @@ type DataSnapshots interface {
 	Create(context.Context, PreflightInfo) (*DataSnapshot, error)
 }
 
-// BackupDataAction takes a local snapshot while the existing preparation owns admission.
-type BackupDataAction struct{ store DataSnapshots }
+// BackupDataTask takes a local snapshot while the existing preparation owns admission.
+type BackupDataTask struct{ store DataSnapshots }
 
-// NewBackupDataAction performs no IO.
-func NewBackupDataAction(store DataSnapshots) *BackupDataAction {
-	return &BackupDataAction{store: store}
+// NewBackupDataTask performs no IO.
+func NewBackupDataTask(store DataSnapshots) *BackupDataTask {
+	return &BackupDataTask{store: store}
 }
 
 // Run retains preparation on success and releases it on a copy failure.
-func (a *BackupDataAction) Run(ctx context.Context, prepared *PreparedUpdate) (*DataSnapshot, error) {
+func (a *BackupDataTask) Run(ctx context.Context, prepared *PreparedUpdate) (*DataSnapshot, error) {
 	if prepared == nil {
 		return nil, errors.New("application data backup requires an owned preparation")
 	}

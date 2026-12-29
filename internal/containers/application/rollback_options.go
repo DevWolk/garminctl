@@ -21,7 +21,7 @@ type RollbackOption struct {
 
 // Options pairs older package metadata with its explicit local data snapshots.
 // It never takes maintenance, verifies package bytes or starts preparation.
-func (a *RollbackAction) Options(ctx context.Context, prerelease bool) ([]RollbackOption, error) {
+func (a *RollbackTask) Options(ctx context.Context, prerelease bool) ([]RollbackOption, error) {
 	if a.preflight == nil || a.restore == nil || a.restore.snapshots == nil {
 		return nil, errors.New("rollback metadata is unavailable")
 	}

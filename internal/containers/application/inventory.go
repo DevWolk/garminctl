@@ -72,20 +72,20 @@ type InventoryResult struct {
 	VersionAgreement string           `json:"versionAgreement"`
 }
 
-// ReadInventoryAction combines native evidence and backend metadata read-only.
-type ReadInventoryAction struct {
+// InventoryTask combines native evidence and backend metadata read-only.
+type InventoryTask struct {
 	desktopVersion string
 	local          LocalInventorySource
 	backend        BackendInventorySource
 }
 
-// NewReadInventoryAction borrows sources and the actual compiled desktop label.
-func NewReadInventoryAction(desktopVersion string, local LocalInventorySource, backend BackendInventorySource) *ReadInventoryAction {
-	return &ReadInventoryAction{desktopVersion: desktopVersion, local: local, backend: backend}
+// NewInventoryTask borrows sources and the actual compiled desktop label.
+func NewInventoryTask(desktopVersion string, local LocalInventorySource, backend BackendInventorySource) *InventoryTask {
+	return &InventoryTask{desktopVersion: desktopVersion, local: local, backend: backend}
 }
 
-// Run returns metadata without granting update or rollback permission.
-func (a *ReadInventoryAction) Run(ctx context.Context) (*InventoryResult, error) {
+// Info returns metadata without granting update or rollback permission.
+func (a *InventoryTask) Info(ctx context.Context) (*InventoryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -151,9 +151,10 @@ Exit status: 0 ok, 1 failure, 2 usage error, 130 interrupted.
 `
 
 const (
-	cloudCommand   = "cloud"
-	devicesCommand = "devices"
-	musicCommand   = "music"
+	applicationCommand = "application"
+	cloudCommand       = "cloud"
+	devicesCommand     = "devices"
+	musicCommand       = "music"
 
 	workoutsCommand = "workouts"
 )
@@ -219,7 +220,7 @@ func (c *cli) run(args []string) error {
 		return fn(ctx, rest)
 	}
 
-	if cmd != devicesCommand && c.jobCommands()[cmd] == nil && c.sessionCommands()[cmd] == nil {
+	if cmd != devicesCommand && cmd != applicationCommand && c.jobCommands()[cmd] == nil && c.sessionCommands()[cmd] == nil {
 		fs.Usage()
 		return clix.UsageErrorf("unknown command %q", cmd)
 	}
@@ -231,7 +232,7 @@ func (c *cli) run(args []string) error {
 // for them, and nothing opens the watch before that command runs.
 func (c *cli) bind(runtime *process.Runtime) {
 	c.runtime = runtime
-	c.services = app.NewContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, true)
+	c.services = app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.updatePublicKey)
 }
 
 // runFeature runs a feature's command over a runtime that ends with it.
@@ -276,12 +277,11 @@ func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err er
 // a runtime of its own.
 func (c *cli) plainCommands() map[string]plainCommand {
 	return map[string]plainCommand{
-		"version":              c.version,
-		"serve":                c.serve,
-		"desktop":              c.desktop,
-		"autostart":            c.autostart,
-		"mcp":                  c.mcp,
-		applicationCommandName: c.application,
+		"version":   c.version,
+		"serve":     c.serve,
+		"desktop":   c.desktop,
+		"autostart": c.autostart,
+		"mcp":       c.mcp,
 	}
 }
 

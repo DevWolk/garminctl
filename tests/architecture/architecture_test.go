@@ -52,8 +52,9 @@ var architectureFeatureEdges = map[string][]string{
 // actions, leases and the helpers of their interface: the wording and counts of
 // a returned result, input parsing. Any other use case is an action.
 var architectureAdapterCalls = map[string][]string{
-	// The wording of an installation's result.
-	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary"},
+	// The wording of an installation's result, and the review of a prepared
+	// rollback, which the window holds until the user confirms it.
+	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary", "application.PreparedRollback.View", "application.PreparedRollback.Close"},
 	// One field of a returned schema.
 	architectureAppsFeature: {"ciqstore.Schema.Get"},
 	// The end of a started sync, counts in its result, and the admission of a
@@ -599,7 +600,16 @@ const architectureActions = "Actions"
 // actions in a type named Actions: the type holds nothing else, and each action
 // is one use case with its dependencies hidden.
 func architectureActionViolations(core *types.Package) []string {
-	if architectureFeature(core.Path()) == "" || !architectureHasActions(core) {
+	feature := architectureFeature(core.Path())
+	if feature == "" {
+		return nil
+	}
+
+	if !architectureHasActions(core) {
+		if core.Path() == architectureModule+"/internal/containers/"+feature {
+			return []string{core.Path() + " has no type Actions, which hands the feature's operations to its adapters"}
+		}
+
 		return nil
 	}
 

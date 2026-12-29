@@ -21,7 +21,7 @@ func TestRollbackOptionsAreMetadataOnlyAndUseExactSnapshotPackage(t *testing.T) 
 	foreign.ID = strings.Repeat("f", 64)
 	foreign.Current.Digest = strings.Repeat("1", 64)
 	source := &snapshotPolicyFixture{rows: []RecoverySnapshot{old, foreign, newer}}
-	f.action.restore.snapshots = NewRecoverySnapshotsAction(source)
+	f.action.restore.snapshots = NewSnapshotRecoveryTask(source)
 
 	rows, err := f.action.Options(t.Context(), false)
 	if err != nil || len(rows) != 2 || rows[0].SnapshotID != newer.ID || rows[1].SnapshotID != old.ID {
@@ -47,7 +47,7 @@ func TestRollbackOptionsKeepPrereleaseOptInAndRejectAmbiguity(t *testing.T) {
 	row.Current.Prerelease = true
 	f.packages.rows[1] = row.Current
 
-	f.action.restore.snapshots = NewRecoverySnapshotsAction(&snapshotPolicyFixture{rows: []RecoverySnapshot{row}})
+	f.action.restore.snapshots = NewSnapshotRecoveryTask(&snapshotPolicyFixture{rows: []RecoverySnapshot{row}})
 	if rows, err := f.action.Options(t.Context(), false); err != nil || len(rows) != 0 {
 		t.Fatalf("default channel=%+v %v", rows, err)
 	}

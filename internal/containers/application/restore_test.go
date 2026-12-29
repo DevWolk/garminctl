@@ -41,7 +41,7 @@ func TestRestoreDataRefusesChangedBackupPackageAndForeignAction(t *testing.T) {
 			}
 
 			if name == "other action" {
-				action = NewRestoreDataAction(action.snapshots, store, action.stopped)
+				action = NewRestoreDataTask(action.snapshots, store, action.stopped)
 			}
 
 			value, err := action.Run(t.Context(), plan, RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: plan.View().ReviewID})
@@ -142,7 +142,7 @@ func (s *restoreEffect) Restore(_ context.Context, target, safety RecoverySnapsh
 	return &DataRestoreResult{TargetSnapshotID: target.ID, SafetySnapshotID: safety.ID, Attempted: true, Completed: s.err == nil, Replaced: 1, Removed: 1}, s.err
 }
 
-func restorePolicyFixture() (*RestoreDataAction, *restoreSnapshots, *restoreEffect, *restorePackage, *restorePackage) {
+func restorePolicyFixture() (*RestoreDataTask, *restoreSnapshots, *restoreEffect, *restorePackage, *restorePackage) {
 	old, newer := recoveryRecord("a", "v1.2.0"), recoveryRecord("b", "v1.3.0")
 	backup, safety := snapshotPolicyRecord(), snapshotPolicyRecord()
 	backup.ID = strings.Repeat("c", 64)
@@ -156,7 +156,7 @@ func restorePolicyFixture() (*RestoreDataAction, *restoreSnapshots, *restoreEffe
 	source := &restoreSnapshots{target: backup, safety: safety}
 	store := new(restoreEffect)
 
-	return NewRestoreDataAction(NewRecoverySnapshotsAction(source), store, func(context.Context) error { return nil }), source, store, &restorePackage{newer}, &restorePackage{old}
+	return NewRestoreDataTask(NewSnapshotRecoveryTask(source), store, func(context.Context) error { return nil }), source, store, &restorePackage{newer}, &restorePackage{old}
 }
 
 func TestRestoreDataRequiresExactReviewAndJoinedOwner(t *testing.T) {
@@ -188,7 +188,7 @@ func TestRestoreDataRequiresExactReviewAndJoinedOwner(t *testing.T) {
 	assertRestoreRefused(t, action, plan, RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: plan.View().ReviewID}, store)
 }
 
-func assertRestoreRefused(t *testing.T, action *RestoreDataAction, plan *DataRestorePlan, consent RestoreConsent, store *restoreEffect) {
+func assertRestoreRefused(t *testing.T, action *RestoreDataTask, plan *DataRestorePlan, consent RestoreConsent, store *restoreEffect) {
 	t.Helper()
 
 	if result, err := action.Run(t.Context(), plan, consent); result != nil || err == nil || store.calls != 0 {

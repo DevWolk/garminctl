@@ -15,10 +15,7 @@ import (
 func TestApplicationRestoreRequiresRealOwnedBackendJoinAndKeepsSafetyCopy(t *testing.T) { //nolint:paralleltest // Production runtime and account paths are isolated with process environment.
 	f, root, old, safety := applicationRestoreFixture(t)
 
-	action, err := f.backend.control.restoreDataAction(f.backend.address, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	action := application.NewRestoreDataTask(application.NewSnapshotRecoveryTask(f.ports.Backups), f.ports.Restorations, f.ports.Stopped)
 
 	// The signed cached-CLI copies are borrowed; no installer is invoked.
 	packages := applicationPackageStore{key: f.pipeline.key}
@@ -52,12 +49,7 @@ func TestApplicationRestoreRequiresRealOwnedBackendJoinAndKeepsSafetyCopy(t *tes
 	result, err := action.Run(t.Context(), plan, consent)
 	assertApplicationRestoredFiles(t, root, name, result, err)
 
-	reader, err := NewApplicationRecoverySnapshots()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := reader.Verify(t.Context(), safety.ID); err != nil {
+	if _, err := newApplicationRecoverySnapshots().Verify(t.Context(), safety.ID); err != nil {
 		t.Fatalf("newer-state safety copy lost: %v", err)
 	}
 }
@@ -65,10 +57,7 @@ func TestApplicationRestoreRequiresRealOwnedBackendJoinAndKeepsSafetyCopy(t *tes
 func TestApplicationRestoreReportsUntouchedDataWhenLiveStateChangedAfterReview(t *testing.T) { //nolint:paralleltest // Production runtime and account paths are isolated with process environment.
 	f, root, old, safety := applicationRestoreFixture(t)
 
-	action, err := f.backend.control.restoreDataAction(f.backend.address, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	action := application.NewRestoreDataTask(application.NewSnapshotRecoveryTask(f.ports.Backups), f.ports.Restorations, f.ports.Stopped)
 
 	packages := applicationPackageStore{key: f.pipeline.key}
 	current := openRestorePackage(t, packages, f.local.target, f.update.CacheID)
@@ -105,7 +94,7 @@ func applicationRestoreFixture(t *testing.T) (*preflightNativeFixture, *os.Root,
 	t.Setenv("APPDATA", config)
 	f := applicationPreflightFixture(t)
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

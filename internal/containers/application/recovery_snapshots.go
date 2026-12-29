@@ -30,17 +30,17 @@ type RecoverySnapshots interface {
 	Verify(context.Context, string) (*RecoverySnapshot, error)
 }
 
-// RecoverySnapshotsAction validates inspectable state without restoring it.
-type RecoverySnapshotsAction struct{ store RecoverySnapshots }
+// SnapshotRecoveryTask validates inspectable state without restoring it.
+type SnapshotRecoveryTask struct{ store RecoverySnapshots }
 
-// NewRecoverySnapshotsAction creates no account, backend, watch or storage owner.
-func NewRecoverySnapshotsAction(store RecoverySnapshots) *RecoverySnapshotsAction {
-	return &RecoverySnapshotsAction{store: store}
+// NewSnapshotRecoveryTask creates no account, backend, watch or storage owner.
+func NewSnapshotRecoveryTask(store RecoverySnapshots) *SnapshotRecoveryTask {
+	return &SnapshotRecoveryTask{store: store}
 }
 
 // List returns metadata only; it does not authenticate the retained file bytes.
 // Snapshots this build cannot use are left out; Catalog names them.
-func (a *RecoverySnapshotsAction) List(ctx context.Context) ([]RecoverySnapshot, error) {
+func (a *SnapshotRecoveryTask) List(ctx context.Context) ([]RecoverySnapshot, error) {
 	result, _, err := a.catalog(ctx)
 
 	return result, err
@@ -49,7 +49,7 @@ func (a *RecoverySnapshotsAction) List(ctx context.Context) ([]RecoverySnapshot,
 // Catalog returns the List metadata together with what List left out: backups
 // the store could not read and records outside this build's state contract.
 // Remove deletes one of them.
-func (a *RecoverySnapshotsAction) Catalog(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
+func (a *SnapshotRecoveryTask) Catalog(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
 	result, invalid, err := a.catalog(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -61,7 +61,7 @@ func (a *RecoverySnapshotsAction) Catalog(ctx context.Context) ([]RecoverySnapsh
 }
 
 // Remove deletes one data snapshot, readable or not. It restores nothing.
-func (a *RecoverySnapshotsAction) Remove(ctx context.Context, id string) error {
+func (a *SnapshotRecoveryTask) Remove(ctx context.Context, id string) error {
 	if err := a.check(ctx); err != nil {
 		return err
 	}
@@ -73,7 +73,7 @@ func (a *RecoverySnapshotsAction) Remove(ctx context.Context, id string) error {
 	return removeStored(ctx, a.store, id)
 }
 
-func (a *RecoverySnapshotsAction) catalog(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
+func (a *SnapshotRecoveryTask) catalog(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
 	if err := a.check(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +118,7 @@ func (a *RecoverySnapshotsAction) catalog(ctx context.Context) ([]RecoverySnapsh
 }
 
 // Verify checks one explicit snapshot without asserting compatibility or restoring files.
-func (a *RecoverySnapshotsAction) Verify(ctx context.Context, id string) (*RecoverySnapshot, error) {
+func (a *SnapshotRecoveryTask) Verify(ctx context.Context, id string) (*RecoverySnapshot, error) {
 	if err := a.check(ctx); err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (a *RecoverySnapshotsAction) Verify(ctx context.Context, id string) (*Recov
 	return &result, nil
 }
 
-func (a *RecoverySnapshotsAction) check(ctx context.Context) error {
+func (a *SnapshotRecoveryTask) check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

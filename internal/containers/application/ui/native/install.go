@@ -11,19 +11,8 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/application"
 )
 
-// Installer borrows the existing preflight, snapshot and owned handoff policy.
-type Installer interface {
-	Install(context.Context, application.PreflightRequest, application.InstallConsent, func(string)) (*application.InstallHandoffResult, error)
-}
-
 // UpdateHost exits only after the service has released its window operation.
 type UpdateHost interface{ ExitForUpdate() }
-
-// InstallationRecords reads what the installer helper recorded after the
-// application last closed for an update.
-type InstallationRecords interface {
-	LastInstallation(context.Context) (*application.InstallationOutcome, error)
-}
 
 // InstallationState describes one attempt; acceptance never proves OS installation.
 type InstallationState struct {
@@ -54,7 +43,7 @@ func (s *Service) StartInstallation(request application.PreflightRequest, consen
 		return nil, errors.New("confirm installation and resolve unsaved edits first")
 	}
 
-	ctx, release, installer, host, err := s.installationSource()
+	ctx, release, actions, host, err := s.ownedInstallationSource()
 	if err != nil {
 		return nil, err
 	}
@@ -72,27 +61,12 @@ func (s *Service) StartInstallation(request application.PreflightRequest, consen
 	op := &installationOperation{state: InstallationState{ID: s.nextInstall, Tag: request.Tag, Phase: "verifying", Active: true, CanCancel: true}, cancel: cancel}
 	s.installation = op
 
-	go s.runInstallation(ctx, sync.OnceFunc(release), installer, host, op, request, consent)
+	go s.runInstallation(ctx, sync.OnceFunc(release), actions, host, op, request, consent)
 
 	return cloneInstallationState(op.state), nil
 }
 
-func (s *Service) installationSource() (context.Context, func(), Installer, UpdateHost, error) {
-	ctx, release, reader, host, err := s.ownedInstallationSource()
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-
-	installer, ok := reader.(Installer)
-	if !ok {
-		release()
-		return nil, nil, nil, nil, errors.New("application installation is unavailable")
-	}
-
-	return ctx, release, installer, host, nil
-}
-
-func (s *Service) ownedInstallationSource() (context.Context, func(), Reader, UpdateHost, error) {
+func (s *Service) ownedInstallationSource() (context.Context, func(), *application.Actions, UpdateHost, error) {
 	if s.scope == nil {
 		return nil, nil, nil, nil, errors.New("native window is not configured")
 	}
@@ -113,20 +87,20 @@ func (s *Service) ownedInstallationSource() (context.Context, func(), Reader, Up
 		return nil, nil, nil, nil, errors.Join(err, errors.New("stop the separately owned backend before updating"))
 	}
 
-	reader, err := s.source()
+	actions, err := s.source()
 	if err != nil {
 		release()
 		return nil, nil, nil, nil, err
 	}
 
-	return ctx, release, reader, host, nil
+	return ctx, release, actions, host, nil
 }
 
-func (s *Service) runInstallation(ctx context.Context, release func(), installer Installer, host UpdateHost, op *installationOperation, request application.PreflightRequest, consent application.InstallConsent) {
+func (s *Service) runInstallation(ctx context.Context, release func(), actions *application.Actions, host UpdateHost, op *installationOperation, request application.PreflightRequest, consent application.InstallConsent) {
 	defer release()
 	defer op.cancel()
 
-	result, err := installer.Install(ctx, request, consent, func(phase string) { s.updateInstallation(op, phase) })
+	result, err := actions.Install.Run(ctx, request, consent, func(phase string) { s.updateInstallation(op, phase) })
 
 	s.finishAndExit(ctx, release, host, op, result, err)
 }
@@ -144,12 +118,12 @@ func (s *Service) finishAndExit(ctx context.Context, release func(), host Update
 
 // InstallationStatus resumes observation after page reload without starting work.
 func (s *Service) InstallationStatus() (*InstallationState, error) {
-	return invokeRead(s, func(ctx context.Context, reader Reader) (*InstallationState, error) {
+	return invokeRead(s, func(ctx context.Context, actions *application.Actions) (*InstallationState, error) {
 		s.operationMu.Lock()
 		defer s.operationMu.Unlock()
 
 		if s.installation == nil {
-			return &InstallationState{Phase: "idle", LastResult: lastIncompleteInstallation(ctx, reader)}, nil
+			return &InstallationState{Phase: "idle", LastResult: lastIncompleteInstallation(ctx, actions)}, nil
 		}
 
 		return cloneInstallationState(s.installation.state), nil
@@ -158,13 +132,8 @@ func (s *Service) InstallationStatus() (*InstallationState, error) {
 
 // lastIncompleteInstallation is the only place a failure after handoff reaches
 // the user: the application had already closed when the helper recorded it.
-func lastIncompleteInstallation(ctx context.Context, reader Reader) string {
-	records, ok := reader.(InstallationRecords)
-	if !ok {
-		return ""
-	}
-
-	outcome, err := records.LastInstallation(ctx)
+func lastIncompleteInstallation(ctx context.Context, actions *application.Actions) string {
+	outcome, err := actions.ReadLastResult.Run(ctx)
 	if err != nil {
 		slog.Warn("the last installation result cannot be read", "error", err)
 		return ""
@@ -175,7 +144,7 @@ func lastIncompleteInstallation(ctx context.Context, reader Reader) string {
 	}
 
 	// The record outlives a later installation, for example Setup run by hand.
-	if info, err := reader.Info(ctx); err == nil && info != nil && outcome.Resolved(info.Desktop.Version, info.CLI.Version) {
+	if info, err := actions.ReadInventory.Run(ctx); err == nil && info != nil && outcome.Resolved(info.Desktop.Version, info.CLI.Version) {
 		return ""
 	}
 
@@ -184,7 +153,7 @@ func lastIncompleteInstallation(ctx context.Context, reader Reader) string {
 
 // CancelInstallation cancels only preparation and retains admission until cleanup joins.
 func (s *Service) CancelInstallation(id uint64) (*InstallationState, error) {
-	return invokeRead(s, func(context.Context, Reader) (*InstallationState, error) {
+	return invokeRead(s, func(context.Context, *application.Actions) (*InstallationState, error) {
 		s.operationMu.Lock()
 		defer s.operationMu.Unlock()
 

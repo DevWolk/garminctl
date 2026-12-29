@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -16,11 +15,7 @@ const (
 // status prints what the installer helper recorded for the last installation
 // handed over by the application. It starts nothing and verifies no package.
 func (c *Command) status(ctx context.Context) error {
-	if c.LastInstallation == nil {
-		return errors.New("application installation status is not configured")
-	}
-
-	outcome, err := c.LastInstallation(ctx)
+	outcome, err := c.Actions.ReadLastResult.Run(ctx)
 	if err != nil {
 		return err
 	}

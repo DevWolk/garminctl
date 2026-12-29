@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,14 @@ type releaseRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f releaseRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestNewApplicationReleaseCheck(t *testing.T) {
+// readActions builds the actions that read versions and releases.
+func readActions(config app.ApplicationReadConfig) (application.Actions, error) {
+	ports, err := app.ApplicationReadPorts(config)
+
+	return application.New(ports), err
+}
+
+func TestApplicationReleaseCheckReadsTheProjectFeed(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -43,13 +51,17 @@ func TestNewApplicationReleaseCheck(t *testing.T) {
 
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 			})}
-			check := app.NewApplicationReleaseCheck(client)
+
+			actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.0.0"}, ReleaseClient: client, HistoryDirectory: filepath.Join(t.TempDir(), "history")})
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			if calls != 0 {
 				t.Fatal("composition performed a request before Run")
 			}
 
-			result, err := check.Run(t.Context(), application.CheckRequest{CurrentVersion: "v1.0.0", IncludePrerelease: tc.prerelease})
+			result, err := actions.CheckReleaseHistory.Run(t.Context(), tc.prerelease)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -67,7 +79,7 @@ func TestNewApplicationReleaseCheck(t *testing.T) {
 	}
 }
 
-func TestNewApplicationReleaseCheckPreservesErrors(t *testing.T) {
+func TestApplicationReleaseCheckPreservesErrors(t *testing.T) {
 	t.Parallel()
 
 	sentinel := errors.New("offline")
@@ -75,7 +87,12 @@ func TestNewApplicationReleaseCheckPreservesErrors(t *testing.T) {
 		return nil, sentinel
 	})}
 
-	result, err := app.NewApplicationReleaseCheck(client).Run(t.Context(), application.CheckRequest{CurrentVersion: "v1.0.0"})
+	actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.0.0"}, ReleaseClient: client, HistoryDirectory: filepath.Join(t.TempDir(), "history")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := actions.CheckReleaseHistory.Run(t.Context(), false)
 	if result != nil || !errors.Is(err, sentinel) {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}

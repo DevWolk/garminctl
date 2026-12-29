@@ -63,7 +63,7 @@ func newHandoffTargetFixture(t *testing.T, backup bool, kind string) *handoffFix
 
 	var err error
 
-	f.prepared, err = application.NewPreflightAction(inventory, packages, f.gate.TryMaintenance).Run(t.Context(), request)
+	f.prepared, err = application.NewPreflightTask(inventory, packages, f.gate.TryMaintenance).Run(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func newHandoffTargetFixture(t *testing.T, backup bool, kind string) *handoffFix
 			return &application.DataSnapshot{ID: strings.Repeat("e", 64), Directory: "/private/backup", Files: 2, Bytes: 20}, nil
 		}}
 
-		f.snapshot, err = application.NewBackupDataAction(store).Run(t.Context(), f.prepared)
+		f.snapshot, err = application.NewBackupDataTask(store).Run(t.Context(), f.prepared)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func newHandoffTargetFixture(t *testing.T, backup bool, kind string) *handoffFix
 	return f
 }
 
-func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr, closeErr error) *application.InstallHandoffAction {
+func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr, closeErr error) *application.InstallHandoffTask {
 	t.Helper()
 
 	installer := handoffInstaller{prepare: func(_ context.Context, input application.InstallationInput) (application.PendingInstallation, error) {
@@ -123,7 +123,7 @@ func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr
 	}}
 	stop := func(context.Context) error { f.events = append(f.events, "stop"); f.gate.Stop(); return stopErr }
 
-	return application.NewInstallHandoffAction(f.inventory, installer, stop)
+	return application.NewInstallHandoffTask(f.inventory, installer, stop)
 }
 
 func TestInstallHandoffOrdersOwnedPayloadStopAndCommit(t *testing.T) {
@@ -275,7 +275,7 @@ func TestInstallHandoffPrepareErrorsCleanPartialPayloadWithoutStop(t *testing.T)
 				port = nil
 			}
 
-			action := application.NewInstallHandoffAction(f.inventory, port, func(context.Context) error { stopped++; return nil })
+			action := application.NewInstallHandoffTask(f.inventory, port, func(context.Context) error { stopped++; return nil })
 
 			result, err := action.Run(t.Context(), f.prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
 			if err == nil || stopped != 0 || commits != 0 || (result != nil && result.State != application.HandoffUncommitted) {
@@ -304,7 +304,7 @@ func TestInstallHandoffCancelAfterStopDoesNotCommitOrReopen(t *testing.T) {
 	}}
 	stop := func(context.Context) error { f.gate.Stop(); cancel(); return nil }
 
-	result, err := application.NewInstallHandoffAction(f.inventory, installer, stop).Run(ctx, f.prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
+	result, err := application.NewInstallHandoffTask(f.inventory, installer, stop).Run(ctx, f.prepared, application.InstallConsent{Confirmed: true, EditsResolved: true})
 	if !errors.Is(err, context.Canceled) || result == nil || result.State != application.HandoffStopRequested || commits != 0 || closed != 1 {
 		t.Fatalf("cancel=%+v %v commit=%d close=%d", result, err, commits, closed)
 	}

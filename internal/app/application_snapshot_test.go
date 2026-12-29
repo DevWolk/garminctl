@@ -75,7 +75,7 @@ func TestApplicationSnapshotPreservesSelectedOpaqueState(t *testing.T) { //nolin
 	writeApplicationState(t, config, "desktop/profile", []byte("live profile stays in place"))
 	writeApplicationState(t, cache, "activities-123.json", []byte("rebuildable"))
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestApplicationSnapshotPreservesSelectedOpaqueState(t *testing.T) { //nolin
 		}
 	}()
 
-	receipt, err := f.reader.BackupData(t.Context(), prepared)
+	receipt, err := f.backup(t.Context(), prepared)
 	if err != nil || receipt == nil || receipt.Files != len(selected) {
 		t.Fatalf("snapshot=%+v %v", receipt, err)
 	}
@@ -135,12 +135,12 @@ func TestApplicationSnapshotFailureResumesSameBackend(t *testing.T) { //nolint:p
 	writeApplicationState(t, config, "garmin-connect.json", []byte("opaque fake state"))
 	writeApplicationState(t, config, "application-backups", []byte("blocked destination"))
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if result, err := f.reader.BackupData(t.Context(), prepared); result != nil || err == nil {
+	if result, err := f.backup(t.Context(), prepared); result != nil || err == nil {
 		t.Fatalf("blocked destination accepted: %v %v", result, err)
 	}
 

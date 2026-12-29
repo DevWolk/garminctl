@@ -52,7 +52,8 @@ func newApplicationRollbackFixture(t *testing.T) *applicationRollbackFixture {
 	return &applicationRollbackFixture{f: f, account: account, old: snapshot, request: application.RollbackRequest{Package: application.PreflightRequest{Tag: old.Tag, CacheID: old.CacheID}, SnapshotID: snapshot.ID}}
 }
 
-func (f *applicationRollbackFixture) action(t *testing.T, fail bool) *application.RollbackAction {
+// actions are the window's own, over an installer that only checks what it is given.
+func (f *applicationRollbackFixture) actions(t *testing.T, fail bool) application.Actions {
 	t.Helper()
 
 	installer := applicationFixtureInstaller{prepare: func(_ context.Context, input application.InstallationInput) (application.PendingInstallation, error) {
@@ -87,14 +88,9 @@ func (f *applicationRollbackFixture) action(t *testing.T, fail bool) *applicatio
 			return nil
 		}, close: func() error { return nil }}, nil
 	}}
-	f.f.reader.handoff = application.NewInstallHandoffAction(f.f.reader.ApplicationReads, installer, f.f.backend.control.stopFor(f.f.backend.address, true))
+	f.f.ports.Installer = installer
 
-	action, err := f.f.backend.control.rollbackAction(f.f.reader, f.f.backend.address, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return action
+	return application.New(f.f.ports)
 }
 
 func TestApplicationRollbackRestoresOnlyAfterOwnedJoinAndBeforeFakeCommit(t *testing.T) { //nolint:paralleltest // Production fixtures isolate process config/cache paths.
@@ -108,9 +104,9 @@ func TestApplicationRollbackPreservesUncertainCommitAndBothBackups(t *testing.T)
 func applicationRollbackScenario(t *testing.T, fail bool) {
 	t.Helper()
 	f := newApplicationRollbackFixture(t)
-	action := f.action(t, fail)
+	actions := f.actions(t, fail)
 
-	prepared, err := action.Prepare(t.Context(), f.request)
+	prepared, err := actions.PrepareRollback.Run(t.Context(), f.request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,16 +114,11 @@ func applicationRollbackScenario(t *testing.T, fail bool) {
 	closeRestoreResource(t, prepared)
 	view := prepared.View()
 	consent := application.RollbackConsent{Installation: application.InstallConsent{Confirmed: true, EditsResolved: true}, Data: application.RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: view.Data.ReviewID}}
-	result, err := action.Run(t.Context(), prepared, consent)
+	result, err := actions.Rollback.Run(t.Context(), prepared, consent)
 	assertApplicationRollback(t, f, result, err, fail)
 
-	reader, err := NewApplicationRecoverySnapshots()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	for _, id := range []string{view.Data.SafetySnapshotID, f.old.ID} {
-		if _, err := reader.Verify(t.Context(), id); err != nil {
+		if _, err := newApplicationRecoverySnapshots().Verify(t.Context(), id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +127,7 @@ func applicationRollbackScenario(t *testing.T, fail bool) {
 		t.Fatal("newer edits missing from safety copy")
 	}
 
-	if again, err := action.Run(t.Context(), prepared, consent); err == nil || again != nil || f.commits != 1 {
+	if again, err := actions.Rollback.Run(t.Context(), prepared, consent); err == nil || again != nil || f.commits != 1 {
 		t.Fatalf("replayed=%+v %v", again, err)
 	}
 }

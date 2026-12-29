@@ -4,7 +4,6 @@ package cli
 import (
 	"context"
 	"encoding/hex"
-	"errors"
 	"flag"
 	"slices"
 	"strings"
@@ -25,14 +24,11 @@ const (
 	recoveryUsage = "application recovery list|export CACHE_ID|remove-package CACHE_ID|snapshots|inspect SNAPSHOT_ID|remove-snapshot SNAPSHOT_ID"
 )
 
-// Command borrows a lazy app composition and creates no watch or native runtime.
+// Command handles saved packages and data backups without a watch or a window.
 type Command struct {
-	Recovery  func() (*application.RecoveryAction, error)
-	Snapshots func() (*application.RecoverySnapshotsAction, error)
-	// LastInstallation reads the installer helper's record; it starts nothing.
-	LastInstallation func(context.Context) (*application.InstallationOutcome, error)
-	Out, ErrOut      *clix.Printer
-	JSON             bool
+	clix.Output
+
+	Actions application.Actions
 }
 
 // Run lists retained metadata, exports one authenticated manual-recovery copy
@@ -65,32 +61,19 @@ func (c *Command) Run(ctx context.Context, args []string) error {
 }
 
 func (c *Command) packages(ctx context.Context, args []string) error {
-	if c.Recovery == nil {
-		return errors.New("application recovery is not configured")
-	}
-
-	action, err := c.Recovery()
-	if err != nil {
-		return err
-	}
-
-	if action == nil {
-		return errors.New("application recovery returned no action")
-	}
-
 	if args[1] == listCommand {
-		return c.list(ctx, action)
+		return c.list(ctx)
 	}
 
 	if args[1] == removePackageCommand {
-		if err := action.Remove(ctx, args[2]); err != nil {
+		if err := c.Actions.RemovePackage.Run(ctx, args[2]); err != nil {
 			return err
 		}
 
 		return c.removed("saved package", args[2])
 	}
 
-	result, err := action.Export(ctx, args[2])
+	result, err := c.Actions.ExportPackage.Run(ctx, args[2])
 	if err != nil {
 		return err
 	}
@@ -148,8 +131,8 @@ func recoveryInfo(row application.PackageRecord) packageInfo {
 	return packageInfo{CacheID: row.ID, Tag: row.Tag, OS: row.OS, Arch: row.Arch, Installation: row.Installation, Bytes: row.Bytes, Digest: row.Digest, Prerelease: row.Prerelease}
 }
 
-func (c *Command) list(ctx context.Context, action *application.RecoveryAction) error {
-	rows, unusable, err := action.Catalog(ctx)
+func (c *Command) list(ctx context.Context) error {
+	rows, unusable, err := c.Actions.ListPackages.Run(ctx)
 	if err != nil {
 		return err
 	}

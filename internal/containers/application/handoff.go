@@ -50,20 +50,20 @@ type InstallHandoffResult struct {
 	State                HandoffState
 }
 
-// InstallHandoffAction consumes a prepared update through caller-owned platform ports.
-type InstallHandoffAction struct {
+// InstallHandoffTask consumes a prepared update through caller-owned platform ports.
+type InstallHandoffTask struct {
 	inventory InventoryReader
 	installer InstallerPreparation
 	stopOwned func(context.Context) error
 }
 
-// NewInstallHandoffAction creates no owner, process, file or public endpoint.
-func NewInstallHandoffAction(inventory InventoryReader, installer InstallerPreparation, stopOwned func(context.Context) error) *InstallHandoffAction {
-	return &InstallHandoffAction{inventory: inventory, installer: installer, stopOwned: stopOwned}
+// NewInstallHandoffTask creates no owner, process, file or public endpoint.
+func NewInstallHandoffTask(inventory InventoryReader, installer InstallerPreparation, stopOwned func(context.Context) error) *InstallHandoffTask {
+	return &InstallHandoffTask{inventory: inventory, installer: installer, stopOwned: stopOwned}
 }
 
 // Run returns maintenance on pre-stop failure; Stop is irreversible and Commit is never retried.
-func (a *InstallHandoffAction) Run(ctx context.Context, prepared *PreparedUpdate, consent InstallConsent) (*InstallHandoffResult, error) {
+func (a *InstallHandoffTask) Run(ctx context.Context, prepared *PreparedUpdate, consent InstallConsent) (*InstallHandoffResult, error) {
 	if prepared == nil {
 		return nil, errors.New("installer handoff requires an owned preparation")
 	}
@@ -95,7 +95,7 @@ func (a *InstallHandoffAction) Run(ctx context.Context, prepared *PreparedUpdate
 	return result, err
 }
 
-func (a *InstallHandoffAction) validate(prepared *PreparedUpdate, info PreflightInfo, consent InstallConsent) error {
+func (a *InstallHandoffTask) validate(prepared *PreparedUpdate, info PreflightInfo, consent InstallConsent) error {
 	if !consent.Confirmed || !consent.EditsResolved {
 		return errors.New("confirm installation and resolve unsaved edits before handoff")
 	}
@@ -131,7 +131,7 @@ func validateHandoffTarget(info InventoryResult) error {
 	return nil
 }
 
-func (a *InstallHandoffAction) recheck(ctx context.Context, expected InventoryResult) error {
+func (a *InstallHandoffTask) recheck(ctx context.Context, expected InventoryResult) error {
 	value, err := a.inventory.Info(ctx)
 	if err := errors.Join(err, ctx.Err()); err != nil {
 		return err
@@ -144,7 +144,7 @@ func (a *InstallHandoffAction) recheck(ctx context.Context, expected InventoryRe
 	return nil
 }
 
-func (a *InstallHandoffAction) transfer(ctx context.Context, input InstallationInput, result *InstallHandoffResult, prepared *PreparedUpdate, afterStop func(context.Context) error) (err error) {
+func (a *InstallHandoffTask) transfer(ctx context.Context, input InstallationInput, result *InstallHandoffResult, prepared *PreparedUpdate, afterStop func(context.Context) error) (err error) {
 	pending, err := a.installer.Prepare(ctx, input)
 	if pending != nil {
 		defer func() { err = errors.Join(err, pending.Close()) }()
