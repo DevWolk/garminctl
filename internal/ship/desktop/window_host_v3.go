@@ -115,9 +115,17 @@ func (a *App) hostFailed(err error) {
 func (a *App) pageFailed(err error) {
 	a.ready.Store(false)
 
-	if !errors.Is(err, context.Canceled) {
-		a.report.Failed(err)
+	if errors.Is(err, context.Canceled) {
+		return
 	}
+
+	if a.backend != nil && a.backend.failure != nil {
+		if cause := a.backend.failure(); cause != nil {
+			err = cause
+		}
+	}
+
+	a.report.Failed(err)
 }
 
 func nativeAssetOptions(handler http.Handler) application.AssetOptions {

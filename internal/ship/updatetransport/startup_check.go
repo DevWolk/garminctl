@@ -2,6 +2,7 @@ package updatetransport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,9 +14,13 @@ import (
 	"time"
 )
 
-// errStartupUnreported marks a restarted window that is open but has not
-// reported before the monitoring ended. Nothing says that it failed.
-var errStartupUnreported = errors.New("the new version is installed and its window is open, but the window has not reported that it is ready")
+var (
+	// errStartupUnconfirmed marks an update that is neither proven nor failed when
+	// its monitoring ends.
+	errStartupUnconfirmed = errors.New("the new version is installed and its window is open")
+	errStartupUnreported  = fmt.Errorf("%w, but the window has not reported that it is ready", errStartupUnconfirmed)
+	errServerUnchecked    = fmt.Errorf("%w and ready, but the time ran out before its server was checked", errStartupUnconfirmed)
+)
 
 // awaitStartup waits for the report of a restarted window for as long as ctx
 // lasts: a slow start is not a failed one. exited delivers the end of a window
@@ -186,7 +191,8 @@ func probeStartupBackend(ctx context.Context, address, version string) error {
 		DesktopAPI  string `json:"desktopAPI"`
 		Version     string `json:"version"`
 	}
-	if err := decodeStageJSON(data, &info); err != nil {
+	// A later release may answer more than this one knows.
+	if err := json.Unmarshal(data, &info); err != nil {
 		return err
 	}
 

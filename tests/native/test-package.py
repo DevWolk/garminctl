@@ -49,8 +49,9 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
     state = work if state is None else state
     env = dict(os.environ, XDG_CONFIG_HOME=str(state / "config"), XDG_CACHE_HOME=str(state / "cache"),
                APPDATA=str(state / "appdata"), LOCALAPPDATA=str(state / "localappdata"))
+    operation, ticket = startup_ticket(state)
     with log_path.open("wb") as log:
-        app = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env, start_new_session=os.name != "nt")
+        app = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env | ticket, start_new_session=os.name != "nt")
     try:
         deadline = time.monotonic() + 45
         while True:
@@ -64,6 +65,7 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
             assert time.monotonic() < deadline, "Native window did not become ready"
             time.sleep(0.25)
         assert server["application"] == "garminctl" and server["version"] == version, server
+        check_startup_report(operation, version, base)
         initialized, response_headers = request("/mcp", "POST", {
             "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                 "protocolVersion": "2025-06-18", "capabilities": {},
@@ -106,6 +108,32 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
             stop_app(app)
         finally:
             print(log_path.read_text(errors="replace"))
+
+
+def startup_ticket(state):
+    """What the updater hands to a window it restarts: a folder for the report and a ticket."""
+    cache = state / ("localappdata" if os.name == "nt" else "cache") / "garminctl" / "application-installing"
+    operation = Path(tempfile.mkdtemp(prefix="stage-", dir=make_private(cache)))
+    ticket = {"protocol": 1, "directory": operation.name, "operation": "c" * 64, "token": "d" * 64}
+    (operation / ".stage-operation").write_text(ticket["operation"])
+    return operation, {"GARMINCTL_APPLICATION_STARTUP": json.dumps(ticket)}
+
+
+def make_private(folder):
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
+
+
+def check_startup_report(operation, version, base):
+    """The restarted window must tell the updater that it is ready."""
+    receipt = operation / "startup-ready.json"
+    deadline = time.monotonic() + 10
+    while not receipt.exists():
+        assert not (operation / "startup-error.json").exists(), (operation / "startup-error.json").read_text()
+        assert time.monotonic() < deadline, "The window did not report its start"
+        time.sleep(0.1)
+    report = json.loads(receipt.read_text())
+    assert report == {"protocol": 1, "operation": "c" * 64, "token": "d" * 64, "desktopVersion": version, "backendURL": base, "backendOwned": True}, report
 
 
 def free_port():

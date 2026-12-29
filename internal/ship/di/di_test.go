@@ -103,6 +103,13 @@ func TestNewReportsBrokenGraphs(t *testing.T) {
 			di.Provide(r, func(r *di.Resolver) (*first, error) { _ = di.Need[*last](r); return new(first), nil })
 			di.Provide(r, func(r *di.Resolver) (*last, error) { _ = di.Need[*first](r); return new(last), nil })
 		}}},
+		{name: "every fault at once", want: []string{"registered twice", "port is nil", "string has no type name", "boom"}, modules: []di.Module{func(r *di.Registry) {
+			di.Value(r, new(manager))
+			di.Value(r, new(manager))
+			di.Value[port](r, nil)
+			di.Value(r, "folder")
+			di.Provide(r, func(*di.Resolver) (*first, error) { return nil, boom })
+		}}},
 		{name: "constructor error", want: []string{"boom"}, modules: []di.Module{func(r *di.Registry) {
 			di.Provide(r, func(*di.Resolver) (*first, error) { return nil, boom })
 		}}},

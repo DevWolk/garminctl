@@ -24,8 +24,8 @@ func Run(m *testing.M) int {
 		}
 	}()
 
-	// Two folders, as for a user: a file written to the wrong one must be missing.
-	for name, folder := range map[string]string{"XDG_CACHE_HOME": "cache", "LOCALAPPDATA": "cache", "XDG_CONFIG_HOME": "config", "APPDATA": "config"} {
+	// Separate folders, as for a user: a file written to the wrong one must be missing.
+	for name, folder := range map[string]string{"XDG_CACHE_HOME": "cache", "LOCALAPPDATA": "cache", "XDG_CONFIG_HOME": "config", "APPDATA": "config", "HOME": "home"} {
 		if err := os.Setenv(name, filepath.Join(home, folder)); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 

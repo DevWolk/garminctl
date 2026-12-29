@@ -287,6 +287,11 @@ func TestStartupWaitNamesWhyTheWindowDidNotStart(t *testing.T) {
 			n.Trouble(errors.New("menu icon is missing"))
 		}, want: "port 8787 is taken"},
 		{name: "the native host ended it", report: func(n *StartupNotice) { n.Trouble(errors.New("WebView2 runtime is missing")) }, exited: errors.New("exit status 1"), closed: true, want: "closed before it was ready (exit status 1): WebView2 runtime is missing"},
+		{name: "the cause comes before the fatal error", report: func(n *StartupNotice) {
+			n.Trouble(errors.New("WebView2 version: access denied"))
+			n.Trouble(errors.New("unable to initialise WebView2"))
+			n.Trouble(errors.New("unable to initialise WebView2"))
+		}, closed: true, want: "(exit status 0): WebView2 version: access denied; unable to initialise WebView2"},
 		{name: "it closed without a word", report: func(*StartupNotice) {}, closed: true, want: "closed before it was ready (exit status 0)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

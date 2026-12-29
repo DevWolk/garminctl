@@ -330,7 +330,7 @@ func writeInstallResult(root *os.Root, directory string, r installRequest, outco
 		message = outcome.Error()
 	}
 
-	if errors.Is(outcome, errInstallerOutcomeUnknown) || errors.Is(outcome, errStartupUnreported) {
+	if errors.Is(outcome, errInstallerOutcomeUnknown) || errors.Is(outcome, errStartupUnconfirmed) {
 		status = InstallUnknown
 	}
 

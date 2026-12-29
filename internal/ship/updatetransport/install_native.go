@@ -185,7 +185,7 @@ func restartInstalledDesktop(ctx context.Context, options InstallOptions, tag, d
 // startupFailure names the repair of a start that failed. An open window that
 // has not reported may need none.
 func startupFailure(err error) error {
-	if err == nil || errors.Is(err, errStartupUnreported) {
+	if err == nil || errors.Is(err, errStartupUnconfirmed) {
 		return err
 	}
 

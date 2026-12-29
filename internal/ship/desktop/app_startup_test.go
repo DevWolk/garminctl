@@ -5,6 +5,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -79,5 +80,33 @@ func TestStartupReportsPageAndHostErrors(t *testing.T) {
 
 	if len(failed) != 1 || !strings.Contains(failed[0], "refused") || !slices.Equal(trouble, []string{"unable to initialise WebView2"}) {
 		t.Fatalf("failed=%q trouble=%q", failed, trouble)
+	}
+}
+
+// A server that fails while it is built has closed its listener by the time the
+// first page asks; the updater needs its error, not the refused connection.
+func TestPageFailureNamesTheErrorOfItsServer(t *testing.T) {
+	t.Parallel()
+
+	broken := errors.New("build the service graph: port is nil")
+
+	backend, err := StartBackend(t.Context(), "127.0.0.1:0", "", func(_ context.Context, listener net.Listener) error {
+		return errors.Join(broken, listener.Close())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var failed []error
+
+	a := &App{host: new(fakeWindowHost), backend: backend, report: Startup{Failed: func(err error) { failed = append(failed, err) }}}
+	a.pageFailed(errors.New("connection refused"))
+
+	if len(failed) != 1 || !errors.Is(failed[0], broken) {
+		t.Fatalf("reported=%v", failed)
+	}
+
+	if err := backend.Close(); !errors.Is(err, broken) {
+		t.Fatalf("close=%v", err)
 	}
 }

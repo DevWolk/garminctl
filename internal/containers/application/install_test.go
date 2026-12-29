@@ -54,3 +54,18 @@ func TestInstallRemovesOldBackupsOnlyAfterAnAcceptedHandoff(t *testing.T) {
 		})
 	}
 }
+
+// A forgotten port must not surface after the package is committed.
+func TestInstallWithoutPruneStopsBeforeAnyStep(t *testing.T) {
+	t.Parallel()
+
+	inventory, packages, request := preflightFixture()
+	install := application.New(application.Ports{Inventory: inventory, Packages: packages}).Install
+
+	var phases []string
+
+	result, err := install.Run(t.Context(), request, application.InstallConsent{Confirmed: true, EditsResolved: true}, func(phase string) { phases = append(phases, phase) })
+	if result != nil || err == nil || len(phases) != 0 {
+		t.Fatalf("result=%+v error=%v phases=%v", result, err, phases)
+	}
+}

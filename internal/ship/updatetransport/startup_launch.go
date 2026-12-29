@@ -47,7 +47,12 @@ func startInstalledDesktop(ctx context.Context, options InstallOptions, tag, dir
 		return err
 	}
 
-	return checkStartupServices(ctx, report, tag, probe)
+	err = checkStartupServices(ctx, report, tag, probe)
+	if err != nil && ctx.Err() != nil {
+		return errServerUnchecked
+	}
+
+	return err
 }
 
 // desktopCommand starts the window as the user would. It carries no console

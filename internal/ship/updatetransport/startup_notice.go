@@ -60,6 +60,9 @@ type StartupNotice struct {
 	mu sync.Mutex
 	// ended is set by the first report that decides the start.
 	ended bool
+	// troubles joins the host errors so far. The cause often comes first, before
+	// the general error that ends the program.
+	troubles string
 }
 
 // NewStartupNotice reads a ticket without IO; an empty ticket returns nil.
@@ -132,7 +135,20 @@ func (n *StartupNotice) trouble(reason error, shown bool) {
 		return
 	}
 
-	if err := n.write(context.Background(), startupErrorName, startupTrouble{Token: n.ticket.Token, Error: boundedInstallMessage(reason.Error()), Shown: shown}); err != nil {
+	message := boundedInstallMessage(reason.Error())
+
+	if !shown {
+		switch {
+		case n.troubles == "":
+			n.troubles = message
+		case !strings.Contains(n.troubles, message):
+			n.troubles = boundedInstallMessage(n.troubles + "; " + message)
+		}
+
+		message = n.troubles
+	}
+
+	if err := n.write(context.Background(), startupErrorName, startupTrouble{Token: n.ticket.Token, Error: message, Shown: shown}); err != nil {
 		slog.Error("application startup error was not reported", "error", err)
 		return
 	}

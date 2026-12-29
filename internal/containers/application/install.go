@@ -41,6 +41,10 @@ func (a InstallAction) Run(ctx context.Context, request PreflightRequest, consen
 		return nil, errors.New(a.disabled)
 	}
 
+	if a.prune == nil {
+		return nil, errors.New("installation is not configured") // it would fail after the commit
+	}
+
 	progress("verifying")
 
 	prepared, err := a.preflight.Run(ctx, request)

@@ -45,10 +45,8 @@ type Container struct {
 // broken graph stops a server before its first request.
 func New(modules ...Module) (*Container, error) {
 	r := collect(modules)
-	if len(r.errs) == 0 {
-		for _, build := range r.builds {
-			r.errs = append(r.errs, build())
-		}
+	for _, build := range r.builds {
+		r.errs = append(r.errs, build())
 	}
 
 	return r.container()
