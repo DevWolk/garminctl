@@ -10,30 +10,24 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// ReadSettingsAction uses the current Session's feature schema cache.
-type ReadSettingsAction struct{ cache *SchemaCache }
-
-// NewReadSettingsAction borrows the caller-owned feature cache.
-func NewReadSettingsAction(cache *SchemaCache) *ReadSettingsAction {
-	return &ReadSettingsAction{cache: cache}
+// ReadSettingsAction reads the settings of one app.
+type ReadSettingsAction struct {
+	cacheFor func(*watchsession.Session) *SchemaCache
 }
 
 // Run reads and decorates the app's ordered settings dictionary.
-func (a *ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
-	return readSettings(ctx, sess, a.cache, ref)
+func (a ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
+	return readSettings(ctx, sess, a.cacheFor(sess), ref)
 }
 
-// ApplySettingsAction shares the same feature cache as reads and schema lookup.
-type ApplySettingsAction struct{ cache *SchemaCache }
-
-// NewApplySettingsAction borrows the caller-owned feature cache.
-func NewApplySettingsAction(cache *SchemaCache) *ApplySettingsAction {
-	return &ApplySettingsAction{cache: cache}
+// ApplySettingsAction changes settings of one app.
+type ApplySettingsAction struct {
+	cacheFor func(*watchsession.Session) *SchemaCache
 }
 
 // Run validates, writes and reads back edits without owning a Session.
-func (a *ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
-	return applySettings(ctx, sess, a.cache, ref, updates)
+func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
+	return applySettings(ctx, sess, a.cacheFor(sess), ref, updates)
 }
 
 // AppSettings reads the .SET file of an app.

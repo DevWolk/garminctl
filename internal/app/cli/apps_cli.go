@@ -3,12 +3,13 @@ package cli
 import (
 	"context"
 
+	"github.com/DevWolk/garminctl/internal/containers/apps"
 	appscli "github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 func (c *cli) appsCLI() *appscli.Commands {
-	return &appscli.Commands{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON, CacheFor: c.runtime.AppSchemaCacheFor}
+	return &appscli.Commands{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON, Actions: apps.New(c.runtime.AppSchemaCacheFor)}
 }
 
 func (c *cli) apps(ctx context.Context, sess *watchsession.Session, args []string) error {

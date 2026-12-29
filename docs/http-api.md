@@ -106,7 +106,8 @@ accepts `KIND:ID` for one entry of an app, as in the
 | `PUT /api/apps/{ref}/settings` | Change app settings. Body: `{"values": {"KEY": VALUE}}`. |
 | `GET /api/apps/{ref}/schema` | Labels, options and ranges of an app's settings. |
 | `PUT /api/apps/{ref}/hidden` | Queue a visibility change. Body: `{"hidden": true}`. |
-| `GET /api/apps/pending` | Show queued app-list changes. |
+| `PUT /api/apps/arrangement` | Queue an order and favourites for one kind. Body: `{"kind": "activity", "order": [REF], "favourite": [REF], "unfavourite": [REF]}`; `order` names the entries to put first, or right before the entry `"before": REF`. |
+| `GET /api/apps/pending` | Show queued app-list changes: `entries` with the flags that change, and `order` with the new order of each kind that changes. |
 | `DELETE /api/apps/pending` | Cancel queued app-list changes. |
 | `POST /api/apps/install` | Sideload an app. The body is the `.PRG` file. |
 | `DELETE /api/apps/{ref}` | Remove a Connect IQ app. |

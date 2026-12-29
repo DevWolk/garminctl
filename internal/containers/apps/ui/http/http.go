@@ -12,11 +12,11 @@ import (
 
 const noteKey = "note"
 
-// Handler uses the backend's existing watch owner and per-epoch schema state.
+// Handler uses the backend's existing watch owner.
 // The HTTP shell applies origin guards/logging to the assembled mux.
 type Handler struct {
-	Manager  *watchsession.Manager
-	CacheFor func(*watchsession.Session) *apps.SchemaCache
+	Manager *watchsession.Manager
+	Actions apps.Actions
 }
 
 // RegisterRoutes preserves the existing apps API paths and mutating admission.
@@ -28,25 +28,26 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/apps/install", httpx.Admit(h.Manager.Gate(), h.appsInstall))
 	mux.HandleFunc("DELETE /api/apps/{ref}", httpx.Admit(h.Manager.Gate(), h.appRemove))
 	mux.HandleFunc("PUT /api/apps/{ref}/hidden", httpx.Admit(h.Manager.Gate(), h.appHidden))
+	mux.HandleFunc("PUT /api/apps/arrangement", httpx.Admit(h.Manager.Gate(), h.appArrangement))
 	mux.HandleFunc("GET /api/apps/pending", h.appPending)
 	mux.HandleFunc("DELETE /api/apps/pending", httpx.Admit(h.Manager.Gate(), h.appPendingCancel))
 }
 
 func (h *Handler) apps(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (apps.ReadRegistryAction{}).Run(ctx, lease.Session())
+		return h.Actions.Registry.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) appSettings(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return apps.NewReadSettingsAction(h.CacheFor(lease.Session())).Run(ctx, lease.Session(), r.PathValue("ref"))
+		return h.Actions.ReadSettings.Run(ctx, lease.Session(), r.PathValue("ref"))
 	})
 }
 
 func (h *Handler) appSchema(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return apps.NewSchemaAction(h.CacheFor(lease.Session())).Run(ctx, lease.Session(), r.PathValue("ref"))
+		return h.Actions.Schema.Run(ctx, lease.Session(), r.PathValue("ref"))
 	})
 }
 
@@ -60,7 +61,7 @@ func (h *Handler) appHidden(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		backup, err := (apps.VisibilityAction{}).Run(ctx, lease.Session(), r.PathValue("ref"), in.Hidden)
+		backup, err := h.Actions.Visibility.Run(ctx, lease.Session(), r.PathValue("ref"), in.Hidden)
 		if err != nil {
 			return nil, err
 		}
@@ -69,15 +70,33 @@ func (h *Handler) appHidden(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Kind        string   `json:"kind"`
+		Order       []string `json:"order"`
+		Before      string   `json:"before"`
+		Favourite   []string `json:"favourite"`
+		Unfavourite []string `json:"unfavourite"`
+	}
+
+	if !httpx.DecodeBody(w, r, &in) {
+		return
+	}
+
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		return h.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Before: in.Before, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
+	})
+}
+
 func (h *Handler) appPending(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (apps.PendingRegistryAction{}).Run(ctx, lease.Session())
+		return h.Actions.Pending.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) appPendingCancel(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if err := (apps.CancelRegistryAction{}).Run(ctx, lease.Session()); err != nil {
+		if err := h.Actions.Cancel.Run(ctx, lease.Session()); err != nil {
 			return nil, err
 		}
 
@@ -87,7 +106,7 @@ func (h *Handler) appPendingCancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) appRemove(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		removed, err := apps.NewRemoveAction(h.CacheFor(lease.Session())).Run(ctx, lease.Session(), r.PathValue("ref"))
+		removed, err := h.Actions.Remove.Run(ctx, lease.Session(), r.PathValue("ref"))
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +122,7 @@ func (h *Handler) appsInstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		p, err := apps.NewInstallPRGAction(h.CacheFor(lease.Session())).Run(ctx, lease.Session(), data)
+		p, err := h.Actions.Install.Run(ctx, lease.Session(), data)
 		if err != nil {
 			return nil, err
 		}
@@ -122,6 +141,6 @@ func (h *Handler) appSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return apps.NewApplySettingsAction(h.CacheFor(lease.Session())).Run(ctx, lease.Session(), r.PathValue("ref"), body.Values)
+		return h.Actions.ApplySettings.Run(ctx, lease.Session(), r.PathValue("ref"), body.Values)
 	})
 }

@@ -26,7 +26,8 @@ func TestAppDTOZeroContracts(t *testing.T) {
 	}{
 		{name: "app", in: App{}, want: `{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false}`},
 		{name: "settings", in: AppSettings{}, want: `{"app":{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false},"path":"","values":null,"order":null,"items":null}`},
-		{name: "change", in: AppChange{}, want: `{"id":"","name":"","typeName":"","hidden":false}`},
+		{name: "change", in: AppChange{}, want: `{"id":"","name":"","typeName":""}`},
+		{name: "change to off", in: AppChange{Hidden: new(false), Favourite: new(false)}, want: `{"id":"","name":"","typeName":"","hidden":false,"favourite":false}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -43,7 +44,7 @@ func TestAppSettingsEditContracts(t *testing.T) { //nolint:paralleltest // isola
 	testdump.AppEnvironment(t)
 	dev, _ := testdump.Apps(t)
 	sess := appTestSession(t, dev)
-	apply := NewApplySettingsAction(new(SchemaCache))
+	apply := withCache(new(SchemaCache)).ApplySettings
 
 	const path = "GARMIN/Apps/SETTINGS/" + testdump.AppRef + ".SET"
 
@@ -112,7 +113,7 @@ func TestAppSettingsOfflineFallbackContract(t *testing.T) { //nolint:paralleltes
 	sess := appTestSession(t, dev)
 	cache := new(SchemaCache)
 
-	view, err := NewReadSettingsAction(cache).Run(t.Context(), sess, testdump.AppRef)
+	view, err := withCache(cache).ReadSettings.Run(t.Context(), sess, testdump.AppRef)
 	if err != nil || view.SchemaSource != "" || !strings.Contains(view.SchemaError, "offline app contract fixture") {
 		t.Fatalf("fallback=%+v error=%v", view, err)
 	}
@@ -121,7 +122,7 @@ func TestAppSettingsOfflineFallbackContract(t *testing.T) { //nolint:paralleltes
 		t.Fatalf("fallback decoration=%+v", view.Items[0])
 	}
 
-	updated, err := NewApplySettingsAction(cache).Run(t.Context(), sess, testdump.AppRef, map[string]any{appModeKey: "2"})
+	updated, err := withCache(cache).ApplySettings.Run(t.Context(), sess, testdump.AppRef, map[string]any{appModeKey: "2"})
 	if err != nil || updated.Values[appModeKey] != int32(2) {
 		t.Fatalf("fallback edit=%+v error=%v", updated, err)
 	}
@@ -141,7 +142,7 @@ func TestAppBinaryInstallAndRemoveContracts(t *testing.T) {
 
 	data := []byte{0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
 
-	target, err := NewInstallPRGAction(cache).Run(t.Context(), sess, data)
+	target, err := withCache(cache).Install.Run(t.Context(), sess, data)
 	if err != nil || !regexp.MustCompile(`^GARMIN/APPS/MEDIA/[0-9A-F]{8}\.PRG$`).MatchString(target) {
 		t.Fatalf("install path=%q error=%v", target, err)
 	}
@@ -151,7 +152,7 @@ func TestAppBinaryInstallAndRemoveContracts(t *testing.T) {
 		t.Fatalf("PRG bytes changed: %v", err)
 	}
 
-	removed, err := NewRemoveAction(cache).Run(t.Context(), sess, testdump.AppRef+".PRG")
+	removed, err := withCache(cache).Remove.Run(t.Context(), sess, testdump.AppRef+".PRG")
 
 	want := []string{
 		"GARMIN/APPS/MEDIA/" + testdump.AppRef + ".PRG", "GARMIN/Apps/SETTINGS/" + testdump.AppRef + ".SET",
@@ -188,7 +189,7 @@ func TestRemoveRefusesProtectedRegistryEntries(t *testing.T) {
 		"Toystore": "the Connect IQ Store app cannot be removed",
 		"Timer":    `"Timer" is not an installed Connect IQ app`,
 	} {
-		removed, err := NewRemoveAction(new(SchemaCache)).Run(t.Context(), sess, ref)
+		removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, ref)
 		if err == nil || err.Error() != want || len(removed) != 0 {
 			t.Fatalf("remove %s: removed=%v error=%v", ref, removed, err)
 		}

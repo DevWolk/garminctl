@@ -15,17 +15,16 @@ import (
 )
 
 // Commands uses supplied writers and leased Sessions without owning lifecycle.
-// CacheFor supplies the same current-epoch state used by the backend's adapters.
 type Commands struct {
-	Out      *clix.Printer
-	ErrOut   *clix.Printer
-	JSON     bool
-	CacheFor func(*watchsession.Session) *apps.SchemaCache
+	Out     *clix.Printer
+	ErrOut  *clix.Printer
+	JSON    bool
+	Actions apps.Actions
 }
 
 // List prints the installed registry.
 func (c *Commands) List(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	apps, err := (apps.ReadRegistryAction{}).Run(ctx, sess)
+	apps, err := c.Actions.Registry.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -38,10 +37,20 @@ func (c *Commands) List(ctx context.Context, sess *watchsession.Session, _ []str
 	fmt.Fprintln(tw, "TYPE\tNAME\tFILE\tVERSION\tON WATCH\tID")
 
 	for _, a := range apps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onOff(a.Hidden, "hidden", "shown"), a.ID)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onWatch(a), a.ID)
 	}
 
 	return tw.Flush()
+}
+
+// onWatch says how the watch lists an entry.
+func onWatch(a apps.App) string {
+	state := onOff(a.Hidden, "hidden", "shown")
+	if a.Favourite {
+		state += ", favourite"
+	}
+
+	return state
 }
 
 // Hide queues a hidden visibility flag.
@@ -59,7 +68,7 @@ func (c *Commands) setHidden(ctx context.Context, sess *watchsession.Session, cm
 		return clix.UsageErrorf("usage: %s APP", cmd)
 	}
 
-	backup, err := (apps.VisibilityAction{}).Run(ctx, sess, args[0], hidden)
+	backup, err := c.Actions.Visibility.Run(ctx, sess, args[0], hidden)
 	if err != nil {
 		return err
 	}
@@ -80,7 +89,7 @@ func (c *Commands) Restore(ctx context.Context, sess *watchsession.Session, args
 		return err
 	}
 
-	if err := (apps.RestoreRegistryAction{}).Run(ctx, sess, args[0], b); err != nil {
+	if err := c.Actions.Restore.Run(ctx, sess, args[0], b); err != nil {
 		return err
 	}
 
@@ -106,21 +115,22 @@ func (c *Commands) Order(ctx context.Context, sess *watchsession.Session, args [
 	return c.arrange(ctx, sess, apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Order: fs.Args()[1:]})
 }
 
-// Favourite queues favourite flags in the request layout.
+// Favourite queues favourite marks for entries of one kind.
 func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, args []string) error {
 	fs := flag.NewFlagSet("app-favourite", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	off := fs.Bool("off", false, "remove the favourite mark")
+	layout := fs.String("layout", apps.LayoutRegistry, "IN.BIN layout: registry or request")
 
 	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
 		return err
 	}
 
 	if fs.NArg() < 2 {
-		return clix.UsageErrorf("usage: app-favourite [-off] KIND REF...")
+		return clix.UsageErrorf("usage: app-favourite [-off] [-layout registry|request] KIND REF...")
 	}
 
-	a := apps.Arrangement{Layout: apps.LayoutRequest, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
+	a := apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
 	if *off {
 		a.Favourite, a.Unfavourite = nil, fs.Args()[1:]
 	}
@@ -129,7 +139,7 @@ func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, ar
 }
 
 func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a apps.Arrangement) error {
-	res, err := (apps.ArrangeAction{}).Run(ctx, sess, a)
+	res, err := c.Actions.Arrange.Run(ctx, sess, a)
 	if err != nil {
 		return err
 	}
@@ -150,7 +160,7 @@ func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a ap
 
 // Pending prints queued registry changes.
 func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	ch, err := (apps.PendingRegistryAction{}).Run(ctx, sess)
+	ch, err := c.Actions.Pending.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -159,11 +169,29 @@ func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []
 		return clix.PrintJSON(c.Out, ch)
 	}
 
-	for _, x := range ch {
-		c.Out.Printf("%-10s %-28s -> %s\n", x.TypeName, x.Name, onOff(x.Hidden, "hidden", "shown"))
+	for _, x := range ch.Entries {
+		var will []string
+		if x.Hidden != nil {
+			will = append(will, onOff(*x.Hidden, "hidden", "shown"))
+		}
+
+		if x.Favourite != nil {
+			will = append(will, onOff(*x.Favourite, "favourite", "not a favourite"))
+		}
+
+		c.Out.Printf("%-10s %-28s -> %s\n", x.TypeName, x.Name, strings.Join(will, ", "))
 	}
 
-	if len(ch) == 0 {
+	for _, k := range ch.Order {
+		names := make([]string, len(k.Apps))
+		for i, a := range k.Apps {
+			names[i] = a.Name
+		}
+
+		c.Out.Printf("%s order: %s\n", k.TypeName, strings.Join(names, ", "))
+	}
+
+	if len(ch.Entries)+len(ch.Order) == 0 {
 		c.Out.Println("no app-list changes waiting")
 	}
 
@@ -176,7 +204,7 @@ func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: app-rm APP")
 	}
 
-	removed, err := apps.NewRemoveAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	removed, err := c.Actions.Remove.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}
@@ -200,7 +228,7 @@ func (c *Commands) Settings(ctx context.Context, sess *watchsession.Session, arg
 		return clix.UsageErrorf("usage: app-settings APP | app-settings set APP key=value [...]")
 	}
 
-	as, err := apps.NewReadSettingsAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	as, err := c.Actions.ReadSettings.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}
@@ -251,7 +279,7 @@ func (c *Commands) setSettings(ctx context.Context, sess *watchsession.Session, 
 		return clix.UsageErrorf("usage: app-settings set APP key=value [...]")
 	}
 
-	as, err := apps.NewApplySettingsAction(c.CacheFor(sess)).Run(ctx, sess, app, updates)
+	as, err := c.Actions.ApplySettings.Run(ctx, sess, app, updates)
 	if err != nil {
 		return err
 	}
@@ -283,7 +311,7 @@ func (c *Commands) Schema(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: app-schema APP [KEY]")
 	}
 
-	sc, err := apps.NewSchemaAction(c.CacheFor(sess)).Run(ctx, sess, args[0])
+	sc, err := c.Actions.Schema.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}

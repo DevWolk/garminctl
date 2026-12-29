@@ -57,7 +57,7 @@ func TestSetAppSettingsBacksUpSettingsFile(t *testing.T) { //nolint:paralleltest
 
 	sess := watchsession.New(d)
 
-	if _, err := NewApplySettingsAction(new(SchemaCache)).Run(t.Context(), sess, app.FileName, map[string]any{}); err != nil {
+	if _, err := withCache(new(SchemaCache)).ApplySettings.Run(t.Context(), sess, app.FileName, map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,7 +77,7 @@ func TestSetAppSettingsBacksUpSettingsFile(t *testing.T) { //nolint:paralleltest
 
 	d.fail = errors.New("synthetic device write failure")
 
-	_, err = NewApplySettingsAction(new(SchemaCache)).Run(t.Context(), sess, app.FileName, map[string]any{})
+	_, err = withCache(new(SchemaCache)).ApplySettings.Run(t.Context(), sess, app.FileName, map[string]any{})
 	if !errors.Is(err, d.fail) || !strings.Contains(err.Error(), cache) {
 		t.Fatalf("write failure does not name the backup: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestSetAppSettingsReadbackReusesLoadedSchema(t *testing.T) { //nolint:paral
 
 	d.before = func() error { beforeWrite = requests.Load(); return nil }
 
-	as, err := NewApplySettingsAction(new(SchemaCache)).Run(t.Context(), watchsession.New(d), app.FileName, map[string]any{})
+	as, err := withCache(new(SchemaCache)).ApplySettings.Run(t.Context(), watchsession.New(d), app.FileName, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}

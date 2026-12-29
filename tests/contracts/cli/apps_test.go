@@ -24,7 +24,7 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "list text", cmd: "apps", hash: "2e9b23f6d6a1911c385b7f97c07b8c41f5ebacf0b24cbb2da141fc9706902635"},
 		{name: "list JSON", cmd: "apps", json: true, hash: "dff319c7bb522ac24e1ff4a4c82a718e92b421cc124e7cfc828a608fefb0d242"},
 		{name: "pending text", cmd: "app-pending", hash: "7d12575ee0d9c266658e7b48f8538764f35e6eb4318caab02c113dcaaa410f84"},
-		{name: "pending JSON", cmd: "app-pending", json: true, hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
+		{name: "pending JSON", cmd: "app-pending", json: true, hash: "e33a114d4ba1120c741f0dc59a0175222b2b471a927cc29c5bd05acacecbd8e0"},
 		{name: "settings text", cmd: appsSettingsCommand, args: []string{testdump.AppRef}, hash: "688c4b910cd92e9eb6b051eea183c8ea575255d816430ef3ca5ad1e36c9fa099"},
 		{name: "settings JSON", cmd: appsSettingsCommand, args: []string{testdump.AppRef}, json: true, hash: "2de1d2dc716317dd1f3a299950d9e8bad2669b601eee4545c31aed4515599e46"},
 		{name: "schema text", cmd: "app-schema", args: []string{testdump.AppRef}, hash: "04b9f959168e9a8bc588e9222f4afc7ce03c0028da84b3269e96fa65b9e51b10"},
@@ -73,7 +73,10 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 		want string
 	}{
 		{[]string{"app-order", activityKind, "Bike", "Yoga"}, true, "activity order: Bike, Yoga, Walk, Run,"},
-		{[]string{"app-favourite", activityKind, "Walk"}, false, "waiting for the unplug"},
+		{[]string{"app-favourite", activityKind, "Walk"}, true, "favourites: Walk"},
+		{[]string{"app-hide", "activity:Walk"}, true, "queued in GARMIN/Apps/IN.BIN"},
+		{[]string{"app-pending"}, true, "activity   Walk                         -> hidden, favourite\nactivity order: Bike, Yoga, Walk, Run,"},
+		{[]string{"app-favourite", "-layout", "request", activityKind, "Walk"}, false, "cannot be added"},
 		{[]string{"app-order", activityKind}, false, "usage: app-order"},
 	} {
 		var out, diagnostics bytes.Buffer

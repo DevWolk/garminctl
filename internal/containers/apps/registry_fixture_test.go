@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // registryFixturePath is the OUT.BIN that testdump copies into every dump.
@@ -23,6 +24,8 @@ type registryFixtureApp struct {
 	file     string
 	size     uint64
 	nativeID uint64
+
+	favourite bool
 }
 
 const (
@@ -51,16 +54,16 @@ func registryFixtureApps() []registryFixtureApp {
 		{id: registryFixtureTracker, kind: 2, name: "Fixture Tracker", hidden: true, version: 40, file: "Tracker", size: 16384},
 		{id: "c0ffee15-600d-2007-0000-000000000000", kind: 2, name: "Calendar", nativeID: 7},
 		{id: "c0ffee15-600d-204c-0000-000000000000", kind: 2, name: "Stress", nativeID: 76},
-		{id: registryFixtureRoutes, kind: 2, name: "Fixture Routes", version: 221, file: "ROUTE001", size: 32768},
+		{id: registryFixtureRoutes, kind: 2, name: fixtureRoutes, version: 221, file: "ROUTE001", size: 32768},
 		{id: testdump.StoreAppID, kind: 3, name: testdump.AppName, hidden: true, version: 23, file: testdump.AppRef, size: 4096},
 		{id: registryFixtureAudio, kind: 7, name: "Fixture Audio", hidden: true, version: 19, file: "AUDIO001", size: 8192},
-		{id: "c0ffee15-600d-5403-0000-000000000000", kind: 8, name: "Walk", nativeID: 16},
-		{id: "c0ffee15-600d-5400-0000-000000000000", kind: 8, name: "Run", hidden: true, nativeID: 13},
+		{id: fixtureWalkID, kind: 8, name: "Walk", nativeID: 16},
+		{id: "c0ffee15-600d-5400-0000-000000000000", kind: 8, name: fixtureRun, hidden: true, nativeID: 13},
 		{id: "c0ffee15-600d-5401-0000-000000000000", kind: 8, name: fixtureTreadmill, hidden: true, nativeID: 23},
 		{id: "c0ffee15-600d-5402-0000-000000000000", kind: 8, name: fixtureTreadmill, hidden: true, nativeID: 75},
 		{id: "c0ffee15-600d-540f-0000-000000000000", kind: 8, name: "Yoga", nativeID: 79},
-		{id: registryFixtureRoutes, kind: 8, name: "Fixture Routes", version: 221, file: "ROUTE001", size: 32768},
-		{id: "c0ffee15-600d-5405-0000-000000000000", kind: 8, name: "Bike", nativeID: 14},
+		{id: registryFixtureRoutes, kind: 8, name: fixtureRoutes, version: 221, file: "ROUTE001", size: 32768},
+		{id: "c0ffee15-600d-5405-0000-000000000000", kind: 8, name: fixtureBike, nativeID: 14},
 	}
 }
 
@@ -69,12 +72,12 @@ func (a registryFixtureApp) decoded() App {
 	//nolint:gosec // fixture values are the small literals of registryFixtureApps
 	return App{
 		ID: a.id, Type: int(a.kind), TypeName: appTypeNames[int(a.kind)], Name: a.name, Hidden: a.hidden,
-		Version: int(a.version), FileName: a.file, Size: int(a.size), NativeID: int(a.nativeID), Native: a.file == "",
+		Version: int(a.version), FileName: a.file, Size: int(a.size), NativeID: int(a.nativeID), Native: a.file == "", Favourite: a.favourite,
 	}
 }
 
 // fields lays an entry out as the watch does: field 4 is always present and
-// the undocumented field 9 closes the record.
+// field 9, the favourite mark, closes the record.
 func (a registryFixtureApp) fields(t *testing.T) []pbField {
 	t.Helper()
 
@@ -83,16 +86,11 @@ func (a registryFixtureApp) fields(t *testing.T) []pbField {
 		t.Fatalf("registry fixture id %q: %v", a.id, err)
 	}
 
-	hidden := uint64(0)
-	if a.hidden {
-		hidden = 1
-	}
-
 	fields := []pbField{
 		{num: 1, wire: 2, data: id},
 		{num: 2, wire: 0, varint: a.kind},
 		{num: 3, wire: 2, data: []byte(a.name)},
-		{num: 4, wire: 0, varint: hidden},
+		{num: 4, wire: 0, varint: boolVarint(a.hidden)},
 	}
 
 	if a.file == "" {
@@ -104,7 +102,7 @@ func (a registryFixtureApp) fields(t *testing.T) []pbField {
 			pbField{num: 7, wire: 0, varint: a.size})
 	}
 
-	return append(fields, pbField{num: 9, wire: 0})
+	return append(fields, pbField{num: 9, wire: 0, varint: boolVarint(a.favourite)})
 }
 
 // encodeRegistryFixture nests the entries as root.3 -> config.2 -> list.3,
@@ -142,4 +140,9 @@ func TestRegistryFixtureDecodesToItsDefinition(t *testing.T) {
 			t.Errorf("entry %d = %+v, want %+v", i, app, expected)
 		}
 	}
+}
+
+// withCache builds the actions over one cache.
+func withCache(cache *SchemaCache) Actions {
+	return New(func(*watchsession.Session) *SchemaCache { return cache })
 }

@@ -23,7 +23,7 @@ rather than assuming that every device has the same files.
 | Pending FIT input | `GARMIN/NewFiles/<uuid>.FIT` | Settings changes, workouts and downloaded FIT messages. |
 | Sport profiles | `GARMIN/Sports/*.fit` | FIT files. |
 | App settings | `GARMIN/Apps/SETTINGS/<file>.SET` | Read and rewrite the settings dictionary. |
-| App registry | `GARMIN/Apps/OUT.BIN`, `GARMIN/Apps/IN.BIN` | Read current entries; stage visibility changes in `IN.BIN`. |
+| App registry | `GARMIN/Apps/OUT.BIN`, `GARMIN/Apps/IN.BIN` | Read current entries; stage visibility, order and favourites in `IN.BIN`. |
 | App binaries | `GARMIN/APPS/MEDIA/<file>.PRG` | Use hidden-object operations when needed. |
 | Activities and local audio | `GARMIN/Activity`, `Music`, `Audiobooks`, `Podcasts` | Activity FIT files and user-managed audio. |
 
@@ -169,7 +169,7 @@ results. A missing schema does not imply a missing `.SET` file.
 | 6 | String | File name for a Connect IQ app. |
 | 7 | Varint | Size. |
 | 8 | Varint | Native app ID. |
-| 9 | Varint | Unknown; 0 in every entry seen. |
+| 9 | Varint | Favourite flag; a watch set it to 1 for a favourite asked for in the request layout. |
 
 The list message also carries varint fields 1 and 2 before the entries;
 garminctl keeps them unchanged.
@@ -193,18 +193,22 @@ Finish the USB session before checking visibility on the watch.
 order and favourite marks to `IN.BIN` in one of two layouts. A watch may
 follow either; both are kept:
 
-- `registry`: `OUT.BIN` with the entries of one kind written into their slots
-  in the new order; every other byte is kept. A watch applied it to the
-  activity and glance lists.
+- `registry`, the default: the pending `IN.BIN`, or else `OUT.BIN`, with the
+  entries of one kind written into their slots in the new order and field 9
+  changed in the entries named; every other byte is kept. Order, visibility
+  and favourites therefore add up in one file. A watch applied the order to
+  the activity and glance lists; whether it takes field 9 from this layout is
+  not confirmed.
 - `request`: `root.3 -> 5 -> repeated 1`, each entry `{1 id, 2 type,
   3 disabled, 4 favourite}`, listing every entry with the kind's in the new
   order. `disabled` is the entry's hidden flag; `favourite` is written only
   for the entries named. A watch kept the order and set field 9 of the named
   entry in `OUT.BIN` to 1; it shows no favourite mark in its lists.
 
-It refuses while an `IN.BIN` is pending and makes the same backup as
-`VisibilityAction`. `VisibilityAction` refuses a pending request-layout
-`IN.BIN`, and `PendingRegistryAction` reads its `disabled` flags.
+It makes the same backup as `VisibilityAction`. The request layout refuses a
+pending `IN.BIN`, and both actions refuse a pending request-layout one.
+`PendingRegistryAction` compares either layout with `OUT.BIN` and lists the
+changed flags and the kinds whose order changes.
 
 [`InstallPRGAction`](../internal/containers/apps/binary.go) performs a minimal header check
 and writes a randomly named `.PRG` through `WriteFileAction`; it does not parse

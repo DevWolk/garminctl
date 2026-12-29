@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -65,7 +66,7 @@ func registryFixture(t *testing.T) (*registryWriteDevice, []byte, []App) {
 	var targets []App
 
 	_, err = rewriteApps(out, func(app App, fields []pbField) ([]pbField, error) {
-		if counts[app.Name] == 1 && setHiddenFlag(fields, app.Hidden) {
+		if counts[app.Name] == 1 && setFlag(fields, fieldHidden, app.Hidden) {
 			targets = append(targets, app)
 		}
 
@@ -144,7 +145,7 @@ func assertQueuedRegistryChanges(t *testing.T, d device.Device, out []byte, targ
 	}
 
 	changes, err := (PendingRegistryAction{}).Run(t.Context(), watchsession.New(d))
-	if err != nil || len(changes) != len(targets) {
+	if err != nil || len(changes.Entries) != len(targets) || len(changes.Order) != 0 {
 		t.Fatalf("queued changes = %+v, error = %v", changes, err)
 	}
 
@@ -155,7 +156,7 @@ func assertQueuedRegistryChanges(t *testing.T, d device.Device, out []byte, targ
 					t.Errorf("queued visibility change lost for %s", app.Name)
 				}
 
-				setHiddenFlag(fields, target.Hidden)
+				setFlag(fields, fieldHidden, target.Hidden)
 			}
 		}
 
@@ -202,7 +203,7 @@ func TestSetAppHiddenWriteFailureRetainsBackup(t *testing.T) { //nolint:parallel
 	d.fail = errors.New("synthetic device write failure")
 
 	backup, err := (VisibilityAction{}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
-	if !errors.Is(err, d.fail) || backup == "" {
+	if !errors.Is(err, d.fail) || backup == "" || !strings.Contains(err.Error(), filepath.Dir(backup)) {
 		t.Fatalf("write failure lost its backup: %q, %v", backup, err)
 	}
 

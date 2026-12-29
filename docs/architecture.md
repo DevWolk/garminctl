@@ -140,7 +140,7 @@ the watch's own records.
 | Change | What garminctl writes | Takes effect | Safety copy |
 | --- | --- | --- | --- |
 | Watch settings | A settings-change file in `GARMIN/NewFiles`. `Settings.fit` is never rewritten. | After you unplug the watch. | Not needed: the settings file itself is untouched. |
-| Hide or show an app | `GARMIN/Apps/IN.BIN` | After you unplug the watch. | The current app registry is copied and read back first. |
+| Hide, show, reorder or favourite an app | `GARMIN/Apps/IN.BIN` | After you unplug the watch. | The current app registry is copied and read back first. |
 | Connect IQ app settings | The app's `.SET` file | Immediately. | The current file is copied first. |
 | Remove an app | Deletes the app's program, settings and data files. The registry is not edited. | The watch drops the app from its list after you unplug it. | None. |
 | Workout written locally | A workout file in `GARMIN/NewFiles` | After you unplug the watch. | None; nothing is overwritten. |

@@ -95,6 +95,7 @@ var httpRoutes = []string{
 	"POST /api/workouts/preview",
 	"POST /api/workouts/{id}/send",
 	"POST /mcp",
+	"PUT /api/apps/arrangement",
 	"PUT /api/apps/{ref}/hidden",
 	"PUT /api/apps/{ref}/settings",
 	"PUT /api/cloud/settings",

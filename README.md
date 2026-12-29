@@ -27,7 +27,7 @@ Through [MCP](docs/mcp.md), an assistant can:
 - change watch settings;
 - change the settings of a watch face or another Connect IQ app;
 - create a workout from a description and send it to the watch;
-- hide, show and remove apps;
+- hide, show, reorder and remove apps;
 - install watch software updates and sync with Garmin Connect;
 - read your activities and health data, and analyse training volume, load and strength progress.
 
@@ -125,8 +125,8 @@ After Windows Setup the `garminctl` command is not on `PATH`; see
 - Most changes take effect **after you unplug the watch**: watch settings,
   hidden apps, new workouts, software updates. See
   [when changes take effect](docs/cli.md#when-changes-take-effect).
-- Before it hides or shows an app, or changes an app's settings, garminctl
-  saves a copy of the watch file.
+- Before it hides, shows or reorders an app, or changes an app's settings,
+  garminctl saves a copy of the watch file.
 - Garmin Connect keeps its own copy of some settings and sends it again on a
   later sync. Change those fields in Connect too; see
   [settings that Connect manages](docs/cloud-sync.md#settings-that-connect-manages).

@@ -14,11 +14,13 @@ type App struct {
 	TypeName string `json:"typeName"`
 	Name     string `json:"name"`
 	Hidden   bool   `json:"hidden"` // field 4: hidden from activity, glance or app lists
-	Version  int    `json:"version,omitempty"`
-	FileName string `json:"fileName,omitempty"` // Connect IQ apps only, e.g. A1B2C3D4
-	Size     int    `json:"size,omitempty"`
-	NativeID int    `json:"nativeId,omitempty"` // built-in apps only
-	Native   bool   `json:"native"`
+	// Field 9. Some watches show no favourite mark.
+	Favourite bool   `json:"favourite,omitempty"`
+	Version   int    `json:"version,omitempty"`
+	FileName  string `json:"fileName,omitempty"` // Connect IQ apps only, e.g. A1B2C3D4
+	Size      int    `json:"size,omitempty"`
+	NativeID  int    `json:"nativeId,omitempty"` // built-in apps only
+	Native    bool   `json:"native"`
 }
 
 // IDKey is the form of an app id that store records and installed apps are
@@ -29,12 +31,32 @@ func IDKey(id string) string { return strings.ToLower(id) }
 // than the installed build.
 func (a App) UpdateAvailable(latest int) bool { return latest > a.Version }
 
-// AppChange is one difference between the registry and the pending IN.BIN.
+// PendingChanges is what the pending IN.BIN changes in the registry.
+type PendingChanges struct {
+	Entries []AppChange `json:"entries"`
+	Order   []KindOrder `json:"order"` // kinds whose entries change places
+}
+
+// AppChange holds the flags of one entry that change on unplug, with the
+// values they get.
 type AppChange struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	TypeName string `json:"typeName"`
-	Hidden   bool   `json:"hidden"` // the value that applies on unplug
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	TypeName  string `json:"typeName"`
+	Hidden    *bool  `json:"hidden,omitempty"`
+	Favourite *bool  `json:"favourite,omitempty"`
+}
+
+// KindOrder is the order the entries of one kind get on unplug.
+type KindOrder struct {
+	TypeName string     `json:"typeName"`
+	Apps     []OrderApp `json:"apps"`
+}
+
+// OrderApp names one entry of a KindOrder.
+type OrderApp struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // AppSettingItem is one setting with its label and current value.
