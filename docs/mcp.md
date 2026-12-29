@@ -187,8 +187,9 @@ the store tools.
 | `music_playlist` | Write a playlist from tracks already on the watch. | Yes | |
 | `music_add` | Copy an audio file to the watch. | Yes | |
 | `music_remove` | Delete a track or playlist. Without `confirm` it only names the file. | Yes | |
-| `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names. | | |
+| `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names; a warning when the watch takes no courses. | | |
 | `navigation_send_gpx` | Copy a GPX file to the watch; a watch may ignore it. | Yes | |
+| `navigation_send_course` | Turn the track or route of a GPX file into a course file on the watch. | Yes | |
 | `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |
 | `watch_crash_reports` | The watch's error log with time, cause and software version, and the files in `Garmin/Debug`. Unit IDs and backtraces are left out. | | |
 | `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |
@@ -209,7 +210,7 @@ first.
 
 ### Files
 
-- `music_add`, `navigation_send_gpx`, `watch_install_app` and `connect_import` take the file as standard base64 in
+- `music_add`, `navigation_send_gpx`, `navigation_send_course`, `watch_install_app` and `connect_import` take the file as standard base64 in
   `data`, up to 32 MB. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
 - `watch_backup`, `watch_settings_snapshot`, `activity_export` and

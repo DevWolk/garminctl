@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/navigation"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -15,13 +16,14 @@ import (
 
 // Command receives output writers from the entry point.
 type Command struct {
-	Out  *clix.Printer
-	JSON bool
+	Out     *clix.Printer
+	JSON    bool
+	Actions navigation.Actions
 }
 
-const usage = "usage: gpx ls | gpx send FILE | gpx rm PATH SIZE"
+const usage = "usage: gpx ls | gpx send FILE | gpx course FILE | gpx rm PATH SIZE"
 
-// Run handles gpx ls, send and rm within an already held Session.
+// Run handles gpx ls, send, course and rm within an already held Session.
 func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) == 0 {
 		args = []string{"ls"}
@@ -32,6 +34,8 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		return c.list(ctx, sess)
 	case args[0] == "send" && len(args) == 2:
 		return c.send(ctx, sess, args[1])
+	case args[0] == "course" && len(args) == 2:
+		return c.course(ctx, sess, args[1])
 	case args[0] == "rm" && len(args) == 3:
 		size, err := strconv.ParseInt(args[2], 10, 64)
 		if err != nil {
@@ -45,7 +49,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 }
 
 func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
-	lib, err := (navigation.ListAction{}).Run(ctx, sess)
+	lib, err := c.Actions.List.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -56,6 +60,10 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 
 	if lib.GPXInput == "" {
 		c.Out.Println("This watch takes no GPX files over USB.")
+	}
+
+	if lib.Warning != "" {
+		c.Out.Println("⚠ " + lib.Warning)
 	}
 
 	for _, f := range lib.Waiting {
@@ -81,22 +89,51 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 	return nil
 }
 
-func (c *Command) send(ctx context.Context, sess *watchsession.Session, file string) error {
+// readGPX reads a GPX file, refusing a size the watch side refuses too.
+func readGPX(file string) ([]byte, error) {
 	info, err := os.Stat(file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if info.Size() > navigation.MaxGPXBytes {
-		return fmt.Errorf("%s is %d bytes; at most %d are accepted", file, info.Size(), navigation.MaxGPXBytes)
+		return nil, fmt.Errorf("%s is %d bytes; at most %d are accepted", file, info.Size(), navigation.MaxGPXBytes)
 	}
 
-	data, err := os.ReadFile(file) //nolint:gosec // the user names the file to send
+	return os.ReadFile(file) //nolint:gosec // the user names the file to send
+}
+
+func (c *Command) course(ctx context.Context, sess *watchsession.Session, file string) error {
+	data, err := readGPX(file)
 	if err != nil {
 		return err
 	}
 
-	sent, err := (navigation.SendGPXAction{}).Run(ctx, sess, filepath.Base(file), data)
+	sent, err := c.Actions.SendCourse.Run(ctx, sess, filepath.Base(file), data)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, sent)
+	}
+
+	c.Out.Printf("wrote %s: course %q, %d points, %.1f km, %d course points. %s\n", sent.Path, sent.Name, sent.Points, float64(sent.DistanceM)/1000, sent.CoursePoints, sent.Note)
+
+	if len(sent.LeftOut) > 0 {
+		c.Out.Printf("left out, too far from the path: %s\n", strings.Join(sent.LeftOut, ", "))
+	}
+
+	return nil
+}
+
+func (c *Command) send(ctx context.Context, sess *watchsession.Session, file string) error {
+	data, err := readGPX(file)
+	if err != nil {
+		return err
+	}
+
+	sent, err := c.Actions.SendGPX.Run(ctx, sess, filepath.Base(file), data)
 	if err != nil {
 		return err
 	}
@@ -111,7 +148,7 @@ func (c *Command) send(ctx context.Context, sess *watchsession.Session, file str
 }
 
 func (c *Command) remove(ctx context.Context, sess *watchsession.Session, p string, size int64) error {
-	r, err := (navigation.RemoveAction{}).Run(ctx, sess, p, size)
+	r, err := c.Actions.Remove.Run(ctx, sess, p, size)
 	if err != nil {
 		return err
 	}

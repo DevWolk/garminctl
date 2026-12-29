@@ -30,19 +30,7 @@ func session(t *testing.T, root string) *watchsession.Session {
 func withCourses(t *testing.T, root string) {
 	t.Helper()
 
-	xmlPath := filepath.Join(root, "GARMIN", "GarminDevice.xml")
-
-	data, err := os.ReadFile(xmlPath) //nolint:gosec // fixture under the test's temp dir
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	course := `<DataType><Name>FIT_TYPE_6</Name><File><Location><Path>Garmin/Courses</Path><FileExtension>FIT</FileExtension></Location><TransferDirection>InputOutput</TransferDirection></File></DataType>`
-	data = bytes.Replace(data, []byte("<DataType>"), []byte(course+"<DataType>"), 1)
-
-	if err := os.WriteFile(xmlPath, data, 0o600); err != nil { //nolint:gosec // fixture under the test's temp dir
-		t.Fatal(err)
-	}
+	testdump.NavigationCourseInput(t, root)
 
 	dir := filepath.Join(root, "GARMIN", "Courses")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -139,15 +127,15 @@ func TestRemoveAction(t *testing.T) {
 	sess := session(t, root)
 	p := "Garmin/NewFiles/" + testdump.NavigationWaiting
 
-	if _, err := (RemoveAction{}).Run(t.Context(), sess, "GARMIN/Settings/Settings.fit", 1); err == nil {
+	if _, err := New().Remove.Run(t.Context(), sess, "GARMIN/Settings/Settings.fit", 1); err == nil {
 		t.Fatal("an unlisted file was removed")
 	}
 
-	if _, err := (RemoveAction{}).Run(t.Context(), sess, p, 1); err == nil || !strings.Contains(err.Error(), "list again") {
+	if _, err := New().Remove.Run(t.Context(), sess, p, 1); err == nil || !strings.Contains(err.Error(), "list again") {
 		t.Fatalf("size mismatch: %v", err)
 	}
 
-	r, err := (RemoveAction{}).Run(t.Context(), sess, p, int64(len(testdump.NavigationGPX)))
+	r, err := New().Remove.Run(t.Context(), sess, p, int64(len(testdump.NavigationGPX)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +148,7 @@ func TestRemoveAction(t *testing.T) {
 		t.Fatalf("file still there: %v", err)
 	}
 
-	loc, err := (RemoveAction{}).Preview(t.Context(), sess, "Garmin/Location/"+testdump.NavigationLocations)
+	loc, err := New().Remove.Preview(t.Context(), sess, "Garmin/Location/"+testdump.NavigationLocations)
 	if err != nil || !strings.Contains(loc.What, "2 locations") {
 		t.Fatalf("locations preview = %+v, %v", loc, err)
 	}

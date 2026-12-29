@@ -15,6 +15,7 @@ import (
 type (
 	Tools struct {
 		Manager     *watchsession.Manager
+		Actions     navigation.Actions
 		BindContext func(context.Context) (context.Context, context.CancelFunc)
 	}
 	empty  struct{}
@@ -40,10 +41,10 @@ type (
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_list",
-		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names. Positions are not listed.",
+		Description: "List GPX files still in the GPX input folder, courses and saved-locations files with location names; warning says when the watch takes no courses. Positions are not listed.",
 		Annotations: mcpx.ReadOnly("List navigation files", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*navigation.Library, error) {
-		return (navigation.ListAction{}).Run(ctx, lease.Session())
+		return t.Actions.List.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -56,7 +57,20 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return (navigation.SendGPXAction{}).Run(ctx, lease.Session(), in.Name, data)
+		return t.Actions.SendGPX.Run(ctx, lease.Session(), in.Name, data)
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_send_course",
+		Description: "Turn the track, or else the route, of a GPX file into a FIT course file and copy it to the folder the watch declares for courses. Refuses a watch that declares none (FIT_TYPE_6), such as one without course navigation. The file must hold exactly one track, or one route when it has no track. Named route points and waypoints within 50 m of the path become course points. The watch reads the file when unplugged but may ignore it.",
+		Annotations: mcpx.Writes("Send course", false, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentCourse, error) {
+		data, err := mcpx.DecodeFile(in.Data)
+		if err != nil {
+			return nil, err
+		}
+
+		return t.Actions.SendCourse.Run(ctx, lease.Session(), in.Name, data)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -65,7 +79,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Remove navigation file", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
 		if !in.Confirm {
-			r, err := (navigation.RemoveAction{}).Preview(ctx, lease.Session(), in.Path)
+			r, err := t.Actions.Remove.Preview(ctx, lease.Session(), in.Path)
 			if err != nil {
 				return removeResult{}, err
 			}
@@ -73,7 +87,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removeResult{WouldRemove: r.Path, Bytes: r.Size, What: r.What, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		r, err := (navigation.RemoveAction{}).Run(ctx, lease.Session(), in.Path, in.Size)
+		r, err := t.Actions.Remove.Run(ctx, lease.Session(), in.Path, in.Size)
 		if err != nil {
 			return removeResult{}, err
 		}

@@ -167,8 +167,9 @@ to Garmin Connect.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/navigation` | GPX files waiting for the watch, courses and saved-locations files with location names. |
+| `GET /api/navigation` | GPX files waiting for the watch, courses and saved-locations files with location names. `warning` says when the watch takes no courses. |
 | `POST /api/navigation/gpx?name=N` | Copy a GPX file to the watch; the body is the file, at most 25 MiB. |
+| `POST /api/navigation/course?name=N` | Turn the track or route of a GPX file into a course file on the watch; the body is the GPX file, at most 25 MiB. |
 | `DELETE /api/navigation?path=P&size=S` | Delete a listed file whose size is still S. |
 
 ## Store and updates

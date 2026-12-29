@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -145,13 +146,13 @@ func checkPoint(e xml.StartElement, what string) error {
 
 		switch a.Name.Local {
 		case "lat":
-			if err != nil || v < -90 || v > 90 {
+			if err != nil || math.IsNaN(v) || v < -90 || v > 90 {
 				return fmt.Errorf("a %s has latitude %q; it must be between -90 and 90", what, a.Value)
 			}
 
 			lat = &v
 		case "lon":
-			if err != nil || v < -180 || v > 180 {
+			if err != nil || math.IsNaN(v) || v < -180 || v > 180 {
 				return fmt.Errorf("a %s has longitude %q; it must be between -180 and 180", what, a.Value)
 			}
 

@@ -309,6 +309,14 @@ those folders counts only when its `file_id` type is 6 (course) or 8
 written unchanged. The watch reads the folder when unplugged but can ignore
 the file and leave it there.
 
+[`course.go`](../internal/containers/navigation/course.go) writes a course as
+Garmin's FIT documentation orders it: `file_id` (type 6, manufacturer 255,
+"development", a serial number from the GPX file), `course` with the name, one `lap`, a timer start `event`,
+`record` messages, `course_point` messages and a timer stop. A record carries
+the position in semicircles, the distance from the start in centimetres, the
+altitude when the GPX has one, and a timestamp. Timestamps only matter
+relative to the start, so they run at an even 3 m/s from the time of writing.
+
 Course files carry the name in message 31 field 5. Saved-locations files hold
 one message 29 per location: field 0 is the name, fields 1 and 2 the position
 in semicircles. The origin comes from `file_id`: manufacturer 1 with product
