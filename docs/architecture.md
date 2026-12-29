@@ -194,7 +194,7 @@ the desktop window instead of HTTP and MCP adapters.
 | Task | A step that several actions share. Most are plain functions; one that keeps dependencies is a type `…Task`. |
 | Sub-action | A sequence of tasks that several actions share: a type `…SubAction`. |
 | Port | A named type for what a core needs from outside, such as `apps.SchemaCacheFor`. The core declares it, and the container binds it. |
-| Provider | The `provider` package of a feature. Its `Module` registers the feature in the service graph. |
+| Provider | The `provider` package of a feature. Its `Feature` registers the actions, routes and tools in the service graph, its `CLI` the command. |
 | Adapter | A `ui/cli`, `ui/http`, `ui/mcp` or `ui/native` package that turns one interface's input and output into calls to actions. |
 | Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |
 | Process runtime | The object in [`internal/app/process`](../internal/app/process/runtime.go) that owns the watch owner and the long-running jobs of one process. |
@@ -233,12 +233,15 @@ are connected.
 
 [`ship/di`](../internal/ship/di/di.go) turns the registrations into a graph:
 
-- A **server** builds everything at the start. A dependency that is missing,
-  registered twice, nil or circular stops it with an error that names every
-  service that could not be built. Whether the right value is bound is for tests:
-  `ports_test.go` checks the folders and that a tool call ends with the process.
+- A **server** builds everything it offers at the start; it leaves out the `CLI`
+  part of the features. A dependency that is missing, registered twice, nil or
+  circular stops it with an error that names every service that could not be
+  built. Whether the right value is bound is for tests: `ports_test.go` checks
+  the folders and that a tool call ends with the process.
 - A **command** builds only what it asks for, and the account is opened with its
-  first use, so a command that needs none leaves the account file alone. A test builds the whole graph of a command.
+  first use, so a command that needs none leaves the account file alone. Tests
+  build the whole graph of a command and look up the feature of every command in
+  the tables of `internal/app/cli`, because a missing one compiles.
 - The graph holds objects that live as long as the process. A watch session, a
   lease or a cloud of one connection is never in it; the function that makes one
   is.
@@ -290,7 +293,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch` and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `sessionCommands` for one bounded operation, `jobCommands` for long jobs, `watchFreeCommands` for what needs no watch. `plainCommands` holds the commands of the program itself, such as `serve`. Add the line to the usage text in `cli.go`. |
-| A new feature | Create the directories above, with a `Module` in `provider`. Add the module to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and the commands to [`internal/app/cli`](../internal/app/cli/commands.go). |
+| A new feature | Create the directories above, with `Feature` and `CLI` in `provider`. Add both on one line to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and the commands to [`internal/app/cli`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#documentation) lists the guides to update
@@ -432,4 +435,4 @@ Physical USB behavior is not covered by automated tests.
 | Local server guarded by request checks, not a login | A single-user tool on one computer; the checks stop other websites. | Unsafe on a non-loopback address: there is no second barrier. |
 | No application updates over HTTP or MCP | Replacing the program needs a person's confirmation in the native window. | The browser UI can only link to Releases. |
 | Rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |
-| A service graph instead of wiring by hand | A feature is wired in its own provider, and one line in the container adds its routes, tools and services. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |
+| A service graph instead of wiring by hand | A feature is wired in its own provider, and one line in the container adds its routes, tools, command and services. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |

@@ -5,8 +5,6 @@
 package container
 
 import (
-	"io"
-	"slices"
 	"sync"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -31,20 +29,21 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
-// features lists every feature that works with a watch or the account. A new
-// feature is one line here; its adapters are offered in this order.
-var features = []di.Module{
-	settingsprovider.Module,
-	watchprovider.Module,
-	appsprovider.Module,
-	storeprovider.Module,
-	updatesprovider.Module,
-	upkeepprovider.Module,
-	musicprovider.Module,
-	navigationprovider.Module,
-	workoutsprovider.Module,
-	healthprovider.Module,
-	connectprovider.Module,
+// features lists every feature that works with a watch or the account, each with
+// the command it adds to a command line. A new feature is one line here; its
+// routes and tools are offered in this order.
+var features = []struct{ feature, cli di.Module }{
+	{settingsprovider.Feature, settingsprovider.CLI},
+	{watchprovider.Feature, watchprovider.CLI},
+	{appsprovider.Feature, appsprovider.CLI},
+	{storeprovider.Feature, storeprovider.CLI},
+	{updatesprovider.Feature, updatesprovider.CLI},
+	{upkeepprovider.Feature, upkeepprovider.CLI},
+	{musicprovider.Feature, musicprovider.CLI},
+	{navigationprovider.Feature, navigationprovider.CLI},
+	{workoutsprovider.Feature, workoutsprovider.CLI},
+	{healthprovider.Feature, healthprovider.CLI},
+	{connectprovider.Feature, connectprovider.CLI},
 }
 
 // Host is what the process supplies beside its runtime.
@@ -75,9 +74,6 @@ func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Con
 	host.Account = func() *gc.Client { return account }
 
 	modules := append(shared(runtime, host), func(r *di.Registry) {
-		nowhere := clix.NewPrinter(io.Discard) // a server prints no command output
-
-		di.Value(r, clix.Output{Out: nowhere, ErrOut: nowhere, JSON: false})
 		di.Value(r, health.DecodeFirst(false))
 	})
 
@@ -91,7 +87,12 @@ func NewCommand(runtime *process.Runtime, host Host, command Command) (*di.Conta
 }
 
 func commandModules(runtime *process.Runtime, host Host, command Command) []di.Module {
-	return append(shared(runtime, host), applicationprovider.Module, func(r *di.Registry) {
+	modules := append(shared(runtime, host), applicationprovider.Feature, applicationprovider.CLI)
+	for _, f := range features {
+		modules = append(modules, f.cli)
+	}
+
+	return append(modules, func(r *di.Registry) {
 		di.Value(r, command.Output)
 		di.Value(r, health.DecodeFirst(true)) // the process ends with its answer
 		di.Provide(r, func(*di.Resolver) (application.Ports, error) { return command.Application(), nil })
@@ -100,7 +101,12 @@ func commandModules(runtime *process.Runtime, host Host, command Command) []di.M
 
 // shared are the features with the owners and ports both kinds of process have.
 func shared(runtime *process.Runtime, host Host) []di.Module {
-	return append(slices.Clone(features), ports, func(r *di.Registry) {
+	modules := make([]di.Module, 0, len(features))
+	for _, f := range features {
+		modules = append(modules, f.feature)
+	}
+
+	return append(modules, ports, func(r *di.Registry) {
 		di.Value(r, runtime)
 		di.Value(r, connect.OpenAccount(sync.OnceValue(host.Account)))
 		di.Value(r, host.Snapshots)

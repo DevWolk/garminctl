@@ -198,10 +198,11 @@ Module map:
   (routes, tools). `Need` works only inside a build function.
 - `internal/app/container` lists the providers of all features and binds the
   process owners and cross-feature ports (`ports.go`). Each feature has a
-  `provider` package with one `Module`; cores and adapters take plain
+  `provider` package: `Feature` registers actions, routes and tools, `CLI` the
+  command, which a server leaves out. Cores and adapters take plain
   dependencies and never see `di`. Register named types only, and never a
   Session, a lease or anything bound to one: register the function that makes
-  it. The graph closes nothing. To add a feature, write its `provider.Module`,
+  it. The graph closes nothing. To add a feature, write its `Feature` and `CLI`,
   add one line to `container.go` and its name to `ToolProfiles`. The server
   leaves `application` out; the native window builds its Actions itself.
 - `internal/app` assembles runtime/account owners for entry points and supplies

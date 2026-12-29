@@ -10,11 +10,15 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/di"
 )
 
-// Module builds the feature's actions once and hands them to its adapter.
-func Module(r *di.Registry) {
+// Feature builds the feature's actions once.
+func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (application.Actions, error) {
 		return application.New(di.Need[application.Ports](r)), nil
 	})
+}
+
+// CLI adds the command of the feature to a command line.
+func CLI(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
 		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[application.Actions](r)}, nil
 	})
