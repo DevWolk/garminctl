@@ -145,7 +145,7 @@ func (s *SnapshotStore) snapshots() ([]Snapshot, error) {
 // Load reads a snapshot and its files, keyed by watch path, and checks each
 // file against the digest saved with it.
 func (s *SnapshotStore) Load(id string) (*Snapshot, map[string][]byte, error) {
-	if id == "" || id != filepath.Base(id) || id == "." || id == ".." || strings.ContainsAny(id, `/\:`) {
+	if !filepath.IsLocal(id) || id == "." || strings.ContainsAny(id, `/\:`) {
 		return nil, nil, fmt.Errorf("invalid snapshot id %q", id)
 	}
 
