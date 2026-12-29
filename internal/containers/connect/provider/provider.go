@@ -13,9 +13,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Module builds the feature's actions once and hands them to its adapters.
+// Feature builds the feature's actions once and hands them to its routes and tools.
 // Every Cloud it creates shares one account client and one configuration.
-func Module(r *di.Registry) {
+func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (connect.CloudFor, error) {
 		account, config := di.Need[connect.OpenAccount](r), di.Need[connect.Config](r)
 
@@ -37,13 +37,17 @@ func Module(r *di.Registry) {
 			di.Need[connect.ForgetCopies](r),
 		), nil
 	})
-	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
-		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[connect.Actions](r)}, nil
-	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[connect.Actions](r)}, nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (mcpx.ToolRegistrar, error) {
 		return &mcp.Tools{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[connect.Actions](r), BindContext: di.Need[mcpx.Binder](r)}, nil
+	})
+}
+
+// CLI adds the command of the feature to a command line.
+func CLI(r *di.Registry) {
+	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
+		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[connect.Actions](r)}, nil
 	})
 }
