@@ -2,6 +2,7 @@ package health
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -388,5 +389,17 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 
 	if ex := got.Exercises[0]; ex.Exercise != "BENCH_PRESS/BARBELL_BENCH_PRESS" || ex.BestE1RM != 53.33 {
 		t.Fatalf("exercise=%+v", ex)
+	}
+}
+
+// Without a watch there is no file to blame.
+func TestEffortNamesTheFileOnlyWhenItCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	failure := errors.New("no watch connected")
+	a := EffortAction{lease: func(context.Context, func(context.Context, *watchsession.Session) error) error { return failure }}
+
+	if _, err := a.Run(t.Context(), "RIDE.FIT"); err == nil || err.Error() != failure.Error() {
+		t.Fatalf("error=%v", err)
 	}
 }
