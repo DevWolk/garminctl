@@ -79,14 +79,7 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 		t.Fatal(err)
 	}
 
-	_, directory, _ := applicationDataRoot()
-	saved := hostfile.NewSnapshotReader(directory)
-
-	for range application.RetainedBackups {
-		if _, err := (applicationDataSnapshots{}).Create(t.Context(), application.PreflightInfo{}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fillApplicationBackups(t)
 
 	if _, err := ports.Snapshots.Create(t.Context(), application.PreflightInfo{}); err == nil || !strings.Contains(err.Error(), "requires active maintenance") {
 		t.Fatalf("backup outside maintenance=%v", err)
@@ -103,12 +96,20 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 
 	assertComposedInstallTarget(t, f, helper)
 
-	if rows, err := saved.List(t.Context()); err != nil || len(rows) != application.RetainedBackups {
-		t.Fatalf("backups after the update=%d error=%v", len(rows), err)
-	}
-
 	if f.external.Load() != 0 {
 		t.Fatal("installation contacted the release feed")
+	}
+}
+
+// fillApplicationBackups makes as many backups as an update leaves, so that its
+// own replaces the oldest.
+func fillApplicationBackups(t *testing.T) {
+	t.Helper()
+
+	for range application.RetainedBackups {
+		if _, err := (applicationDataSnapshots{}).Create(t.Context(), application.PreflightInfo{}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -128,5 +129,10 @@ func assertComposedInstallTarget(t *testing.T, f *preflightNativeFixture, helper
 
 	if config.BuildVersion != local.CLIVersion || len(config.PublicKey) == 0 {
 		t.Fatalf("helper build=%q key bytes=%d", config.BuildVersion, len(config.PublicKey))
+	}
+
+	_, backups, _ := applicationDataRoot()
+	if rows, err := hostfile.NewSnapshotReader(backups).List(t.Context()); err != nil || len(rows) != application.RetainedBackups {
+		t.Fatalf("backups after the update=%d error=%v", len(rows), err)
 	}
 }
