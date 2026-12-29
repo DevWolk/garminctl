@@ -281,13 +281,15 @@ step names and `exercise_title` (264) for exercises. The encoding uses:
   to the nearest mm/s like every speed target. As in Garmin Connect's files,
   the workout carries `capabilities` (5) TCX, and each step carries
   `secondary_target_type` (19) and `secondary_target_value` (20): a step
-  without another target gets the swim stroke target (11) as both, a pace
-  step the stroke as its secondary target, a rest step stays open. The value
-  is the FIT `swim_stroke`; a kick, a pull and a drill are all 4. Without a
-  stroke, and for any stroke, it is 0, the value of freestyle, as in Garmin
-  Connect's files. `equipment` is field 9, and a send-off is a rest step with
-  `duration_type` 28 (`repetition_time`) in milliseconds. Intervals are written as active (0), and a repeat step
-  has no intensity.
+  without another target gets the swim stroke target (11), whose value is the
+  FIT `swim_stroke`. A pace step has the stroke in `target_value`, beside its
+  speeds; a step with a heart rate target does not say its stroke. The value is
+  255 for any stroke and 0 when the step names none. The secondary target is the
+  stroke target with the value 0, a rest step stays open in both. `equipment` is
+  field 9. Field 30, which the FIT profile lacks, is the drill: kick 0, pull 1,
+  drill 2. A send-off is a rest step with `duration_type` 28
+  (`repetition_time`) in milliseconds. Interval and `other` steps are written
+  as active (0), and a repeat step has no intensity.
 - A watch drops a swim workout from `NewFiles` when it has no pool swim
   workouts; one did so with Garmin Connect's own file.
 

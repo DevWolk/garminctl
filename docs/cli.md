@@ -377,8 +377,8 @@ A workout is a JSON file with a name, a sport and steps:
 | How a step ends | `duration` (`10:00`, `90s`, `1h`), `distance` (`400m`, `2km`, `1mi`), `calories`, `reps`, or `lap: true`; a rest in a swim also `sendOff` |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km; min/100m in a `swimming` workout, or add `/100m` or `/km`), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | `poolLength` | `swimming` only: `25m`, `50m`, `25yd`, from 10 to 150. The workout becomes a pool swim. |
-| `stroke` | `swimming` only: `any`, `freestyle`, `backstroke`, `breaststroke`, `butterfly`, `drill`, `mixed`, `medley`, `medley by round`, `reverse medley by round`. |
-| `drill` | `swimming` only: `kick`, `pull` or `drill`. The watch gets all three as a drill, without the stroke of the step; Garmin Connect keeps them apart. |
+| `stroke` | `swimming` only: `any`, `freestyle`, `backstroke`, `breaststroke`, `butterfly`, `drill`, `mixed`, `medley`, `medley by round`, `reverse medley by round`. The watch does not get the stroke of a step with a heart rate target. |
+| `drill` | `swimming` only: `kick`, `pull` or `drill`. The step may name its stroke too. |
 | `equipment` | `swimming` only: `fins`, `kickboard`, `paddles`, `pull buoy` or `snorkel`. |
 | `sendOff` | `rest` step of a swim: the rest ends this long after the step before it began, such as `2:00` for 100 m swims that start every two minutes. Written to the watch with `-local`, a swim with any of these four needs `poolLength`. |
 | Repeats | `{"repeat": N, "steps": [...]}`; groups nest up to three deep. |

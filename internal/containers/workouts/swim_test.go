@@ -13,16 +13,19 @@ import (
 )
 
 const (
-	restStep   = stepRest
-	thirtySec  = "30s"
-	hundredM   = "100m"
-	anyStroke  = "any"
-	freestyle  = "freestyle"
-	fins       = "fins"
-	kick       = "kick"
-	twoMinutes = "2:00"
-	fiftyM     = "50m"
-	pool25     = "25m"
+	restStep     = stepRest
+	thirtySec    = "30s"
+	hundredM     = "100m"
+	anyStroke    = "any"
+	freestyle    = "freestyle"
+	fins         = "fins"
+	kick         = "kick"
+	butterfly    = "butterfly"
+	backstroke   = "backstroke"
+	breaststroke = "breaststroke"
+	twoMinutes   = "2:00"
+	fiftyM       = "50m"
+	pool25       = "25m"
 )
 
 // firstSwimStep is the first step inside the first group of a Connect doc.
@@ -199,7 +202,7 @@ func detailedSwim() *WorkoutSpec {
 			{Type: stepInterval, Distance: hundredM, Stroke: freestyle, Target: "pace 1:40-2:00"},
 			{Type: stepRest, SendOff: "2:30"},
 		}},
-		{Type: stepInterval, Distance: fiftyM, Stroke: "butterfly", Drill: kick, Equipment: fins},
+		{Type: stepInterval, Distance: fiftyM, Stroke: butterfly, Drill: kick, Equipment: fins},
 		{Type: stepInterval, Distance: fiftyM, Stroke: "reverse medley by round"},
 		{Type: stepInterval, Distance: fiftyM, Drill: "pull", Equipment: "pull buoy"},
 	}}
@@ -243,10 +246,49 @@ func TestSwimDetailsInConnect(t *testing.T) {
 	}
 }
 
-func TestSwimDetailsInFIT(t *testing.T) {
+// The expected values are those of the file Garmin Connect builds for the same
+// steps.
+func TestSwimDetailsInFITMatchConnect(t *testing.T) {
 	t.Parallel()
 
-	data, err := detailedSwim().FIT(1, time.Unix(1700000000, 0))
+	const pace, zone = "pace 1:40-2:00", "hr zone 3"
+
+	stroke, speed, heartRate, rest := uint64(fitTargetSwimStroke), uint64(fitTargetSpeed), uint64(1), uint64(fitTargetOpen)
+
+	type fields struct{ target, value, intensity, equipment, drill, secondTarget, secondValue any }
+
+	cases := []struct {
+		step StepSpec
+		want fields
+	}{
+		{StepSpec{}, fields{stroke, uint64(0), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Target: pace}, fields{speed, uint64(0), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Target: pace, Stroke: anyStroke}, fields{speed, uint64(255), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Target: pace, Stroke: butterfly}, fields{speed, uint64(3), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Target: pace, Stroke: "medley", Equipment: "paddles"}, fields{speed, uint64(6), uint64(0), uint64(3), nil, stroke, uint64(0)}},
+		{StepSpec{Target: pace, Stroke: backstroke, Drill: kick, Equipment: "kickboard"}, fields{speed, uint64(1), uint64(0), uint64(2), uint64(0), stroke, uint64(0)}},
+		{StepSpec{Target: pace, Drill: "pull"}, fields{speed, uint64(0), uint64(0), nil, uint64(1), stroke, uint64(0)}},
+		{StepSpec{Stroke: breaststroke, Drill: wordDrill, Equipment: "snorkel"}, fields{stroke, uint64(2), uint64(0), uint64(5), uint64(2), stroke, uint64(0)}},
+		{StepSpec{Drill: wordDrill}, fields{stroke, uint64(0), uint64(0), nil, uint64(2), stroke, uint64(0)}},
+		{StepSpec{Stroke: anyStroke, Drill: kick}, fields{stroke, uint64(255), uint64(0), nil, uint64(0), stroke, uint64(0)}},
+		{StepSpec{Stroke: "reverse medley by round"}, fields{stroke, uint64(8), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Target: zone, Equipment: fins}, fields{heartRate, uint64(3), uint64(0), uint64(1), nil, stroke, uint64(0)}},
+		{StepSpec{Target: zone, Stroke: butterfly}, fields{heartRate, uint64(3), uint64(0), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Type: stepRest, SendOff: "2:30"}, fields{rest, nil, uint64(fitIntensityRest), nil, nil, rest, nil}},
+		{StepSpec{Type: "recovery", Stroke: freestyle}, fields{stroke, uint64(0), uint64(4), nil, nil, stroke, uint64(0)}},
+		{StepSpec{Type: kindOther, Stroke: butterfly}, fields{stroke, uint64(3), uint64(0), nil, nil, stroke, uint64(0)}},
+	}
+
+	w := &WorkoutSpec{Name: "x", Sport: sportSwimming, PoolLength: pool25}
+
+	var got, want []fields
+
+	for _, c := range cases {
+		w.Steps = append(w.Steps, c.step)
+		want = append(want, c.want)
+	}
+
+	data, err := w.FIT(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,32 +298,16 @@ func TestSwimDetailsInFIT(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// duration type, duration value, target type, target value, equipment, secondary target type, secondary target value
-	fields := []uint8{1, 2, 3, 4, 9, 19, 20}
-	stroke, open := uint64(fitTargetSwimStroke), uint64(fitTargetOpen)
-	want := [][]any{
-		{uint64(1), uint64(10000), stroke, uint64(0), nil, stroke, uint64(0)},
-		{uint64(1), uint64(10000), uint64(0), uint64(0), nil, stroke, uint64(0)},
-		{uint64(28), uint64(150000), open, nil, nil, open, nil},
-		{uint64(6), uint64(1), open, uint64(2), nil, nil, nil},
-		{uint64(1), uint64(5000), stroke, uint64(4), uint64(1), stroke, uint64(4)},
-		{uint64(1), uint64(5000), stroke, uint64(8), nil, stroke, uint64(8)},
-		{uint64(1), uint64(5000), stroke, uint64(4), uint64(4), stroke, uint64(4)},
-	}
-
-	var got [][]any
-
-	for _, step := range f.MessagesByNum(27) {
-		values := make([]any, len(fields))
-		for j, num := range fields {
-			values[j] = step.Value(num)
-		}
-
-		got = append(got, values)
+	for _, s := range f.MessagesByNum(27) {
+		got = append(got, fields{s.Value(3), s.Value(4), s.Value(7), s.Value(9), s.Value(30), s.Value(19), s.Value(20)})
 	}
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("steps = %v\nwant    %v", got, want)
+	}
+
+	if sendOff := f.MessagesByNum(27)[13]; sendOff.Value(1) != uint64(28) || sendOff.Value(2) != uint64(150000) {
+		t.Fatalf("send-off = type %v, %v ms", sendOff.Value(1), sendOff.Value(2))
 	}
 }
 
@@ -378,7 +404,7 @@ func TestSwimCodesMatchConnect(t *testing.T) {
 	got := []map[int]string{ids(swimStrokes), ids(swimDrills), ids(swimEquipment)}
 	want := []map[int]string{
 		{
-			1: "any_stroke", 2: "backstroke", 3: "breaststroke", 4: wordDrill, 5: "fly", 6: "free", 7: "individual_medley", 8: "mixed",
+			1: "any_stroke", 2: backstroke, 3: breaststroke, 4: wordDrill, 5: "fly", 6: "free", 7: "individual_medley", 8: "mixed",
 			9: "individual_medley_by_round", 10: "reverse_individual_medley_by_round",
 		},
 		{1: kick, 2: "pull", 3: wordDrill},
@@ -426,7 +452,7 @@ func TestSwimCodesMatchTheFITProfile(t *testing.T) {
 	}
 
 	strokes := map[string]string{
-		anyStroke: freestyle, freestyle: freestyle, "backstroke": "backstroke", "breaststroke": "breaststroke", "butterfly": "butterfly",
+		anyStroke: "", freestyle: freestyle, backstroke: backstroke, breaststroke: breaststroke, butterfly: butterfly,
 		wordDrill: wordDrill, "mixed": "mixed", "medley": "im", "medley by round": "imByRound", "reverse medley by round": "rimo",
 	}
 	if got := profileNames("swimStroke", swimStrokes); !maps.Equal(got, strokes) {

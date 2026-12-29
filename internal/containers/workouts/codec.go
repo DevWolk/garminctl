@@ -785,9 +785,9 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	}
 
 	exercises, weights := hasExercises(w.Steps), hasWeights(w.Steps)
-	equipment := anyStep(w.Steps, func(st StepSpec) bool { return st.Equipment != "" })
 
-	if !swim && anyStep(w.Steps, StepSpec.swims) {
+	swims := anyStep(w.Steps, StepSpec.swims)
+	if swims && !swim {
 		return nil, errors.New("a swim needs poolLength for the watch to take strokes, drills, equipment and sendOff")
 	}
 
@@ -800,8 +800,8 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 		layout, v := fitStepLayout(name, exercises, weights), fitStepValues(i, f)
 		if swim {
 			layout = append(layout, fitSwimStepDefs...)
-			if equipment {
-				layout = append(layout, fit.FieldDef{Num: 9, Size: 1, BaseType: fit.BaseEnum})
+			if swims {
+				layout = append(layout, fit.FieldDef{Num: fitEquipmentField, Size: 1, BaseType: fit.BaseEnum}, fit.FieldDef{Num: fitDrillField, Size: 1, BaseType: fit.BaseEnum})
 			}
 
 			swimStep(v, f)

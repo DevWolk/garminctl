@@ -107,28 +107,27 @@ type swimCode struct {
 // wordDrill is a stroke, a kind of drill and a part of a step.
 const wordDrill = "drill"
 
-// fitStrokeDrill is the only word FIT has for a kick, a pull and a drill.
-const fitStrokeDrill = 4
-
 var (
-	// FIT has no value for any stroke. Garmin Connect writes 0 there, which is
-	// also its value for freestyle.
+	// The FIT profile has no value for any stroke; Garmin Connect writes 255. For
+	// a step that names no stroke it writes 0, which is also freestyle.
 	swimStrokes = []swimCode{
-		{"any", 1, "any_stroke", 0},
+		{"any", 1, "any_stroke", 255},
 		{"freestyle", 6, "free", 0},
 		{"backstroke", 2, "backstroke", 1},
 		{"breaststroke", 3, "breaststroke", 2},
 		{"butterfly", 5, "fly", 3},
-		{wordDrill, 4, wordDrill, fitStrokeDrill},
+		{wordDrill, 4, wordDrill, 4},
 		{"mixed", 8, "mixed", 5},
 		{"medley", 7, "individual_medley", 6},
 		{"medley by round", 9, "individual_medley_by_round", 7},
 		{"reverse medley by round", 10, "reverse_individual_medley_by_round", 8},
 	}
+	// The FIT numbers of drills are not in the profile; they are what Garmin
+	// Connect writes into fitDrillField.
 	swimDrills = []swimCode{
-		{"kick", 1, "kick", fitStrokeDrill},
-		{"pull", 2, "pull", fitStrokeDrill},
-		{wordDrill, 3, wordDrill, fitStrokeDrill},
+		{"kick", 1, "kick", 0},
+		{"pull", 2, "pull", 1},
+		{wordDrill, 3, wordDrill, 2},
 	}
 	swimEquipment = []swimCode{
 		{"fins", 1, "fins", 1},
@@ -228,6 +227,7 @@ func connectSwim(e map[string]any, st StepSpec) {
 
 // FIT codes Garmin Connect uses in a pool swim workout.
 const (
+	fitTargetSpeed      = 0
 	fitTargetOpen       = 2
 	fitTargetSwimStroke = 11
 	fitIntensityActive  = 0
@@ -239,35 +239,48 @@ const (
 // step of a pool swim.
 var fitSwimStepDefs = []fit.FieldDef{{Num: 19, Size: 1, BaseType: fit.BaseEnum}, {Num: 20, Size: 4, BaseType: fit.BaseUint32}}
 
-// swimStep rewrites one step of a pool swim as Garmin Connect writes it: a
-// stroke target where the step has no other target, the stroke as the
-// secondary target of a pace step, active intensity for an interval,
-// and no intensity on a repeat. A rest step keeps an open target.
+// Fields of a workout_step that only some steps of a pool swim have. Garmin does
+// not document the drill.
+const (
+	fitEquipmentField = 9
+	fitDrillField     = 30
+)
+
+// swimStep rewrites one step of a pool swim as Garmin Connect writes it. The
+// stroke is the target where the step has no other one, and stands beside a pace
+// in the target value; a heart rate leaves no room for it. The secondary target
+// is always the stroke target with the value 0. An interval and a step of no
+// special kind are active, a repeat has no intensity, a rest keeps an open target.
 func swimStep(v map[uint8]any, f flatStep) {
 	if f.repeatN > 0 {
 		delete(v, 7)
 		return
 	}
 
-	stroke, _ := findSwimCode(swimStrokes, f.st.Stroke)
-	if f.st.Drill != "" {
-		stroke.fit = fitStrokeDrill
+	if v[7] == fitIntensityRest {
+		v[19] = fitTargetOpen
+		return
 	}
 
-	switch {
-	case v[7] == fitIntensityRest:
-		v[19] = fitTargetOpen
-	case v[3] == fitTargetOpen:
-		v[3], v[4], v[19], v[20] = fitTargetSwimStroke, stroke.fit, fitTargetSwimStroke, stroke.fit
-	default:
-		v[19], v[20] = fitTargetSwimStroke, stroke.fit
+	stroke, _ := findSwimCode(swimStrokes, f.st.Stroke)
+	v[19], v[20] = fitTargetSwimStroke, 0
+
+	switch v[3] {
+	case fitTargetOpen:
+		v[3], v[4] = fitTargetSwimStroke, stroke.fit
+	case fitTargetSpeed:
+		v[4] = stroke.fit
 	}
 
 	if equipment, ok := findSwimCode(swimEquipment, f.st.Equipment); ok {
-		v[9] = equipment.fit
+		v[fitEquipmentField] = equipment.fit
 	}
 
-	if v[7] == fitIntens[stepInterval] {
+	if drill, ok := findSwimCode(swimDrills, f.st.Drill); ok {
+		v[fitDrillField] = drill.fit
+	}
+
+	if v[7] == fitIntens[stepInterval] || v[7] == fitIntens[kindOther] {
 		v[7] = fitIntensityActive
 	}
 }
