@@ -127,8 +127,7 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 	up := body.Upload == nil || *body.Upload
 	down := body.Download == nil || *body.Download
 
-	signedIn := h.Actions.Account.Run().SignedIn
-	if signedIn && h.Actions.SyncState.Run().Running {
+	if h.Actions.Account.Run().SignedIn && h.Actions.SyncState.Run().Running {
 		httpx.WriteError(w, http.StatusConflict, "a sync is already running")
 		return
 	}
@@ -139,7 +138,7 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !signedIn {
+	if !h.Actions.Account.Run().SignedIn {
 		_ = lease.Release()
 
 		httpx.WriteError(w, http.StatusUnauthorized, gc.ErrNotLoggedIn.Error())

@@ -121,11 +121,12 @@ func (n *StartupNotice) trouble(reason error, shown bool) {
 		return
 	}
 
-	n.ended = shown
-
 	if err := n.write(context.Background(), startupErrorName, startupTrouble{Token: n.ticket.Token, Error: boundedInstallMessage(reason.Error()), Shown: shown}); err != nil {
 		slog.Error("application startup error was not reported", "error", err)
+		return
 	}
+
+	n.ended = shown
 }
 
 func (n *StartupNotice) write(ctx context.Context, name string, report any) error {

@@ -66,7 +66,7 @@ func (o InstallationOutcome) Summary() string {
 	case InstallationInstalled:
 		return fmt.Sprintf("The last update installed %s on %s.", o.Tag, when)
 	case InstallationUnknown:
-		return fmt.Sprintf("The last update to %s had not finished when its monitoring ended on %s: %s. Check the installed version before trying again. Logs: %s", o.Tag, when, reason, o.Directory)
+		return fmt.Sprintf("The last update to %s was not confirmed when its monitoring ended on %s: %s. Check the installed version before trying again. Logs: %s", o.Tag, when, reason, o.Directory)
 	default:
 		// A step after the installer can fail, so the programs may already be replaced.
 		return fmt.Sprintf("The last update to %s on %s did not complete: %s. The programs may already be replaced; check the installed versions before trying again. Logs: %s", o.Tag, when, reason, o.Directory)

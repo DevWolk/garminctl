@@ -31,7 +31,7 @@ func awaitStartup(ctx context.Context, root *os.Root, ticket startupTicket, vers
 
 		select {
 		case <-ctx.Done():
-			return startupReceipt{}, errors.Join(errStartupUnreported, ctx.Err())
+			return startupReceipt{}, startupUnreported(readStartupTrouble(root, ticket).Error)
 		case exit := <-exited:
 			// The window may have reported just before it closed.
 			if report, err := reportedStartup(root, ticket, version); !errors.Is(err, os.ErrNotExist) {
@@ -57,6 +57,16 @@ func reportedStartup(root *os.Root, ticket startupTicket, version string) (start
 	}
 
 	return report, err
+}
+
+// startupUnreported adds what the native host recorded: it survives some errors
+// and leaves the window open without the application.
+func startupUnreported(trouble string) error {
+	if trouble == "" {
+		return errStartupUnreported
+	}
+
+	return fmt.Errorf("%w; it recorded: %s", errStartupUnreported, trouble)
 }
 
 // startupExit says why a window that closed before it was ready did so.

@@ -155,6 +155,14 @@ test('saved entries this build cannot use are named with their removal command',
   assert.equal(ui.get('install-start').disabled,false);
 });
 
+test('unreadable entries are named although the saved packages cannot be listed', async () => {
+  const ui=fixture();
+  await ui.page.attach(bridge({installationStatus:async()=>({id:0,phase:'idle'}),startInstallation:async()=>{},savedPackages:async()=>{throw new Error('no update key');},
+    unusableSaved:async()=>[{kind:'package',id:'',reason:'access denied'},{kind:'backup',id:'bb',reason:'later format'}]}));
+  await ui.page.activate();
+  assert.deepEqual(ui.get('install-unusable-list').children.map(item=>item.textContent),['Could not look for saved packages: access denied','Data backup bb: later format. To delete it: garminctl application recovery remove-snapshot bb']);
+});
+
 test('without unreadable entries their section stays hidden', async () => {
   const ui=fixture();
   await ui.page.attach(bridge({installationStatus:async()=>({id:0,phase:'idle'}),savedPackages:async()=>[],unusableSaved:async()=>[]}));

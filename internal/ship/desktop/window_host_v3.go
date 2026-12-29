@@ -76,19 +76,29 @@ func newV3WindowHost(service *App, dataDir string, assets http.Handler, services
 				slog.Error("desktop backend shutdown failed", "error", err)
 			}
 		},
-		SingleInstance: &application.SingleInstanceOptions{UniqueID: "b89eb2b5-b293-455c-b89d-f903a72ae681", ExitCode: updatetransport.StartupExitAlreadyOpen, OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+		SingleInstance: singleInstance(host),
+		Windows:        application.WindowsOptions{WebviewUserDataPath: filepath.Join(dataDir, applicationName, "desktop")},
+		Linux:          application.LinuxOptions{ProgramName: applicationName},
+	})
+	host.menu(service)
+
+	return host
+}
+
+// singleInstance makes a second copy show the open window and end with a code
+// that the updater tells from a failed start.
+func singleInstance(host *v3WindowHost) *application.SingleInstanceOptions {
+	return &application.SingleInstanceOptions{
+		UniqueID: "b89eb2b5-b293-455c-b89d-f903a72ae681",
+		ExitCode: updatetransport.StartupExitAlreadyOpen,
+		OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
 			if window := host.window.Load(); window != nil {
 				window.Restore()
 				window.Show()
 				window.Focus()
 			}
-		}},
-		Windows: application.WindowsOptions{WebviewUserDataPath: filepath.Join(dataDir, applicationName, "desktop")},
-		Linux:   application.LinuxOptions{ProgramName: applicationName},
-	})
-	host.menu(service)
-
-	return host
+		},
+	}
 }
 
 // hostFailed receives every error of the native host. A fatal one ends the
@@ -103,10 +113,14 @@ func (a *App) hostFailed(err error) {
 	a.report.Trouble(err)
 }
 
-// pageFailed also takes the unsaved-edit guard away, which the page answered.
+// pageFailed also takes the unsaved-edit guard away, which the page answered. A
+// page request the window itself gave up, by closing or reloading, shows no error.
 func (a *App) pageFailed(err error) {
 	a.ready.Store(false)
-	a.report.Failed(err)
+
+	if !errors.Is(err, context.Canceled) {
+		a.report.Failed(err)
+	}
 }
 
 func nativeAssetOptions(handler http.Handler) application.AssetOptions {

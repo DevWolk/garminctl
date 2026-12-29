@@ -179,14 +179,15 @@ func restartInstalledDesktop(ctx context.Context, options InstallOptions, tag, d
 		return errors.New("installed CLI version does not match the selected release; use the retained package to repair")
 	}
 
-	err = startInstalledDesktop(ctx, options, tag, directory, probe)
-	if errors.Is(err, errStartupUnreported) {
+	return startupFailure(startInstalledDesktop(ctx, options, tag, directory, probe))
+}
+
+// startupFailure names the repair of a start that failed. An open window that
+// has not reported may need none.
+func startupFailure(err error) error {
+	if err == nil || errors.Is(err, errStartupUnreported) {
 		return err
 	}
 
-	if err != nil {
-		return fmt.Errorf("startup validation failed; use the retained package to repair: %w", err)
-	}
-
-	return nil
+	return fmt.Errorf("startup validation failed; use the retained package to repair: %w", err)
 }

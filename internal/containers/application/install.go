@@ -62,9 +62,7 @@ func (a InstallAction) Run(ctx context.Context, request PreflightRequest, consen
 	progress("handoff")
 
 	result, err = a.handoff.Run(ctx, prepared, consent)
-	// A rollback restores an older backup chosen before its safety copy was
-	// made, so only an accepted forward update removes old backups.
-	if err == nil && a.prune != nil && !prepared.Info().Downgrade() {
+	if err == nil {
 		a.prune(ctx)
 	}
 

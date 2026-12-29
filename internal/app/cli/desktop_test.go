@@ -2,10 +2,16 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
 func TestDesktopPassesRootAndDeviceToTheApp(t *testing.T) {
@@ -40,6 +46,25 @@ func TestDesktopPassesRootAndDeviceToTheApp(t *testing.T) {
 
 	if args, err := new(cli).desktopArgs(t.Context(), nil); err != nil || len(args) != 0 {
 		t.Fatalf("no options gave %q, %v", args, err)
+	}
+}
+
+func TestDesktopAcceptsThatTheWindowIsAlreadyOpen(t *testing.T) {
+	t.Parallel()
+
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("the window runs as a child process on Linux only")
+	}
+
+	c := &cli{out: clix.NewPrinter(io.Discard), errOut: clix.NewPrinter(io.Discard)}
+
+	if err := c.runWindow(t.Context(), shell, []string{"-c", fmt.Sprintf("exit %d", updatetransport.StartupExitAlreadyOpen)}); err != nil {
+		t.Fatalf("already open=%v", err)
+	}
+
+	if err := c.runWindow(t.Context(), shell, []string{"-c", "exit 1"}); err == nil {
+		t.Fatal("a failed window was accepted")
 	}
 }
 

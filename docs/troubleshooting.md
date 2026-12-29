@@ -53,7 +53,7 @@ hardware; see [USB access](desktop.md#usb-access).
 | `Could not load the desktop page. Restart the garminctl backend and reopen the desktop app.` | The server that the window uses is not answering. | Start the server again if you ran it yourself, then reopen the app. |
 | On Windows the CLI does not start, or the **Application** tab reports a blocked helper. | Smart App Control blocks `garminctl.exe`. | See [Smart App Control](desktop.md#smart-app-control). |
 | **Application** will not download or install a release. | One of the conditions is not met. | See [when the app refuses](updating.md#when-the-app-refuses). |
-| An update did not complete. | The system installer failed or was interrupted, or the authorization was not given. | **Application** shows the result on the next start; `garminctl application status` prints it with the log directory. Then see [update from the app](updating.md#update-from-the-app). |
+| An update did not complete. | The system installer failed or was interrupted, the authorization was not given, or the new version did not open. | `garminctl application status` prints the result with the log directory. **Application** shows it too until both programs have the new version. Then see [update from the app](updating.md#update-from-the-app). |
 
 ## Garmin Connect
 

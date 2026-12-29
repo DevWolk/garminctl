@@ -204,16 +204,57 @@ func TestStartupWaitOutlastsASlowWindow(t *testing.T) {
 func TestStartupWaitEndsUnreportedWithTheMonitoring(t *testing.T) {
 	t.Parallel()
 
-	_, root, ticket := startupFixture(t)
+	cache, root, ticket := startupFixture(t)
 
-	synctest.Test(t, func(t *testing.T) {
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unreported := func(t *testing.T) string {
+		t.Helper()
+
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 		defer cancel()
 
-		if _, err := awaitStartup(ctx, root, ticket, startupTestVersion, nil); !errors.Is(err, errStartupUnreported) || !errors.Is(err, context.DeadlineExceeded) {
+		_, err := awaitStartup(ctx, root, ticket, startupTestVersion, nil)
+		if !errors.Is(err, errStartupUnreported) || startupFailure(err).Error() != err.Error() {
 			t.Fatalf("unreported window=%v", err)
 		}
+
+		return err.Error()
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		if got := unreported(t); got != errStartupUnreported.Error() {
+			t.Fatalf("silent window=%s", got)
+		}
+
+		notice.Trouble(errors.New("the web view process keeps failing"))
+
+		if got := unreported(t); got != errStartupUnreported.Error()+"; it recorded: the web view process keeps failing" {
+			t.Fatalf("window without its web view=%s", got)
+		}
 	})
+}
+
+// A report that could not be written leaves the start undecided.
+func TestStartupNoticeReportsAfterALostReport(t *testing.T) {
+	t.Parallel()
+
+	cache, root, ticket := startupFixture(t)
+
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notice.Failed(errors.New(strings.Repeat("<", 1000)))
+	notice.Trouble(errors.New("WebView2 runtime is missing"))
+
+	if got := readStartupTrouble(root, ticket); got.Error != "WebView2 runtime is missing" {
+		t.Fatalf("recorded trouble=%+v", got)
+	}
 }
 
 func TestStartupWaitNamesWhyTheWindowDidNotStart(t *testing.T) {

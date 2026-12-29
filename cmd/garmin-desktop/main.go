@@ -82,6 +82,7 @@ func openWindow(startup *updatetransport.StartupNotice) error {
 
 		if err != nil {
 			slog.Error("application startup report failed", "error", err)
+			startup.Trouble(err)
 		}
 	}}, func(scope desktop.Scope) []application.Service {
 		return []application.Service{app.NewApplicationNativeService(version, updatePublicKey, scope, backend, os.Args[1:]...)}

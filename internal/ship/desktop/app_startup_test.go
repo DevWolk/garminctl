@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
 func TestReadyReportsStartupOnceThroughExistingScope(t *testing.T) {
@@ -35,6 +37,14 @@ func TestReadyReportsStartupOnceThroughExistingScope(t *testing.T) {
 
 	if calls != 1 {
 		t.Fatalf("startup notices=%d, want one", calls)
+	}
+}
+
+func TestSecondCopyEndsWithTheCodeTheUpdaterKnows(t *testing.T) {
+	t.Parallel()
+
+	if code := singleInstance(new(v3WindowHost)).ExitCode; code != updatetransport.StartupExitAlreadyOpen {
+		t.Fatalf("exit code=%d", code)
 	}
 }
 
@@ -70,6 +80,10 @@ func TestStartupReportsPageAndHostErrors(t *testing.T) {
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+windowsDesktopHost+"/", nil)
 	request.Header.Set("Accept", "text/html")
 	proxyWithPageFailure(target, nil, a.pageFailed).ServeHTTP(httptest.NewRecorder(), request)
+
+	closed, cancel := context.WithCancel(t.Context())
+	cancel()
+	proxyWithPageFailure(target, nil, a.pageFailed).ServeHTTP(httptest.NewRecorder(), request.WithContext(closed))
 
 	a.hostFailed(errors.New("unable to initialise WebView2"))
 

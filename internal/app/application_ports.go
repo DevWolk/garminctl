@@ -48,8 +48,8 @@ func (b *ApplicationBackend) nativePortsWith(config ApplicationReadConfig, compi
 	ports.Prune = pruneApplicationBackups
 	ports.Compatibility = applicationDataCompatibility{backend: b, address: address, owned: owned}
 
-	if config, directory, ok := applicationDataRoot(); ok {
-		ports.Restorations = applicationDataRestorations{backend: b, address: address, owned: owned, reader: hostfile.NewSnapshotReader(directory), restorer: hostfile.NewSnapshotRestorer(directory, applicationSnapshotSources(config), applicationSnapshotPath)}
+	if data, directory, ok := applicationDataRoot(); ok {
+		ports.Restorations = applicationDataRestorations{backend: b, address: address, owned: owned, reader: hostfile.NewSnapshotReader(directory), restorer: hostfile.NewSnapshotRestorer(directory, applicationSnapshotSources(data), applicationSnapshotPath)}
 	}
 
 	return ports, nil

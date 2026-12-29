@@ -68,6 +68,7 @@ func (c *computer) ports() application.Ports {
 				}
 			}, nil
 		},
+		Prune: func(context.Context) {},
 		StopOwned: func(ctx context.Context) error {
 			c.stops.Add(1)
 

@@ -3,8 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-
-	"golang.org/x/mod/semver"
 )
 
 // ErrPreparationBusy refuses a second use without cancelling the first operation.
@@ -111,10 +109,4 @@ func (p *PreparedUpdate) withInfo(ctx context.Context, use func(context.Context,
 	}
 
 	return err
-}
-
-// Downgrade reports a preparation whose selected package is older than the
-// installed one, as an explicit rollback selects.
-func (i PreflightInfo) Downgrade() bool {
-	return semver.Compare(semanticVersion(i.Update.Tag), semanticVersion(i.Current.Tag)) < 0
 }

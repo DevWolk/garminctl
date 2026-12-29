@@ -36,7 +36,8 @@ func (s *Service) SavedPackages(prerelease bool) ([]SavedPackage, error) {
 }
 
 // UnusableEntry is a saved package or data backup this build cannot read or
-// accept. Kind is "package" or "backup".
+// accept. Kind is "package" or "backup". Without an ID the whole list of that
+// kind could not be read.
 type UnusableEntry struct {
 	Kind   string `json:"kind"`
 	ID     string `json:"id"`
@@ -47,24 +48,10 @@ type UnusableEntry struct {
 // another build may read them, and only the command line deletes one.
 func (s *Service) UnusableSaved() ([]UnusableEntry, error) {
 	result, err := invokeRead(s, func(ctx context.Context, a *application.Actions) (*[]UnusableEntry, error) {
-		_, packages, err := a.ListPackages.Run(ctx)
-		if err != nil {
-			return nil, err
-		}
+		_, packages, packagesErr := a.ListPackages.Run(ctx)
+		_, backups, backupsErr := a.ListBackups.Run(ctx)
 
-		_, backups, err := a.ListBackups.Run(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		values := make([]UnusableEntry, 0, len(packages)+len(backups))
-		for _, entry := range packages {
-			values = append(values, UnusableEntry{Kind: "package", ID: entry.ID, Reason: entry.Reason})
-		}
-
-		for _, entry := range backups {
-			values = append(values, UnusableEntry{Kind: "backup", ID: entry.ID, Reason: entry.Reason})
-		}
+		values := append(unusableEntries("package", packages, packagesErr), unusableEntries("backup", backups, backupsErr)...)
 
 		return &values, nil
 	})
@@ -73,4 +60,17 @@ func (s *Service) UnusableSaved() ([]UnusableEntry, error) {
 	}
 
 	return *result, nil
+}
+
+func unusableEntries(kind string, entries []application.UnusableEntry, err error) []UnusableEntry {
+	if err != nil {
+		return []UnusableEntry{{Kind: kind, Reason: err.Error()}}
+	}
+
+	values := make([]UnusableEntry, 0, len(entries))
+	for _, entry := range entries {
+		values = append(values, UnusableEntry{Kind: kind, ID: entry.ID, Reason: entry.Reason})
+	}
+
+	return values
 }

@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
@@ -77,6 +79,19 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 		t.Fatal(err)
 	}
 
+	_, directory, _ := applicationDataRoot()
+	saved := hostfile.NewSnapshotReader(directory)
+
+	for range application.RetainedBackups {
+		if _, err := (applicationDataSnapshots{}).Create(t.Context(), application.PreflightInfo{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := ports.Snapshots.Create(t.Context(), application.PreflightInfo{}); err == nil || !strings.Contains(err.Error(), "requires active maintenance") {
+		t.Fatalf("backup outside maintenance=%v", err)
+	}
+
 	result, err := application.New(ports).Install.Run(t.Context(), f.request(), application.InstallConsent{Confirmed: true, EditsResolved: true}, func(string) {})
 	if err != nil || result == nil || result.State != application.HandoffAccepted || helper.prepared != 1 || helper.commits != 1 {
 		t.Fatalf("result=%+v %v prepared=%d commits=%d", result, err, helper.prepared, helper.commits)
@@ -87,6 +102,10 @@ func TestApplicationComposedInstallJoinsBackendAndHandsRestartArgumentsToHelper(
 	}
 
 	assertComposedInstallTarget(t, f, helper)
+
+	if rows, err := saved.List(t.Context()); err != nil || len(rows) != application.RetainedBackups {
+		t.Fatalf("backups after the update=%d error=%v", len(rows), err)
+	}
 
 	if f.external.Load() != 0 {
 		t.Fatal("installation contacted the release feed")

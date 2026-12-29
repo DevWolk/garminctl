@@ -12,6 +12,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
+	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
 // desktop opens the installed native app; WSL launches the Windows installation.
@@ -53,10 +54,21 @@ func (c *cli) desktop(ctx context.Context, args []string) error {
 		return err
 	}
 
-	cmd := exec.CommandContext(ctx, app, appArgs...) //nolint:gosec // installed application from PATH or next to this executable, no shell.
+	return c.runWindow(ctx, app, appArgs)
+}
+
+// runWindow waits for the window to close. A window that was already open takes
+// the start over, which ends the second one with a code of its own.
+func (c *cli) runWindow(ctx context.Context, app string, args []string) error {
+	cmd := exec.CommandContext(ctx, app, args...) //nolint:gosec // installed application from PATH or next to this executable, no shell.
 	cmd.Stdout, cmd.Stderr = c.out, c.errOut
 
-	return cmd.Run()
+	err := cmd.Run()
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == updatetransport.StartupExitAlreadyOpen {
+		return nil
+	}
+
+	return err
 }
 
 // desktopArgs turns the global -root and -device options into arguments of
