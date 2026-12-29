@@ -76,10 +76,18 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	if r, err := New().Remove.Preview(t.Context(), sess, sent.Path); err != nil || !strings.Contains(r.What, "the saved ones stay") {
 		t.Fatalf("removing the waiting file: %+v, %v", r, err)
 	}
+}
 
-	again, err := New().SendPlaces.Run(t.Context(), sess, "Trip 1.gpx", []byte(placesGPX))
-	if err != nil || again.Path != "Garmin/NewFiles/Trip_1_2.fit" {
-		t.Fatalf("second file = %+v, %v", again, err)
+func TestSendPlacesNeverReplacesAFile(t *testing.T) {
+	t.Parallel()
+
+	sess := session(t, testdump.NavigationRoot(t))
+
+	for _, want := range []string{"Garmin/NewFiles/Trip_1.fit", "Garmin/NewFiles/Trip_1_2.fit"} {
+		sent, err := New().SendPlaces.Run(t.Context(), sess, "Trip 1.gpx", []byte(placesGPX))
+		if err != nil || sent.Path != want {
+			t.Fatalf("file = %+v, %v, want %s", sent, err, want)
+		}
 	}
 }
 
