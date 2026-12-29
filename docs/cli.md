@@ -405,7 +405,7 @@ music playlist NAME TRACK...    Write a playlist.
 gpx [ls]                        GPX files waiting for the watch, courses and saved locations.
 gpx send FILE                   Copy a GPX file to the watch.
 gpx course FILE                 Turn a GPX track or route into a course file on the watch.
-gpx places FILE                 Add a GPX file's waypoints to the watch's saved locations.
+gpx places FILE                 Turn a GPX file's waypoints into a saved-locations file on the watch.
 gpx rm PATH SIZE                Delete a file gpx ls listed.
 ```
 
@@ -439,8 +439,9 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   SIZE. Deleting the watch's saved-locations file removes every location in
   it; deleting one that is still waiting leaves the saved ones alone.
 - Courses are listed from the folders the watch declares for course files
-  (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
-  `gpx` (made from a GPX file), `watch` or `other`.
+  (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`
+  (also a file from `gpx places`), `gpx` (made from a GPX file by a Garmin
+  program), `watch` or `other`.
 
 ## Upkeep
 

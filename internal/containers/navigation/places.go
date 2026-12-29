@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ const (
 	// maxPlaceName is the longest name in bytes that the files of Garmin's
 	// devices have room for.
 	maxPlaceName = 15
+	// maxPlaces is how many places a FIT message index can number; its largest
+	// value means "no number".
+	maxPlaces = math.MaxUint16
 )
 
 // SentPlaces is a saved-locations file written to the watch.
@@ -61,7 +65,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 		return nil, err
 	}
 
-	sent := &SentPlaces{Note: "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it is still listed as waiting then and can be removed."}
+	sent := &SentPlaces{Note: "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it stays listed then and can be removed."}
 
 	for i, p := range places {
 		places[i].Name = strings.TrimSpace(fit.CutString(p.Name, maxPlaceName))
@@ -108,6 +112,10 @@ func parsePlaces(data []byte) ([]gpxPoint, error) {
 
 	if len(doc.Waypoints) == 0 {
 		return nil, errors.New("the GPX file has no waypoints; a track or a route is sent as a course")
+	}
+
+	if len(doc.Waypoints) > maxPlaces {
+		return nil, fmt.Errorf("the GPX file has %d waypoints; a saved-locations file numbers at most %d", len(doc.Waypoints), maxPlaces)
 	}
 
 	for i, p := range doc.Waypoints {

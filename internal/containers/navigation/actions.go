@@ -287,19 +287,14 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		}
 	}
 
-	folders := dx.Folders(locationDataType)
-
-	locations, err := listFiles(ctx, sess, folders, "."+fitExt)
+	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
 	if err != nil {
 		return nil, err
 	}
 
-	input, _ := dx.InputFolder(locationDataType, fitExt)
-
 	for _, f := range locations {
 		if l, ok := readLocations(ctx, sess, f); ok {
-			// A watch with one folder for both directions keeps its own file there.
-			l.Waiting = len(folders) > 1 && path.Dir(f.Path) == input
+			l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
 			lib.Locations = append(lib.Locations, l)
 		}
 	}
@@ -468,7 +463,7 @@ func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p s
 		}
 
 		if l.Path == p {
-			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses all of them", len(l.Names))}, nil
+			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses the ones it keeps only there", len(l.Names))}, nil
 		}
 	}
 

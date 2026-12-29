@@ -191,7 +191,7 @@ the store tools.
 | `navigation_list` | GPX files waiting for the watch, courses and saved-locations files with location names; a warning when the watch takes no courses. | | |
 | `navigation_send_gpx` | Copy a GPX file to the watch; a watch may ignore it. | Yes | |
 | `navigation_send_course` | Turn the track or route of a GPX file into a course file on the watch. | Yes | |
-| `navigation_send_places` | Add the waypoints of a GPX file to the watch's saved locations. | Yes | |
+| `navigation_send_places` | Turn the waypoints of a GPX file into a saved-locations file that asks the watch to add them to its own. | Yes | |
 | `navigation_remove` | Delete a listed GPX file, course or saved-locations file. Without `confirm` it only names the file. | Yes | |
 | `watch_crash_reports` | The watch's error log with time, cause and software version, and the files in `Garmin/Debug`. Unit IDs and backtraces are left out. | | |
 | `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |

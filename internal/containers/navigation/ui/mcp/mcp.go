@@ -88,7 +88,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_remove",
-		Description: "Delete one file navigation_list listed: a waiting GPX file, a course or a saved-locations file (which removes every saved location). Without confirm it only describes the file; with confirm=true it is deleted if its size still matches.",
+		Description: "Delete one file navigation_list listed: a waiting GPX file, a course, a saved-locations file still waiting, or the watch's own one (which removes every saved location). Without confirm it only describes the file; with confirm=true it is deleted if its size still matches.",
 		Annotations: mcpx.Writes("Remove navigation file", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
 		if !in.Confirm {

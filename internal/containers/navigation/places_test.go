@@ -50,6 +50,16 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 		t.Fatalf("the watch's own file changed, error = %v", err)
 	}
 
+	written, err := sess.ReadFile(t.Context(), sent.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The fixture watch has software 17.05.
+	if f, err := fit.Decode(written); err != nil || f.MessagesByNum(fileCreatorMesg)[0].Value(0) != uint64(1705) {
+		t.Fatalf("software version of the file: %v", err)
+	}
+
 	lib, err := New().List.Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
@@ -73,28 +83,43 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	}
 }
 
-// A device can declare one folder for both directions; the file in it is its own.
-func TestListWithOneFolderForLocations(t *testing.T) {
+// A folder the watch also keeps its own file in says nothing about waiting.
+func TestListKnowsTheOwnLocationsFile(t *testing.T) {
 	t.Parallel()
 
-	root := testdump.NavigationRoot(t)
-	xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+	const own = "<Path>Garmin/Location</Path>"
 
-	data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
-	if err != nil {
-		t.Fatal(err)
-	}
+	for name, declare := range map[string]func(string) string{
+		"one folder for both directions": func(xml string) string {
+			return strings.Replace(xml, "<Path>Garmin/NewFiles</Path>", own, 1)
+		},
+		"its own folder also takes files": func(xml string) string {
+			return strings.Replace(xml, "<TransferDirection>OutputFromUnit</TransferDirection>", "<TransferDirection>InputOutput</TransferDirection>", 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	head, locations, found := strings.Cut(string(data), "FIT_TYPE_8")
+			root := testdump.NavigationRoot(t)
+			xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-	data = []byte(head + "FIT_TYPE_8" + strings.Replace(locations, "Garmin/NewFiles", "Garmin/Location", 1))
-	if err := os.WriteFile(xml, data, 0o600); err != nil || !found { //nolint:gosec // the test's temp dir
-		t.Fatalf("FIT_TYPE_8 in the fixture = %t, error = %v", found, err)
-	}
+			data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	lib, err := New().List.Run(t.Context(), session(t, root))
-	if err != nil || len(lib.Locations) != 1 || lib.Locations[0].Waiting {
-		t.Fatalf("locations = %+v, error = %v", lib, err)
+			head, locations, found := strings.Cut(string(data), "FIT_TYPE_8")
+
+			data = []byte(head + "FIT_TYPE_8" + declare(locations))
+			if err := os.WriteFile(xml, data, 0o600); err != nil || !found { //nolint:gosec // the test's temp dir
+				t.Fatalf("FIT_TYPE_8 in the fixture = %t, error = %v", found, err)
+			}
+
+			lib, err := New().List.Run(t.Context(), session(t, root))
+			if err != nil || len(lib.Locations) != 1 || lib.Locations[0].Waiting {
+				t.Fatalf("locations = %+v, error = %v", lib, err)
+			}
+		})
 	}
 }
 
@@ -144,6 +169,22 @@ func TestPlacesFileLayout(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("messages = %v\nwant       %v", got, want)
+	}
+}
+
+func TestPlacesFileHoldsWhatItCanNumber(t *testing.T) {
+	t.Parallel()
+
+	gpx := func(places int) []byte {
+		return []byte("<gpx>" + strings.Repeat(`<wpt lat="1" lon="1"/>`, places) + "</gpx>")
+	}
+
+	if places, err := parsePlaces(gpx(maxPlaces)); err != nil || len(places) != maxPlaces {
+		t.Fatalf("%d places, %v", len(places), err)
+	}
+
+	if _, err := parsePlaces(gpx(maxPlaces + 1)); err == nil || !strings.Contains(err.Error(), "65536 waypoints") {
+		t.Fatalf("error = %v", err)
 	}
 }
 
