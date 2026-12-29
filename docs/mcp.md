@@ -171,7 +171,7 @@ the store tools.
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
 | `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
 | `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. Works without a watch. | Yes | Yes |
-| `workout_get` | Read one Connect workout in the form `workout_update` takes: name, sport, description and steps. `leftOut` names what that form cannot hold, such as a stroke or a power zone. Works without a watch. | | Yes |
+| `workout_get` | Read one Connect workout in the form `workout_update` takes: name, sport, description and steps. `leftOut` names what that form cannot hold, such as a power zone. Works without a watch. | | Yes |
 | `workout_update` | Replace a Connect workout with a new spec under the same id. Works without a watch. | Yes | Yes |
 | `workout_calendar` | List the Connect calendar of a month or a Monday-to-Sunday week. Works without a watch. | | Yes |
 | `workout_schedule` | Put a workout on a calendar day; a workout already on that day is not added again. Works without a watch. | Yes | Yes |

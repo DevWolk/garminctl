@@ -65,7 +65,10 @@ type rawStep struct {
 	SecondHigh float64   `json:"secondaryTargetValueTwo"`
 	SecondZone int       `json:"secondaryZoneNumber"`
 	Compare    string    `json:"endConditionCompare"`
-	Unit       struct {
+	SecondUnit struct {
+		Key string `json:"unitKey"`
+	} `json:"secondaryTargetValueUnit"`
+	Unit struct {
 		Key string `json:"unitKey"`
 	} `json:"targetValueUnit"` // null in the unit of the target, or percent
 	Type struct {
@@ -83,6 +86,9 @@ type rawStep struct {
 	Stroke struct {
 		Key string `json:"strokeTypeKey"`
 	} `json:"strokeType"`
+	Drill struct {
+		Key string `json:"drillTypeKey"`
+	} `json:"drillType"`
 	Equipment struct {
 		Key string `json:"equipmentTypeKey"`
 	} `json:"equipmentType"`
@@ -148,11 +154,18 @@ func (w *WorkoutRecord) steps(raw []rawStep) []StepSpec {
 			st.Exercise = r.Category + "/" + r.Exercise
 		}
 
+		if w.Sport == sportSwimming && r.Type.Key == stepRest {
+			r.swimRest(&st)
+		} else if w.Sport == sportSwimming {
+			r.swim(&st)
+		}
+
 		left := []struct{ what, value string }{
 			{"end", r.end(&st)},
 			{"target", r.target(&st, w.Sport)},
-			{"secondary target", targetText(r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh)},
+			{"secondary target", strings.TrimSpace(targetText(r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh) + " " + r.SecondUnit.Key)},
 			{"stroke", r.Stroke.Key},
+			{wordDrill, r.Drill.Key},
 			{"equipment", r.Equipment.Key},
 		}
 		if st.Exercise == "" {
@@ -211,6 +224,32 @@ func targetText(key string, zone int, low, high float64) string {
 	}
 
 	return key + " " + span(low, high)
+}
+
+// swimRest moves the send-off of a rest into the spec and clears it here.
+func (r *rawStep) swimRest(st *StepSpec) {
+	if r.End.Key == "fixed.repetition" {
+		st.SendOff, r.End.Key = clock(r.EndValue), ""
+	}
+}
+
+// swim moves what a swim step has into the spec and clears it here: the
+// stroke, the drill, the equipment, and a pace, which Connect's own editor keeps
+// as the second target of a step without a first one.
+func (r *rawStep) swim(st *StepSpec) {
+	for _, part := range []struct {
+		key, word *string
+		codes     []swimCode
+	}{{&r.Stroke.Key, &st.Stroke, swimStrokes}, {&r.Drill.Key, &st.Drill, swimDrills}, {&r.Equipment.Key, &st.Equipment, swimEquipment}} {
+		if c, ok := findSwimCode(part.codes, *part.key); ok {
+			*part.word, *part.key = c.name, ""
+		}
+	}
+
+	if r.SecondaryTarget.Key == "pace.zone" && r.SecondUnit.Key == "" && (r.Target.Key == "" || r.Target.Key == connectNoTarget) {
+		r.Target.Key, r.Zone, r.Low, r.High = r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh
+		r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh = "", 0, 0, 0
+	}
 }
 
 // end sets how the step ends, or returns an end condition a spec does not have.

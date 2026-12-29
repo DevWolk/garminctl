@@ -76,7 +76,7 @@ func TestGetReadsBackWhatCreateWrites(t *testing.T) {
 			{Type: stepInterval, Distance: "1609.344m", Target: "cadence 170-180"},
 			{Type: "main", Lap: true, Target: "power 200-250"},
 		}},
-		{Name: "Swim", Sport: sportSwimming, PoolLength: "25yd", Steps: []StepSpec{{Type: stepInterval, Distance: "100m", Target: "pace 2:10-2:15"}}},
+		{Name: "Swim", Sport: sportSwimming, PoolLength: "25yd", Steps: []StepSpec{{Type: stepInterval, Distance: hundredM, Target: "pace 2:10-2:15"}}},
 		{Name: "Gym", Sport: "cardio", Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Repeat: 3, Steps: []StepSpec{{Type: stepInterval, Reps: 8, WeightKg: 12.5}}}}}}},
 	} {
 		t.Run(spec.Name, func(t *testing.T) {
@@ -183,6 +183,38 @@ func TestGetNamesWhatASpecCannotSay(t *testing.T) {
 	}
 	if got.Sport != "multi_sport" || !slices.Equal(got.LeftOut, want) {
 		t.Fatalf("sport %q left out %q\nwant %q", got.Sport, got.LeftOut, want)
+	}
+}
+
+// Connect's editor keeps a swim pace as the second target, and may give a rest
+// a stroke, which a spec cannot say.
+func TestGetSwimSteps(t *testing.T) {
+	t.Parallel()
+
+	const pace = `,"secondaryTargetType":{"workoutTargetTypeKey":"pace.zone"},"secondaryTargetValueOne":1,"secondaryTargetValueTwo":0.8,"secondaryZoneNumber":null`
+
+	got := getRecord(t, connectWorkout("swimming", `"poolLength":25.0,"poolLengthUnit":{"unitKey":"meter"},`,
+		connectStep(1, stepInterval, "distance", 100, pace+`,"drillType":{"drillTypeKey":"kick"}`),
+		connectStep(2, "rest", "fixed.repetition", 150, `,"strokeType":{"strokeTypeKey":"any_stroke"}`),
+		connectStep(3, stepInterval, "distance", 50, `,"strokeType":{"strokeTypeKey":"sidestroke"}`),
+		connectStep(4, stepInterval, "distance", 50, pace+`,"secondaryTargetValueUnit":{"unitKey":"percent"}`),
+		strings.Replace(connectStep(5, stepInterval, "distance", 50, pace), `"targetType":null,"targetValueOne":null,"zoneNumber":null`, `"targetType":{"workoutTargetTypeKey":"heart.rate.zone"},"targetValueOne":null,"zoneNumber":3`, 1),
+	))
+
+	wantSteps := []StepSpec{
+		{Type: stepInterval, Distance: hundredM, Target: "pace 1:40-2:05", Drill: kick},
+		{Type: stepRest, SendOff: "2:30"},
+		{Type: stepInterval, Distance: fiftyM},
+		{Type: stepInterval, Distance: fiftyM},
+		{Type: stepInterval, Distance: fiftyM, Target: "hr zone 3"},
+	}
+	wantLeft := []string{
+		"step 2: stroke any_stroke", "step 3: stroke sidestroke",
+		"step 4: secondary target pace.zone 1-0.8 percent", "step 5: secondary target pace.zone 1-0.8",
+	}
+
+	if !reflect.DeepEqual(got.Steps, wantSteps) || !slices.Equal(got.LeftOut, wantLeft) {
+		t.Fatalf("steps %+v\nleft out %q\nwant %+v\n%q", got.Steps, got.LeftOut, wantSteps, wantLeft)
 	}
 }
 

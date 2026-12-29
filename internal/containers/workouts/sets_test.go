@@ -154,7 +154,7 @@ func TestWorkoutValidateRefusesBadSets(t *testing.T) {
 		{name: "reps in a run", doc: `{"name":"x","sport":"running","steps":[{"reps":10}]}`, want: "cannot count reps"},
 		{name: "weight in a ride", doc: `{"name":"x","sport":"cycling","steps":[{"duration":"1m","weightKg":5}]}`, want: "cannot count reps or set weights"},
 		{name: "group with reps", doc: `{"name":"x","sport":"strength","steps":[{"repeat":2,"reps":5,"steps":[{"reps":5}]}]}`, want: "repeat group cannot have reps"},
-		{name: "reps and time", doc: `{"name":"x","sport":"strength","steps":[{"reps":5,"duration":"1m"}]}`, want: "one of duration, distance, calories, reps or lap"},
+		{name: "reps and time", doc: `{"name":"x","sport":"strength","steps":[{"reps":5,"duration":"1m"}]}`, want: "one of duration, distance, calories, reps, lap or sendOff"},
 		{name: "heavy", doc: `{"name":"x","sport":"strength","steps":[{"reps":5,"weightKg":700}]}`, want: "weightKg must be between"},
 		{name: "many reps", doc: `{"name":"x","sport":"strength","steps":[{"reps":10001}]}`, want: "reps must be between"},
 	} {
