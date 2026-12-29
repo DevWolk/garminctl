@@ -65,7 +65,10 @@ type rawStep struct {
 	SecondHigh float64   `json:"secondaryTargetValueTwo"`
 	SecondZone int       `json:"secondaryZoneNumber"`
 	Compare    string    `json:"endConditionCompare"`
-	Unit       struct {
+	SecondUnit struct {
+		Key string `json:"unitKey"`
+	} `json:"secondaryTargetValueUnit"`
+	Unit struct {
 		Key string `json:"unitKey"`
 	} `json:"targetValueUnit"` // null in the unit of the target, or percent
 	Type struct {
@@ -160,7 +163,7 @@ func (w *WorkoutRecord) steps(raw []rawStep) []StepSpec {
 		left := []struct{ what, value string }{
 			{"end", r.end(&st)},
 			{"target", r.target(&st, w.Sport)},
-			{"secondary target", targetText(r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh)},
+			{"secondary target", strings.TrimSpace(targetText(r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh) + " " + r.SecondUnit.Key)},
 			{"stroke", r.Stroke.Key},
 			{wordDrill, r.Drill.Key},
 			{"equipment", r.Equipment.Key},
@@ -243,7 +246,7 @@ func (r *rawStep) swim(st *StepSpec) {
 		}
 	}
 
-	if r.SecondaryTarget.Key == "pace.zone" && (r.Target.Key == "" || r.Target.Key == connectNoTarget) {
+	if r.SecondaryTarget.Key == "pace.zone" && r.SecondUnit.Key == "" && (r.Target.Key == "" || r.Target.Key == connectNoTarget) {
 		r.Target.Key, r.Zone, r.Low, r.High = r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh
 		r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh = "", 0, 0, 0
 	}

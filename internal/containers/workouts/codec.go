@@ -361,6 +361,10 @@ func (w *WorkoutSpec) Validate() error {
 		return err
 	}
 
+	if flattenSteps(w.Steps)[0].st.SendOff != "" {
+		return errors.New("a workout cannot begin with a sendOff; it counts from the start of the step before it")
+	}
+
 	if hasExercises(w.Steps) && !slices.Contains(exerciseSports, w.Sport) {
 		return fmt.Errorf("a %s workout cannot name exercises; use %s", w.Sport, strings.Join(exerciseSports, ", "))
 	}
@@ -520,7 +524,9 @@ func (b *connectSteps) repeat(st StepSpec) map[string]any {
 
 	before := b.est
 	g["workoutSteps"] = b.convert(st.Steps)
-	b.est += (b.est - before) * float64(st.Repeat-1)
+	others := (b.est - before) * float64(st.Repeat-1) // the rounds after the first
+	b.est += others
+	b.began += others
 
 	return g
 }

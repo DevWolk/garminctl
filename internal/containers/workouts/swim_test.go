@@ -13,14 +13,16 @@ import (
 )
 
 const (
-	restStep  = stepRest
-	thirtySec = "30s"
-	hundredM  = "100m"
-	anyStroke = "any"
-	freestyle = "freestyle"
-	fins      = "fins"
-	fiftyM    = "50m"
-	pool25    = "25m"
+	restStep   = stepRest
+	thirtySec  = "30s"
+	hundredM   = "100m"
+	anyStroke  = "any"
+	freestyle  = "freestyle"
+	fins       = "fins"
+	kick       = "kick"
+	twoMinutes = "2:00"
+	fiftyM     = "50m"
+	pool25     = "25m"
 )
 
 // firstSwimStep is the first step inside the first group of a Connect doc.
@@ -197,7 +199,7 @@ func detailedSwim() *WorkoutSpec {
 			{Type: stepInterval, Distance: hundredM, Stroke: freestyle, Target: "pace 1:40-2:00"},
 			{Type: stepRest, SendOff: "2:30"},
 		}},
-		{Type: stepInterval, Distance: fiftyM, Stroke: "butterfly", Drill: "kick", Equipment: fins},
+		{Type: stepInterval, Distance: fiftyM, Stroke: "butterfly", Drill: kick, Equipment: fins},
 		{Type: stepInterval, Distance: fiftyM, Stroke: "reverse medley by round"},
 		{Type: stepInterval, Distance: fiftyM, Drill: "pull", Equipment: "pull buoy"},
 	}}
@@ -228,7 +230,7 @@ func TestSwimDetailsInConnect(t *testing.T) {
 		stroke(1, "any_stroke"), stroke(6, "free"),
 		map[string]any{"conditionTypeId": 9, "conditionTypeKey": "fixed.repetition"},
 		150.0, nil,
-		stroke(5, "fly"), drill(1, "kick"), equipment(1, fins), stroke(10, "reverse_individual_medley_by_round"),
+		stroke(5, "fly"), drill(1, kick), equipment(1, fins), stroke(10, "reverse_individual_medley_by_round"),
 		nil, drill(2, "pull"), equipment(4, "pull_buoy"),
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -267,15 +269,19 @@ func TestSwimDetailsInFIT(t *testing.T) {
 		{uint64(1), uint64(5000), stroke, uint64(4), uint64(4), stroke, uint64(4)},
 	}
 
-	for i, step := range f.MessagesByNum(27) {
-		got := make([]any, len(fields))
+	var got [][]any
+
+	for _, step := range f.MessagesByNum(27) {
+		values := make([]any, len(fields))
 		for j, num := range fields {
-			got[j] = step.Value(num)
+			values[j] = step.Value(num)
 		}
 
-		if !reflect.DeepEqual(got, want[i]) {
-			t.Errorf("step %d = %v, want %v", i, got, want[i])
-		}
+		got = append(got, values)
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("steps = %v\nwant    %v", got, want)
 	}
 }
 
@@ -331,11 +337,12 @@ func TestSwimDetailsRefused(t *testing.T) {
 		"a running workout has no": run,
 		"unknown stroke":           swim(StepSpec{Lap: true, Stroke: "doggy paddle"}),
 		"unknown drill":            swim(StepSpec{Lap: true, Drill: fins}),
-		"unknown equipment":        swim(StepSpec{Lap: true, Equipment: "kick"}),
-		"only a rest step":         swim(StepSpec{SendOff: "2:00"}),
-		"a rest step has no":       swim(StepSpec{Type: stepRest, SendOff: "2:00", Stroke: anyStroke}),
-		"give one of":              swim(StepSpec{Type: stepRest, SendOff: "2:00", Duration: "0:30"}),
+		"unknown equipment":        swim(StepSpec{Lap: true, Equipment: kick}),
+		"only a rest step":         swim(StepSpec{SendOff: twoMinutes}),
+		"a rest step has no":       swim(StepSpec{Type: stepRest, SendOff: twoMinutes, Stroke: anyStroke}),
+		"give one of":              swim(StepSpec{Type: stepRest, SendOff: twoMinutes, Duration: "0:30"}),
 		"bad duration":             swim(StepSpec{Type: stepRest, SendOff: "soon"}),
+		"cannot begin with":        swim(StepSpec{Repeat: 2, Steps: []StepSpec{{Type: stepRest, SendOff: twoMinutes}, {Lap: true}}}),
 		"a repeat group cannot":    swim(StepSpec{Repeat: 2, Stroke: anyStroke, Steps: []StepSpec{{Lap: true}}}),
 	} {
 		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), want) {
@@ -352,6 +359,57 @@ func TestSwimDetailsRefused(t *testing.T) {
 
 	if _, err := open.ConnectJSON(); err != nil {
 		t.Errorf("strokes without a pool in Garmin Connect: %v", err)
+	}
+}
+
+// The numbers are Garmin Connect's own, from /workout-service/workout/types.
+func TestSwimCodesMatchConnect(t *testing.T) {
+	t.Parallel()
+
+	ids := func(codes []swimCode) map[int]string {
+		out := map[int]string{}
+		for _, c := range codes {
+			out[c.connectID] = c.connectKey
+		}
+
+		return out
+	}
+
+	got := []map[int]string{ids(swimStrokes), ids(swimDrills), ids(swimEquipment)}
+	want := []map[int]string{
+		{
+			1: "any_stroke", 2: "backstroke", 3: "breaststroke", 4: wordDrill, 5: "fly", 6: "free", 7: "individual_medley", 8: "mixed",
+			9: "individual_medley_by_round", 10: "reverse_individual_medley_by_round",
+		},
+		{1: kick, 2: "pull", 3: wordDrill},
+		{1: fins, 2: "kickboard", 3: "paddles", 4: "pull_buoy", 5: "snorkel"},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("codes = %v\nwant    %v", got, want)
+	}
+}
+
+// A send-off counts from the start of the step before it, which after a group is
+// in the last round.
+func TestSwimEstimateWithSendOff(t *testing.T) {
+	t.Parallel()
+
+	lap, rest := StepSpec{Distance: hundredM}, StepSpec{Type: stepRest, SendOff: twoMinutes} // 36 s and 2 minutes
+
+	for want, steps := range map[int][]StepSpec{
+		120:        {lap, rest},
+		3*36 + 120: {{Repeat: 4, Steps: []StepSpec{lap}}, rest},
+		4 * 120:    {{Repeat: 4, Steps: []StepSpec{lap, rest}}},
+	} {
+		doc, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).ConnectJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := doc["estimatedDurationInSecs"]; got != want {
+			t.Errorf("%+v: %v s, want %d", steps, got, want)
+		}
 	}
 }
 

@@ -197,14 +197,21 @@ func TestGetSwimSteps(t *testing.T) {
 		connectStep(1, stepInterval, "distance", 100, pace+`,"drillType":{"drillTypeKey":"kick"}`),
 		connectStep(2, "rest", "fixed.repetition", 150, `,"strokeType":{"strokeTypeKey":"any_stroke"}`),
 		connectStep(3, stepInterval, "distance", 50, `,"strokeType":{"strokeTypeKey":"sidestroke"}`),
+		connectStep(4, stepInterval, "distance", 50, pace+`,"secondaryTargetValueUnit":{"unitKey":"percent"}`),
+		strings.Replace(connectStep(5, stepInterval, "distance", 50, pace), `"targetType":null,"targetValueOne":null,"zoneNumber":null`, `"targetType":{"workoutTargetTypeKey":"heart.rate.zone"},"targetValueOne":null,"zoneNumber":3`, 1),
 	))
 
 	wantSteps := []StepSpec{
-		{Type: stepInterval, Distance: hundredM, Target: "pace 1:40-2:05", Drill: "kick"},
+		{Type: stepInterval, Distance: hundredM, Target: "pace 1:40-2:05", Drill: kick},
 		{Type: stepRest, SendOff: "2:30"},
 		{Type: stepInterval, Distance: fiftyM},
+		{Type: stepInterval, Distance: fiftyM},
+		{Type: stepInterval, Distance: fiftyM, Target: "hr zone 3"},
 	}
-	wantLeft := []string{"step 2: stroke any_stroke", "step 3: stroke sidestroke"}
+	wantLeft := []string{
+		"step 2: stroke any_stroke", "step 3: stroke sidestroke",
+		"step 4: secondary target pace.zone 1-0.8 percent", "step 5: secondary target pace.zone 1-0.8",
+	}
 
 	if !reflect.DeepEqual(got.Steps, wantSteps) || !slices.Equal(got.LeftOut, wantLeft) {
 		t.Fatalf("steps %+v\nleft out %q\nwant %+v\n%q", got.Steps, got.LeftOut, wantSteps, wantLeft)
