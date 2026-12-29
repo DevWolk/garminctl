@@ -24,7 +24,8 @@ const (
 	// locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
 	placesModeMesg = 189
 	placesAdd      = 0
-	// maxPlaceName is the longest name in bytes; Garmin's own files hold no more.
+	// maxPlaceName is the longest name in bytes that the files of Garmin's
+	// devices have room for.
 	maxPlaceName = 15
 )
 
