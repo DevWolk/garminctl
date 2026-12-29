@@ -128,6 +128,14 @@ func (d *DeviceXML) InputFolder(name, ext string) (folder string, ok bool) {
 	return "", false
 }
 
+// InputOnly reports whether the watch reads files of data type name from folder
+// and keeps none of its own there.
+func (d *DeviceXML) InputOnly(name, folder string) bool {
+	files := slices.DeleteFunc(d.files(name), func(f DataTypeFile) bool { return !strings.EqualFold(strings.TrimRight(f.Path, "/"), folder) })
+
+	return len(files) > 0 && !slices.ContainsFunc(files, func(f DataTypeFile) bool { return f.Direction != DirectionInput })
+}
+
 // Folders lists the distinct folders of data type name in either direction.
 func (d *DeviceXML) Folders(name string) []string {
 	var out []string

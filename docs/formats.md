@@ -340,9 +340,14 @@ relative to the start, so they run at an even 3 m/s from the time of writing.
 
 Course files carry the name in message 31 field 5. Saved-locations files hold
 one message 29 per location: field 0 is the name, fields 1 and 2 the position
-in semicircles. The origin comes from `file_id`: manufacturer 1 with product
-65534 is Garmin Connect, product 20119 a file made from GPX, any other Garmin
-product the watch itself.
+in semicircles, field 4 the elevation as in a record and field 254 the number.
+In a file sent to the watch, field 0 of message 189 says what happens to the
+locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
+[`places.go`](../internal/containers/navigation/places.go) always writes 0.
+
+The origin comes from `file_id`: manufacturer 1 with product 65534 is Garmin
+Connect, product 20119 a file made from GPX, any other Garmin product the watch
+itself.
 
 ## Watch upkeep
 

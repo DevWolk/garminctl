@@ -55,13 +55,14 @@ const (
 var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
 
 // ErrNoCourseInput reports a watch that declares no input for course files.
-var ErrNoCourseInput = errors.New("this watch takes no courses over USB: it declares no input for course files (FIT_TYPE_6); if it can save locations, save the places you need on the watch itself")
+var ErrNoCourseInput = errors.New("this watch takes no courses over USB: it declares no input for course files (FIT_TYPE_6); if it takes saved locations, send the waypoints of the GPX file as places instead")
 
 // Actions are the operations of the navigation feature, ready to call.
 type Actions struct {
 	List       ListAction
 	SendGPX    SendGPXAction
 	SendCourse SendCourseAction
+	SendPlaces SendPlacesAction
 	Remove     RemoveAction
 }
 
@@ -71,6 +72,7 @@ func New() Actions {
 		List:       ListAction{},
 		SendGPX:    SendGPXAction{},
 		SendCourse: SendCourseAction{},
+		SendPlaces: SendPlacesAction{},
 		Remove:     RemoveAction{},
 	}
 }
@@ -91,8 +93,9 @@ type Course struct {
 // Locations is a saved-locations FIT file. Names are listed, positions are not.
 type Locations struct {
 	File
-	Origin string   `json:"origin"`
-	Names  []string `json:"names"`
+	Origin  string   `json:"origin"`
+	Names   []string `json:"names"`
+	Waiting bool     `json:"waiting,omitempty"` // in the input folder: the watch has not taken the file in
 }
 
 // Library is what the watch holds for navigation.
@@ -291,6 +294,7 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 
 	for _, f := range locations {
 		if l, ok := readLocations(ctx, sess, f); ok {
+			l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
 			lib.Locations = append(lib.Locations, l)
 		}
 	}
@@ -454,8 +458,12 @@ func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p s
 	}
 
 	for _, l := range lib.Locations {
+		if l.Path == p && l.Waiting {
+			return &Removable{File: l.File, What: fmt.Sprintf("file with %d locations waiting for the watch; the saved ones stay", len(l.Names))}, nil
+		}
+
 		if l.Path == p {
-			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses all of them", len(l.Names))}, nil
+			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses the ones it keeps only there", len(l.Names))}, nil
 		}
 	}
 

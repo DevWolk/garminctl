@@ -336,8 +336,9 @@ Module map:
   and label mapping. Caller-scoped identity cache/error policy
   and queue/upload workflows belong to containers/connect.
 - `internal/containers/navigation` owns GPX checks, the conversion of a GPX
-  track or route into a FIT course file (`course.go`), and the GPX, course and
-  saved-locations listing over Session. Folders come from the device XML
+  track or route into a FIT course file (`course.go`) and of its waypoints into
+  a saved-locations file (`places.go`), and the GPX, course and saved-locations
+  listing over Session. Folders come from the device XML
   data types (`GPSData`, `FIT_TYPE_6`, `FIT_TYPE_8`); it decodes FIT without
   the profile and never lists positions.
 - `internal/containers/upkeep` owns crash reports (err_log JSON without
