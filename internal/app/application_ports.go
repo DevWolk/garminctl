@@ -31,6 +31,7 @@ func (b *ApplicationBackend) nativePortsWith(config ApplicationReadConfig, compi
 
 	ports.Maintenance = b.maintenanceFor(address, owned)
 	ports.LastInstallation = LastApplicationInstallation
+	ports.Retained, ports.OS, ports.Arch = newApplicationRecoveryPackages(config.Inventory.DesktopVersion, compiledKey), runtime.GOOS, runtime.GOARCH
 	ports.Backups = newApplicationRecoverySnapshots()
 
 	ports.Disabled = applicationPackagesDisabled(compiledKey)

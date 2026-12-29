@@ -46,6 +46,19 @@ window.createApplicationInstall = ({downloaded, prerelease, busy, changed}) => {
     }
     rollbackChoices.value = rows.some(row => row.cacheId + ':' + row.snapshotId === previous) ? previous : (rows[0] ? rows[0].cacheId + ':' + rows[0].snapshotId : '');
   }
+  // Entries of another build stay in place; the command line deletes one.
+  function renderUnusable(rows) {
+    const items = rows.map(row => {
+      const item = document.createElement('li');
+      const [name, remove] = {package: ['Saved package', 'remove-package'], backup: ['Data backup', 'remove-snapshot']}[row.kind] || [];
+      item.textContent = name
+        ? name + ' ' + row.id + ': ' + row.reason + '. To delete it: garminctl application recovery ' + remove + ' ' + row.id
+        : 'Could not look for them: ' + row.reason;
+      return item;
+    });
+    get('unusable-list').replaceChildren(...items);
+    get('unusable').hidden = !items.length;
+  }
   function renderReview() {
     const view = state?.review;
     const key = view ? state.id + ':' + view.reviewId : '';
@@ -184,6 +197,12 @@ window.createApplicationInstall = ({downloaded, prerelease, busy, changed}) => {
           rollbackReadError = 'Could not read saved rollback choices: ' + text(error);
         }
         update();
+      }
+      if (!statusOnly && !active() && !leaving() && native.unusableSaved) {
+        // A failed listing must not take the installation controls away.
+        const rows = await native.unusableSaved().catch(error => [{kind:'', reason:text(error)}]);
+        if (version !== epoch || read !== observation) return;
+        renderUnusable(rows);
       }
       poll();
     } catch (error) {

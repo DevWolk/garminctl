@@ -3,6 +3,7 @@ package native_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -77,6 +78,9 @@ func (c *computer) ports() application.Ports {
 		Installer:        computerInstaller{c},
 		Restorations:     computerRestorations{},
 		Backups:          computerBackups{},
+		Retained:         computerRetained{},
+		OS:               "linux",
+		Arch:             "amd64",
 		LastInstallation: c.outcome,
 	}
 }
@@ -201,6 +205,29 @@ func (b computerBackups) Verify(_ context.Context, id string) (*application.Reco
 	return &value, nil
 }
 
+// Another build wrote one more backup and one more package.
+func (computerBackups) Unusable(context.Context) ([]application.UnusableEntry, error) {
+	return []application.UnusableEntry{{ID: strings.Repeat("9", 64), Reason: "later format"}}, nil
+}
+
+func (computerBackups) Remove(context.Context, string) error { return errComputerUnexpected }
+
+type computerRetained struct{}
+
+func (computerRetained) List(ctx context.Context) ([]application.PackageRecord, error) {
+	return computerPackages{}.List(ctx, application.DownloadTarget{})
+}
+
+func (computerRetained) Export(context.Context, string) (*application.RecoveryExport, error) {
+	return nil, errComputerUnexpected
+}
+
+func (computerRetained) Unusable(context.Context) ([]application.UnusableEntry, error) {
+	return []application.UnusableEntry{{ID: strings.Repeat("8", 64), Reason: "another key"}}, nil
+}
+
+func (computerRetained) Remove(context.Context, string) error { return errComputerUnexpected }
+
 type computerRestorations struct{}
 
 func (computerRestorations) Restore(_ context.Context, target, safety application.RecoverySnapshot) (*application.DataRestoreResult, error) {
@@ -236,5 +263,18 @@ func TestNativeSavedPackagesAndRollbacksComeFromLocalMetadata(t *testing.T) {
 
 	if c.feedChecks.Load() != 0 || c.preparations.Load() != 0 {
 		t.Fatal("listing saved packages contacted the feed or took maintenance")
+	}
+}
+
+func TestNativeUnusableSavedNamesWhatTheListsLeaveOut(t *testing.T) {
+	t.Parallel()
+
+	s := applicationnative.NewService(&windowFixture{current: t.Context}, new(computer).factory)
+
+	got, err := s.UnusableSaved()
+	want := []applicationnative.UnusableEntry{{Kind: "package", ID: strings.Repeat("8", 64), Reason: "another key"}, {Kind: "backup", ID: strings.Repeat("9", 64), Reason: "later format"}}
+
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("unusable=%+v error=%v", got, err)
 	}
 }

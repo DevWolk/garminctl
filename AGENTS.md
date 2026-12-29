@@ -74,7 +74,7 @@ Module map:
   to the existing resolver, cached CLI stager and protected PackageCache.
   `ui/native` binds Info/History/Check and StartDownload/DownloadStatus/
   CancelDownload, SavedPackages and StartInstallation/InstallationStatus/
-  CancelInstallation plus SavedRollbacks/StartRollback/ConfirmRollback. App assembles these lazily from compiled version/key and trusted
+  CancelInstallation plus SavedRollbacks/StartRollback/ConfirmRollback and UnusableSaved. App assembles these lazily from compiled version/key and trusted
   backend identity. Registration does no IO and creates no watch runtime.
   App's ApplicationBackend binds an internal maintenance capability to the same
   owned runtime only after the native host reserves its listener. Reused or stale
