@@ -56,7 +56,7 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "weigh-ins text", cmd: healthCommandName, args: []string{"weigh-ins", fixtureDay}, hash: "6064faffcef0e3c68c068ed69313adc7814c93de8b6fab3e014ccd26bc58f3de"},
 		{name: "rm-weight text", cmd: healthCommandName, args: []string{"rm-weight", fixtureDay, "5001"}, hash: "14960ee840e884c9aa9a596c6b58bb319ceaefb137d307da328932b3eabcfadc"},
 		{name: "goals text", cmd: healthCommandName, args: []string{"goals"}, hash: "80c12e7dba0aa8839f5b344c32f1904d9b78b6f013f696df120e9610ca36ac16"},
-		{name: "challenges text", cmd: healthCommandName, args: []string{"challenges"}, hash: "fc965da33c270a907c8935966c2eab3a58ba9813ec632a92085f70c74f5d7db9"},
+		{name: "challenges text", cmd: healthCommandName, args: []string{"challenges"}, hash: "f705bf9259cbd9234eeafc383ca0bf754e57176404484696f825297b77a9621c"},
 		{name: "gear text", cmd: healthCommandName, args: []string{"gear"}, hash: "75a4f179846d5be68cdd8631f441bc4102a10ad0282b4c3cfa9896a83b99a17a"},
 		{name: "gear-link text", cmd: healthCommandName, args: []string{"gear-link", "-unlink", "g1", "1001"}, hash: "dfd6807d6bc6edb4998d95aec8db94a277f17508bd31096ba1b20875ae97c5d8"},
 		{name: "analyze history", cmd: analyzeCommandName, args: []string{historyArg, "-connect"}, hash: "e8167ed35213098d1902d5b486f37be1a9db8b5f13e29b1fb536f396f89c6c9c"},

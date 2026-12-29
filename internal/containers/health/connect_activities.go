@@ -71,15 +71,18 @@ type HRZone struct {
 	LowBpm int     `json:"lowBpm"`
 }
 
-// Weather is what Connect recorded for the activity, in Connect's units.
+// Weather is what the station near the start of the activity measured.
 type Weather struct {
-	Description  string   `json:"description,omitempty"`
-	Temp         *float64 `json:"temp,omitempty"`
-	ApparentTemp *float64 `json:"apparentTemp,omitempty"`
-	HumidityPct  *float64 `json:"humidityPct,omitempty"`
-	WindSpeed    *float64 `json:"windSpeed,omitempty"`
-	WindFrom     string   `json:"windFrom,omitempty"`
+	Description string   `json:"description,omitempty"`
+	TempC       *float64 `json:"tempC,omitempty"`
+	FeelsLikeC  *float64 `json:"feelsLikeC,omitempty"`
+	DewPointC   *float64 `json:"dewPointC,omitempty"`
+	HumidityPct *float64 `json:"humidityPct,omitempty"`
+	WindKmh     *float64 `json:"windKmh,omitempty"`
+	WindFrom    string   `json:"windFrom,omitempty"`
 }
+
+const kmhPerKnot = 1.852
 
 // ExerciseSet is one set of a strength activity.
 type ExerciseSet struct {
@@ -329,6 +332,7 @@ func connectWeather(ctx context.Context, access AccountAccess, base string, d *C
 	var w struct {
 		Temp             *float64 `json:"temp"`
 		ApparentTemp     *float64 `json:"apparentTemp"`
+		DewPoint         *float64 `json:"dewPoint"`
 		RelativeHumidity *float64 `json:"relativeHumidity"`
 		WindSpeed        *float64 `json:"windSpeed"`
 		WindFrom         string   `json:"windDirectionCompassPoint"`
@@ -341,7 +345,10 @@ func connectWeather(ctx context.Context, access AccountAccess, base string, d *C
 		return err
 	}
 
-	out := Weather{Temp: w.Temp, ApparentTemp: w.ApparentTemp, HumidityPct: w.RelativeHumidity, WindSpeed: w.WindSpeed, WindFrom: w.WindFrom}
+	out := Weather{
+		TempC: celsius(w.Temp), FeelsLikeC: celsius(w.ApparentTemp), DewPointC: celsius(w.DewPoint),
+		HumidityPct: w.RelativeHumidity, WindKmh: converted(w.WindSpeed, func(knots float64) float64 { return knots * kmhPerKnot }), WindFrom: w.WindFrom,
+	}
 	if w.WeatherTypeDTO != nil {
 		out.Description = w.WeatherTypeDTO.Desc
 	}
@@ -351,6 +358,21 @@ func connectWeather(ctx context.Context, access AccountAccess, base string, d *C
 	}
 
 	return nil
+}
+
+// celsius converts a temperature of Connect's weather, which is in °F whatever
+// units the account uses. The answer names no unit.
+func celsius(fahrenheit *float64) *float64 {
+	return converted(fahrenheit, func(f float64) float64 { return (f - 32) * 5 / 9 })
+}
+
+// converted keeps one decimal and leaves an absent value absent.
+func converted(value *float64, convert func(float64) float64) *float64 {
+	if value == nil {
+		return nil
+	}
+
+	return new(math.Round(convert(*value)*10) / 10)
 }
 
 type rawSet struct {

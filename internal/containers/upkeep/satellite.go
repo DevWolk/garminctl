@@ -67,10 +67,13 @@ func (c SatelliteConfig) now() time.Time {
 	return time.Now()
 }
 
-// SatelliteFile is one satellite data file on the watch.
+// SatelliteFile is one satellite data file on the watch. Created and Outdated are
+// known only for GPE files.
 type SatelliteFile struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Created  string `json:"created,omitempty"`  // when Garmin made the predictions
+	Outdated bool   `json:"outdated,omitempty"` // they end before now
 }
 
 // Satellite is the satellite data the watch holds.
@@ -102,12 +105,13 @@ type SatelliteUpdate struct {
 type satelliteSource struct {
 	name, query string
 	check       func([]byte) error
+	covers      time.Duration // from the creation time a GPE file carries
 }
 
 var sources = map[string]satelliteSource{
 	strings.ToLower(cpeName):  {name: cpeName, query: "/sony?coverage=WEEKS_1", check: checkCPE},
-	strings.ToLower(gpeName):  {name: gpeName, query: "/rxnetworks/bytes?coverage=DAYS_7", check: checkGPE(64<<10, 1<<20)},
-	strings.ToLower(gpesName): {name: gpesName, query: "/rxnetworks/bytes?coverage=HOURS_12", check: checkGPE(4<<10, 64<<10)},
+	strings.ToLower(gpeName):  {name: gpeName, query: "/rxnetworks/bytes?coverage=DAYS_7", check: checkGPE(64<<10, 1<<20), covers: 7 * 24 * time.Hour},
+	strings.ToLower(gpesName): {name: gpesName, query: "/rxnetworks/bytes?coverage=HOURS_12", check: checkGPE(4<<10, 64<<10), covers: 12 * time.Hour},
 }
 
 // SatelliteStatusAction reports which satellite data the watch uses.
@@ -140,9 +144,10 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 			continue
 		}
 
-		out.Files = append(out.Files, SatelliteFile{Name: e.Name, Size: e.Size})
+		src, ok := sources[n]
+		out.Files = append(out.Files, describeSatellite(ctx, sess, e, src.covers, config.now()))
 
-		if src, ok := sources[n]; ok && !slices.Contains(out.Updatable, src.name) {
+		if ok && !slices.Contains(out.Updatable, src.name) {
 			out.Updatable = append(out.Updatable, src.name)
 		}
 	}
@@ -166,6 +171,52 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 	}
 
 	return out, nil
+}
+
+// describeSatellite reads the creation time of a GPE file. One that cannot be
+// read or dated keeps its name and size.
+func describeSatellite(ctx context.Context, sess *watchsession.Session, e device.Entry, covers time.Duration, now time.Time) SatelliteFile {
+	file := SatelliteFile{Name: e.Name, Size: e.Size}
+	if covers == 0 {
+		return file
+	}
+
+	data, err := readRemote(ctx, sess, e.Name)
+	if err != nil {
+		return file
+	}
+
+	if created, ok := gpeCreated(data); ok {
+		file.Created = created.Format(time.RFC3339)
+		file.Outdated = now.After(created.Add(covers))
+	}
+
+	return file
+}
+
+// gpeCreated reads the creation time in the header: seconds since 1970, big-endian,
+// after the two bytes 01 00. The watch unpacks the gzip it was given, so the data
+// may be either.
+func gpeCreated(data []byte) (time.Time, bool) {
+	if zr, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
+		header := make([]byte, 16)
+		if _, err := io.ReadFull(zr, header); err != nil {
+			return time.Time{}, false
+		}
+
+		data = header
+	}
+
+	if !gpeHeader(data) {
+		return time.Time{}, false
+	}
+
+	return time.Unix(int64(binary.BigEndian.Uint32(data[2:6])), 0).UTC(), true
+}
+
+// gpeHeader reports whether unpacked data starts as the watch expects.
+func gpeHeader(raw []byte) bool {
+	return len(raw) >= 16 && raw[0] == 1 && raw[1] == 0 && bytes.Equal(raw[6:16], []byte{0x12, 0, 0, 0, 0, 0, 0, 0, 0x80, 0})
 }
 
 // SatelliteUpdateAction downloads satellite data and writes it over the
@@ -290,7 +341,7 @@ func checkGPE(lo, hi int) func([]byte) error {
 			return fmt.Errorf("GPE data unpacks to %d bytes, expected %d to %d", len(raw), lo, hi)
 		}
 
-		if raw[0] != 1 || raw[1] != 0 || !bytes.Equal(raw[6:16], []byte{0x12, 0, 0, 0, 0, 0, 0, 0, 0x80, 0}) {
+		if !gpeHeader(raw) {
 			return errors.New("GPE data has an unknown header")
 		}
 

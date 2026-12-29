@@ -340,7 +340,7 @@ func (c *Command) challenges(ctx context.Context, sess *watchsession.Session, _ 
 
 	return c.print(out, func() {
 		for _, ch := range out.Challenges {
-			c.Out.Printf("%-8s %-12s %-40s %s..%s  %.0f/%.0f\n", ch.Kind, ch.Status, ch.Name, ch.Start, ch.End, ch.Progress, ch.Target)
+			c.Out.Printf("%-8s %-12s %-40s %s..%s  %.0f/%.0f %s\n", ch.Kind, ch.Status, ch.Name, ch.Start, ch.End, ch.Progress, ch.Target, ch.Unit)
 		}
 
 		for _, e := range out.Errors {

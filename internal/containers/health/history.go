@@ -65,8 +65,11 @@ func (h *historyBuild) report(date string, fields ...string) {
 	}
 }
 
+// stepsName is the field of a day and the unit of a challenge.
+const stepsName = "steps"
+
 // historyFields are the fields the range endpoints fill.
-var historyFields = []string{"steps", "distanceM", "stepGoal", "restingHr", "avgStress", "bodyBatteryLow", "bodyBatteryHigh", "sleepSec"}
+var historyFields = []string{stepsName, "distanceM", "stepGoal", "restingHr", "avgStress", "bodyBatteryLow", "bodyBatteryHigh", "sleepSec"}
 
 // row returns the row for date, creating it. The caller holds mu.
 func (h *historyBuild) row(date string) *DailyHealth {
@@ -252,7 +255,7 @@ func (c *accountReader) fetchWindow(ctx context.Context, wg *sync.WaitGroup, sem
 		fields []string
 		fn     historyFetch
 	}{
-		{"steps", []string{"steps", "stepGoal", "distanceM"}, c.fetchSteps},
+		{stepsName, []string{stepsName, "stepGoal", "distanceM"}, c.fetchSteps},
 		{"resting heart rate", []string{"restingHr"}, c.fetchRestingHR},
 		{"stress", []string{"avgStress"}, c.fetchStress},
 		{"body battery", []string{"bodyBatteryHigh", "bodyBatteryLow"}, c.fetchBodyBattery},
@@ -295,7 +298,7 @@ func (c *accountReader) fetchSteps(ctx context.Context, h *historyBuild, from, t
 		r.Steps, r.DistanceM, r.StepGoal = d.TotalSteps, d.TotalDistance, d.StepGoal
 		// Connect lists a day it has no data for yet with zero steps.
 		if d.TotalSteps > 0 {
-			h.report(d.CalendarDate, "steps", "distanceM")
+			h.report(d.CalendarDate, stepsName, "distanceM")
 		}
 
 		if d.StepGoal > 0 {

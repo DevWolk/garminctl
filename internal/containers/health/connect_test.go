@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -129,8 +131,14 @@ func TestConnectActivityDetail(t *testing.T) {
 		t.Fatalf("detail = %+v", d)
 	}
 
-	if len(d.Laps) != 1 || len(d.HRZones) != 2 || d.Weather == nil || d.Weather.Description != "Cloudy" {
-		t.Fatalf("parts = %+v %+v %+v", d.Laps, d.HRZones, d.Weather)
+	if len(d.Laps) != 1 || len(d.HRZones) != 2 {
+		t.Fatalf("parts = %+v %+v", d.Laps, d.HRZones)
+	}
+
+	// Connect sent 61, 59 and 50 °F and 5 knots.
+	weather := &Weather{Description: "Cloudy", TempC: new(16.1), FeelsLikeC: new(15.0), DewPointC: new(10.0), HumidityPct: new(70.0), WindKmh: new(9.3), WindFrom: "nw"}
+	if !reflect.DeepEqual(d.Weather, weather) {
+		t.Fatalf("weather = %+v", d.Weather)
 	}
 
 	wantSets := []ExerciseSet{
@@ -436,16 +444,33 @@ func TestGoalsSendHeaderAndDropAccountFields(t *testing.T) {
 func TestChallenges(t *testing.T) {
 	t.Parallel()
 
-	access, _ := connectAccess(t, "", nil)
+	access, sent := connectAccess(t, "", nil)
 
 	c, err := accountActions(access).Challenges.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := Challenge{Kind: "badge", Status: "available", Name: "Fixture Steps", Start: dayOne, End: "2000-01-31", Progress: 12000, Target: 70000, Points: 4}
-	if len(c.Challenges) != 1 || c.Challenges[0] != want || len(c.Errors) != 0 {
+	want := []Challenge{
+		{Kind: "badge", Status: "available", Name: "Fixture Steps", Start: dayOne, End: "2000-01-31", Progress: 12000, Target: 70000, Unit: "steps", Points: 4, Premium: true},
+		{Kind: "ad hoc", Status: "past", Name: "Fixture Race", Start: dayOne, End: "2000-01-31", Rank: 2, Players: 5},
+	}
+	if !slices.Equal(c.Challenges, want) || len(c.Errors) != 0 {
 		t.Fatalf("challenges = %+v", c)
+	}
+
+	// Badge lists refuse start 0; an ad hoc list would lose its first entry with 1.
+	starts := map[string]string{}
+	for _, r := range *sent {
+		starts[path.Base(r.Path)] = r.Query
+	}
+
+	wantStarts := map[string]string{
+		"non-completed": "start=1&includeExclusive=true&limit=50", "available": "start=1&includeExclusive=true&limit=50", "completed": "start=1&includeExclusive=true&limit=50",
+		"nonCompleted": "start=0&limit=50", "historical": "start=0&limit=50", "inProgress": "start=1&limit=50",
+	}
+	if !maps.Equal(starts, wantStarts) {
+		t.Fatalf("requests = %v", starts)
 	}
 }
 

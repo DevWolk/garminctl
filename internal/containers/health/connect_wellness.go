@@ -333,8 +333,19 @@ type Challenge struct {
 	End      string  `json:"end,omitempty"`
 	Progress float64 `json:"progress,omitempty"`
 	Target   float64 `json:"target,omitempty"`
+	Unit     string  `json:"unit,omitempty"` // of Progress and Target
 	Points   int     `json:"points,omitempty"`
 	Joined   bool    `json:"joined,omitempty"`
+	Premium  bool    `json:"premium,omitempty"` // needs Garmin Connect+
+	Earned   string  `json:"earned,omitempty"`
+	Rank     int     `json:"rank,omitempty"` // among the players of an ad hoc challenge
+	Players  int     `json:"players,omitempty"`
+}
+
+// challengeUnits names Connect's badgeUnitId. The service sends no names; these
+// come from the badges that use each number.
+var challengeUnits = map[float64]string{
+	1: "m", 2: "m climbed", 3: "times", 4: "days", 5: stepsName, 7: "s", 9: "kcal", 10: "weeks", 11: "likes", 12: "m swum",
 }
 
 // Challenges groups the lists ChallengesAction reads; a list that fails is
@@ -349,12 +360,15 @@ type ChallengesAction struct{ accessFor AccessFor }
 
 // Run reads every list.
 func (a ChallengesAction) Run(ctx context.Context, sess *watchsession.Session) (*Challenges, error) {
+	// Badge lists count from 1 and answer HTTP 400 to 0; ad hoc lists count from 0.
+	// Without includeExclusive the challenges of Garmin Connect+ are left out.
 	lists := []struct{ kind, status, path string }{
-		{"badge", "in progress", "/badgechallenge-service/badgeChallenge/non-completed"},
-		{"badge", "available", "/badgechallenge-service/badgeChallenge/available"},
-		{"badge", "completed", "/badgechallenge-service/badgeChallenge/completed"},
-		{"ad hoc", "past", "/adhocchallenge-service/adHocChallenge/historical"},
-		{"virtual", "in progress", "/badgechallenge-service/virtualChallenge/inProgress"},
+		{"badge", "in progress", "/badgechallenge-service/badgeChallenge/non-completed?start=1&includeExclusive=true"},
+		{"badge", "available", "/badgechallenge-service/badgeChallenge/available?start=1&includeExclusive=true"},
+		{"badge", "completed", "/badgechallenge-service/badgeChallenge/completed?start=1&includeExclusive=true"},
+		{"ad hoc", "in progress", "/adhocchallenge-service/adHocChallenge/nonCompleted?start=0"},
+		{"ad hoc", "past", "/adhocchallenge-service/adHocChallenge/historical?start=0"},
+		{"virtual", "in progress", "/badgechallenge-service/virtualChallenge/inProgress?start=1"},
 	}
 
 	account := a.accessFor(sess).Client
@@ -362,7 +376,7 @@ func (a ChallengesAction) Run(ctx context.Context, sess *watchsession.Session) (
 
 	for _, l := range lists {
 		var raw []map[string]any
-		if err := account.GetJSON(ctx, fmt.Sprintf("%s?start=1&limit=%d", l.path, listLimit), &raw); err != nil {
+		if err := account.GetJSON(ctx, fmt.Sprintf("%s&limit=%d", l.path, listLimit), &raw); err != nil {
 			out.Errors = append(out.Errors, l.kind+" "+l.status+": "+err.Error())
 
 			continue
@@ -388,13 +402,15 @@ func challenge(kind, status string, m map[string]any) Challenge {
 	}
 
 	joined, _ := m["userJoined"].(bool)
+	premium, _ := m["premium"].(bool)
 
 	return Challenge{
 		Kind: kind, Status: status,
 		Name:  first("badgeChallengeName", "adHocChallengeName", "challengeName", "name", "badgeName"),
 		Start: datePart(first("startDate", "badgeStartDate")), End: datePart(first("endDate", "badgeEndDate")),
 		Progress: jsonNum(m["badgeProgressValue"]), Target: jsonNum(m["badgeTargetValue"]),
-		Points: int(jsonNum(m["badgePoints"])), Joined: joined,
+		Unit: challengeUnits[jsonNum(m["badgeUnitId"])], Points: int(jsonNum(m["badgePoints"])), Joined: joined, Premium: premium,
+		Earned: datePart(first("badgeEarnedDate")), Rank: int(jsonNum(m["userRanking"])), Players: int(jsonNum(m["playerCount"])),
 	}
 }
 

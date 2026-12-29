@@ -1,7 +1,11 @@
 package upkeep
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -289,6 +293,59 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || entries[0].Name() != gpesName {
 		t.Fatalf("folder = %v, %v", entries, err)
+	}
+}
+
+// The watch holds the gzip it was given or, once it took the file in, the
+// unpacked data. Predictions of GPE.bin cover seven days.
+func TestSatelliteStatusDatesTheFile(t *testing.T) {
+	t.Parallel()
+
+	const created = 1 // the fixture's header, seconds after 1970
+
+	packed := testdump.UpkeepGPE(t, 64<<10)
+
+	zr, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unpacked, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	week := time.Unix(created, 0).Add(7 * 24 * time.Hour)
+	dated := SatelliteFile{Name: gpeName, Created: "1970-01-01T00:00:01Z"}
+
+	for _, tc := range []struct {
+		name string
+		data []byte
+		now  time.Time
+		want SatelliteFile
+	}{
+		{name: "packed, last moment", data: packed, now: week, want: dated},
+		{name: "unpacked, out of date", data: unpacked, now: week.Add(time.Second), want: SatelliteFile{Name: gpeName, Created: dated.Created, Outdated: true}},
+		{name: "not a GPE file", data: []byte("old"), now: week, want: SatelliteFile{Name: gpeName}},
+		{name: "cut short", data: packed[:12], now: week, want: SatelliteFile{Name: gpeName}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := testdump.UpkeepRoot(t)
+			dir := filepath.Join(root, "GARMIN", "RemoteSW")
+
+			if err := errors.Join(os.Remove(filepath.Join(dir, cpeName)), os.WriteFile(filepath.Join(dir, gpeName), tc.data, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+
+			st, err := (SatelliteStatusAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, tc.now)}).Run(t.Context(), session(t, dirFS(t, root)))
+
+			tc.want.Size = int64(len(tc.data))
+			if err != nil || len(st.Files) != 1 || st.Files[0] != tc.want {
+				t.Fatalf("status=%+v error=%v, want %+v", st, err, tc.want)
+			}
+		})
 	}
 }
 
