@@ -56,8 +56,8 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	}
 
 	listed := []Locations{
-		{File: File{Path: "Garmin/Location/" + testdump.NavigationLocations, Size: int64(len(before))}, Origin: OriginWatch, Names: []string{"Fixture home", "Fixture trailhead"}},
-		{File: File{Path: sent.Path, Size: int64(sent.Bytes)}, Origin: OriginConnect, Names: names, Waiting: true},
+		{Path: "Garmin/Location/" + testdump.NavigationLocations, Size: int64(len(before)), Origin: OriginWatch, Names: []string{"Fixture home", "Fixture trailhead"}},
+		{Path: sent.Path, Size: int64(sent.Bytes), Origin: OriginConnect, Names: names, Waiting: true},
 	}
 	if !reflect.DeepEqual(lib.Locations, listed) {
 		t.Fatalf("listed = %+v\nwant     %+v", lib.Locations, listed)
@@ -70,6 +70,31 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	again, err := New().SendPlaces.Run(t.Context(), sess, "Trip 1.gpx", []byte(placesGPX))
 	if err != nil || again.Path != "Garmin/NewFiles/Trip_1_2.fit" {
 		t.Fatalf("second file = %+v, %v", again, err)
+	}
+}
+
+// A device can declare one folder for both directions; the file in it is its own.
+func TestListWithOneFolderForLocations(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.NavigationRoot(t)
+	xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+
+	data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	head, locations, found := strings.Cut(string(data), "FIT_TYPE_8")
+
+	data = []byte(head + "FIT_TYPE_8" + strings.Replace(locations, "Garmin/NewFiles", "Garmin/Location", 1))
+	if err := os.WriteFile(xml, data, 0o600); err != nil || !found {
+		t.Fatalf("FIT_TYPE_8 in the fixture = %t, error = %v", found, err)
+	}
+
+	lib, err := New().List.Run(t.Context(), session(t, root))
+	if err != nil || len(lib.Locations) != 1 || lib.Locations[0].Waiting {
+		t.Fatalf("locations = %+v, error = %v", lib, err)
 	}
 }
 

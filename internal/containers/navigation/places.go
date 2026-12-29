@@ -60,7 +60,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 		return nil, err
 	}
 
-	sent := &SentPlaces{Note: "Unplug the watch and look for the places in its saved locations. A watch may ignore the file; gpx ls still lists it as waiting then, and gpx rm deletes it."}
+	sent := &SentPlaces{Note: "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it is still listed as waiting then and can be removed."}
 
 	for i, p := range places {
 		places[i].Name = strings.TrimSpace(fit.CutString(p.Name, maxPlaceName))
@@ -134,8 +134,10 @@ func placesFile(places []gpxPoint, now time.Time, serial uint32, software int) (
 
 	defs := []fit.FieldDef{
 		stringDef(fieldLocName, maxPlaceName),
-		{Num: 1, Size: 4, BaseType: fit.BaseSint32}, {Num: 2, Size: 4, BaseType: fit.BaseSint32},
-		{Num: fieldIndex, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 2, BaseType: fit.BaseUint16},
+		{Num: 1, Size: 4, BaseType: fit.BaseSint32},
+		{Num: 2, Size: 4, BaseType: fit.BaseSint32},
+		{Num: fieldIndex, Size: 2, BaseType: fit.BaseUint16},
+		{Num: 4, Size: 2, BaseType: fit.BaseUint16},
 	}
 
 	for i, p := range places {

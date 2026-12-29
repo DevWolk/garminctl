@@ -55,7 +55,7 @@ const (
 var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
 
 // ErrNoCourseInput reports a watch that declares no input for course files.
-var ErrNoCourseInput = errors.New("this watch takes no courses over USB: it declares no input for course files (FIT_TYPE_6); if it can save locations, save the places you need on the watch itself")
+var ErrNoCourseInput = errors.New("this watch takes no courses over USB: it declares no input for course files (FIT_TYPE_6); if it takes saved locations, send the waypoints of the GPX file as places instead")
 
 // Actions are the operations of the navigation feature, ready to call.
 type Actions struct {
