@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,13 +99,17 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 }
 
 func TestWorkoutRemoveCLINeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	testdump.WorkoutCLIEnvironment(t, "")
+	writes := testdump.WorkoutCLIEnvironment(t, "")
 
 	var output, diagnostics bytes.Buffer
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
 	if err := run([]string{rootFlag, missing, "workouts", "rm", "42"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
 		t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
+	}
+
+	if got := writes(); !slices.Equal(got, []string{"DELETE /workout-service/workout/42"}) {
+		t.Fatalf("requests = %q", got)
 	}
 }
 

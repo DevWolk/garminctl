@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 var courseTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -248,6 +250,7 @@ func TestCourseRefusals(t *testing.T) {
 		{"NaN latitude", `<gpx>` + track("", `<trkpt lat="NaN" lon="0"/><trkpt lat="1" lon="0"/>`) + `</gpx>`, "between -90 and 90"},
 		{"NaN longitude", `<gpx>` + track("", `<trkpt lat="0" lon="NaN"/><trkpt lat="1" lon="0"/>`) + `</gpx>`, "between -180 and 180"},
 		{"shape off the globe", `<gpx><rte><rtept lat="0" lon="0"><extensions><RoutePointExtension><rpt lat="91" lon="0"/></RoutePointExtension></extensions></rtept><rtept lat="1" lon="0"/></rte></gpx>`, "not on the globe"},
+		{"shape without a latitude", `<gpx><rte><rtept lat="50" lon="10"><extensions><RoutePointExtension><rpt lon="10"/></RoutePointExtension></extensions></rtept><rtept lat="50.001" lon="10"/></rte></gpx>`, "no latitude or no longitude"},
 		{"half the globe", `<gpx>` + track("", `<trkpt lat="0" lon="0"/><trkpt lat="0" lon="90"/><trkpt lat="0" lon="179"/>`) + `</gpx>`, "19904 km long; a course holds at most 12884 km"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -303,11 +306,37 @@ func TestSendCourseCreatesTheDeclaredFolder(t *testing.T) {
 	}
 }
 
+// hiddenCourse is a watch whose ordinary listing hides one course.
+type hiddenCourse struct{ device.Device }
+
+func (hiddenCourse) ListHidden(context.Context, string) ([]device.Entry, error) {
+	return []device.Entry{{Name: "A.FIT", Size: 1}}, nil
+}
+func (hiddenCourse) WriteHidden(context.Context, string, string, []byte) error { return nil }
+func (hiddenCourse) DeleteHidden(context.Context, string, string) error        { return nil }
+
+func TestSendCourseKeepsAHiddenFile(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.NavigationRoot(t)
+	testdump.NavigationCourseInput(t, root)
+
+	fs, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent, err := New().SendCourse.Run(t.Context(), watchsession.New(hiddenCourse{fs}), "a.gpx", []byte(testdump.NavigationGPX))
+	if err != nil || sent.Path != "Garmin/Courses/a_2.fit" {
+		t.Fatalf("sent = %+v, %v", sent, err)
+	}
+}
+
 func TestSendCourseNeedsDeclaredInput(t *testing.T) {
 	t.Parallel()
 
 	sess := session(t, testdump.NavigationRoot(t))
-	if _, err := New().SendCourse.Run(t.Context(), sess, "a.gpx", []byte(testdump.NavigationGPX)); err != ErrNoCourseInput { //nolint:errorlint // the action returns the sentinel itself
+	if _, err := New().SendCourse.Run(t.Context(), sess, "a.gpx", []byte("not read")); err != ErrNoCourseInput { //nolint:errorlint // the action returns the sentinel itself
 		t.Fatalf("error = %v", err)
 	}
 }

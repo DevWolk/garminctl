@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -144,6 +145,38 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 			testdump.CheckDigest(t, data, test.hash)
 		})
 	}
+}
+
+// TestWorkoutMCPWrites follows a record from workout_get back through
+// workout_update, and a delete through its preview.
+func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+	writes := testdump.WorkoutCLIEnvironment(t, "")
+	client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return nil, errNoWatch })
+
+	call := func(tool string, args any) map[string]any {
+		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || result.IsError {
+			t.Fatalf("%s: %+v, %v", tool, result, err)
+		}
+
+		content, ok := result.StructuredContent.(map[string]any)
+		if !ok {
+			t.Fatalf("%s: %+v", tool, result.StructuredContent)
+		}
+
+		return content
+	}
+
+	record, ok := call("workout_get", json.RawMessage(workoutID))["workout"].(map[string]any)
+	if !ok {
+		t.Fatal("no workout")
+	}
+
+	call(workoutUpdateTool, map[string]any{"id": 42, "spec": map[string]any{"name": record["name"], "sport": record["sport"], "description": record["description"], "steps": record["steps"]}})
+	call(workoutDeleteTool, json.RawMessage(workoutID))
+	call(workoutDeleteTool, json.RawMessage(`{"id":42,"confirm":true}`))
+
+	testdump.CheckDigest(t, []byte(strings.Join(writes(), "\n")), "cab6c2f01ae8a6ff4852cc298bcf8113a8343fdbd60999a72f159b8a58e039cd")
 }
 
 var errNoWatch = errors.New("no watch connected")

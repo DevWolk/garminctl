@@ -316,14 +316,14 @@ async function loadNewFiles() {
   const ul = $('#newfiles');
   try {
     const entries = await api('GET', '/api/files?path=' + encodeURIComponent('GARMIN/NewFiles'));
-    const changes = appChangeTexts(await api('GET', '/api/apps/pending').catch(() => noAppChanges));
+    const queued = await readAppChanges(), changes = appChangeTexts(queued);
     const total = entries.length + (changes.length ? 1 : 0);
     $('#badge-pending').hidden = total === 0;
     $('#badge-pending').textContent = total;
     if (!total) { ul.innerHTML = '<li class="muted">No pending changes.</li>'; return; }
     ul.replaceChildren();
     if (changes.length) {
-      const li = el(`<li><div><div class="what">App list: ${changes.length} change${changes.length === 1 ? '' : 's'}</div><div class="meta">${esc(changes.join('; '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
+      const li = el(`<li><div><div class="what">App list${queued.error ? '' : `: ${changes.length} change${changes.length === 1 ? '' : 's'}`}</div><div class="meta">${esc(changes.join('; '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
       li.querySelector('button').onclick = async () => {
         if (!await confirmDialog({ title: 'Cancel the app-list changes?', body: '<p>The watch keeps its current lists, their order and favourites.</p>', ok: 'Cancel changes' })) return;
         try { await api('DELETE', '/api/apps/pending'); toast('App-list changes cancelled'); state.installed.pending = noAppChanges; loadNewFiles(); if (state.tab === 'installed') renderInstalled(); } catch (err) { toast(err.message, 'bad'); }
@@ -352,6 +352,8 @@ function resetWatchData() {
   state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
+  $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
+  $('#inst-status').textContent = '';
   $('#app-title').textContent = 'Select an app';
   $('#app-hint').textContent = 'Choose an installed app to edit its settings.';
   for (const id of ['#app-store', '#app-filter', '#app-remove', '#app-notice', '#face-preview']) $(id).hidden = true;
@@ -1304,10 +1306,16 @@ const kindPlural = { activity: 'Activities', glance: 'Glances', app: 'Apps', wat
 const kindOrder = Object.keys(kindLabel);
 const listedKinds = ['activity', 'glance', 'app', 'widget', 'datafield']; // kinds the watch shows in a list of its own
 const noAppChanges = { entries: [], order: [] };
+// What waits in IN.BIN. A failed read says so: it is not an empty queue.
+async function readAppChanges() {
+  try { return await api('GET', '/api/apps/pending'); }
+  catch (e) { return { ...noAppChanges, error: e.message }; }
+}
 // One registry entry: the app, glance and activity of one app share their ids.
 const appRef = (a) => `${a.typeName}:${a.id || a.fileName || a.name}`;
 // What the pending IN.BIN will do, one text per change.
 function appChangeTexts(changes) {
+  if (changes.error) return [`the waiting changes could not be read: ${changes.error}`];
   return [
     ...changes.entries.map((c) => `${c.name} → ${[
       ...(c.hidden === undefined ? [] : [c.hidden ? 'hidden' : 'shown']),
@@ -1346,7 +1354,7 @@ function appButtons(a, all, visible, movable) {
 async function loadInstalled() {
   const tb = $('#inst-table tbody');
   if (!state.apps.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Loading installed apps…</td></tr>';
-  try { await fetchApps(); state.installed.pending = await api('GET', '/api/apps/pending').catch(() => noAppChanges); renderInstalled(); }
+  try { await fetchApps(); state.installed.pending = await readAppChanges(); renderInstalled(); }
   catch (e) { tb.innerHTML = `<tr><td colspan="6" class="muted">${esc(e.message)}</td></tr>`; }
 }
 function renderInstalled() {
@@ -1405,7 +1413,7 @@ function renderInstalled() {
   }
   const ciq = rows.filter((a) => !a.native).length;
   const hidden = rows.filter((a) => a.hidden && ['activity', 'glance', 'app'].includes(a.typeName)).length, waiting = appChangeTexts(changes).length;
-  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${waiting ? ` · ${waiting} change${waiting === 1 ? '' : 's'} waiting for unplug` : ''}`;
+  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${changes.error ? ` · ${appChangeTexts(changes)[0]}` : waiting ? ` · ${waiting} change${waiting === 1 ? '' : 's'} waiting for unplug` : ''}`;
 }
 // Changes go one at a time: the next one starts from the list this one leaves.
 async function queueAppChange(url, body, done) {
@@ -1415,7 +1423,7 @@ async function queueAppChange(url, body, done) {
   try {
     await api('PUT', url, body);
     toast(done);
-    state.installed.pending = await api('GET', '/api/apps/pending');
+    state.installed.pending = await readAppChanges();
     loadNewFiles();
   } catch (e) { toast(e.message, 'bad'); }
   finally { state.installed.busy = false; $('#inst-table').removeAttribute('aria-busy'); }

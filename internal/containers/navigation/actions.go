@@ -158,16 +158,6 @@ type SendCourseAction struct{}
 // Run converts data and writes it under name with the extension fit, or
 // name_2 … on a clash.
 func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentCourse, error) {
-	c, err := parseCourse(ctx, data, courseName(name))
-	if err != nil {
-		return nil, err
-	}
-
-	file, err := c.fit(time.Now(), serialNumber(data))
-	if err != nil {
-		return nil, err
-	}
-
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -176,6 +166,16 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 	folder, ok := dx.InputFolder(courseDataType, fitExt)
 	if !ok {
 		return nil, ErrNoCourseInput
+	}
+
+	c, err := parseCourse(ctx, data, courseName(name))
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := c.fit(time.Now(), serialNumber(data))
+	if err != nil {
+		return nil, err
 	}
 
 	// A watch can declare the folder without having it.
@@ -204,6 +204,14 @@ func freeName(ctx context.Context, sess *watchsession.Session, folder, name stri
 	if err != nil && !errors.Is(err, device.ErrNotFound) {
 		return "", err
 	}
+
+	// A write also replaces a file that the ordinary listing hides.
+	hidden, err := sess.ListHidden(ctx, folder)
+	if err != nil && !errors.Is(err, device.ErrNotFound) && !errors.Is(err, watchsession.ErrCapabilityUnavailable) {
+		return "", err
+	}
+
+	entries = append(entries, hidden...)
 
 	taken := func(n string) bool {
 		return slices.ContainsFunc(entries, func(e device.Entry) bool { return strings.EqualFold(e.Name, n) })

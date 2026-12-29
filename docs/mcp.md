@@ -211,7 +211,7 @@ first.
 ### Files
 
 - `music_add`, `navigation_send_gpx`, `navigation_send_course`, `watch_install_app` and `connect_import` take the file as standard base64 in
-  `data`, up to 32 MB. They never read a path on the computer. Use the
+  `data`, up to 32 MB, or 25 MiB for a GPX file sent to the watch. They never read a path on the computer. Use the
   [web UI](web-ui.md) for larger files.
 - `watch_backup`, `watch_settings_snapshot`, `activity_export` and
   `watch_free_space` write only into folders that garminctl chooses in its

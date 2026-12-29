@@ -1,13 +1,16 @@
 package testdump
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,12 +60,42 @@ func workoutClient(tb testing.TB, store, mode string) *gc.Client {
 		tb.Fatal(err)
 	}
 
-	client.HTTP.Transport = workoutTransport{mode: mode}
+	client.HTTP.Transport = &workoutTransport{mode: mode}
 
 	return client
 }
 
-type workoutTransport struct{ mode string }
+type workoutTransport struct {
+	mode string
+
+	mu     sync.Mutex
+	writes []string
+}
+
+// record keeps a request that changes something, as "METHOD path body".
+func (f *workoutTransport) record(req *http.Request) error {
+	if req.Method == http.MethodGet {
+		return nil
+	}
+
+	var body []byte
+
+	if req.Body != nil {
+		var err error
+		if body, err = io.ReadAll(req.Body); err != nil {
+			return err
+		}
+
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.writes = append(f.writes, strings.TrimSpace(req.Method+" "+req.URL.Path+" "+string(body)))
+
+	return nil
+}
 
 // workoutDocument is one workout as Connect answers, with the owner and a few
 // of the empty fields it repeats for every step.
@@ -90,7 +123,15 @@ var fixedAnswers = map[string]string{
 	"DELETE /trainingplan-service/trainingplan/trainingplan/70": ``,
 }
 
-func (f workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (f *workoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := f.record(req); err != nil {
+		return nil, err
+	}
+
+	return f.answer(req)
+}
+
+func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusOK, `{}`
 	key := req.Method + " " + req.URL.Path
 
@@ -156,8 +197,9 @@ func queueMessagesNamed(req *http.Request) bool {
 }
 
 // WorkoutCLIEnvironment isolates CLI account paths and its default transport.
-// Tests using this helper must not run in parallel.
-func WorkoutCLIEnvironment(t *testing.T, mode string) {
+// Tests using this helper must not run in parallel. The returned function lists
+// the requests that changed something, as "METHOD path body".
+func WorkoutCLIEnvironment(t *testing.T, mode string) (writes func() []string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("APPDATA", t.TempDir())
@@ -167,9 +209,18 @@ func WorkoutCLIEnvironment(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	client := workoutClient(t, store, mode)
+	transport := &workoutTransport{mode: mode}
+	workoutClient(t, store, mode)
+
 	previous := http.DefaultTransport
-	http.DefaultTransport = client.HTTP.Transport
+	http.DefaultTransport = transport
 
 	t.Cleanup(func() { http.DefaultTransport = previous })
+
+	return func() []string {
+		transport.mu.Lock()
+		defer transport.mu.Unlock()
+
+		return slices.Clone(transport.writes)
+	}
 }

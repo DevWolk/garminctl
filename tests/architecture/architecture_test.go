@@ -544,6 +544,12 @@ func architectureOwnerViolation(caller, pkg, name string) string {
 	return ""
 }
 
+// architectureLeaseCall allows taking a lease for an action and giving it back,
+// not ending the connection others share.
+func architectureLeaseCall(receiver, name string) bool {
+	return receiver == "Lease" || receiver == "Manager" && slices.Contains([]string{"Acquire", "Gate", "DropAt"}, name)
+}
+
 // architectureAdapterCallViolation reports a function or method an adapter may
 // not call, so that a use case cannot hide in one interface.
 func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
@@ -561,7 +567,7 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 		return ""
 	case architectureInfrastructure(target) && architectureTransport(target):
 		return "" // httpx, mcpx and clix
-	case architectureInternal(target) == "ship/watchsession" && (receiver == "Manager" || receiver == "Lease"):
+	case architectureInternal(target) == "ship/watchsession" && architectureLeaseCall(receiver, fn.Name()):
 		return ""
 	case slices.Contains(architectureAdapterCalls[architectureFeature(adapter)], architectureCallName(fn)):
 		return ""
