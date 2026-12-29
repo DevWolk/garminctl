@@ -62,7 +62,7 @@ func (a *SnapshotRecoveryTask) Catalog(ctx context.Context) ([]RecoverySnapshot,
 
 // Remove deletes one data snapshot, readable or not. It restores nothing.
 func (a *SnapshotRecoveryTask) Remove(ctx context.Context, id string) error {
-	if err := a.check(ctx); err != nil {
+	if err := checkSnapshots(ctx, a.store); err != nil {
 		return err
 	}
 
@@ -74,7 +74,7 @@ func (a *SnapshotRecoveryTask) Remove(ctx context.Context, id string) error {
 }
 
 func (a *SnapshotRecoveryTask) catalog(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
-	if err := a.check(ctx); err != nil {
+	if err := checkSnapshots(ctx, a.store); err != nil {
 		return nil, nil, err
 	}
 
@@ -119,7 +119,11 @@ func (a *SnapshotRecoveryTask) catalog(ctx context.Context) ([]RecoverySnapshot,
 
 // Verify checks one explicit snapshot without asserting compatibility or restoring files.
 func (a *SnapshotRecoveryTask) Verify(ctx context.Context, id string) (*RecoverySnapshot, error) {
-	if err := a.check(ctx); err != nil {
+	return verifySnapshot(ctx, a.store, id)
+}
+
+func verifySnapshot(ctx context.Context, store RecoverySnapshots, id string) (*RecoverySnapshot, error) {
+	if err := checkSnapshots(ctx, store); err != nil {
 		return nil, err
 	}
 
@@ -127,7 +131,7 @@ func (a *SnapshotRecoveryTask) Verify(ctx context.Context, id string) (*Recovery
 		return nil, errors.New("select a retained data snapshot ID")
 	}
 
-	value, err := a.store.Verify(ctx, id)
+	value, err := store.Verify(ctx, id)
 	if err := errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
@@ -145,12 +149,12 @@ func (a *SnapshotRecoveryTask) Verify(ctx context.Context, id string) (*Recovery
 	return &result, nil
 }
 
-func (a *SnapshotRecoveryTask) check(ctx context.Context) error {
+func checkSnapshots(ctx context.Context, store RecoverySnapshots) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	if a.store == nil {
+	if store == nil {
 		return errors.New("recovery snapshots are not configured")
 	}
 

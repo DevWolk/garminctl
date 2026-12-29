@@ -34,20 +34,21 @@ func (c *cli) withSessionAt(ctx context.Context, epoch watchsession.ConnectionEp
 	return errors.Join(err, lease.Release())
 }
 
-type sessionJobCommand func(context.Context, []string) error
-
-func (c *cli) sessionJob(cmd string, args []string) sessionJobCommand {
+// sessionJob returns the music job of cmd, or nil.
+func (c *cli) sessionJob(cmd string, args []string) jobCommand {
 	if cmd != musicCommand || !deviceJob(cmd, args) {
 		return nil
 	}
 
-	music := service[*musiccli.Command](c)
-
 	if args[0] == "add" {
-		return func(ctx context.Context, args []string) error { return music.Add(ctx, args[1:], c.inEpoch) }
+		return job(c, func(music *musiccli.Command, ctx context.Context, args []string) error {
+			return music.Add(ctx, args[1:], c.inEpoch)
+		})
 	}
 
-	return func(ctx context.Context, args []string) error { return music.Remove(ctx, args[1:], c.inEpoch) }
+	return job(c, func(music *musiccli.Command, ctx context.Context, args []string) error {
+		return music.Remove(ctx, args[1:], c.inEpoch)
+	})
 }
 
 // inEpoch leases the session of the job's watch connection for one operation.
@@ -57,7 +58,7 @@ func (c *cli) inEpoch(ctx context.Context, body func(context.Context, *watchsess
 
 // runSessionJob connects once, then releases the initial lease before job/epoch
 // admission. Host I/O and per-file operations retain the original batch order.
-func (c *cli) runSessionJob(ctx context.Context, command sessionJobCommand, args []string) error {
+func (c *cli) runSessionJob(ctx context.Context, command jobCommand, args []string) error {
 	lease, err := c.runtime.Manager().Acquire(ctx)
 	if err != nil {
 		return err

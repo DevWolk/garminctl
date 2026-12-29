@@ -6,12 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/samber/do/v2"
-
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -30,7 +29,7 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 
 	// The fake Connect lists the message as new on every request, as a listing
 	// taken before another pull's acknowledgement would.
-	services := testContainer(watch, testdump.ConnectClient(t, ""))
+	services := testServices(t, watch, testdump.ConnectClient(t, ""))
 
 	lease, err := watch.Manager().Acquire(t.Context())
 	if err != nil {
@@ -38,7 +37,7 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	}
 
 	for i := range 2 {
-		if _, err := do.MustInvoke[connect.CloudFor](services)(lease.Session()).Pull(lease.Context(), nil); err != nil {
+		if _, err := resolve[connect.CloudFor](t, services)(lease.Session()).Pull(lease.Context(), nil); err != nil {
 			t.Fatalf("bounded pull %d: %v", i, err)
 		}
 	}
@@ -48,7 +47,7 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := do.MustInvoke[connect.JobFor](services)(epoch).Pull(t.Context(), nil); err != nil {
+	if _, err := resolve[connect.JobFor](t, services)(epoch).Pull(t.Context(), nil); err != nil {
 		t.Fatalf("job pull: %v", err)
 	}
 
@@ -62,7 +61,28 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	}
 }
 
-// testContainer builds the features over runtime and the given account.
-func testContainer(runtime *process.Runtime, account *gc.Client) do.Injector {
-	return container.New(runtime, container.Host{Account: func() *gc.Client { return account }, ForgetCopies: func(context.Context) error { return nil }})
+// testServices builds the features over runtime and the given account.
+func testServices(t *testing.T, runtime *process.Runtime, account *gc.Client) *di.Container {
+	t.Helper()
+
+	host := host()
+	host.Account = func() *gc.Client { return account }
+
+	services, err := container.NewServer(runtime, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return services
+}
+
+func resolve[T any](t *testing.T, services *di.Container) T {
+	t.Helper()
+
+	service, err := di.Get[T](services)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return service
 }

@@ -75,7 +75,7 @@ func (a InstallAction) Run(ctx context.Context, request PreflightRequest, consen
 // before they were replaced.
 type ListRollbacksAction struct {
 	disabled string
-	rollback *RollbackTask
+	rollback *RollbackSubAction
 }
 
 // Run reads local metadata only; preparation verifies both.
@@ -90,7 +90,7 @@ func (a ListRollbacksAction) Run(ctx context.Context, includePrerelease bool) ([
 // PrepareRollbackAction verifies a rollback and shows what it would change.
 type PrepareRollbackAction struct {
 	disabled string
-	rollback *RollbackTask
+	rollback *RollbackSubAction
 }
 
 // Run changes no live data. The caller reviews the preparation, passes it to
@@ -104,7 +104,7 @@ func (a PrepareRollbackAction) Run(ctx context.Context, request RollbackRequest)
 }
 
 // RollbackAction restores the reviewed data and installs the older package.
-type RollbackAction struct{ rollback *RollbackTask }
+type RollbackAction struct{ rollback *RollbackSubAction }
 
 // Run stops the owned backend, restores and commits the installer at most once.
 func (a RollbackAction) Run(ctx context.Context, prepared *PreparedRollback, consent RollbackConsent) (*RollbackResult, error) {

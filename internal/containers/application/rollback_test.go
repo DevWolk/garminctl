@@ -94,7 +94,7 @@ func (s rollbackPending) Commit(context.Context) error { return s.f.event("commi
 func (s rollbackPending) Close() error                 { return s.f.event("close payload") }
 
 type rollbackFixture struct {
-	action    *RollbackTask
+	action    *RollbackSubAction
 	inventory *rollbackInventory
 	packages  *rollbackPackages
 	source    *restoreSnapshots
@@ -122,7 +122,7 @@ func newRollbackFixture() *rollbackFixture {
 	version := current.Record().Tag
 	f := &rollbackFixture{source: source, gate: new(lifecycle.Gate), packages: &rollbackPackages{rows: []PackageRecord{current.Record(), target.Record()}}}
 	f.inventory = &rollbackInventory{InventoryResult{OS: "linux", Arch: "amd64", Desktop: BinaryVersion{Path: "/trusted/garmin-desktop", Version: version}, CLI: BinaryVersion{Path: "/trusted/garminctl", Version: version}, Backend: BackendInfo{Owned: true, Version: version}, Installation: InstallationInfo{Kind: "deb", Package: "garminctl"}, VersionAgreement: "matching"}}
-	restore := NewRestoreDataTask(NewSnapshotRecoveryTask(source), rollbackRestoration{f.event}, func(context.Context) error {
+	restore := NewRestoreDataTask(source, rollbackRestoration{f.event}, func(context.Context) error {
 		if f.gate.Snapshot().State != lifecycle.Closed {
 			return errors.New("backend is live")
 		}
@@ -133,7 +133,10 @@ func newRollbackFixture() *rollbackFixture {
 		f.gate.Stop()
 		return f.event(rollbackEventStop)
 	}
-	f.action = NewRollbackTask(NewPreflightTask(f.inventory, f.packages, f.gate.TryMaintenance), NewBackupDataTask(rollbackSnapshots{source, f.event}), restore, NewInstallHandoffTask(f.inventory, rollbackInstaller{f}, stop))
+	f.action = &RollbackSubAction{
+		preflight: NewPreflightTask(f.inventory, f.packages, f.gate.TryMaintenance), backup: NewBackupDataTask(rollbackSnapshots{source, f.event}),
+		snapshots: NewSnapshotRecoveryTask(source), restore: restore, handoff: NewInstallHandoffTask(f.inventory, rollbackInstaller{f}, stop),
+	}
 
 	return f
 }

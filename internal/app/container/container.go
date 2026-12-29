@@ -1,10 +1,11 @@
-// Package container joins the features of one process: it registers their
-// providers and the ports one feature takes from another. What it hands out are
-// plain values; only the providers and internal/app see the injector.
+// Package container joins the features of one process: it lists their providers
+// and binds the process owners and the ports one feature takes from another.
+// What it hands out are plain values; only the providers and internal/app see
+// the graph.
 package container
 
 import (
-	"github.com/samber/do/v2"
+	"slices"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
@@ -16,6 +17,7 @@ import (
 	healthprovider "github.com/DevWolk/garminctl/internal/containers/health/provider"
 	musicprovider "github.com/DevWolk/garminctl/internal/containers/music/provider"
 	navigationprovider "github.com/DevWolk/garminctl/internal/containers/navigation/provider"
+	"github.com/DevWolk/garminctl/internal/containers/settings"
 	settingsprovider "github.com/DevWolk/garminctl/internal/containers/settings/provider"
 	storeprovider "github.com/DevWolk/garminctl/internal/containers/store/provider"
 	updatesprovider "github.com/DevWolk/garminctl/internal/containers/updates/provider"
@@ -23,55 +25,78 @@ import (
 	watchprovider "github.com/DevWolk/garminctl/internal/containers/watch/provider"
 	workoutsprovider "github.com/DevWolk/garminctl/internal/containers/workouts/provider"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
+// features lists every feature that works with a watch or the account. A new
+// feature is one line here; its adapters are offered in this order.
+var features = []di.Module{
+	settingsprovider.Module,
+	watchprovider.Module,
+	appsprovider.Module,
+	storeprovider.Module,
+	updatesprovider.Module,
+	upkeepprovider.Module,
+	musicprovider.Module,
+	navigationprovider.Module,
+	workoutsprovider.Module,
+	healthprovider.Module,
+	connectprovider.Module,
+}
+
 // Host is what the process supplies beside its runtime.
 type Host struct {
-	// Account opens the one Garmin Connect client of the process. A command that
-	// needs no account never calls it.
+	// Account opens the one Garmin Connect client of the process.
 	Account func() *gc.Client
+	// Snapshots keeps the watch settings saved before a change.
+	Snapshots *settings.SnapshotStore
 	// ForgetCopies deletes the copies of the saved session at sign-out.
 	ForgetCopies connect.ForgetCopies
-	// DecodeFirst is set by a process that ends with its answer.
-	DecodeFirst health.DecodeFirst
-	// Output takes what the CLI adapters write; a server leaves it empty.
+}
+
+// Command is what one command line supplies beside its Host.
+type Command struct {
+	// Output takes what the command prints.
 	Output clix.Output
-	// Application supplies the ports of the application feature. A server leaves
-	// it nil, so nothing it serves can reach an installation.
+	// Application supplies the ports of the application commands.
 	Application func() application.Ports
 }
 
-// New registers every feature over the process owners in runtime. A service is
-// built when it is first asked for, and once.
+// NewServer builds every feature over the process owners in runtime. The
+// application feature is left out, so nothing a server offers can reach an
+// installation. shell registers what the shell itself asks of the features.
 //
-// The container owns nothing: runtime opens and closes the watch and its jobs,
-// so the injector is never shut down.
-func New(runtime *process.Runtime, host Host) do.Injector {
-	injector := do.New(
-		appsprovider.Package,
-		connectprovider.Package,
-		healthprovider.Package,
-		musicprovider.Package,
-		navigationprovider.Package,
-		settingsprovider.Package,
-		storeprovider.Package,
-		updatesprovider.Package,
-		upkeepprovider.Package,
-		watchprovider.Package,
-		workoutsprovider.Package,
-		ports,
-		do.Eager(runtime),
-		do.Lazy(func(do.Injector) (*gc.Client, error) { return host.Account(), nil }),
-		do.Eager(host.ForgetCopies),
-		do.Eager(host.DecodeFirst),
-		do.Eager(host.Output),
-	)
+// The graph owns nothing: runtime opens and closes the watch and its jobs.
+func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Container, error) {
+	modules := append(shared(runtime, host), func(r *di.Registry) {
+		di.Value(r, clix.Output{}) // a server prints no command output
+		di.Value(r, health.DecodeFirst(false))
+	})
 
-	if host.Application != nil {
-		applicationprovider.Package(injector)
-		do.Provide(injector, func(do.Injector) (application.Ports, error) { return host.Application(), nil })
-	}
+	return di.New(append(modules, shell...)...)
+}
 
-	return injector
+// NewCommand registers every feature for one command line, which builds only
+// what its command asks for: one that needs no account does not open it.
+func NewCommand(runtime *process.Runtime, host Host, command Command) (*di.Container, error) {
+	return di.Lazy(commandModules(runtime, host, command)...)
+}
+
+func commandModules(runtime *process.Runtime, host Host, command Command) []di.Module {
+	return append(shared(runtime, host), applicationprovider.Module, func(r *di.Registry) {
+		di.Value(r, command.Output)
+		di.Value(r, health.DecodeFirst(true)) // the process ends with its answer
+		di.Provide(r, func(*di.Resolver) (application.Ports, error) { return command.Application(), nil })
+	})
+}
+
+// shared are the features with the owners and ports both kinds of process have.
+func shared(runtime *process.Runtime, host Host) []di.Module {
+	return append(slices.Clone(features), ports, func(r *di.Registry) {
+		di.Value(r, runtime)
+		di.Provide(r, func(*di.Resolver) (*gc.Client, error) { return host.Account(), nil })
+		di.Value(r, host.Snapshots)
+		di.Value(r, host.ForgetCopies)
+	})
 }

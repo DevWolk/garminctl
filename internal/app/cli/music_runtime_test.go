@@ -56,7 +56,10 @@ func newMusicJobFixture(t *testing.T, dropAfterWrite bool) *musicJobFixture {
 		}}, err
 	})
 	f.cli = &cli{out: clix.NewPrinter(io.Discard), errOut: clix.NewPrinter(io.Discard)}
-	f.cli.bind(runtime)
+
+	if err := f.cli.bind(runtime); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
@@ -124,7 +127,10 @@ func TestMusicJobsKeepPerFileLeaseAndProgressTiming(t *testing.T) {
 			probe := &musicProgressProbe{t: t, gate: f.cli.runtime.Manager().Gate(), operations: test.operations}
 
 			f.cli.out = clix.NewPrinter(probe)
-			f.cli.bind(f.cli.runtime)
+
+			if err := f.cli.bind(f.cli.runtime); err != nil {
+				t.Fatal(err)
+			}
 
 			if err := f.cli.runSessionJob(t.Context(), f.cli.sessionJob(musicCommand, args), args); err != nil {
 				t.Fatal(err)

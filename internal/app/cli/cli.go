@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/samber/do/v2"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -161,7 +161,7 @@ const (
 
 type cli struct {
 	runtime  *process.Runtime
-	services do.Injector // the features over runtime
+	services *di.Container // the features over runtime
 	epoch    watchsession.ConnectionEpoch
 	root     string
 	devID    string
@@ -228,17 +228,18 @@ func (c *cli) run(args []string) error {
 	return c.runFeature(ctx, cmd, rest)
 }
 
-// bind builds the features over runtime. They are resolved when a command asks
-// for them, and nothing opens the watch before that command runs.
-func (c *cli) bind(runtime *process.Runtime) {
+// bind registers the features over runtime. One is built when its command runs,
+// and nothing opens the watch before.
+func (c *cli) bind(runtime *process.Runtime) (err error) {
 	c.runtime = runtime
-	c.services = app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.updatePublicKey)
+	c.services, err = app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.updatePublicKey)
+
+	return err
 }
 
 // runFeature runs a feature's command over a runtime that ends with it.
 func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err error) {
 	runtime := app.NewRuntime(ctx, func(ctx context.Context) (device.Device, error) { return openDevice(ctx, c.root, c.devID) })
-	c.bind(runtime)
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -246,6 +247,10 @@ func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err er
 
 		err = errors.Join(err, runtime.Close(closeCtx))
 	}()
+
+	if err := c.bind(runtime); err != nil {
+		return err
+	}
 
 	if command := c.withoutWatch(cmd, args); command != nil {
 		return command(ctx, args)

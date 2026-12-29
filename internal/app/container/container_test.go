@@ -5,16 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/samber/do/v2"
-
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
+	"github.com/DevWolk/garminctl/internal/containers/settings"
+	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
-// newTestContainer builds the features over a runtime that opens no watch.
-func newTestContainer(t *testing.T) (do.Injector, *process.Runtime) {
+// newTestRuntime owns no watch.
+func newTestRuntime(t *testing.T) *process.Runtime {
 	t.Helper()
 
 	runtime := process.New(t.Context(), nil)
@@ -25,57 +26,89 @@ func newTestContainer(t *testing.T) (do.Injector, *process.Runtime) {
 		}
 	})
 
-	return New(runtime, Host{
-		Account:      func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
-		ForgetCopies: func(context.Context) error { return nil },
-		Application:  func() application.Ports { return application.Ports{} },
-	}), runtime
+	return runtime
 }
 
-// A provider that asks for something nobody registered fails only when it is
-// resolved, so this resolves every one of them.
-func TestEveryServiceResolves(t *testing.T) {
+func newTestHost(t *testing.T) Host {
+	t.Helper()
+
+	return Host{
+		Account:      func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
+		Snapshots:    &settings.SnapshotStore{Dir: t.TempDir()},
+		ForgetCopies: func(context.Context) error { return nil },
+	}
+}
+
+// A command line builds its services on demand and would meet a missing one only
+// in the command that needs it, so this builds them all.
+func TestEveryServiceOfACommandLineBuilds(t *testing.T) {
 	t.Parallel()
 
-	services, _ := newTestContainer(t)
+	command := Command{Output: clix.Output{}, Application: func() application.Ports { return application.Ports{} }}
+	if _, err := di.New(commandModules(newTestRuntime(t), newTestHost(t), command)...); err != nil {
+		t.Fatal(err)
+	}
+}
 
-	provided := services.ListProvidedServices()
-	if len(provided) == 0 {
-		t.Fatal("the container is empty")
+func TestACommandOpensTheAccountOnlyWhenItNeedsIt(t *testing.T) {
+	t.Parallel()
+
+	opened := 0
+	host := newTestHost(t)
+	host.Account = func() *gc.Client { opened++; return gc.New(t.TempDir() + "/account.json") }
+
+	services, err := NewCommand(newTestRuntime(t), host, Command{Application: func() application.Ports { return application.Ports{} }})
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, description := range provided {
-		if _, err := do.InvokeNamed[any](services, description.Service); err != nil {
-			t.Errorf("%s: %v", description.Service, err)
+	if _, err := di.Get[application.Actions](services); err != nil || opened != 0 {
+		t.Fatalf("application command: account opened %d times, error=%v", opened, err)
+	}
+
+	for range 2 {
+		if _, err := di.Get[connect.Actions](services); err != nil || opened != 1 {
+			t.Fatalf("cloud command: account opened %d times, error=%v", opened, err)
 		}
 	}
+}
 
-	// Adapters names each feature by hand.
-	adapters := 0
+func TestAServerOffersNoInstallation(t *testing.T) {
+	t.Parallel()
 
-	for _, description := range provided {
-		if strings.HasSuffix(description.Service, "/ui/mcp.Tools") {
-			adapters++
-		}
+	services, err := NewServer(newTestRuntime(t), newTestHost(t))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if routes, tools := Adapters(services); len(routes) != adapters || len(tools) != adapters {
-		t.Errorf("%d HTTP and %d MCP adapters of %d features", len(routes), len(tools), adapters)
+	if _, err := di.Get[application.Actions](services); err == nil || !strings.Contains(err.Error(), "application.Actions") {
+		t.Fatalf("application actions in a server=%v", err)
 	}
 }
 
 func TestCloudsOfOneRuntimeShareItsMessageClaims(t *testing.T) {
 	t.Parallel()
 
-	first, runtime := newTestContainer(t)
-	second, _ := newTestContainer(t)
+	claims := func(runtime *process.Runtime) any {
+		services, err := NewServer(runtime, newTestHost(t))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	claims := do.MustInvoke[connect.Config](first).Claims
-	if claims == nil || claims != runtime.MessageClaims() {
+		config, err := di.Get[connect.Config](services)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return config.Claims
+	}
+
+	first, second := newTestRuntime(t), newTestRuntime(t)
+	if claims(first) != any(first.MessageClaims()) {
 		t.Fatal("the clouds of a runtime do not use its message claims")
 	}
 
-	if do.MustInvoke[connect.Config](second).Claims == claims {
+	if claims(first) == claims(second) {
 		t.Fatal("two runtimes share message claims")
 	}
 }

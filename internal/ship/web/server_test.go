@@ -15,16 +15,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samber/do/v2"
-
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -122,21 +122,31 @@ func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Serv
 	}
 
 	runtime := process.New(t.Context(), open)
-	services := container.New(runtime, container.Host{
-		Account:      func() *gc.Client { return account },
+
+	services, err := container.NewServer(runtime, container.Host{
+		Account: func() *gc.Client { return account },
+		// The settings adapters record what they apply; keep that out of the user's cache.
+		Snapshots:    &settings.SnapshotStore{Dir: t.TempDir()},
 		ForgetCopies: func(context.Context) error { return nil },
 	})
-	// The settings adapters record what they apply; keep that out of the user's cache.
-	do.OverrideValue(services, &settings.SnapshotStore{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	routes, tools := container.Adapters(services)
+	routes, routesErr := di.All[httpx.RouteRegistrar](services)
+	tools, toolsErr := di.All[mcpx.ToolRegistrar](services)
+	actions, actionsErr := di.Get[watch.Actions](services)
+
+	if err := errors.Join(routesErr, toolsErr, actionsErr); err != nil {
+		t.Fatal(err)
+	}
 
 	return serverWithRuntime(runtime, false, Features{
 		HTTP:    routes,
 		MCP:     tools,
 		Refresh: func(sess *watchsession.Session) { runtime.AppSchemaCacheFor(sess).Reset(sess.Refresh()) },
 		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
-			return do.MustInvoke[watch.Actions](services).Summary.Run(ctx, sess)
+			return actions.Summary.Run(ctx, sess)
 		},
 	})
 }

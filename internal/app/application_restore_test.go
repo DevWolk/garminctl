@@ -15,7 +15,7 @@ import (
 func TestApplicationRestoreRequiresRealOwnedBackendJoinAndKeepsSafetyCopy(t *testing.T) { //nolint:paralleltest // Production runtime and account paths are isolated with process environment.
 	f, root, old, safety := applicationRestoreFixture(t)
 
-	action := application.NewRestoreDataTask(application.NewSnapshotRecoveryTask(f.ports.Backups), f.ports.Restorations, f.ports.Stopped)
+	action := application.NewRestoreDataTask(f.ports.Backups, f.ports.Restorations, f.ports.Stopped)
 
 	// The signed cached-CLI copies are borrowed; no installer is invoked.
 	packages := applicationPackageStore{key: f.pipeline.key}
@@ -57,7 +57,7 @@ func TestApplicationRestoreRequiresRealOwnedBackendJoinAndKeepsSafetyCopy(t *tes
 func TestApplicationRestoreReportsUntouchedDataWhenLiveStateChangedAfterReview(t *testing.T) { //nolint:paralleltest // Production runtime and account paths are isolated with process environment.
 	f, root, old, safety := applicationRestoreFixture(t)
 
-	action := application.NewRestoreDataTask(application.NewSnapshotRecoveryTask(f.ports.Backups), f.ports.Restorations, f.ports.Stopped)
+	action := application.NewRestoreDataTask(f.ports.Backups, f.ports.Restorations, f.ports.Stopped)
 
 	packages := applicationPackageStore{key: f.pipeline.key}
 	current := openRestorePackage(t, packages, f.local.target, f.update.CacheID)

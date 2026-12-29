@@ -23,10 +23,8 @@ import (
 //go:embed ui
 var uiFS embed.FS
 
-const (
-	shutdownTimeout = 3 * time.Second
-	noteKey         = "note" // human-readable remark on a result object
-)
+// ShutdownTimeout bounds the end of a server and of the runtime it serves.
+const ShutdownTimeout = 3 * time.Second
 
 // Features contains adapters assembled by the composition root. HTTP and MCP
 // shells receive registrations, never import the feature implementations.
@@ -97,7 +95,7 @@ func ServeRuntime(listener net.Listener, runtime Runtime, autoSync bool, version
 
 	h, err := s.handler(addr)
 	if err != nil {
-		closeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		closeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
 		defer stop()
 
 		return errors.Join(err, listener.Close(), s.runtime.Close(closeCtx))
@@ -126,7 +124,7 @@ func ServeRuntime(listener net.Listener, runtime Runtime, autoSync bool, version
 
 		<-ctx.Done()
 
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
 		defer cancel()
 
 		s.runtime.Stop()

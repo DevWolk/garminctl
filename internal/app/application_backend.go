@@ -57,7 +57,7 @@ func (b *ApplicationBackend) ServeListener(ctx context.Context, listener net.Lis
 		b.mu.Unlock()
 	}()
 
-	return serveListenerRuntime(listener, runtime, source, autoSync, version, b.MCPPolicy)
+	return serveListenerRuntime(listener, runtime, host(), source, autoSync, version, b.MCPPolicy)
 }
 
 func (b *ApplicationBackend) maintenanceFor(address string, owned bool) func(context.Context) (func(), error) {

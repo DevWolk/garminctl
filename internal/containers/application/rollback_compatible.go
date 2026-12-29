@@ -13,15 +13,9 @@ type DataCompatibility interface {
 	Verify(context.Context, RecoverySnapshot, RecoverySnapshot, bool) error
 }
 
-// NewCompatibleRollbackTask adds current-data checking to the existing owner.
-func NewCompatibleRollbackTask(preflight *PreflightTask, backup *BackupDataTask, restore *RestoreDataTask, handoff *InstallHandoffTask, data DataCompatibility) *RollbackTask {
-	action := NewRollbackTask(preflight, backup, restore, handoff)
-	action.compatibility = data
-
-	return action
-}
-
-func (a *RollbackTask) verifyCompatibility(ctx context.Context, p *PreparedRollback, stopped bool) error {
+// verifyCompatibility rechecks both backups and the current data. Without a
+// checker the compatibility is unknown.
+func (a *RollbackSubAction) verifyCompatibility(ctx context.Context, p *PreparedRollback, stopped bool) error {
 	if a.compatibility == nil || !KeepsCurrentData(p.data.backup, p.data.safety) {
 		return errors.New("current data compatibility is unknown; explicitly restore a selected backup instead")
 	}

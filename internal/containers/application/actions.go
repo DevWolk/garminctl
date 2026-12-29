@@ -67,17 +67,20 @@ type Actions struct {
 	RemoveBackup  RemoveBackupAction
 }
 
-// New builds the actions. It performs no IO. The tasks that install, back up
-// and restore are shared by an update and a rollback, so both follow the same
-// order and refuse for the same reasons.
+// New builds the actions. It performs no IO. An update and a rollback share the
+// tasks that verify, back up and hand over, so both follow the same order and
+// refuse for the same reasons.
 func New(ports Ports) Actions {
 	preflight := NewPreflightTask(ports.Inventory, ports.Packages, ports.Maintenance)
 	backup := NewBackupDataTask(ports.Snapshots)
 	handoff := NewInstallHandoffTask(ports.Inventory, ports.Installer, ports.StopOwned)
 	packages := NewPackageRecoveryTask(ports.Retained, ports.OS, ports.Arch)
 	backups := NewSnapshotRecoveryTask(ports.Backups)
-	restore := NewRestoreDataTask(backups, ports.Restorations, ports.Stopped)
-	rollback := NewCompatibleRollbackTask(preflight, backup, restore, handoff, ports.Compatibility)
+	rollback := &RollbackSubAction{
+		preflight: preflight, backup: backup, snapshots: backups, handoff: handoff,
+		restore:       NewRestoreDataTask(ports.Backups, ports.Restorations, ports.Stopped),
+		compatibility: ports.Compatibility,
+	}
 
 	return Actions{
 		ReadInventory:       ReadInventoryAction{ports.Inventory},

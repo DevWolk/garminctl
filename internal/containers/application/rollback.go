@@ -32,7 +32,7 @@ type RollbackResult struct {
 
 // PreparedRollback keeps its packages and maintenance private until Close or Run.
 type PreparedRollback struct {
-	owner           *RollbackTask
+	owner           *RollbackSubAction
 	prepared        *PreparedUpdate
 	data            *DataRestorePlan
 	used            bool
@@ -52,22 +52,19 @@ func (p *PreparedRollback) View() RollbackView {
 // Close cancels and joins borrowed preparation before returning admission.
 func (p *PreparedRollback) Close() error { return p.prepared.Close() }
 
-// RollbackTask reuses the existing package, backup, restore and handoff owners.
-type RollbackTask struct {
+// RollbackSubAction is the sequence of tasks behind listing, preparing and
+// running a rollback. An update runs the same tasks without the restore.
+type RollbackSubAction struct {
 	preflight     *PreflightTask
 	backup        *BackupDataTask
+	snapshots     *SnapshotRecoveryTask
 	restore       *RestoreDataTask
 	handoff       *InstallHandoffTask
 	compatibility DataCompatibility
 }
 
-// NewRollbackTask creates no runtime, installer process or public endpoint.
-func NewRollbackTask(preflight *PreflightTask, backup *BackupDataTask, restore *RestoreDataTask, handoff *InstallHandoffTask) *RollbackTask {
-	return &RollbackTask{preflight: preflight, backup: backup, restore: restore, handoff: handoff}
-}
-
 // Prepare retains an older verified pair and a fresh safety copy before review.
-func (a *RollbackTask) Prepare(ctx context.Context, request RollbackRequest) (result *PreparedRollback, err error) {
+func (a *RollbackSubAction) Prepare(ctx context.Context, request RollbackRequest) (result *PreparedRollback, err error) {
 	if a.preflight == nil || a.backup == nil || a.restore == nil || a.handoff == nil || !validPackageHash(request.SnapshotID) {
 		return nil, errors.New("rollback requires configured owned ports and an explicit data snapshot")
 	}
@@ -115,7 +112,7 @@ func (a *RollbackTask) Prepare(ctx context.Context, request RollbackRequest) (re
 }
 
 // Run restores only after owned stop and commits the installer at most once.
-func (a *RollbackTask) Run(ctx context.Context, rollback *PreparedRollback, consent RollbackConsent) (*RollbackResult, error) {
+func (a *RollbackSubAction) Run(ctx context.Context, rollback *PreparedRollback, consent RollbackConsent) (*RollbackResult, error) {
 	if rollback == nil || rollback.owner != a {
 		return nil, errors.New("rollback preparation belongs to another action")
 	}
@@ -171,7 +168,7 @@ func (a *RollbackTask) Run(ctx context.Context, rollback *PreparedRollback, cons
 	return result, err
 }
 
-func (a *RollbackTask) validate(rollback *PreparedRollback, info PreflightInfo, consent RollbackConsent) error {
+func (a *RollbackSubAction) validate(rollback *PreparedRollback, info PreflightInfo, consent RollbackConsent) error {
 	if !consent.Data.Confirmed || !consent.Data.EditsResolved || consent.Data.ReviewID != rollback.View().Data.ReviewID {
 		return errors.New("confirm the exact rollback data review and resolve edits")
 	}

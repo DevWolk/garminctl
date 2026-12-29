@@ -67,6 +67,7 @@ linters:
     - intrange # range over integer instead of C-style loop (Go 1.22+)
     - usestdlibvars # use stdlib constants instead of hardcoded values
     - exhaustive # switch statements not covering all enum values
+    - exhaustruct_v5 # adapters and hosts whose fields are all dependencies; see settings
     - nolintlint # enforces proper //nolint directive usage
 
   disable:
@@ -86,7 +87,7 @@ linters:
     - funcorder # function ordering — too opinionated for a default
     - godoclint # godoc validation — overlaps with godot and revive
     - varnamelen # variable name length — too opinionated, Go favors short names
-    - exhaustruct # all struct fields must be set — extremely noisy, breaks zero-value idiom
+    - exhaustruct # deprecated; exhaustruct_v5 checks the few types that need it
     - gochecknoglobals # no global variables — too strict, many valid uses
     - gochecknoinits # no init() functions — too strict, many valid uses
     - unparam # unused function parameters — medium false-positive rate with interfaces
@@ -102,6 +103,10 @@ linters:
     - zerologlint # zerolog usage — only for zerolog users
 
   exclusions:
+    rules:
+      # A test builds an adapter with only what it exercises.
+      - path: _test\.go
+        linters: [exhaustruct_v5]
     paths:
       - vendor$
       - third_party$
@@ -132,6 +137,13 @@ linters:
     exhaustive:
       # The FIT base-type switches handle the common case in `default`.
       default-signifies-exhaustive: true
+    exhaustruct_v5:
+      # The container builds these and cannot see a field nobody set. Every other
+      # struct keeps the zero-value idiom.
+      explicit-mode: true
+      enforce-patterns:
+        - '.+/containers/.+/ui/(http|mcp|cli)\.(Handler|Tools|Commands?)'
+        - '.+/internal/app/container\.(Host|Command)'
     gocyclo:
       # 15 rather than the stricter 13: the FIT, .SET and protobuf codecs are
       # switches over many fixed cases. Nothing is allowed above it.

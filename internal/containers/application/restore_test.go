@@ -156,7 +156,7 @@ func restorePolicyFixture() (*RestoreDataTask, *restoreSnapshots, *restoreEffect
 	source := &restoreSnapshots{target: backup, safety: safety}
 	store := new(restoreEffect)
 
-	return NewRestoreDataTask(NewSnapshotRecoveryTask(source), store, func(context.Context) error { return nil }), source, store, &restorePackage{newer}, &restorePackage{old}
+	return NewRestoreDataTask(source, store, func(context.Context) error { return nil }), source, store, &restorePackage{newer}, &restorePackage{old}
 }
 
 func TestRestoreDataRequiresExactReviewAndJoinedOwner(t *testing.T) {

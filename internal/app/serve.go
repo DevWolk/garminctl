@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"path/filepath"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/containers/settings"
+	"github.com/DevWolk/garminctl/internal/ship/di"
+	"github.com/DevWolk/garminctl/internal/ship/httpx"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/samber/do/v2"
 
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -54,7 +58,7 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 
 	runtime := NewRuntime(ctx, open)
 
-	return serveListenerRuntime(listener, runtime, source, autoSync, version, policy)
+	return serveListenerRuntime(listener, runtime, host(), source, autoSync, version, policy)
 }
 
 // ServeListener assembles the shared HTTP/MCP/watch backend. The web shell owns
@@ -63,7 +67,7 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 // server for the same watch or directory.
 func ServeListener(ctx context.Context, listener net.Listener, open watchsession.Opener, source string, autoSync bool, version string) error {
 	runtime := NewRuntime(ctx, open)
-	return serveListenerRuntime(listener, runtime, source, autoSync, version, mcpx.Policy{})
+	return serveListenerRuntime(listener, runtime, host(), source, autoSync, version, mcpx.Policy{})
 }
 
 // WatchSource names the data a server reads: "" for the first USB watch,
@@ -83,50 +87,88 @@ func WatchSource(root, deviceID string) string {
 	}
 }
 
-// host is what every process shares: the saved account and its copies.
+// NewCommandContainer registers the features for one command line, which ends
+// with its answer. version and updateKey name the build for the application
+// commands.
+func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, updateKey string) (*di.Container, error) {
+	return container.NewCommand(runtime, host(), container.Command{
+		Output:      output,
+		Application: func() application.Ports { return ApplicationRecoveryPorts(version, updateKey) },
+	})
+}
+
+// host is what every process shares: the saved account, its copies and the
+// settings snapshots.
 func host() container.Host {
 	return container.Host{
 		Account:      func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
+		Snapshots:    settings.DefaultSnapshotStore(),
 		ForgetCopies: ForgetApplicationSessionCopies,
 	}
 }
 
-func newServerContainer(runtime *process.Runtime) do.Injector { return container.New(runtime, host()) }
+func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, host container.Host, source string, autoSync bool, version string, policy mcpx.Policy) error {
+	features, err := webFeatures(runtime, host)
+	if err != nil {
+		return errors.Join(err, listener.Close(), closeUnserved(runtime))
+	}
 
-// NewCommandContainer builds the features of one command line, which ends with
-// its answer. version and updateKey name the build for the application commands.
-func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, updateKey string) do.Injector {
-	host := host()
-	host.Output, host.DecodeFirst = output, true
-	host.Application = func() application.Ports { return ApplicationRecoveryPorts(version, updateKey) }
+	features.MCPPolicy, features.Source = policy, source
 
-	return container.New(runtime, host)
+	return web.ServeRuntime(listener, runtime, autoSync, version, features)
 }
 
-func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, source string, autoSync bool, version string, policy mcpx.Policy) error {
-	services := newServerContainer(runtime)
-	routes, tools := container.Adapters(services)
-	summary := do.MustInvoke[watch.Actions](services).Summary
+// closeUnserved ends a runtime that no shell took over.
+func closeUnserved(runtime *process.Runtime) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(runtime.Context()), web.ShutdownTimeout)
+	defer cancel()
 
-	return web.ServeRuntime(listener, runtime, autoSync, version, web.Features{
-		HTTP:      routes,
-		MCP:       tools,
-		MCPPolicy: policy,
-		Source:    source,
-		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
-			return summary.Run(ctx, sess)
-		},
-		WatchModel: func(ctx context.Context, sess *watchsession.Session) (string, error) {
-			current, err := summary.Run(ctx, sess)
-			if err != nil {
-				return "", err
-			}
+	return runtime.Close(ctx)
+}
 
-			return current.Model, nil
-		},
-		SoftwareUpdates: softwareUpdateNames(do.MustInvoke[updates.Actions](services)),
-		Refresh:         refreshWith(do.MustInvoke[apps.SchemaCacheFor](services)),
-		AutoSync:        do.MustInvoke[connect.Actions](services).AutoSync.Run,
+// webFeatures builds the features of a web server.
+func webFeatures(runtime *process.Runtime, host container.Host) (web.Features, error) {
+	services, err := container.NewServer(runtime, host, webShell)
+	if err != nil {
+		return web.Features{}, err
+	}
+
+	features, err := di.Get[web.Features](services)
+	if err != nil {
+		return web.Features{}, err
+	}
+
+	features.HTTP, err = di.All[httpx.RouteRegistrar](services)
+	if err != nil {
+		return web.Features{}, err
+	}
+
+	features.MCP, err = di.All[mcpx.ToolRegistrar](services)
+
+	return features, err
+}
+
+// webShell registers what the web shell itself asks of the features.
+func webShell(r *di.Registry) {
+	di.Provide(r, func(r *di.Resolver) (web.Features, error) {
+		summary := di.Need[watch.Actions](r).Summary
+
+		return web.Features{
+			WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
+				return summary.Run(ctx, sess)
+			},
+			WatchModel: func(ctx context.Context, sess *watchsession.Session) (string, error) {
+				current, err := summary.Run(ctx, sess)
+				if err != nil {
+					return "", err
+				}
+
+				return current.Model, nil
+			},
+			SoftwareUpdates: softwareUpdateNames(di.Need[updates.Actions](r)),
+			Refresh:         refreshWith(di.Need[apps.SchemaCacheFor](r)),
+			AutoSync:        di.Need[connect.Actions](r).AutoSync.Run,
+		}, nil
 	})
 }
 
@@ -166,8 +208,19 @@ func ServeMCPTransport(ctx context.Context, open watchsession.Opener, version st
 }
 
 func serveMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
-	runtime := NewRuntime(ctx, open)
-	_, tools := container.Adapters(newServerContainer(runtime))
+	return serveMCPRuntime(NewRuntime(ctx, open), host(), version, transport, policy)
+}
+
+func serveMCPRuntime(runtime *process.Runtime, host container.Host, version string, transport mcp.Transport, policy mcpx.Policy) error {
+	services, err := container.NewServer(runtime, host)
+	if err != nil {
+		return errors.Join(err, closeUnserved(runtime))
+	}
+
+	tools, err := di.All[mcpx.ToolRegistrar](services)
+	if err != nil {
+		return errors.Join(err, closeUnserved(runtime))
+	}
 
 	return mcpserver.ServeRuntime(runtime, transport, version, policy, tools...)
 }

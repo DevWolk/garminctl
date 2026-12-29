@@ -2,49 +2,49 @@
 package provider
 
 import (
-	"github.com/samber/do/v2"
-
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/connect/ui/cli"
 	"github.com/DevWolk/garminctl/internal/containers/connect/ui/http"
 	"github.com/DevWolk/garminctl/internal/containers/connect/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Package builds the feature's actions once and hands them to its adapters.
+// Module builds the feature's actions once and hands them to its adapters.
 // Every Cloud it creates shares one account client and one configuration.
-var Package = do.Package(
-	do.Lazy(func(i do.Injector) (connect.CloudFor, error) {
-		account, config := do.MustInvoke[*gc.Client](i), do.MustInvoke[connect.Config](i)
+func Module(r *di.Registry) {
+	di.Provide(r, func(r *di.Resolver) (connect.CloudFor, error) {
+		account, config := di.Need[*gc.Client](r), di.Need[connect.Config](r)
 
 		return func(sess *watchsession.Session) *connect.Cloud { return connect.NewCloud(sess, account, config) }, nil
-	}),
-	do.Lazy(func(i do.Injector) (connect.JobFor, error) {
-		manager, account, config := do.MustInvoke[*watchsession.Manager](i), do.MustInvoke[*gc.Client](i), do.MustInvoke[connect.Config](i)
+	})
+	di.Provide(r, func(r *di.Resolver) (connect.JobFor, error) {
+		manager, account, config := di.Need[*watchsession.Manager](r), di.Need[*gc.Client](r), di.Need[connect.Config](r)
 
 		return func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
 			return connect.NewJobCloud(manager, epoch, account, config)
 		}, nil
-	}),
-	do.Lazy(func(i do.Injector) (connect.Actions, error) {
+	})
+	di.Provide(r, func(r *di.Resolver) (connect.Actions, error) {
 		return connect.New(
-			do.MustInvoke[*gc.Client](i),
-			do.MustInvoke[connect.CloudFor](i),
-			do.MustInvoke[connect.JobFor](i),
-			do.MustInvoke[*connect.SyncCoordinator](i),
-			do.MustInvoke[connect.ForgetCopies](i),
+			di.Need[*gc.Client](r),
+			di.Need[connect.CloudFor](r),
+			di.Need[connect.JobFor](r),
+			di.Need[*connect.SyncCoordinator](r),
+			di.Need[connect.ForgetCopies](r),
 		), nil
-	}),
-	do.Lazy(func(i do.Injector) (*cli.Command, error) {
-		return &cli.Command{Output: do.MustInvoke[clix.Output](i), Actions: do.MustInvoke[connect.Actions](i)}, nil
-	}),
-	do.Lazy(func(i do.Injector) (*http.Handler, error) {
-		return &http.Handler{Manager: do.MustInvoke[*watchsession.Manager](i), Actions: do.MustInvoke[connect.Actions](i)}, nil
-	}),
-	do.Lazy(func(i do.Injector) (*mcp.Tools, error) {
-		return &mcp.Tools{Manager: do.MustInvoke[*watchsession.Manager](i), Actions: do.MustInvoke[connect.Actions](i), BindContext: do.MustInvoke[mcpx.Binder](i)}, nil
-	}),
-)
+	})
+	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
+		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[connect.Actions](r)}, nil
+	})
+	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
+		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[connect.Actions](r)}, nil
+	})
+	di.Contribute(r, func(r *di.Resolver) (mcpx.ToolRegistrar, error) {
+		return &mcp.Tools{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[connect.Actions](r), BindContext: di.Need[mcpx.Binder](r)}, nil
+	})
+}

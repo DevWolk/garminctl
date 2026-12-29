@@ -68,14 +68,14 @@ type DataRestorePlan struct {
 
 // RestoreDataTask restores only after the same owned backend has joined.
 type RestoreDataTask struct {
-	snapshots *SnapshotRecoveryTask
+	snapshots RecoverySnapshots
 	store     DataRestorations
 	stopped   func(context.Context) error
 	mu        sync.Mutex
 }
 
 // NewRestoreDataTask creates no runtime, file or installer authority.
-func NewRestoreDataTask(snapshots *SnapshotRecoveryTask, store DataRestorations, stopped func(context.Context) error) *RestoreDataTask {
+func NewRestoreDataTask(snapshots RecoverySnapshots, store DataRestorations, stopped func(context.Context) error) *RestoreDataTask {
 	return &RestoreDataTask{snapshots: snapshots, store: store, stopped: stopped}
 }
 
@@ -102,12 +102,12 @@ func (a *RestoreDataTask) Prepare(ctx context.Context, current, target VerifiedP
 		return nil, err
 	}
 
-	backup, err := a.snapshots.Verify(ctx, backupID)
+	backup, err := verifySnapshot(ctx, a.snapshots, backupID)
 	if err != nil {
 		return nil, err
 	}
 
-	safety, err := a.snapshots.Verify(ctx, safetyID)
+	safety, err := verifySnapshot(ctx, a.snapshots, safetyID)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +205,7 @@ func (a *RestoreDataTask) check(ctx context.Context) error {
 
 func (a *RestoreDataTask) recheck(ctx context.Context, plan *DataRestorePlan) error {
 	for _, expected := range []RecoverySnapshot{plan.backup, plan.safety} {
-		actual, err := a.snapshots.Verify(ctx, expected.ID)
+		actual, err := verifySnapshot(ctx, a.snapshots, expected.ID)
 		if err != nil {
 			return err
 		}

@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 
-	"github.com/samber/do/v2"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 
 	applicationcli "github.com/DevWolk/garminctl/internal/containers/application/ui/cli"
 	appscli "github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
@@ -23,18 +23,28 @@ import (
 // sessionCommand uses the session the dispatcher leased for it.
 type sessionCommand func(context.Context, *watchsession.Session, []string) error
 
-// service resolves a feature's command. Every registration is resolved by a test
-// of the container, so a missing one is a mistake in the code.
-func service[T any](c *cli) T { return do.MustInvoke[T](c.services) }
-
+// session runs a command of the feature command T, which is built now.
 func session[T any](c *cli, run func(T, context.Context, *watchsession.Session, []string) error) sessionCommand {
 	return func(ctx context.Context, sess *watchsession.Session, args []string) error {
-		return run(service[T](c), ctx, sess, args)
+		feature, err := di.Get[T](c.services)
+		if err != nil {
+			return err
+		}
+
+		return run(feature, ctx, sess, args)
 	}
 }
 
+// job is session without a lease held for the command.
 func job[T any](c *cli, run func(T, context.Context, []string) error) jobCommand {
-	return func(ctx context.Context, args []string) error { return run(service[T](c), ctx, args) }
+	return func(ctx context.Context, args []string) error {
+		feature, err := di.Get[T](c.services)
+		if err != nil {
+			return err
+		}
+
+		return run(feature, ctx, args)
+	}
 }
 
 // sessionCommands are the commands that hold the watch while they run.
@@ -77,10 +87,16 @@ func (c *cli) sessionCommands() map[string]sessionCommand {
 // time.
 func (c *cli) jobCommands() map[string]jobCommand {
 	return map[string]jobCommand{
-		cloudCommand: c.cloudSync,
+		cloudCommand: job(c, func(cloud *connectcli.Command, ctx context.Context, args []string) error {
+			// The job is bound to the connection of the first lease and holds
+			// none itself.
+			return cloud.Sync(ctx, c.epoch, args[1:])
+		}),
 		"activities": job(c, (*healthcli.Command).Activities),
 		"analyze":    job(c, (*healthcli.Command).Analyze),
-		"backup":     c.backup,
+		"backup": job(c, func(watch *watchcli.Commands, ctx context.Context, args []string) error {
+			return watch.Backup(ctx, &backupSource{cli: c}, args)
+		}),
 	}
 }
 
@@ -101,20 +117,14 @@ func (c *cli) withoutWatch(cmd string, args []string) jobCommand {
 	case cloudCommand + " login", cloudCommand + " mfa", cloudCommand + " logout":
 		return job(c, (*connectcli.Command).Account)
 	case workoutsCommand + " exercises":
-		return func(_ context.Context, args []string) error {
-			return service[*workoutscli.Command](c).Exercises(args[1:])
-		}
+		return job(c, func(workouts *workoutscli.Command, _ context.Context, args []string) error {
+			return workouts.Exercises(args[1:])
+		})
 	case workoutsCommand + " rm":
-		return func(ctx context.Context, args []string) error {
-			return service[*workoutscli.Command](c).Remove(ctx, args[1:])
-		}
+		return job(c, func(workouts *workoutscli.Command, ctx context.Context, args []string) error {
+			return workouts.Remove(ctx, args[1:])
+		})
 	}
 
 	return nil
-}
-
-// cloudSync runs sync as a runtime job bound to the epoch of the initial lease;
-// it holds no lease itself, and the job takes its own operation groups.
-func (c *cli) cloudSync(ctx context.Context, args []string) error {
-	return service[*connectcli.Command](c).Sync(ctx, c.epoch, args[1:])
 }

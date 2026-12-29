@@ -126,7 +126,12 @@ func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr
 			return commitErr
 		}, close: func() error { f.events = append(f.events, "close payload"); return closeErr }}, nil
 	}}
-	stop := func(context.Context) error { f.events = append(f.events, handoffEventStop); f.gate.Stop(); return stopErr }
+	stop := func(context.Context) error {
+		f.events = append(f.events, handoffEventStop)
+		f.gate.Stop()
+
+		return stopErr
+	}
 
 	return application.NewInstallHandoffTask(f.inventory, installer, stop)
 }
