@@ -74,7 +74,7 @@ func TestUpkeepMCPToolContracts(t *testing.T) { //nolint:paralleltest // the pro
 		"watch_crash_reports": "6bb40b1c679bc9bbf8cf7896477bccb037618e1e646166de979601cedcd3a92d",
 		"watch_storage":       "a6e596e7be023f09c6440d22ff2c6021b8c93d236a331e901de2d33abda1ac15",
 		freeSpaceTool:         "5f4d8a32fde87e84609bdbe723facb7a5f64b4e8d2b6f80989d679bd76a7182d",
-		"satellite_data":      "b8ec97329879feac60775894920c19ea59d0857b218c875b431e39c9629e020e",
+		"satellite_data":      "a74206003463f6a5bac2ffe43ae810e4f5b40407894c13a89aa91424be5f0c8d",
 		satelliteUpdate:       "dbd8fb76bce43b484c3f92b702b7e08aae53916ff786027fb94f5741a5fb6945",
 		removeUpdateFile:      "d7011f8d4bf4e68052e8737f490e2c4f3c336d5c8c5f700ca5219cfb6da2ff1d",
 	})

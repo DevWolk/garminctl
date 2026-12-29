@@ -171,7 +171,16 @@ func (c *Command) satellite(ctx context.Context, sess *watchsession.Session) err
 	}
 
 	for _, f := range st.Files {
-		c.Out.Printf("%s/%s  %d bytes\n", st.Folder, f.Name, f.Size)
+		age := ""
+		if f.Created != "" {
+			age = "  from " + f.Created
+		}
+
+		if f.Outdated {
+			age += ", out of date"
+		}
+
+		c.Out.Printf("%s/%s  %d bytes%s\n", st.Folder, f.Name, f.Size, age)
 	}
 
 	if st.BlockedUntil != "" {

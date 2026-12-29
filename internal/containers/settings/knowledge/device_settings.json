@@ -28,7 +28,7 @@
     },
     "222": {
       "name": "alarm",
-      "note": "Alarm slots. Field 0 = minutes after midnight, 1 = repeat-day mask (128 = once), 2 = mode (0 = off), 4 = sound (1 = tone and vibration), 5 = alarm id, 254 = slot.",
+      "note": "Alarm slots. Field 0 = minutes after midnight, 1 = repeat days (1 = Monday to 64 = Sunday, 128 = once), 2 = on, 3 = sound (0 = off, 1 = tone, 2 = vibration, 3 = both), 4 = backlight, 5 = creation time, 7 = snooze, 8 = label, 254 = slot.",
       "confidence": "inferred"
     },
     "242": {
@@ -44,13 +44,13 @@
       "confidence": "unknown"
     },
     "373": {
-      "name": "unknown373",
-      "note": "Field 1 is an 11-element enum array, possibly glance or control order.",
-      "confidence": "guess"
+      "name": "morningReport",
+      "note": "Morning report. Field 0 = shown; field 1 probably lists its items in order.",
+      "confidence": "inferred"
     },
     "379": {
       "name": "sleepSchedule",
-      "note": "Sleep schedule. Field 254 = weekday slot (0..6 Mon..Sun, 7 = default), 0 = bedtime and 1 = wake time, in seconds after midnight.",
+      "note": "Sleep schedule. Field 254 = weekday slot (which day is 0 is not known), 0 = bedtime and 1 = wake time, in seconds after midnight.",
       "confidence": "inferred"
     },
     "392": {
@@ -68,14 +68,14 @@
   },
   "fields": {
     "2.67": {
-      "name": "intensityMinutesCalcMethod",
-      "note": "2 = AUTO per Connect's device-settings JSON.",
-      "confidence": "guess"
+      "name": "phoneNotificationFilter",
+      "note": "Phone notifications outside an activity: 0 = none, 1 = calls, 2 = all, 3 = calls and texts.",
+      "confidence": "inferred"
     },
     "2.87": {
-      "name": "dndEnabled",
-      "note": "Matches Connect dndEnabled=true (1).",
-      "confidence": "guess"
+      "name": "sleepDoNotDisturb",
+      "note": "Do not disturb during sleep, not in general.",
+      "confidence": "inferred"
     },
     "2.104": {
       "name": "unknownArray104",
@@ -122,18 +122,18 @@
       "confidence": "unknown"
     },
     "2.35": {
-      "name": "unknown35",
-      "note": "Possible flag for multiple alarms.",
-      "confidence": "guess"
+      "name": "firstDayOfWeek",
+      "note": "0 = Sunday, 1 = Monday to 6 = Saturday.",
+      "confidence": "inferred"
     },
     "2.158": {
       "name": "unknown158",
       "confidence": "unknown"
     },
     "2.159": {
-      "name": "unknown159",
-      "note": "Possible LiveTrack flag.",
-      "confidence": "guess"
+      "name": "userPhoneVerified",
+      "note": "Whether the phone number is verified; not LiveTrack.",
+      "confidence": "inferred"
     },
     "2.160": {
       "name": "unknown160",

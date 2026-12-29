@@ -23,10 +23,10 @@ func TestSettingsCLIContracts(t *testing.T) {
 		args []string
 		hash string
 	}{
-		{name: "json", args: []string{settingsJSONFlag, settingsContractCommand}, hash: "ec6c8cb9e7554899b650d1bf18cd43c0126a83de7f4c6d449209dd2181872e87"},
-		{name: "json all", args: []string{settingsJSONFlag, settingsContractCommand, "-all"}, hash: "ec6c8cb9e7554899b650d1bf18cd43c0126a83de7f4c6d449209dd2181872e87"},
-		{name: "text", args: []string{settingsContractCommand}, hash: "b19af15b2660835354e98e49546af45575c61cfd34141ad7991c9177a5cd609c"},
-		{name: "text all", args: []string{settingsContractCommand, "-all"}, hash: "e77b348989d4df93324d1d70bf9503636ac224f9396a22eb5d56b78fba5e6f97"},
+		{name: "json", args: []string{settingsJSONFlag, settingsContractCommand}, hash: "3faf6ad071f514653f4687a97dccbbd94d69b35f217f9de187acb52a27c6ebf6"},
+		{name: "json all", args: []string{settingsJSONFlag, settingsContractCommand, "-all"}, hash: "3faf6ad071f514653f4687a97dccbbd94d69b35f217f9de187acb52a27c6ebf6"},
+		{name: "text", args: []string{settingsContractCommand}, hash: "82508c1f1d778526389f64cfd80b3529d3d678ab19d826836bab7adce3f72167"},
+		{name: "text all", args: []string{settingsContractCommand, "-all"}, hash: "62d1a930b2e69a17bcf2196f35c6e7cce3b078f948c0dc825351aeab558fb18f"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

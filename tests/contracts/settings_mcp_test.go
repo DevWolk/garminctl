@@ -32,10 +32,10 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		args       map[string]any
 		hash       string
 	}{
-		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "a58eedb174ea6004936d3e22cfef6ba966421cddce2537f7f0c1f65f866be79e"},
+		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "425238cfb7e8b2056c215b162a51e1ff8cf25d537499843336239324db9302f5"},
 		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "505afa76d478907df9a8930fa3f79f340c82f732c66ef5be53bd1d4fec875358"},
-		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "7a372c1ae2c08cd61e2aad22d079e2bbd7cbb0fdfe943d821e1b6c8485384c6f"},
-		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "7a372c1ae2c08cd61e2aad22d079e2bbd7cbb0fdfe943d821e1b6c8485384c6f"},
+		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "59d1db396f112819469bacf2e8829d1e915d911f7e2f5e4e8fd7b0d52010b3c1"},
+		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "59d1db396f112819469bacf2e8829d1e915d911f7e2f5e4e8fd7b0d52010b3c1"},
 		{name: "message case", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "DEVICESETTINGS"}, hash: "498f1e8b975f4ae9496188a40a34a7088467f1458d55572cea4faf2a9717d516"},
 		{name: "settings schema", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "fcf4dbf35ce94bca4aae499a365b1448705bf7708fd1781872c280bece33d032"},
 		{name: "schema error", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: contractMissing}, hash: "deb119063faeefac3af4d5f9a51c291777de3a271f056c37c4f577b2e1518eb4"},

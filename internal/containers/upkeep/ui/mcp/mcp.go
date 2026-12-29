@@ -81,7 +81,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "satellite_data",
-		Description: "Show which satellite prediction (ephemeris) file the watch holds in GARMIN/RemoteSW, hidden files included, and whether satellite_data_update can refresh it without the phone.",
+		Description: "Show which satellite prediction (ephemeris) file the watch holds in GARMIN/RemoteSW, hidden files included, when a GPE file was made and whether it is out of date, and whether satellite_data_update can refresh it without the phone.",
 		Annotations: mcpx.ReadOnly("Satellite data", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*upkeep.Satellite, error) {
 		return t.Actions.SatelliteStatus.Run(ctx, lease.Session())

@@ -104,7 +104,7 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity",
-		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather and strength sets (weight in kg). Sign-in required.",
+		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather (°C, km/h) and strength sets (weight in kg). Sign-in required.",
 		Annotations: mcpx.ReadOnly("Connect activity", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in connectIDIn) (*health.ConnectActivityDetail, error) {
 		return t.Actions.ConnectActivity.Run(ctx, lease.Session(), in.ID)
@@ -212,7 +212,7 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_challenges",
-		Description: "List Garmin Connect badge challenges (in progress, available, completed), past ad hoc challenges and virtual challenges in progress. Sign-in required.",
+		Description: "List Garmin Connect badge challenges (in progress, available, completed), ad hoc challenges (in progress, past) and virtual challenges in progress. unit applies to progress and target; premium needs Garmin Connect+. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Challenges", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*health.Challenges, error) {
 		return t.Actions.Challenges.Run(ctx, lease.Session())

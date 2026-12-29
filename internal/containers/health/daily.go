@@ -125,7 +125,7 @@ func fillDaily(d *DailyHealth, m map[string]any) {
 		return total
 	}
 
-	d.Steps, d.StepGoal, d.DistanceM = value("steps", "totalSteps"), value("stepGoal", "dailyStepGoal"), value("distanceM", "totalDistanceMeters")
+	d.Steps, d.StepGoal, d.DistanceM = value(stepsName, "totalSteps"), value("stepGoal", "dailyStepGoal"), value("distanceM", "totalDistanceMeters")
 	d.RestingHR, d.MinHR, d.MaxHR = value("restingHr", "restingHeartRate"), value("minHr", "minHeartRate"), value("maxHr", "maxHeartRate")
 	d.AvgStress = value("avgStress", "averageStressLevel")
 	d.BodyBatteryHigh, d.BodyBatteryLow = value("bodyBatteryHigh", "bodyBatteryHighestValue"), value("bodyBatteryLow", "bodyBatteryLowestValue")

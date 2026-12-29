@@ -1,10 +1,15 @@
 package upkeep
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +294,125 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || entries[0].Name() != gpesName {
 		t.Fatalf("folder = %v, %v", entries, err)
+	}
+}
+
+// gpeRoot is a watch whose satellite folder holds only the given file.
+func gpeRoot(t *testing.T, name string, data []byte) string {
+	t.Helper()
+
+	root := testdump.UpkeepRoot(t)
+	dir := filepath.Join(root, "GARMIN", "RemoteSW")
+
+	if err := errors.Join(os.Remove(filepath.Join(dir, cpeName)), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
+	return root
+}
+
+func unpacked(t *testing.T, packed []byte) []byte {
+	t.Helper()
+
+	zr, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return raw
+}
+
+// The watch holds the gzip it was given or, once it took the file in, the
+// unpacked data. GPE.bin covers seven days, GPES.bin twelve hours.
+func TestSatelliteStatusDatesTheFile(t *testing.T) {
+	t.Parallel()
+
+	packed := testdump.UpkeepGPE(t, 64<<10)
+	created := time.Unix(1, 0) // in the fixture's header
+	week, halfDay := created.Add(7*24*time.Hour), created.Add(12*time.Hour)
+
+	const stamp, undated = "1970-01-01T00:00:01Z", "could not be read"
+
+	for _, tc := range []struct {
+		name string
+		data []byte
+		now  time.Time
+		want SatelliteFile
+		note string
+	}{
+		{name: "packed, last moment", data: packed, now: week, want: SatelliteFile{Name: gpeName, Created: stamp}},
+		{name: "unpacked, out of date", data: unpacked(t, packed), now: week.Add(time.Second), want: SatelliteFile{Name: gpeName, Created: stamp, Outdated: true}},
+		{name: "short data, last moment", data: packed, now: halfDay, want: SatelliteFile{Name: gpesName, Created: stamp}},
+		{name: "short data, out of date", data: packed, now: halfDay.Add(time.Second), want: SatelliteFile{Name: gpesName, Created: stamp, Outdated: true}},
+		{name: "not a GPE file", data: []byte("old"), now: week, want: SatelliteFile{Name: gpeName}, note: undated},
+		{name: "cut short", data: packed[:12], now: week, want: SatelliteFile{Name: gpeName}, note: undated},
+		{name: "too large to be one", data: append(unpacked(t, packed), make([]byte, maxGPE)...), now: week, want: SatelliteFile{Name: gpeName}, note: undated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dev := &hiddenFS{Device: dirFS(t, gpeRoot(t, tc.want.Name, tc.data))}
+
+			st, err := (SatelliteStatusAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, tc.now)}).Run(t.Context(), session(t, dev))
+
+			tc.want.Size = int64(len(tc.data))
+			if err != nil || len(st.Files) != 1 || st.Files[0] != tc.want {
+				t.Fatalf("status=%+v error=%v, want %+v", st, err, tc.want)
+			}
+
+			if strings.Contains(st.Note, undated) != (tc.note != "") {
+				t.Fatalf("note=%q", st.Note)
+			}
+		})
+	}
+}
+
+// failingRead lists the hidden folder and fails to read from it.
+type failingRead struct {
+	*hiddenFS
+
+	err error
+}
+
+func (f failingRead) ReadHidden(context.Context, string, string) ([]byte, error) { return nil, f.err }
+
+// The caller drops a lost watch only when it is told about it.
+func TestSatelliteStatusReportsALostWatch(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		err  error
+		lost bool
+	}{{"unplugged", device.ErrDisconnected, true}, {"busy", device.ErrBusy, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dev := failingRead{&hiddenFS{Device: dirFS(t, gpeRoot(t, gpeName, testdump.UpkeepGPE(t, 64<<10)))}, tc.err}
+
+			st, err := (SatelliteStatusAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), session(t, dev))
+			if errors.Is(err, tc.err) != tc.lost || (st == nil) != tc.lost {
+				t.Fatalf("status=%+v error=%v", st, err)
+			}
+		})
+	}
+}
+
+// Once the watch has unpacked the file, the same data must not be written again.
+func TestSatelliteUpdateKnowsTheUnpackedFile(t *testing.T) {
+	t.Parallel()
+
+	served := testdump.UpkeepGPE(t, 64<<10)
+	dev := &hiddenFS{Device: dirFS(t, gpeRoot(t, gpeName, unpacked(t, served)))}
+
+	written, err := writeSatellite(t.Context(), session(t, dev), gpeName, served)
+	if err != nil || written.Changed || slices.ContainsFunc(dev.calls, func(call string) bool { return strings.HasPrefix(call, "write") || strings.HasPrefix(call, "delete") }) {
+		t.Fatalf("written=%+v error=%v calls=%q", written, err, dev.calls)
 	}
 }
 

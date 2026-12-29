@@ -425,7 +425,7 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
 upkeep crashes                  The watch's error log and the files in Garmin/Debug.
 upkeep storage                  Space by kind of file, capacity and memory dumps.
 upkeep free-space [-dry-run]    Copy old memory dumps to the computer, then delete them.
-upkeep satellite [update]       The satellite data file; update downloads fresh data.
+upkeep satellite [update]       The satellite data file, with the age of a GPE file; update downloads fresh data.
 ```
 
 - `upkeep crashes` reads `Garmin/Debug/err_log.txt` and `err_log.bak` (up to

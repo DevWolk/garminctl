@@ -194,7 +194,7 @@ the store tools.
 | `watch_crash_reports` | The watch's error log with time, cause and software version, and the files in `Garmin/Debug`. Unit IDs and backtraces are left out. | | |
 | `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |
 | `watch_free_space` | Copy old memory dumps to the computer, then delete them from the watch. The newest stays. Without `confirm` it only lists them. | Yes | |
-| `satellite_data` | Which satellite prediction file the watch holds and whether it can be refreshed. | | |
+| `satellite_data` | Which satellite prediction file the watch holds, the age of a GPE file and whether it can be refreshed. | | |
 | `satellite_data_update` | Download satellite prediction data from Garmin and write it over the watch's file. | Yes | Yes |
 
 ### Deleting
