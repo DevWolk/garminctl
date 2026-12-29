@@ -74,6 +74,19 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "navigation_send_places",
+		Description: "Turn the waypoints of a GPX file into a saved-locations file and copy it to the folder the watch declares for them. The file asks the watch to add the places to its saved locations. Refuses a watch that declares no such input (FIT_TYPE_8) and a GPX file without waypoints. Names are cut to 15 bytes; shortened lists the ones that were longer. The watch reads the file when unplugged but may ignore it.",
+		Annotations: mcpx.Writes("Send places", false, false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in sendIn) (*navigation.SentPlaces, error) {
+		data, err := mcpx.DecodeFile(in.Data)
+		if err != nil {
+			return nil, err
+		}
+
+		return t.Actions.SendPlaces.Run(ctx, lease.Session(), in.Name, data)
+	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "navigation_remove",
 		Description: "Delete one file navigation_list listed: a waiting GPX file, a course or a saved-locations file (which removes every saved location). Without confirm it only describes the file; with confirm=true it is deleted if its size still matches.",
 		Annotations: mcpx.Writes("Remove navigation file", true, false),

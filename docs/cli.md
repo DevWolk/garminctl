@@ -83,7 +83,7 @@ HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 | `upkeep satellite update` | The watch reads the new data after you unplug it. |
 | `workouts create -local`, `workouts send`, `cloud sync` downloads | After you unplug the watch. |
 | `gpx send` | After you unplug the watch, if it takes the file in. A file `gpx ls` still lists was not taken in. |
-| `gpx course` | After you unplug the watch, if it takes the file in. |
+| `gpx course`, `gpx places` | After you unplug the watch, if it takes the file in. |
 | `put`, `rm`, `mkdir`, `music add`, `music rm`, `music playlist`, `gpx rm`, `updates rm`, `upkeep free-space` | The file is written or deleted immediately. |
 
 How garminctl writes each change:
@@ -405,6 +405,7 @@ music playlist NAME TRACK...    Write a playlist.
 gpx [ls]                        GPX files waiting for the watch, courses and saved locations.
 gpx send FILE                   Copy a GPX file to the watch.
 gpx course FILE                 Turn a GPX track or route into a course file on the watch.
+gpx places FILE                 Add a GPX file's waypoints to the watch's saved locations.
 gpx rm PATH SIZE                Delete a file gpx ls listed.
 ```
 
@@ -425,11 +426,18 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   course points, and the road a route follows between its points is kept when
   the file holds it; the output names the waypoints it left out. The course has no
   sport, and its times run at an even 3 m/s.
+- `gpx places` turns the waypoints into a saved-locations file with their
+  names, positions and elevations, in the folder the watch declares for them
+  (`FIT_TYPE_8`). The file asks the watch to keep the locations it has. Names
+  are cut to 15 bytes, which is 7 Cyrillic letters; the output lists the names
+  it cut. Copy the watch's own file first (`gpx ls` shows its path), because a
+  watch may treat the file differently.
 - The name keeps ASCII letters, digits and `._-()`, other characters become
   `_`, and it is at most 64 characters. An existing file is never replaced;
   the next free name gets `_2`, `_3` and so on.
 - `gpx rm` deletes only a file `gpx ls` lists, and only while its size is still
-  SIZE. Deleting a saved-locations file removes every location in it.
+  SIZE. Deleting the watch's saved-locations file removes every location in it; deleting
+  one that is still waiting leaves the saved ones alone.
 - Courses are listed from the folders the watch declares for course files
   (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
   `gpx` (made from a GPX file), `watch` or `other`.

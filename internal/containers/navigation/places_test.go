@@ -1,0 +1,162 @@
+package navigation
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+)
+
+const placesGPX = `<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="45" lon="-90"><ele>120.4</ele><name>
+    Spring </name></wpt>
+  <wpt lat="-45" lon="180"/>
+  <wpt lat="0" lon="0"><ele>unknown</ele><name>Верхнее озеро</name></wpt>
+</gpx>`
+
+func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.NavigationRoot(t)
+	saved := filepath.Join(root, "GARMIN", "Location", testdump.NavigationLocations)
+
+	before, err := os.ReadFile(saved) //nolint:gosec // the test's temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sess := session(t, root)
+
+	sent, err := New().SendPlaces.Run(t.Context(), sess, "Trip 1.gpx", []byte(placesGPX))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := []string{"Spring", "Waypoint", "Верхнее"}
+
+	want := &SentPlaces{Places: names, Shortened: []string{"Верхнее озеро"}, Path: "Garmin/NewFiles/Trip_1.fit", Bytes: sent.Bytes, Note: sent.Note}
+	if !reflect.DeepEqual(sent, want) || sent.Bytes == 0 {
+		t.Fatalf("sent = %+v, want %+v", sent, want)
+	}
+
+	if after, err := os.ReadFile(saved); err != nil || !bytes.Equal(after, before) { //nolint:gosec // the test's temp dir
+		t.Fatalf("the watch's own file changed, error = %v", err)
+	}
+
+	lib, err := New().List.Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listed := []Locations{
+		{File: File{Path: "Garmin/Location/" + testdump.NavigationLocations, Size: int64(len(before))}, Origin: OriginWatch, Names: []string{"Fixture home", "Fixture trailhead"}},
+		{File: File{Path: sent.Path, Size: int64(sent.Bytes)}, Origin: OriginConnect, Names: names, Waiting: true},
+	}
+	if !reflect.DeepEqual(lib.Locations, listed) {
+		t.Fatalf("listed = %+v\nwant     %+v", lib.Locations, listed)
+	}
+
+	if r, err := New().Remove.Preview(t.Context(), sess, sent.Path); err != nil || !strings.Contains(r.What, "the saved ones stay") {
+		t.Fatalf("removing the waiting file: %+v, %v", r, err)
+	}
+
+	again, err := New().SendPlaces.Run(t.Context(), sess, "Trip 1.gpx", []byte(placesGPX))
+	if err != nil || again.Path != "Garmin/NewFiles/Trip_1_2.fit" {
+		t.Fatalf("second file = %+v, %v", again, err)
+	}
+}
+
+func TestPlacesFileLayout(t *testing.T) {
+	t.Parallel()
+
+	places, err := parsePlaces([]byte(placesGPX))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	places[2].Name = "Mill"
+
+	data, err := placesFile(places, fit.FITEpoch.Add(1000*time.Second), 7, 1705)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type message struct {
+		num    uint16
+		values map[uint8]any
+	}
+
+	var got []message
+
+	for _, m := range f.Messages() {
+		values := map[uint8]any{}
+		for _, field := range m.Def.Fields {
+			values[field.Num] = m.Value(field.Num)
+		}
+
+		got = append(got, message{m.Def.GlobalNum, values})
+	}
+
+	want := []message{
+		{0, map[uint8]any{0: uint64(8), 1: uint64(1), 2: uint64(65534), 3: uint64(7), 4: uint64(1000), 5: uint64(1)}},
+		{49, map[uint8]any{0: uint64(1705)}},
+		{189, map[uint8]any{0: uint64(0)}},
+		{29, map[uint8]any{0: "Spring", 1: int64(536870912), 2: int64(-1073741824), 254: uint64(0), 4: uint64(3102)}},
+		{29, map[uint8]any{0: "Waypoint", 1: int64(-536870912), 2: int64(-2147483648), 254: uint64(1), 4: nil}},
+		{29, map[uint8]any{0: "Mill", 1: int64(0), 2: int64(0), 254: uint64(2), 4: nil}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("messages = %v\nwant       %v", got, want)
+	}
+}
+
+func TestSendPlacesRefuses(t *testing.T) {
+	t.Parallel()
+
+	const track = `<gpx><trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="2"/></trkseg></trk></gpx>`
+
+	for _, tc := range []struct {
+		name, gpx, from, to, want string
+	}{
+		{name: "a watch without the input", gpx: placesGPX, from: "FIT_TYPE_8", to: "FIT_TYPE_80", want: ErrNoPlacesInput.Error()},
+		{name: "a file with only a track", gpx: track, want: "no waypoints"},
+		{name: "a place off the globe", gpx: `<gpx><wpt lat="91" lon="0"/></gpx>`, want: "latitude"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := testdump.NavigationRoot(t)
+			xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+
+			data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(xml, bytes.ReplaceAll(data, []byte(tc.from), []byte(tc.to)), 0o600); err != nil { //nolint:gosec // the test's temp dir
+				t.Fatal(err)
+			}
+
+			_, err = New().SendPlaces.Run(t.Context(), session(t, root), "x.gpx", []byte(tc.gpx))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+
+			if _, err := os.Stat(filepath.Join(root, "GARMIN", "NewFiles", "x.fit")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a file was written: %v", err)
+			}
+		})
+	}
+}

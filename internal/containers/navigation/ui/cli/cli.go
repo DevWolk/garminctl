@@ -21,7 +21,7 @@ type Command struct {
 	Actions navigation.Actions
 }
 
-const usage = "usage: gpx ls | gpx send FILE | gpx course FILE | gpx rm PATH SIZE"
+const usage = "usage: gpx ls | gpx send FILE | gpx course FILE | gpx places FILE | gpx rm PATH SIZE"
 
 // Run handles gpx ls, send, course and rm within an already held Session.
 func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
@@ -36,6 +36,8 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		return c.send(ctx, sess, args[1])
 	case args[0] == "course" && len(args) == 2:
 		return c.course(ctx, sess, args[1])
+	case args[0] == "places" && len(args) == 2:
+		return c.places(ctx, sess, args[1])
 	case args[0] == "rm" && len(args) == 3:
 		size, err := strconv.ParseInt(args[2], 10, 64)
 		if err != nil {
@@ -75,7 +77,12 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 	}
 
 	for _, l := range lib.Locations {
-		c.Out.Printf("locations %-40s %8d  %d saved (%s)\n", l.Path, l.Size, len(l.Names), l.Origin)
+		state := "saved (" + l.Origin + ")"
+		if l.Waiting {
+			state = "still waiting; a watch may ignore them"
+		}
+
+		c.Out.Printf("locations %-40s %8d  %d %s\n", l.Path, l.Size, len(l.Names), state)
 
 		for _, n := range l.Names {
 			c.Out.Printf("          %s\n", n)
@@ -122,6 +129,30 @@ func (c *Command) course(ctx context.Context, sess *watchsession.Session, file s
 
 	if len(sent.LeftOut) > 0 {
 		c.Out.Printf("left out, too far from the path: %s\n", strings.Join(sent.LeftOut, ", "))
+	}
+
+	return nil
+}
+
+func (c *Command) places(ctx context.Context, sess *watchsession.Session, file string) error {
+	data, err := readGPX(file)
+	if err != nil {
+		return err
+	}
+
+	sent, err := c.Actions.SendPlaces.Run(ctx, sess, filepath.Base(file), data)
+	if err != nil {
+		return err
+	}
+
+	if c.JSON {
+		return clix.PrintJSON(c.Out, sent)
+	}
+
+	c.Out.Printf("wrote %s: %d places. %s\n", sent.Path, len(sent.Places), sent.Note)
+
+	if len(sent.Shortened) > 0 {
+		c.Out.Printf("shortened, the watch takes 15 bytes of a name: %s\n", strings.Join(sent.Shortened, ", "))
 	}
 
 	return nil

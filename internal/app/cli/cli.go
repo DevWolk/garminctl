@@ -120,6 +120,7 @@ Commands:
   gpx ls                          GPX files waiting for the watch, courses and saved locations
   gpx send FILE                   copy a GPX file to the watch; a watch may ignore it
   gpx course FILE                 turn a GPX track or route into a course file on the watch
+  gpx places FILE                 add a GPX file's waypoints to the watch's saved locations
   gpx rm PATH SIZE                delete a file gpx ls listed, if its size still matches
   upkeep crashes                  the watch's error log and the files in Garmin/Debug
   upkeep storage                  space by kind of file, capacity and memory dumps

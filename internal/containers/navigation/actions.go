@@ -62,6 +62,7 @@ type Actions struct {
 	List       ListAction
 	SendGPX    SendGPXAction
 	SendCourse SendCourseAction
+	SendPlaces SendPlacesAction
 	Remove     RemoveAction
 }
 
@@ -71,6 +72,7 @@ func New() Actions {
 		List:       ListAction{},
 		SendGPX:    SendGPXAction{},
 		SendCourse: SendCourseAction{},
+		SendPlaces: SendPlacesAction{},
 		Remove:     RemoveAction{},
 	}
 }
@@ -91,8 +93,9 @@ type Course struct {
 // Locations is a saved-locations FIT file. Names are listed, positions are not.
 type Locations struct {
 	File
-	Origin string   `json:"origin"`
-	Names  []string `json:"names"`
+	Origin  string   `json:"origin"`
+	Names   []string `json:"names"`
+	Waiting bool     `json:"waiting,omitempty"` // in the input folder: the watch has not taken the file in
 }
 
 // Library is what the watch holds for navigation.
@@ -284,13 +287,19 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		}
 	}
 
-	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
+	folders := dx.Folders(locationDataType)
+
+	locations, err := listFiles(ctx, sess, folders, "."+fitExt)
 	if err != nil {
 		return nil, err
 	}
 
+	input, _ := dx.InputFolder(locationDataType, fitExt)
+
 	for _, f := range locations {
 		if l, ok := readLocations(ctx, sess, f); ok {
+			// A watch with one folder for both directions keeps its own file there.
+			l.Waiting = len(folders) > 1 && path.Dir(f.Path) == input
 			lib.Locations = append(lib.Locations, l)
 		}
 	}
@@ -454,6 +463,10 @@ func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p s
 	}
 
 	for _, l := range lib.Locations {
+		if l.Path == p && l.Waiting {
+			return &Removable{File: l.File, What: fmt.Sprintf("file with %d locations waiting for the watch; the saved ones stay", len(l.Names))}, nil
+		}
+
 		if l.Path == p {
 			return &Removable{File: l.File, What: fmt.Sprintf("saved locations file with %d locations; the watch loses all of them", len(l.Names))}, nil
 		}

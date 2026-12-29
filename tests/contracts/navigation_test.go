@@ -20,10 +20,11 @@ const (
 	navigationSendTool = "navigation_send_gpx"
 	navigationRemove   = "navigation_remove"
 	navigationCourse   = "navigation_send_course"
+	navigationPlaces   = "navigation_send_places"
 )
 
 func TestNavigationMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{"navigation_list": "9cf711b7b0d4386c2768ff18dfae45779face0ce5a309ad3b739bf41d758bcde", navigationSendTool: "785f6069a4c56a30b83ddf135b866b5ea60a60d895faa7e0f4e0ee201bf608a3", navigationRemove: "4754c0a67625d7bb756a818f0aedbdef2d13f4e7091137d2c801178bf4063ee1", navigationCourse: "658d0ba04167c0cfe6b5beb1a5f0157cbe44b9313b0c71ac65e0a3109c499d15"})
+	checkToolContracts(t, map[string]string{navigationPlaces: "0000000000000000000000000000000000000000000000000000000000000011", "navigation_list": "9cf711b7b0d4386c2768ff18dfae45779face0ce5a309ad3b739bf41d758bcde", navigationSendTool: "785f6069a4c56a30b83ddf135b866b5ea60a60d895faa7e0f4e0ee201bf608a3", navigationRemove: "4754c0a67625d7bb756a818f0aedbdef2d13f4e7091137d2c801178bf4063ee1", navigationCourse: "658d0ba04167c0cfe6b5beb1a5f0157cbe44b9313b0c71ac65e0a3109c499d15"})
 }
 
 func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process state
@@ -40,6 +41,7 @@ func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases i
 		{name: "send invalid", tool: navigationSendTool, args: `{"name":"x.gpx","data":"` + base64.StdEncoding.EncodeToString([]byte(`<gpx><wpt lat="99" lon="0"/></gpx>`)) + `"}`, hash: "10045a48b98fbf201e7cb8331b7bd9369d764836751579d8b2c8ffe098061c95"},
 		{name: "send course", tool: navigationCourse, args: `{"name":"Park loop.gpx","data":"` + gpx + `"}`, courses: true, hash: "cd5d46ce37d6acd83b88cdf116350c82948ff90b3a4e8b850d0c1bf459e8759b"},
 		{name: "send course without an input", tool: navigationCourse, args: `{"name":"Park loop.gpx","data":"` + gpx + `"}`, hash: "133b3cb9cddc93c895a37325dfb49081fff6e78688c0cf93ea20c065fb025729"},
+		{name: "send places", tool: navigationPlaces, args: `{"name":"Park loop.gpx","data":"` + gpx + `"}`, hash: "0000000000000000000000000000000000000000000000000000000000000012"},
 		{name: "remove preview", tool: navigationRemove, args: `{"path":"Garmin/Location/Lctns.fit","size":1}`, hash: "572207fc364cd4c9b48d78e8912ea7544d5621897df1e3e6fab693e0ad7fb8de"},
 		{name: "remove changed", tool: navigationRemove, args: `{"path":"` + waitingGPXPath + `","size":1,"confirm":true}`, hash: "771ca95a2fb218541ddf282c9920c3698db22b7a1c9304487131d86666ef9c97"},
 		{name: "remove unlisted", tool: navigationRemove, args: `{"path":"GARMIN/Settings/Settings.fit","size":1,"confirm":true}`, hash: "42e96ae136653daf3b895bf4ab237173c58910071acafd8ff469e5ed7a591d76"},
@@ -80,6 +82,7 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 		{name: "send new", method: http.MethodPost, path: "/api/navigation/gpx?name=Park%20loop.gpx", body: testdump.NavigationGPX, status: 200, hash: "88ace8feb45664170af32f01e16bb813b1e8648ab0ba4cd013524d195debe8c3"},
 		{name: "send invalid", method: http.MethodPost, path: "/api/navigation/gpx?name=x.gpx", body: `<!DOCTYPE gpx><gpx/>`, status: 500, hash: "450b84f46840e4bf918639f252060e6545b2b542e27af207737988944100ccd6"},
 		{name: "send course", method: http.MethodPost, path: "/api/navigation/course?name=Park%20loop.gpx", body: testdump.NavigationGPX, status: 200, hash: "7a9e40ccfde0429b9428d3c910a1d4d520438fb9d10c98a13593d207f35e85dc"},
+		{name: "send places", method: http.MethodPost, path: "/api/navigation/places?name=Park%20loop.gpx", body: testdump.NavigationGPX, status: 200, hash: "0000000000000000000000000000000000000000000000000000000000000013"},
 		{name: "remove without size", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath, status: 400, hash: "059759832b3287af76385f15e4a89dc545756bcb882809c20ae8aa77e9c8e028"},
 		{name: "remove listed", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath + "&size=" + jsonInt(len(testdump.NavigationGPX)), status: 200, hash: "bfda63806a7da7195c7d43cff99c6212e7a789940d447603e6a3ddb77922daea"},
 	} {
