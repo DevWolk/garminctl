@@ -59,7 +59,7 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 		{name: "delete weigh-in", method: http.MethodDelete, path: "/api/health/weight?date=2000-01-02&id=5001", status: 200, hash: "09b2b9ec237bb181035e9d9c676eaf429d5466c3a0bae2f36037c63a37ff2b83"},
 		{name: "delete weigh-in without id", method: http.MethodDelete, path: "/api/health/weight?date=2000-01-02", status: 400, hash: "443614d69d88eb04fe85957ee49c57a7f01e42eca192b12d47ee89391e8b0c8b"},
 		{name: "goals", method: http.MethodGet, path: "/api/health/goals?status=past", status: 200, hash: "7d64a106e01712e0cf5df66317b09e28f39dedbcde390826cc448b1d4b9c550a"},
-		{name: "challenges", method: http.MethodGet, path: "/api/health/challenges", status: 200, hash: "72bd8e06815e6f5e3639fa2e51d4ea8ede4e4edc140611829b4392af0c1355d4"},
+		{name: "challenges", method: http.MethodGet, path: "/api/health/challenges", status: 200, hash: "43ef54c22b03253c3eb18d0d6f8cadcc433b5ad7ab5e9eca683808545475fd3f"},
 		{name: "gear", method: http.MethodGet, path: "/api/gear", status: 200, hash: "934fb33e864efbb9038f05b3e13532447cea529cd557b73f1489591d6f5aafa3"},
 		{name: "gear unlink", method: http.MethodDelete, path: "/api/gear/g1/activities/1001", status: 200, hash: "0c888033ce93feb54fe9f23e7c42c2a50801ac40382f505b32e89440fc9bb2b3"},
 	} {

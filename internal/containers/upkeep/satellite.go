@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -42,6 +41,7 @@ const (
 	gpesName            = "GPES.bin"
 	cpeBlock            = 2048
 	maxDownload         = 4 << 20
+	maxGPE              = 1 << 20 // of the unpacked data
 	defaultRetryAfter   = time.Hour
 	stateFile           = "state.json"
 )
@@ -110,7 +110,7 @@ type satelliteSource struct {
 
 var sources = map[string]satelliteSource{
 	strings.ToLower(cpeName):  {name: cpeName, query: "/sony?coverage=WEEKS_1", check: checkCPE},
-	strings.ToLower(gpeName):  {name: gpeName, query: "/rxnetworks/bytes?coverage=DAYS_7", check: checkGPE(64<<10, 1<<20), covers: 7 * 24 * time.Hour},
+	strings.ToLower(gpeName):  {name: gpeName, query: "/rxnetworks/bytes?coverage=DAYS_7", check: checkGPE(64<<10, maxGPE), covers: 7 * 24 * time.Hour},
 	strings.ToLower(gpesName): {name: gpesName, query: "/rxnetworks/bytes?coverage=HOURS_12", check: checkGPE(4<<10, 64<<10), covers: 12 * time.Hour},
 }
 
@@ -145,7 +145,13 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 		}
 
 		src, ok := sources[n]
-		out.Files = append(out.Files, describeSatellite(ctx, sess, e, src.covers, config.now()))
+
+		file, err := describeSatellite(ctx, sess, e, src.covers, config.now())
+		if err != nil {
+			return nil, err
+		}
+
+		out.Files = append(out.Files, file)
 
 		if ok && !slices.Contains(out.Updatable, src.name) {
 			out.Updatable = append(out.Updatable, src.name)
@@ -161,57 +167,71 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 		out.BlockedUntil = st.BlockedUntil.UTC().Format(time.RFC3339)
 	}
 
-	switch {
-	case out.Refused:
-		out.Note = "The watch refused an earlier CPE.BIN (it renamed it CPE_BAD.bin); garminctl does not write CPE.BIN to it."
-	case out.Kind == "":
-		out.Note = "The watch holds no satellite data file garminctl refreshes; it gets satellite data from the phone."
-	default:
-		out.Note = "An update downloads fresh data from Garmin and writes it over this file; the watch reads it after unplug."
-	}
+	out.Note = satelliteNote(out)
 
 	return out, nil
 }
 
+// satelliteNote says what an update would do, and that the age of a file is missing.
+func satelliteNote(status *Satellite) string {
+	if status.Refused {
+		return "The watch refused an earlier CPE.BIN (it renamed it CPE_BAD.bin); garminctl does not write CPE.BIN to it."
+	}
+
+	if status.Kind == "" {
+		return "The watch holds no satellite data file garminctl refreshes; it gets satellite data from the phone."
+	}
+
+	note := "An update downloads fresh data from Garmin and writes it over this file; the watch reads it after unplug."
+
+	if slices.ContainsFunc(status.Files, func(f SatelliteFile) bool { return sources[strings.ToLower(f.Name)].covers > 0 && f.Created == "" }) {
+		note += " The age of the file on the watch could not be read."
+	}
+
+	return note
+}
+
 // describeSatellite reads the creation time of a GPE file. One that cannot be
-// read or dated keeps its name and size.
-func describeSatellite(ctx context.Context, sess *watchsession.Session, e device.Entry, covers time.Duration, now time.Time) SatelliteFile {
+// read or dated keeps its name and size; a lost watch is an error.
+func describeSatellite(ctx context.Context, sess *watchsession.Session, e device.Entry, covers time.Duration, now time.Time) (SatelliteFile, error) {
 	file := SatelliteFile{Name: e.Name, Size: e.Size}
-	if covers == 0 {
-		return file
+	if covers == 0 || e.Size > maxGPE {
+		return file, nil
 	}
 
 	data, err := readRemote(ctx, sess, e.Name)
-	if err != nil {
-		return file
+	if errors.Is(err, device.ErrDisconnected) || ctx.Err() != nil {
+		return file, errors.Join(err, ctx.Err())
 	}
 
-	if created, ok := gpeCreated(data); ok {
+	if err != nil {
+		return file, nil //nolint:nilerr // the listing is still worth showing; the note says that the age is missing
+	}
+
+	if raw := unpackGPE(data); gpeHeader(raw) {
+		created := time.Unix(int64(binary.BigEndian.Uint32(raw[2:6])), 0).UTC()
 		file.Created = created.Format(time.RFC3339)
 		file.Outdated = now.After(created.Add(covers))
 	}
 
-	return file
+	return file, nil
 }
 
-// gpeCreated reads the creation time in the header: seconds since 1970, big-endian,
-// after the two bytes 01 00. The watch unpacks the gzip it was given, so the data
-// may be either.
-func gpeCreated(data []byte) (time.Time, bool) {
-	if zr, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
-		header := make([]byte, 16)
-		if _, err := io.ReadFull(zr, header); err != nil {
-			return time.Time{}, false
-		}
-
-		data = header
+// unpackGPE returns the content of a GPE file. Garmin serves it as gzip and the
+// watch unpacks it when it takes it in, so a file on the watch may be either.
+// Other data is returned as it is.
+func unpackGPE(data []byte) []byte {
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return data
 	}
 
-	if !gpeHeader(data) {
-		return time.Time{}, false
+	raw, err := io.ReadAll(io.LimitReader(zr, maxGPE))
+	if err != nil {
+		return data
 	}
 
-	return time.Unix(int64(binary.BigEndian.Uint32(data[2:6])), 0).UTC(), true
+	return raw
 }
 
 // gpeHeader reports whether unpacked data starts as the watch expects.
@@ -277,7 +297,7 @@ func writeSatellite(ctx context.Context, sess *watchsession.Session, name string
 
 	if len(matches) == 1 {
 		old, err := readRemote(ctx, sess, matches[0])
-		if err == nil && sha256.Sum256(old) == sha256.Sum256(data) {
+		if err == nil && bytes.Equal(unpackGPE(old), unpackGPE(data)) {
 			return &WrittenSatellite{Name: name, Bytes: len(data)}, nil
 		}
 	}

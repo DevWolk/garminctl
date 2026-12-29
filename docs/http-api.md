@@ -194,7 +194,7 @@ results are filtered for it and show what is installed.
 | `GET /api/upkeep/crashes` | The watch's error log and the files in `Garmin/Debug`. |
 | `GET /api/upkeep/storage` | Space by kind of file, capacity, free space and memory dumps. |
 | `POST /api/upkeep/free-space` | Copy the removable memory dumps to the cache directory, then delete them. |
-| `GET /api/upkeep/satellite` | The satellite prediction file the watch holds and its age. |
+| `GET /api/upkeep/satellite` | The satellite prediction file the watch holds, and the age of a GPE file. |
 | `POST /api/upkeep/satellite` | Download satellite prediction data and write it over that file. |
 
 ## Garmin Connect

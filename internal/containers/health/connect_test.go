@@ -453,6 +453,8 @@ func TestChallenges(t *testing.T) {
 
 	want := []Challenge{
 		{Kind: "badge", Status: "available", Name: "Fixture Steps", Start: dayOne, End: "2000-01-31", Progress: 12000, Target: 70000, Unit: "steps", Points: 4, Premium: true},
+		{Kind: "badge", Status: "completed", Name: "Fixture Climb", Progress: 900, Target: 800, Unit: "m climbed", Points: 2, Joined: true, Earned: dayTwo},
+		{Kind: "ad hoc", Status: "in progress", Name: "Fixture Duel", Start: dayOne, Rank: 1, Players: 2},
 		{Kind: "ad hoc", Status: "past", Name: "Fixture Race", Start: dayOne, End: "2000-01-31", Rank: 2, Players: 5},
 	}
 	if !slices.Equal(c.Challenges, want) || len(c.Errors) != 0 {

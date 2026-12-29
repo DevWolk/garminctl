@@ -53,7 +53,7 @@ func TestHealthConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isol
 		{name: "weight unknown id", tool: deleteWeightTool, args: `{"date":"2000-01-02","id":9}`, hash: "f59dced14c8d59af5659efef83daebc2193a535c3fa301051973f4eb40168261"},
 		{name: "weight delete", tool: deleteWeightTool, args: `{"date":"2000-01-02","confirm":true}`, hash: "8c6ebc79d04bdea62a07c0bf5dd8fbc137d50c2e0272b41336b3c991cb0b3b23"},
 		{name: "goals", tool: "health_goals", args: `{}`, hash: "bea832ae2333cfabd7dda4c78fd1a3841760b8ab34d90e56fd8797ca9cd62226"},
-		{name: "challenges", tool: "health_challenges", args: `{}`, hash: "b10fa24b6663c0c119a0f001c47118e6c3ab8b8a8e79af4ae9d946149aec5c63"},
+		{name: "challenges", tool: "health_challenges", args: `{}`, hash: "415f69567ada7c91c494a39f300688226900fe933bae940ffa4a17ef049316cb"},
 		{name: "gear", tool: "gear_list", args: `{}`, hash: "89955fdf93e1f4292199d79d6924faa65e8fcf995e44c83044b976061c861764"},
 		{name: "gear link", tool: "gear_link", args: `{"gear":"g1","activity":1001}`, hash: "3d8c04551d8175e4fee967dcbfec57dc4dd4b81322105315c1e2ffdf0a3e7cfa"},
 	} {
