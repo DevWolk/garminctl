@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -17,6 +18,46 @@ type Note struct {
 	Name       string `json:"name,omitempty"`
 	Note       string `json:"note,omitempty"`
 	Confidence string `json:"confidence,omitempty"`
+	// Values name the raw numbers of the field.
+	Values map[string]string `json:"values,omitempty"`
+}
+
+// elements returns the elements of an array, or a single value as one.
+func elements(raw any) []any {
+	if array, ok := raw.([]any); ok {
+		return array
+	}
+
+	return []any{raw}
+}
+
+// meaning names a raw value, or each element of an array. It is empty when no
+// element has a name.
+func (n Note) meaning(raw any) string {
+	var names []string
+
+	known := false
+
+	for _, e := range elements(raw) {
+		if e == nil {
+			continue // an unused element
+		}
+
+		name, ok := n.Values[fmt.Sprint(e)]
+		if !ok {
+			name = fmt.Sprint(e)
+		}
+
+		known = known || ok
+
+		names = append(names, name)
+	}
+
+	if !known {
+		return ""
+	}
+
+	return strings.Join(names, ", ")
 }
 
 // Knowledge holds notes keyed by "<mesg>" and "<mesg>.<field>".
@@ -68,8 +109,14 @@ func defaultKnowledge() *Knowledge {
 }
 
 func (k *Knowledge) snapshot() *Knowledge {
+	fields := maps.Clone(k.Fields)
+	for key, note := range fields {
+		note.Values = maps.Clone(note.Values)
+		fields[key] = note
+	}
+
 	return &Knowledge{
-		Messages: maps.Clone(k.Messages), Fields: maps.Clone(k.Fields),
+		Messages: maps.Clone(k.Messages), Fields: fields,
 		ConnectManaged: slices.Clone(k.ConnectManaged),
 	}
 }

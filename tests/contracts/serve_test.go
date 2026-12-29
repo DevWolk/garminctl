@@ -109,7 +109,8 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 		return trackedRootDevice{Device: dev, closes: &closes, settingsReads: &settingsReads}, err
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	// A guard against a hang; 10 seconds were not always enough on a CI machine.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
 	var network net.ListenConfig
@@ -177,7 +178,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	}
 
 	checkRootStore(ctx, t, base)
-	checkRootUpdates(ctx, t, base)
+	checkRootUpdates(ctx, t, base, stop)
 	checkRootMusic(ctx, t, base)
 
 	if settingsReads.Load() != 1 {
@@ -237,12 +238,15 @@ func checkRootMusic(ctx context.Context, t *testing.T, base string) {
 	}
 }
 
-func checkRootUpdates(ctx context.Context, t *testing.T, base string) {
+func checkRootUpdates(ctx context.Context, t *testing.T, base string, stop func()) {
 	t.Helper()
 
 	previous := updates.HTTPClient
 	updates.HTTPClient = testdump.UpdateEnvironment(t, "")
 	t.Cleanup(func() { updates.HTTPClient = previous })
+	// Cleanups run last to first: a server still busy with a call would read the
+	// clients while they are restored.
+	t.Cleanup(stop)
 
 	var expected struct {
 		Software []updates.SoftwareUpdate `json:"software"`

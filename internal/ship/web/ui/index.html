@@ -96,10 +96,11 @@
       </header>
       <div class="toolbar">
         <input id="settings-filter" type="search" placeholder="Find a setting" aria-label="Find a setting">
-        <label class="check"><input type="checkbox" id="settings-unknown"> Show undocumented fields</label>
+        <label class="check"><input type="checkbox" id="settings-unknown"> Show fields without a name or a value</label>
         <span class="legend"><span class="tag connect">Garmin Connect</span> settings are also managed in Connect</span>
       </div>
       <div class="chips jump" id="settings-jump" hidden></div>
+      <details class="screens" id="settings-screens"><summary>Data screens of each activity</summary><div id="settings-screens-list" aria-live="polite"></div></details>
       <div id="settings-groups"><p class="muted">Connect the watch to load settings.</p></div>
     </section>
 

@@ -76,12 +76,33 @@ byte-identical output for the included fixtures.
 `Builder` uses local slot 0 and emits a definition whenever the message number
 or field layout changes. Absent values use FIT invalid values. Field edits keep
 the existing width; scalar writes affect the first array element, while
-`SetElement` addresses an individual element. Notes on undocumented settings
-live in [device_settings.json](../internal/containers/settings/knowledge/device_settings.json).
+`SetElement` addresses an individual element. Names and values of undocumented
+settings live in [device_settings.json](../internal/containers/settings/knowledge/device_settings.json).
 Explicit integer edits reject values outside the base type's signed/unsigned
 range while allowing its FIT invalid pattern. Failed edits leave `Raw` unchanged,
 including a failure late in an array; a shorter array edit retains the tail.
 These mutation checks do not reinterpret untouched unknown field bytes.
+
+## Activity profiles
+
+`GARMIN/Sports` holds one FIT file of type 3 per activity. Its undocumented
+message 14 is a data screen; the watch keeps empty slots for screens that do not
+exist.
+
+| Field | Meaning |
+| --- | --- |
+| 1 | 1 when the screen is on. |
+| 3 | Number of fields shown. Entries of field 7 past it are left over from another layout. |
+| 7 | Data fields as `uint16` numbers. |
+| 8 | Layout. |
+| 9 | Position; missing on some watches, which keep the order of the file. |
+| 10 | Kind: up to 20 a page whose fields the user picks, above that a built-in page such as 25, the map. Missing in an empty slot. |
+| 12 | 1 when the screen is hidden. |
+| 254 | Slot number. |
+
+The names of fields and kinds are in
+[device_settings.json](../internal/containers/settings/knowledge/device_settings.json)
+under `14.7` and `14.10`. garminctl reads these files and does not write them.
 
 ## Settings-change files
 

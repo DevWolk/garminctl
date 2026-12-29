@@ -57,6 +57,7 @@ var httpRoutes = []string{
 	"GET /api/server",
 	"GET /api/settings",
 	"GET /api/settings/diff",
+	"GET /api/settings/screens",
 	"GET /api/settings/snapshots",
 	"GET /api/settings/verify",
 	"GET /api/software",

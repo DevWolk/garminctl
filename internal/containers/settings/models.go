@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -12,6 +14,9 @@ const (
 	PathSettings = watchsession.PathSettings
 	PathNewFiles = watchsession.PathNewFiles
 )
+
+// fieldMessageIndex numbers the entries of a repeated message in every FIT file.
+const fieldMessageIndex = 254
 
 // View is the decoded Settings.fit plus notes.
 type View struct {
@@ -78,13 +83,40 @@ type Row struct {
 	Known     bool     `json:"known"`
 	Value     any      `json:"value"`
 	Raw       any      `json:"raw"`
+	Meaning   string   `json:"meaning,omitempty"` // of Raw, for an undocumented field whose values have names
 	Note      string   `json:"note,omitempty"`
 	Confident string   `json:"confidence,omitempty"`
 	Options   []string `json:"options,omitempty"` // enum names when the field type is an enum
 	// ManagedByConnect marks fields that Garmin Connect may overwrite during sync.
-	ManagedByConnect bool    `json:"managedByConnect,omitempty"`
-	Scale            float64 `json:"scale,omitempty"`
-	Offset           float64 `json:"offset,omitempty"`
+	ManagedByConnect bool `json:"managedByConnect,omitempty"`
+	// Hidden marks an undocumented field without a name or a value. The watch
+	// stores hundreds of them; the default views leave them out.
+	Hidden bool    `json:"hidden,omitempty"`
+	Scale  float64 `json:"scale,omitempty"`
+	Offset float64 `json:"offset,omitempty"`
+}
+
+// annotate adds what the notes know about the field of a row.
+func (k *Knowledge) annotate(r *Row) {
+	n := k.Fields[strconv.Itoa(int(r.MesgNum))+"."+strconv.Itoa(int(r.FieldNum))]
+	r.Field = cmp.Or(r.Field, n.Name, "field"+strconv.Itoa(int(r.FieldNum)))
+	r.Meaning, r.Note, r.Confident = n.meaning(r.Raw), n.Note, n.Confidence
+	r.Hidden = !r.Known && (n.Confidence == "" || n.Confidence == "unknown" || unset(r.Raw))
+	r.ManagedByConnect = k.ManagedByConnect(r.MesgNum, r.FieldNum)
+}
+
+// unusedEntry reports whether a message is an empty place in an undocumented
+// list, such as an alarm nobody set: past the first entry, with nothing but its
+// number and zeros.
+func unusedEntry(m fit.NamedMessage) bool {
+	return !m.Known && m.Index > 0 && !slices.ContainsFunc(m.Fields, func(f fit.NamedField) bool {
+		return f.Num != fieldMessageIndex && slices.ContainsFunc(elements(f.Raw), func(e any) bool { return e != nil && e != uint64(0) })
+	})
+}
+
+// unset reports whether the watch stores no value.
+func unset(raw any) bool {
+	return !slices.ContainsFunc(elements(raw), func(e any) bool { return e != nil })
 }
 
 // Rows returns the flattened settings with notes merged in.
@@ -108,21 +140,10 @@ func (v *View) rows(p *fit.Profile) []Row {
 		for _, f := range m.Fields {
 			r := Row{Mesg: mesgName, MesgNum: m.Num, Index: m.Index, Field: f.Name, FieldNum: f.Num, Type: f.Type, Units: f.Units, Known: f.Known, Value: f.Value, Raw: f.Raw}
 
-			key := strconv.Itoa(int(m.Num)) + "." + strconv.Itoa(int(f.Num))
-			if n, ok := v.Knowledge.Fields[key]; ok {
-				if r.Field == "" {
-					r.Field = n.Name
-				}
+			v.Knowledge.annotate(&r)
 
-				r.Note = n.Note
-				r.Confident = n.Confidence
-			}
+			r.Hidden = r.Hidden || unusedEntry(m)
 
-			if r.Field == "" {
-				r.Field = "field" + strconv.Itoa(int(f.Num))
-			}
-
-			r.ManagedByConnect = v.Knowledge.ManagedByConnect(m.Num, f.Num)
 			if mp, ok := p.Messages[m.Num]; ok {
 				if fp, ok := mp.Fields[f.Num]; ok {
 					r.Options = enumOptions(p, fp.Type)

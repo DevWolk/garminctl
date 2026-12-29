@@ -306,19 +306,21 @@ func TestFindRowsMatchesNamesValuesNotesAndOptions(t *testing.T) {
 		{Mesg: "userProfile", Field: "weight", Units: "kg", Value: 80.5},
 		{Mesg: "mesg300", Field: "field4", Note: "Sleep mode start"},
 		{Mesg: "deviceSettings", Field: "timeMode", Options: []string{"hour12", "hour24"}},
+		{Mesg: "alarm", Field: "repeat", Value: 31, Meaning: "Monday to Friday"},
 	}
 
 	for _, test := range []struct {
 		query string
 		want  int
 	}{
-		{query: "", want: 4},
+		{query: "", want: 5},
 		{query: "BACKLIGHT", want: 1},
 		{query: "Manual", want: 1},
 		{query: "80.5", want: 1},
 		{query: "kg", want: 1},
 		{query: "sleep", want: 1},
 		{query: "hour24", want: 1},
+		{query: "friday", want: 1},
 		{query: "devicesettings", want: 2},
 		{query: "nothing", want: 0},
 	} {

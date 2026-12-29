@@ -351,6 +351,9 @@ function resetWatchData() {
   watchEpoch++;
   state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
+  screensLoaded = false;
+  $('#settings-screens').open = false;
+  $('#settings-screens-list').replaceChildren();
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
   $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
   $('#inst-status').textContent = '';
@@ -380,8 +383,10 @@ const groupTitles = {
   deviceSettings: 'Watch', userProfile: 'User profile', zonesTarget: 'Zone targets', hrZone: 'Heart rate zones',
   bikeProfile: 'Bike', hrmProfile: 'Heart rate strap', connectivity: 'Connectivity', ohrSettings: 'Wrist heart rate',
   alarm: 'Alarms', sleepSchedule: 'Sleep schedule', sensorPairing: 'Paired sensors',
+  deviceSettings2: 'Watch, more settings', morningReport: 'Morning report', music: 'Music', audioPrompts: 'Audio prompts',
+  autoActivityStartRules: 'Automatic activity start', jetLagAdviser: 'Jet lag adviser', timeZones: 'Time zones',
 };
-const groupOrder = ['deviceSettings', 'userProfile', 'ohrSettings', 'connectivity', 'alarm', 'sleepSchedule', 'hrZone', 'zonesTarget', 'bikeProfile', 'hrmProfile', 'sensorPairing'];
+const groupOrder = ['deviceSettings', 'deviceSettings2', 'userProfile', 'ohrSettings', 'connectivity', 'alarm', 'sleepSchedule', 'morningReport', 'audioPrompts', 'music', 'timeZones', 'autoActivityStartRules', 'hrZone', 'zonesTarget', 'bikeProfile', 'hrmProfile', 'sensorPairing'];
 async function loadSettings() {
   $('#settings-groups').innerHTML = '<p class="muted">Loading watch settings…</p>';
   try {
@@ -390,6 +395,23 @@ async function loadSettings() {
     renderSettings();
   } catch (e) { $('#settings-groups').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
+// Reading every activity profile takes a while, so it waits until the section is opened.
+let screensLoaded = false;
+async function loadScreens() {
+  const list = $('#settings-screens-list'), epoch = watchEpoch;
+  list.innerHTML = '<p class="muted">Reading the activity profiles…</p>';
+  let html, loaded = false;
+  try { html = screensHTML((await api('GET', '/api/settings/screens')).profiles); loaded = true; } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
+  if (epoch === watchEpoch) { list.innerHTML = html; screensLoaded = loaded; }
+}
+function screensHTML(profiles) {
+  if (!profiles.length) return '<p class="muted">The watch has no activity profiles.</p>';
+  return profiles.map((p) => `<h3>${esc(p.name || p.file)}</h3>` + (p.error ? `<p class="muted">${esc(p.error)}</p>` : `<ol>${p.screens.map((s) => {
+    const text = [s.kind === 'data' ? '' : s.kind[0].toUpperCase() + s.kind.slice(1), s.fields.join(', ')].filter(Boolean).join(': ');
+    return `<li${s.on ? '' : ' class="off"'}>${esc(text)}${s.on ? '' : '<span class="tag">off</span>'}</li>`;
+  }).join('')}</ol>`)).join('');
+}
+$('#settings-screens').addEventListener('toggle', (e) => { if (e.target.open && !screensLoaded) loadScreens(); });
 function rowKey(r) { return `${r.mesgNum}[${r.index}].${r.fieldNum}`; }
 function isEditable(r) {
   return r.known && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
@@ -400,13 +422,13 @@ function renderSettings() {
   const showUnknown = $('#settings-unknown').checked;
   root.replaceChildren();
   const counts = {};
-  for (const r of state.rows) counts[r.mesg] = Math.max(counts[r.mesg] || 0, r.index + 1);
+  for (const r of state.rows) if (showUnknown || !r.hidden) counts[r.mesg] = Math.max(counts[r.mesg] || 0, r.index + 1);
   const groups = new Map();
   for (const r of state.rows) {
     if (r.mesgNum === 0 || r.mesgNum === 49) continue;
-    if (!showUnknown && !r.known) continue;
+    if (!showUnknown && r.hidden) continue;
     const label = humanize(r.field);
-    const hay = `${r.mesg} ${label} ${r.field} ${fmt(r.value)} ${r.note || ''}`.toLowerCase();
+    const hay = `${r.mesg} ${label} ${r.field} ${fmt(r.value)} ${r.meaning || ''} ${r.note || ''}`.toLowerCase();
     if (q && !hay.includes(q)) continue;
     if (!groups.has(r.mesg)) groups.set(r.mesg, []);
     groups.get(r.mesg).push(r);
@@ -435,7 +457,7 @@ function settingRow(r, repeated) {
   const tags = [];
   if (r.managedByConnect) tags.push('<span class="tag connect" title="Also update this setting in Garmin Connect">Garmin Connect</span>');
   if (!r.known) tags.push('<span class="tag">undocumented</span>');
-  else if (r.confidence) tags.push(`<span class="tag guess">${esc(r.confidence)}</span>`);
+  if (r.confidence && (r.known || r.confidence === 'guess')) tags.push(`<span class="tag guess">${esc(r.confidence)}</span>`);
   const meta = [r.units, r.note].filter(Boolean).join(' · ');
   let control;
   const isBool = isEditable(r) && r.type === 'bool';
@@ -451,9 +473,9 @@ function settingRow(r, repeated) {
   } else if (isEditable(r)) {
     control = `<input type="number" step="any" data-key="${esc(key)}" value="${esc(fmt(r.value))}">`;
   } else {
-    control = `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
+    control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
   }
-  const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
+  const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}${r.known ? '' : ` · ${r.mesgNum}.${r.fieldNum}`}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
   const ctl = row.querySelector('[data-key]');
   if (ctl) {
     // Switches submit 1 or 0, which the settings encoder accepts for bool fields.

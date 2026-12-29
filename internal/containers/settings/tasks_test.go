@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -42,6 +43,17 @@ func TestResolveParsesTextForUndocumentedField(t *testing.T) {
 
 	if _, err := Resolve(fit.MustProfile(), Change{Mesg: "2", Field: "104", Value: "eight"}, rangeView()); err == nil {
 		t.Fatal("non-numeric text accepted for an undocumented field")
+	}
+}
+
+// The inferred names are for reading; a change needs the number.
+func TestResolveRefusesInferredNames(t *testing.T) {
+	t.Parallel()
+
+	for _, change := range []Change{{Mesg: deviceSettings, Field: "controlsMenu", Value: "8"}, {Mesg: "alarm", Field: "2", Value: "1"}} {
+		if _, err := Resolve(fit.MustProfile(), change, rangeView()); err == nil || !strings.Contains(err.Error(), "by its number") {
+			t.Fatalf("%s.%s: error = %v", change.Mesg, change.Field, err)
+		}
 	}
 }
 

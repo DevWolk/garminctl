@@ -21,9 +21,13 @@ type Tools struct {
 }
 
 type settingsIn struct {
-	IncludeUnknown bool   `json:"includeUnknown,omitempty" jsonschema:"also return undocumented fields (numbers only)"`
+	IncludeUnknown bool   `json:"includeUnknown,omitempty" jsonschema:"also return undocumented fields without a name or a value"`
 	Message        string `json:"message,omitempty" jsonschema:"restrict to one message, e.g. deviceSettings or userProfile"`
-	Find           string `json:"find,omitempty" jsonschema:"return only rows whose message, field, value, units, note or option names contain this text, ignoring case; undocumented fields are searched too"`
+	Find           string `json:"find,omitempty" jsonschema:"return only rows whose message, field, value, its meaning, units, note or option names contain this text, ignoring case; all fields are searched"`
+}
+
+type screensIn struct {
+	Find string `json:"find,omitempty" jsonschema:"return only activities whose name, sport or file contains this text, ignoring case"`
 }
 
 type diffIn struct {
@@ -49,6 +53,10 @@ type settingsResult struct {
 	Rows []settings.Row `json:"rows"`
 }
 
+type screensResult struct {
+	Profiles []settings.ActivityProfile `json:"profiles"`
+}
+
 type fieldsResult struct {
 	Fields []settings.SchemaField `json:"fields"`
 }
@@ -57,7 +65,7 @@ type fieldsResult struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings",
-		Description: "Read watch settings with values, types, options and notes. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
+		Description: "Read watch settings with values, types, options and notes; meaning names the value of an undocumented field. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in settingsIn) (settingsResult, error) {
 		rows, err := t.Actions.Read.Run(ctx, lease.Session(), in.Find)
@@ -67,7 +75,17 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		return settingsResult{Rows: filterRows(rows, in)}, nil
 	}))
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "watch_data_screens",
+		Description: "List the activity profiles of the watch with the data screens of each: the fields every page shows, in the watch's order, and whether the page is on. Read only; screens are changed on the watch or in Garmin Connect.",
+		Annotations: mcpx.ReadOnly("Data screens", false),
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in screensIn) (screensResult, error) {
+		profiles, err := t.Actions.Screens.Run(ctx, lease.Session(), in.Find)
+		return screensResult{Profiles: profiles}, err
+	}))
 	srv.Narrow("watch_settings", "Pass message (e.g. deviceSettings) or find to read fewer rows.")
+	srv.Narrow("watch_data_screens", "Pass find with the name of an activity.")
 	srv.Narrow("watch_settings_diff", "Compare two snapshots taken closer together.")
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -132,7 +150,7 @@ func filterRows(rows []settings.Row, in settingsIn) []settings.Row {
 	out := make([]settings.Row, 0, len(rows))
 
 	for _, r := range rows {
-		if in.Find == "" && !in.IncludeUnknown && !r.Known && r.Note == "" {
+		if in.Find == "" && !in.IncludeUnknown && r.Hidden {
 			continue
 		}
 

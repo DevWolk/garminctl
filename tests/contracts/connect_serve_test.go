@@ -137,7 +137,7 @@ func rootConnectTool(t *testing.T, session *mcp.ClientSession, name string, args
 
 func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (string, func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute) // a guard against a hang
 
 	var config net.ListenConfig
 

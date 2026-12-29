@@ -122,7 +122,7 @@ func (s *resolverTask) resolveMesg(rc *ResolvedChange) (*fit.MesgProfile, error)
 
 	m, ok := s.profile.MessageByName(rc.Mesg)
 	if !ok {
-		return nil, fmt.Errorf("unknown message %q", rc.Mesg)
+		return nil, fmt.Errorf("unknown message %q; an undocumented one is set by its number", rc.Mesg)
 	}
 
 	rc.MesgNum = m.Num
@@ -153,7 +153,7 @@ func resolveField(rc *ResolvedChange, mp *fit.MesgProfile) (*fit.FieldProfile, e
 
 	f, ok := mp.FieldByName(rc.Field)
 	if !ok {
-		return nil, fmt.Errorf("message %s has no field %q", rc.Mesg, rc.Field)
+		return nil, fmt.Errorf("message %s has no documented field %q; an undocumented one is set by its number", rc.Mesg, rc.Field)
 	}
 
 	rc.FieldNum = f.Num

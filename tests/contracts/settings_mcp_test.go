@@ -21,22 +21,28 @@ const (
 	settingsFITPath    = "GARMIN/Settings/Settings.fit"
 	settingsSnapTool   = "watch_settings_snapshot"
 	settingsDiffTool   = "watch_settings_diff"
+	settingsScreenTool = "watch_data_screens"
 	settingsVerifyTool = "watch_settings_verify"
 	settingsChangesKey = "changes"
 )
 
 func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	client := newMCPContractClient(t)
+	root := testdump.Root(t)
+	testdump.ActivityProfile(t, root)
+	isolateContractAccount(t)
+	client := newMCPContractClientForRoot(t, root)
+
 	for _, test := range []struct {
 		name, tool string
 		args       map[string]any
 		hash       string
 	}{
-		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "425238cfb7e8b2056c215b162a51e1ff8cf25d537499843336239324db9302f5"},
-		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "505afa76d478907df9a8930fa3f79f340c82f732c66ef5be53bd1d4fec875358"},
-		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "59d1db396f112819469bacf2e8829d1e915d911f7e2f5e4e8fd7b0d52010b3c1"},
-		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "59d1db396f112819469bacf2e8829d1e915d911f7e2f5e4e8fd7b0d52010b3c1"},
+		{name: "default", tool: settingsReadTool, args: map[string]any{}, hash: "95ed7ea455367510003b90d4faba3ba44ed98628163b00751cc92e142c9ad850"},
+		{name: "all too large", tool: settingsReadTool, args: map[string]any{"includeUnknown": true}, hash: "9fc9d41f0386a3e94a7eaced22683c6c909869f523d764299c0ea0e6680cbabf"},
+		{name: "named message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "1d49bcf97b90ae520a7c800d4fd25722e080e482b9542a15398acffea5e4aba6"},
+		{name: "numeric message", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "2"}, hash: "1d49bcf97b90ae520a7c800d4fd25722e080e482b9542a15398acffea5e4aba6"},
 		{name: "message case", tool: settingsReadTool, args: map[string]any{settingsMessageKey: "DEVICESETTINGS"}, hash: "498f1e8b975f4ae9496188a40a34a7088467f1458d55572cea4faf2a9717d516"},
+		{name: "data screens", tool: settingsScreenTool, args: map[string]any{}, hash: "5a5aa698cc7469c5f5c2524c26f1c3fea93349a15703d8cd91b28a37e61d85d3"},
 		{name: "settings schema", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: settingsMessage}, hash: "fcf4dbf35ce94bca4aae499a365b1448705bf7708fd1781872c280bece33d032"},
 		{name: "schema error", tool: settingsSchemaTool, args: map[string]any{settingsMessageKey: contractMissing}, hash: "deb119063faeefac3af4d5f9a51c291777de3a271f056c37c4f577b2e1518eb4"},
 		{name: "empty apply", tool: settingsApplyTool, args: map[string]any{settingsChangesKey: []any{}}, hash: "24a17f542817b9155900f527cac1f51d544818b179d03c77f195469f6a448fc8"},
@@ -52,10 +58,11 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 
 	schemas := map[string]string{
-		settingsReadTool:   "535fd2db1a499e404cdd1760867e86b7028f1ff25cc71e655586bd32e1890fa6",
+		settingsReadTool:   "e4d9153032bc94a62073da49d5ec6c0a0dfc1fcdb6c4892adfe46456856669fe",
 		settingsSchemaTool: "899386e1fb7892873a91c03e84268a5fd489f0bd2a97474a44df676a32e4c3c3",
 		settingsApplyTool:  "fc3b38aae2138dea9d521949357630b60b20466a5d9206715c85307e85d7e499",
 		settingsSnapTool:   "c21756b4d0e35083d8ed345f46e4e7979784b73ffb43e077725467585edd26ed",
+		settingsScreenTool: "1f09b1187f55b4abea83cf67739089d40cdb756068cc20b10041faad92ff4e16",
 		settingsDiffTool:   "c7b19c8251eca88c71b4e92a85f43ace5570722e3c4be46a606d3b87c1346554",
 		settingsVerifyTool: "d889e156303a25130f129f843ed2da3cca8869f456f1567c6c477188c60aa781",
 	}

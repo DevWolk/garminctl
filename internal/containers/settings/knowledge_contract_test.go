@@ -14,6 +14,7 @@ func TestKnowledgeViewsAreIndependent(t *testing.T) {
 
 	want := knowledgeJSON(t, DefaultKnowledge())
 	accessor := DefaultKnowledge()
+	accessor.Fields["2.3"].Values["0"] = "accessor change"
 	clear(accessor.Fields)
 	clear(accessor.Messages)
 	accessor.ConnectManaged[0] = "accessor change"
@@ -44,5 +45,5 @@ func TestKnowledgeViewsAreIndependent(t *testing.T) {
 func TestEmbeddedKnowledgeBytesUnchanged(t *testing.T) {
 	t.Parallel()
 
-	testdump.CheckDigest(t, deviceSettingsKnowledge, "1c0865aad520585499a85b794322decaa0c687908511a418e05d78cf54cc1e70")
+	testdump.CheckDigest(t, deviceSettingsKnowledge, "685b58905b1d66f147b132d21be36df6f62fb00d53a46477c13df971298538a5")
 }
