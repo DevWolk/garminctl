@@ -15,35 +15,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
-	"github.com/DevWolk/garminctl/internal/containers/apps"
-	appshttp "github.com/DevWolk/garminctl/internal/containers/apps/ui/http"
-	appsmcp "github.com/DevWolk/garminctl/internal/containers/apps/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	connecthttp "github.com/DevWolk/garminctl/internal/containers/connect/ui/http"
-	connectmcp "github.com/DevWolk/garminctl/internal/containers/connect/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/health"
-	healthhttp "github.com/DevWolk/garminctl/internal/containers/health/ui/http"
-	healthmcp "github.com/DevWolk/garminctl/internal/containers/health/ui/mcp"
-	musichttp "github.com/DevWolk/garminctl/internal/containers/music/ui/http"
-	musicmcp "github.com/DevWolk/garminctl/internal/containers/music/ui/mcp"
-	settingshttp "github.com/DevWolk/garminctl/internal/containers/settings/ui/http"
-	settingsmcp "github.com/DevWolk/garminctl/internal/containers/settings/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/store"
-	storehttp "github.com/DevWolk/garminctl/internal/containers/store/ui/http"
-	storemcp "github.com/DevWolk/garminctl/internal/containers/store/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/updates"
-	updateshttp "github.com/DevWolk/garminctl/internal/containers/updates/ui/http"
-	updatesmcp "github.com/DevWolk/garminctl/internal/containers/updates/ui/mcp"
+	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
-	watchhttp "github.com/DevWolk/garminctl/internal/containers/watch/ui/http"
-	watchmcp "github.com/DevWolk/garminctl/internal/containers/watch/ui/mcp"
-	"github.com/DevWolk/garminctl/internal/containers/workouts"
-	workoutshttp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/http"
-	workoutsmcp "github.com/DevWolk/garminctl/internal/containers/workouts/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
@@ -134,73 +112,41 @@ func newTestServer(t *testing.T) (*httptest.Server, string) {
 	return ts, root
 }
 
-// newServer retains the test fixture's constructor while production wiring
-// supplies process owners through ServeRuntime.
-func newServer(ctx context.Context, open watchsession.Opener, autoSync bool, clients ...*gc.Client) *Server {
-	runtime := process.New(ctx, open)
+// newServer builds a backend from the production container. account is a
+// fixture's client, or nil for a signed-out one of the test's own.
+func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Server {
+	t.Helper()
 
-	account := gc.New(gc.DefaultStorePath())
-	if len(clients) > 0 {
-		account = clients[0]
+	if account == nil {
+		account = gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
 	}
 
-	appCount := func(ctx context.Context, sess *watchsession.Session) (int, error) {
-		entries, err := (apps.ReadRegistryAction{}).Run(ctx, sess)
-		return len(entries), err
+	runtime := process.New(t.Context(), open)
+
+	services, err := container.NewServer(runtime, container.Host{
+		Account: func() *gc.Client { return account },
+		// The settings adapters record what they apply; keep that out of the user's cache.
+		Snapshots:    &settings.SnapshotStore{Dir: t.TempDir()},
+		ForgetCopies: func(context.Context) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	storeRegistry := func(sess *watchsession.Session) store.InstalledApps {
-		if sess == nil {
-			return nil
-		}
+	routes, routesErr := di.All[httpx.RouteRegistrar](services)
+	tools, toolsErr := di.All[mcpx.ToolRegistrar](services)
+	actions, actionsErr := di.Get[watch.Actions](services)
 
-		return func(ctx context.Context) ([]apps.App, error) { return (apps.ReadRegistryAction{}).Run(ctx, sess) }
+	if err := errors.Join(routesErr, toolsErr, actionsErr); err != nil {
+		t.Fatal(err)
 	}
 
-	updateConfig := func() updates.Config { return updates.Config{URL: updates.DefaultURL, Client: updates.HTTPClient} }
-	updateRegistry := func(sess *watchsession.Session) updates.InstalledApps {
-		return updates.InstalledApps(storeRegistry(sess))
-	}
-	invalidateFor := func(sess *watchsession.Session) func(uint64) { return runtime.AppSchemaCacheFor(sess).Reset }
-
-	config := connect.Config{Invalidated: func(sess *watchsession.Session, gen uint64) { runtime.AppSchemaCacheFor(sess).Reset(gen) }, Claims: runtime.MessageClaims()}
-	cloudFor := func(sess *watchsession.Session) *connect.Cloud { return connect.NewCloud(sess, account, config) }
-	// The provider adapters internal/app wires; this package cannot import it.
-	access := func(sess *watchsession.Session) health.AccountAccess {
-		cloud := cloudFor(sess)
-		return health.AccountAccess{Client: cloud.Client(), DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory()}
-	}
-	appActions := apps.New(runtime.AppSchemaCacheFor)
-	workoutActions := workouts.New(account, func(sess *watchsession.Session) workouts.Delivery { return workoutQueue{cloud: cloudFor(sess)} })
-	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
-		return connect.NewJobCloud(runtime.Manager(), epoch, account, config)
-	}
-
-	return serverWithRuntime(runtime, autoSync, Features{
-		HTTP: []httpx.RouteRegistrar{
-			&connecthttp.Handler{Manager: runtime.Manager(), Client: account, Coordinator: runtime.Sync, CloudFor: cloudFor, JobFor: jobFor},
-			&healthhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: access},
-			&workoutshttp.Handler{Manager: runtime.Manager(), Actions: workoutActions},
-			&musichttp.Handler{Manager: runtime.Manager()},
-			&settingshttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()}, &watchhttp.Handler{Manager: runtime.Manager(), Profile: fit.MustProfile()},
-			&appshttp.Handler{Manager: runtime.Manager(), Actions: appActions},
-			&storehttp.Handler{Manager: runtime.Manager(), Registry: storeRegistry},
-			&updateshttp.Handler{Manager: runtime.Manager(), Config: updateConfig, Registry: updateRegistry, InvalidateFor: invalidateFor},
-		},
-		MCP: []mcpx.ToolRegistrar{
-			&connectmcp.Tools{Manager: runtime.Manager(), Coordinator: runtime.Sync, CloudFor: cloudFor, JobFor: jobFor, BindContext: runtime.RequestContext},
-			&healthmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), Activities: runtime.Activities, AccessFor: access, BindContext: runtime.RequestContext},
-			&workoutsmcp.Tools{Manager: runtime.Manager(), Actions: workoutActions, BindContext: runtime.RequestContext},
-			&musicmcp.Tools{Manager: runtime.Manager(), BindContext: runtime.RequestContext},
-			&settingsmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), BindContext: runtime.RequestContext},
-			&watchmcp.Tools{Manager: runtime.Manager(), Profile: fit.MustProfile(), AppCount: appCount, BindContext: runtime.RequestContext},
-			&appsmcp.Tools{Manager: runtime.Manager(), Actions: appActions, BindContext: runtime.RequestContext},
-			&storemcp.Tools{Manager: runtime.Manager(), Registry: storeRegistry, BindContext: runtime.RequestContext},
-			&updatesmcp.Tools{Manager: runtime.Manager(), Config: updateConfig, Registry: updateRegistry, InvalidateFor: invalidateFor, BindContext: runtime.RequestContext},
-		},
+	return serverWithRuntime(runtime, false, Features{
+		HTTP:    routes,
+		MCP:     tools,
 		Refresh: func(sess *watchsession.Session) { runtime.AppSchemaCacheFor(sess).Reset(sess.Refresh()) },
 		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
-			return watch.NewSummaryAction(fit.MustProfile(), appCount).Run(ctx, sess)
+			return actions.Summary.Run(ctx, sess)
 		},
 	})
 }
@@ -222,11 +168,7 @@ func newTestBackend(t *testing.T, cloud *gc.Client) (*Server, *httptest.Server, 
 
 	root := testdump.Root(t)
 
-	if cloud == nil {
-		cloud = gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
-	}
-
-	s := newServer(t.Context(), func(_ context.Context) (device.Device, error) { return device.NewDirFS(root) }, false, cloud)
+	s := newServer(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, cloud)
 
 	ts := httptest.NewUnstartedServer(nil)
 
@@ -642,15 +584,4 @@ func getUIAsset(t *testing.T, ts *httptest.Server, path, contentType string) []b
 	}
 
 	return body
-}
-
-// workoutQueue narrows Connect delivery to the workouts consumer contract.
-type workoutQueue struct{ cloud *connect.Cloud }
-
-func (q workoutQueue) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
-	return q.cloud.DeviceXML(ctx)
-}
-
-func (q workoutQueue) PullQueued(ctx context.Context) ([]connect.PulledFile, error) {
-	return q.cloud.PullQueued(ctx, "workouts")
 }

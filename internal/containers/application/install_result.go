@@ -56,18 +56,18 @@ func (o InstallationOutcome) Resolved(desktop, cli string) bool {
 func (o InstallationOutcome) Summary() string {
 	when := o.Finished.Local().Format("2006-01-02 15:04")
 
+	// The helper joins several causes with line breaks.
+	reason := strings.Join(strings.FieldsFunc(o.Error, func(r rune) bool { return r == '\n' || r == '\r' }), "; ")
+	if reason == "" {
+		reason = "no reason was recorded"
+	}
+
 	switch o.Status {
 	case InstallationInstalled:
 		return fmt.Sprintf("The last update installed %s on %s.", o.Tag, when)
 	case InstallationUnknown:
-		return fmt.Sprintf("The last update to %s was still installing when its monitoring ended on %s; check the installed version before trying again. Logs: %s", o.Tag, when, o.Directory)
+		return fmt.Sprintf("The last update to %s was not confirmed when its monitoring ended on %s: %s. Check the installed version before trying again. Logs: %s", o.Tag, when, reason, o.Directory)
 	default:
-		// The helper joins several causes with line breaks.
-		reason := strings.Join(strings.FieldsFunc(o.Error, func(r rune) bool { return r == '\n' || r == '\r' }), "; ")
-		if reason == "" {
-			reason = "no reason was recorded"
-		}
-
 		// A step after the installer can fail, so the programs may already be replaced.
 		return fmt.Sprintf("The last update to %s on %s did not complete: %s. The programs may already be replaced; check the installed versions before trying again. Logs: %s", o.Tag, when, reason, o.Directory)
 	}

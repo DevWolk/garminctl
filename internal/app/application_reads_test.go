@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/containers/application"
 )
 
 func TestApplicationReadsSavedHistoryDoesNotRefreshAndUsesDesktopVersion(t *testing.T) {
@@ -19,7 +20,7 @@ func TestApplicationReadsSavedHistoryDoesNotRefreshAndUsesDesktopVersion(t *test
 
 	offline := &http.Client{Transport: releaseRoundTrip(func(*http.Request) (*http.Response, error) { calls.Add(1); return nil, errors.New("offline fixture") })}
 
-	reader, err := app.NewApplicationReads(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.1.0"}, ReleaseClient: offline, HistoryDirectory: directory})
+	actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.1.0"}, ReleaseClient: offline, HistoryDirectory: directory})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,28 +29,28 @@ func TestApplicationReadsSavedHistoryDoesNotRefreshAndUsesDesktopVersion(t *test
 		t.Fatal("constructor did IO")
 	}
 
-	if got, err := reader.History(t.Context(), false, false); err != nil || got != nil {
+	if got, err := actions.ReadReleaseHistory.Run(t.Context(), false); err != nil || got != nil {
 		t.Fatalf("first use=%+v %v", got, err)
 	}
 
 	fresh := saveApplicationHistory(t, directory)
-	assertSavedChannels(t, reader, fresh.CheckedAt)
+	assertSavedChannels(t, actions, fresh.CheckedAt)
 
 	if calls.Load() != 0 {
 		t.Fatal("saved read contacted feed")
 	}
 
-	got, err := reader.History(t.Context(), false, true)
+	got, err := actions.CheckReleaseHistory.Run(t.Context(), false)
 	if err != nil || got == nil || !got.FromCache || got.RefreshError == "" || calls.Load() != 1 {
 		t.Fatalf("explicit fallback=%+v %v calls=%d", got, err, calls.Load())
 	}
 }
 
-func assertSavedChannels(t *testing.T, reader *app.ApplicationReads, checked time.Time) {
+func assertSavedChannels(t *testing.T, actions application.Actions, checked time.Time) {
 	t.Helper()
 
 	for _, pre := range []bool{false, true} {
-		got, err := reader.History(t.Context(), pre, false)
+		got, err := actions.ReadReleaseHistory.Run(t.Context(), pre)
 		if err != nil || got == nil || !got.FromCache || got.RefreshError != "" || !got.CheckedAt.Equal(checked) {
 			t.Fatalf("saved=%+v %v", got, err)
 		}

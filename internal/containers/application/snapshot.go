@@ -3,8 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-
-	"golang.org/x/mod/semver"
 )
 
 // ErrPreparationBusy refuses a second use without cancelling the first operation.
@@ -22,16 +20,16 @@ type DataSnapshots interface {
 	Create(context.Context, PreflightInfo) (*DataSnapshot, error)
 }
 
-// BackupDataAction takes a local snapshot while the existing preparation owns admission.
-type BackupDataAction struct{ store DataSnapshots }
+// BackupDataTask takes a local snapshot while the existing preparation owns admission.
+type BackupDataTask struct{ store DataSnapshots }
 
-// NewBackupDataAction performs no IO.
-func NewBackupDataAction(store DataSnapshots) *BackupDataAction {
-	return &BackupDataAction{store: store}
+// NewBackupDataTask performs no IO.
+func NewBackupDataTask(store DataSnapshots) *BackupDataTask {
+	return &BackupDataTask{store: store}
 }
 
 // Run retains preparation on success and releases it on a copy failure.
-func (a *BackupDataAction) Run(ctx context.Context, prepared *PreparedUpdate) (*DataSnapshot, error) {
+func (a *BackupDataTask) Run(ctx context.Context, prepared *PreparedUpdate) (*DataSnapshot, error) {
 	if prepared == nil {
 		return nil, errors.New("application data backup requires an owned preparation")
 	}
@@ -111,10 +109,4 @@ func (p *PreparedUpdate) withInfo(ctx context.Context, use func(context.Context,
 	}
 
 	return err
-}
-
-// Downgrade reports a preparation whose selected package is older than the
-// installed one, as an explicit rollback selects.
-func (i PreflightInfo) Downgrade() bool {
-	return semver.Compare(semanticVersion(i.Update.Tag), semanticVersion(i.Current.Tag)) < 0
 }

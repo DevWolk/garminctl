@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/desktop"
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -126,7 +127,7 @@ func (f *applicationBackendFixture) status(t *testing.T, path string, want int) 
 	}
 }
 
-func (f *applicationBackendFixture) reader(t *testing.T) *applicationNativeReader {
+func (f *applicationBackendFixture) ports(t *testing.T) application.Ports {
 	t.Helper()
 
 	endpoint, err := url.Parse(f.address)
@@ -134,12 +135,12 @@ func (f *applicationBackendFixture) reader(t *testing.T) *applicationNativeReade
 		t.Fatal(err)
 	}
 
-	reader, err := f.control.nativeReader(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: "v1.2.3", BackendURL: endpoint, BackendOwned: true}}, "")
+	ports, err := f.control.nativePorts(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: "v1.2.3", BackendURL: endpoint, BackendOwned: true}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return reader
+	return ports
 }
 
 func TestApplicationBackendMaintenanceGuardsProductionHTTPAndMCP(t *testing.T) { //nolint:paralleltest // production composition reads isolated process account paths.
@@ -156,7 +157,7 @@ func TestApplicationBackendMaintenanceGuardsProductionHTTPAndMCP(t *testing.T) {
 		}
 	}()
 
-	maintenance := f.reader(t).TryMaintenance
+	maintenance := f.ports(t).Maintenance
 
 	release, err := maintenance(t.Context())
 	if err != nil {
@@ -221,7 +222,7 @@ func TestApplicationBackendMaintenanceRejectsJobBetweenLeases(t *testing.T) { //
 		t.Fatalf("job fixture holds a device lease: %+v", snapshot)
 	}
 
-	maintenance := f.reader(t).TryMaintenance
+	maintenance := f.ports(t).Maintenance
 	if release, err := maintenance(t.Context()); !errors.Is(err, lifecycle.ErrBusy) || release != nil {
 		t.Fatalf("job did not prevent maintenance: %v", err)
 	}
@@ -247,7 +248,7 @@ func TestApplicationBackendMaintenanceAfterExitAndWrongAddress(t *testing.T) { /
 		t.Fatal("maintenance accepted a different backend address")
 	}
 
-	maintenance := f.reader(t).TryMaintenance
+	maintenance := f.ports(t).Maintenance
 
 	release, err := maintenance(t.Context())
 	if err != nil {
@@ -323,7 +324,7 @@ func TestApplicationBackendRejectsSecondServeWithoutReplacingOwner(t *testing.T)
 
 	f.status(t, "/api/settings", http.StatusOK)
 
-	release, err := f.reader(t).TryMaintenance(t.Context())
+	release, err := f.ports(t).Maintenance(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,21 +347,21 @@ func TestApplicationBackendReaderRegistrationCreatesNoOwners(t *testing.T) {
 
 			control := new(ApplicationBackend)
 
-			reader, err := control.nativeReader(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{BackendOwned: test.owned}}, "")
+			ports, err := control.nativePorts(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{BackendOwned: test.owned}}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			if control.started || control.runtime != nil {
-				t.Fatal("reader constructed a backend owner")
+				t.Fatal("ports constructed a backend owner")
 			}
 
 			if resume, err := control.maintenanceFor("", test.owned)(t.Context()); err == nil || resume != nil {
 				t.Fatal("unbound backend accepted maintenance")
 			}
 
-			if resume, err := reader.TryMaintenance(t.Context()); err == nil || resume != nil {
-				t.Fatal("reader bypassed missing backend ownership")
+			if resume, err := ports.Maintenance(t.Context()); err == nil || resume != nil {
+				t.Fatal("ports bypassed missing backend ownership")
 			}
 		})
 	}

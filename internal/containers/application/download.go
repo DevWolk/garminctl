@@ -50,21 +50,21 @@ type PackageDownloader interface {
 
 // DownloadReleaseAction rechecks native and channel policy before package IO.
 type DownloadReleaseAction struct {
+	disabled  string
 	inventory InventoryReader
 	feed      ReleaseFeed
 	packages  PackageDownloader
 }
 
-// NewDownloadReleaseAction borrows current observations, release metadata and package IO.
-func NewDownloadReleaseAction(inventory InventoryReader, feed ReleaseFeed, packages PackageDownloader) *DownloadReleaseAction {
-	return &DownloadReleaseAction{inventory: inventory, feed: feed, packages: packages}
-}
-
 // Run re-observes installation and channel eligibility before retaining a package.
 // It also retains the running version's published package: see saveWayBack.
-func (a *DownloadReleaseAction) Run(ctx context.Context, request DownloadRequest, progress func(DownloadProgress)) (*DownloadResult, error) {
+func (a DownloadReleaseAction) Run(ctx context.Context, request DownloadRequest, progress func(DownloadProgress)) (*DownloadResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+
+	if a.disabled != "" {
+		return nil, errors.New(a.disabled)
 	}
 
 	if !validDownloadTag(request.Tag) {
@@ -108,7 +108,7 @@ func (a *DownloadReleaseAction) Run(ctx context.Context, request DownloadRequest
 }
 
 // observe reads the installation and the release list for one download.
-func (a *DownloadReleaseAction) observe(ctx context.Context) (DownloadTarget, []Release, error) {
+func (a DownloadReleaseAction) observe(ctx context.Context) (DownloadTarget, []Release, error) {
 	info, err := a.inventory.Info(ctx)
 	if err != nil {
 		return DownloadTarget{}, nil, err
@@ -133,7 +133,7 @@ func (a *DownloadReleaseAction) observe(ctx context.Context) (DownloadTarget, []
 
 // save retains one release and checks its receipt. A canceled or expired
 // context is returned as it is, whatever the downloader reported.
-func (a *DownloadReleaseAction) save(ctx context.Context, release Release, target DownloadTarget, progress func(DownloadProgress)) (*DownloadResult, error) {
+func (a DownloadReleaseAction) save(ctx context.Context, release Release, target DownloadTarget, progress func(DownloadProgress)) (*DownloadResult, error) {
 	result, err := a.packages.Download(ctx, release, target, progress)
 	if canceled := ctx.Err(); canceled != nil {
 		return nil, canceled
@@ -156,7 +156,7 @@ func (a *DownloadReleaseAction) save(ctx context.Context, release Release, targe
 // be installed. A running build without a published release has no such
 // package; preflight refuses it later. Its error does not stop the selection
 // from being saved: Run reports it afterwards.
-func (a *DownloadReleaseAction) saveWayBack(ctx context.Context, releases []Release, target DownloadTarget, selected string, progress func(DownloadProgress)) error {
+func (a DownloadReleaseAction) saveWayBack(ctx context.Context, releases []Release, target DownloadTarget, selected string, progress func(DownloadProgress)) error {
 	running, found, err := runningRelease(releases, target.CLIVersion)
 	if err != nil {
 		return wayBackError(target.CLIVersion, err)

@@ -53,9 +53,8 @@ func TestReleaseHistoryFreshThenOfflineRechecksChannel(t *testing.T) {
 
 	items := []application.Release{{Tag: historyStableTag, Notes: "plain <text>"}, {Tag: historyBetaTag}, {Tag: historyDraftTag, Draft: true}}
 	store := &historyStore{}
-	request := application.CheckRequest{CurrentVersion: version100}
 
-	fresh, err := application.NewCheckReleaseHistoryAction(historyFeed{items: items}, store).Run(t.Context(), request)
+	fresh, err := checkReleases(t.Context(), historyFeed{items: items}, store, version100, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +66,8 @@ func TestReleaseHistoryFreshThenOfflineRechecksChannel(t *testing.T) {
 	}
 
 	offline := errors.New("offline")
-	request.IncludePrerelease = true
 
-	cached, err := application.NewCheckReleaseHistoryAction(historyFeed{err: offline}, store).Run(t.Context(), request)
+	cached, err := checkReleases(t.Context(), historyFeed{err: offline}, store, version100, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +98,7 @@ func TestReleaseHistoryFailuresAreExplicit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			result, err := application.NewCheckReleaseHistoryAction(tc.feed, &tc.store).Run(t.Context(), application.CheckRequest{CurrentVersion: version100})
+			result, err := checkReleases(t.Context(), tc.feed, &tc.store, version100, false)
 			if tc.wantErr {
 				if err == nil || result != nil {
 					t.Fatalf("result=%+v error=%v", result, err)
@@ -125,7 +123,7 @@ func TestReleaseHistoryInvalidVersionDoesNotReadOrWriteCache(t *testing.T) {
 
 	store := &historyStore{}
 
-	result, err := application.NewCheckReleaseHistoryAction(historyFeed{err: errors.New("offline")}, store).Run(t.Context(), application.CheckRequest{CurrentVersion: "invalid"})
+	result, err := checkReleases(t.Context(), historyFeed{err: errors.New("offline")}, store, "invalid", false)
 	if result != nil || err == nil || store.loads != 0 || store.saves != 0 {
 		t.Fatalf("result=%+v error=%v store=%+v", result, err, store)
 	}
@@ -138,7 +136,7 @@ func TestReleaseHistoryCallerCancellationDoesNotUseCache(t *testing.T) {
 
 	store := &historyStore{snapshot: &application.ReleaseSnapshot{CheckedAt: time.Now(), Releases: []application.Release{{Tag: historyStableTag}}}}
 
-	result, err := application.NewCheckReleaseHistoryAction(historyFeed{err: errors.New("network stopped"), cancel: cancel}, store).Run(ctx, application.CheckRequest{CurrentVersion: version100})
+	result, err := checkReleases(ctx, historyFeed{err: errors.New("network stopped"), cancel: cancel}, store, version100, false)
 	if result != nil || !errors.Is(err, context.Canceled) || store.loads != 0 || store.saves != 0 {
 		t.Fatalf("result=%+v error=%v store=%+v", result, err, store)
 	}
@@ -156,13 +154,12 @@ func TestReleaseHistoryNilFeedRetainsEmptyOfflineHistory(t *testing.T) {
 	t.Parallel()
 
 	store := &historyStore{}
-	request := application.CheckRequest{CurrentVersion: version100}
 
-	if _, err := application.NewCheckReleaseHistoryAction(historyFeed{}, store).Run(t.Context(), request); err != nil {
+	if _, err := checkReleases(t.Context(), historyFeed{}, store, version100, false); err != nil {
 		t.Fatal(err)
 	}
 
-	result, err := application.NewCheckReleaseHistoryAction(historyFeed{err: errors.New("offline")}, store).Run(t.Context(), request)
+	result, err := checkReleases(t.Context(), historyFeed{err: errors.New("offline")}, store, version100, false)
 	if err != nil || result == nil || !result.FromCache || result.History == nil || len(result.History) != 0 {
 		t.Fatalf("empty offline history=%+v error=%v", result, err)
 	}

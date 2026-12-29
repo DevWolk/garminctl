@@ -10,13 +10,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Tools uses the runtime's existing watch and current feature cache callbacks.
+// Tools uses the runtime's existing watch owner and lifecycle context binding.
 type Tools struct {
-	Manager       *watchsession.Manager
-	Config        func() updates.Config
-	Registry      func(*watchsession.Session) updates.InstalledApps
-	InvalidateFor func(*watchsession.Session) func(uint64)
-	BindContext   func(context.Context) (context.Context, context.CancelFunc)
+	Manager     *watchsession.Manager
+	Actions     updates.Actions
+	BindContext mcpx.Binder
 }
 type (
 	empty     struct{}
@@ -53,8 +51,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Check for watch software and Connect IQ app updates. Installs nothing. Use a software result's partNumber with watch_install_update.",
 		Annotations: mcpx.ReadOnly("Check for updates", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (updatesResult, error) {
-		sw, swErr := updates.NewCheckSoftwareAction(t.Config()).Run(ctx, lease.Session())
-		apps, appErr := updates.NewCheckAppsAction(t.Registry(lease.Session())).Run(ctx)
+		sw, swErr := t.Actions.CheckSoftware.Run(ctx, lease.Session())
+		apps, appErr := t.Actions.CheckApps.Run(ctx, lease.Session())
 
 		out := updatesResult{Software: sw, Apps: apps}
 		if swErr != nil {
@@ -73,7 +71,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Download and verify one software update, then write it to the watch. Unplug to install. Primary firmware restarts the watch; ask the user before installing it.",
 		Annotations: mcpx.Writes("Install update", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in installIn) (*updates.InstallResult, error) {
-		return updates.NewInstallSoftwareAction(t.Config(), t.InvalidateFor(lease.Session())).Run(ctx, lease.Session(), in.PartNumber)
+		return t.Actions.InstallSoftware.Run(ctx, lease.Session(), in.PartNumber)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -81,9 +79,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Delete an offered update's file that is still on the watch (watch_check_updates marks it onWatch). Use it only when the watch was unplugged since the file was copied and did not install it; before an unplug the file is waiting to install. Files in the main Garmin folder, Garmin/SID and Garmin/GPS are never deleted. Without confirm it only names the file.",
 		Annotations: mcpx.Writes("Remove update file", true, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
-		action := updates.RemoveUpdateFileAction{Config: t.Config()}
 		if !in.Confirm {
-			r, err := action.Preview(ctx, lease.Session(), in.PartNumber)
+			r, err := t.Actions.RemoveUpdateFile.Preview(ctx, lease.Session(), in.PartNumber)
 			if err != nil {
 				return removeResult{}, err
 			}
@@ -91,7 +88,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removeResult{WouldRemove: r.Path, Bytes: r.Bytes, Note: "Nothing was deleted. Ask the user whether the watch was unplugged since the file was copied, then call again with confirm=true."}, nil
 		}
 
-		r, err := action.Run(ctx, lease.Session(), in.PartNumber)
+		r, err := t.Actions.RemoveUpdateFile.Run(ctx, lease.Session(), in.PartNumber)
 		if err != nil {
 			return removeResult{}, err
 		}
@@ -104,7 +101,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List the software parts installed on the watch, with part numbers and versions, from GARMIN/Device.fit. Checks nothing online.",
 		Annotations: mcpx.ReadOnly("Installed software", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (softwareResult, error) {
-		parts, err := (updates.InventoryAction{}).Run(ctx, lease.Session())
+		parts, err := t.Actions.Inventory.Run(ctx, lease.Session())
 		if parts == nil {
 			parts = []updates.SoftwarePart{}
 		}

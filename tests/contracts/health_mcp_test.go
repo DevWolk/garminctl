@@ -4,18 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
@@ -179,18 +179,15 @@ func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	testdump.HealthCLIEnvironment(t, mode)
 	root := testdump.HealthRoot(t)
 
-	fs, err := device.NewDirFS(root)
-	if err != nil {
+	open := func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
+
+	// Decode the activities first, so the tools answer from the cache.
+	runtime := app.NewRuntime(t.Context(), open)
+	_, err := runtime.Activities.Activities(t.Context(), true)
+
+	if err := errors.Join(err, runtime.Close(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := (health.ListActivitiesAction{Profile: fit.MustProfile()}).Run(t.Context(), watchsession.New(fs), true); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := fs.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	return newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	return newMCPContractClientWithOpener(t, open)
 }

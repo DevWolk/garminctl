@@ -3,7 +3,6 @@ package health
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -27,6 +26,96 @@ type AccountAccess struct {
 	// and gear requests take; it is never shown.
 	ProfileID func(context.Context) (int64, error)
 }
+
+// AccessFor returns the account access of a leased watch session. Each call
+// starts an identity cache of its own.
+type AccessFor func(*watchsession.Session) AccountAccess
+
+// DecodeFirst makes the analysis wait until every watch file is decoded. A
+// process that outlives the answer leaves it off: files still decoding are then
+// counted as pending.
+type DecodeFirst bool
+
+// Actions are the operations of the health feature, ready to call.
+type Actions struct {
+	ListActivities ListActivitiesAction
+	ReadActivity   ReadActivityAction
+	ExportActivity ExportActivityAction
+	SaveExport     SaveExportAction
+
+	Daily     DailyAction
+	History   HistoryAction
+	Day       DayAction
+	Extras    ExtrasAction
+	LogWeight LogWeightAction
+
+	ConnectActivities ConnectActivitiesAction
+	ConnectActivity   ConnectActivityAction
+	UpdateActivity    UpdateActivityAction
+	SetExercises      SetExercisesAction
+	DeleteActivity    DeleteActivityAction
+	Import            ImportAction
+
+	LogHydration  LogHydrationAction
+	WeighIns      WeighInsAction
+	DeleteWeighIn DeleteWeighInAction
+	Goals         GoalsAction
+	Challenges    ChallengesAction
+	Gear          GearAction
+	LinkGear      LinkGearAction
+
+	ActivityHistory   ActivityHistoryAction
+	CompareActivities CompareActivitiesAction
+	SimilarActivities SimilarActivitiesAction
+	TrainingVolume    TrainingVolumeAction
+	TrainingLoad      TrainingLoadAction
+	Effort            EffortAction
+	Strength          StrengthAction
+}
+
+// New builds the actions. profile decodes FIT files, jobs decodes the activities
+// of the watch in the background, accessFor reaches Garmin Connect and exports is
+// where files go that nobody chose a place for.
+func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, decodeFirst DecodeFirst, exports ExportDir) Actions {
+	history := historyTask{jobs: jobs, lease: jobs.withLease, accessFor: accessFor, wait: bool(decodeFirst)}
+
+	return Actions{
+		ListActivities: ListActivitiesAction{jobs},
+		ReadActivity:   ReadActivityAction{profile},
+		ExportActivity: ExportActivityAction{profile},
+		SaveExport:     SaveExportAction{profile: profile, directory: exports},
+
+		Daily:     DailyAction{accessFor},
+		History:   HistoryAction{accessFor},
+		Day:       DayAction{accessFor},
+		Extras:    ExtrasAction{accessFor},
+		LogWeight: LogWeightAction{accessFor},
+
+		ConnectActivities: ConnectActivitiesAction{accessFor},
+		ConnectActivity:   ConnectActivityAction{accessFor},
+		UpdateActivity:    UpdateActivityAction{accessFor},
+		SetExercises:      SetExercisesAction{accessFor},
+		DeleteActivity:    DeleteActivityAction{accessFor},
+		Import:            ImportAction{accessFor},
+
+		LogHydration:  LogHydrationAction{accessFor},
+		WeighIns:      WeighInsAction{accessFor},
+		DeleteWeighIn: DeleteWeighInAction{accessFor},
+		Goals:         GoalsAction{accessFor},
+		Challenges:    ChallengesAction{accessFor},
+		Gear:          GearAction{accessFor},
+		LinkGear:      LinkGearAction{accessFor},
+
+		ActivityHistory:   ActivityHistoryAction{history},
+		CompareActivities: CompareActivitiesAction{history},
+		SimilarActivities: SimilarActivitiesAction{history},
+		TrainingVolume:    TrainingVolumeAction{history},
+		TrainingLoad:      TrainingLoadAction{history},
+		Effort:            EffortAction{profile: profile, lease: jobs.withLease},
+		Strength:          StrengthAction{history: history, profile: profile},
+	}
+}
+
 type accountReader struct {
 	gc          Account
 	displayName func(context.Context) (string, error)
@@ -49,58 +138,30 @@ func (c *accountReader) profile(ctx context.Context) (int64, error) {
 }
 
 // ReadActivityAction decodes one activity using the caller's FIT profile.
-type ReadActivityAction struct{ Profile *fit.Profile }
+type ReadActivityAction struct{ profile *fit.Profile }
 
 // Run retains path validation, track resolution and lap extraction.
 func (a ReadActivityAction) Run(ctx context.Context, sess *watchsession.Session, name string, points int) (*ActivityDetail, error) {
-	return newActivityReader(a.Profile, sess).Activity(ctx, name, points)
+	return newActivityReader(a.profile, sess).Activity(ctx, name, points)
 }
 
-// ListActivitiesAction preserves the unmanaged compatibility decode path.
-// Managed adapters use the shared ActivityCoordinator rather than an outer lease.
-type ListActivitiesAction struct{ Profile *fit.Profile }
+// ListActivitiesAction lists the activities on the watch.
+type ListActivitiesAction struct{ jobs *ActivityCoordinator }
 
-// Run retains same-cache joining for direct Session callers.
-func (a ListActivitiesAction) Run(ctx context.Context, sess *watchsession.Session, wait bool) (*ActivityList, error) {
-	return newActivityReader(a.Profile, sess).Activities(ctx, wait)
+// Run returns what is decoded so far, or everything with wait. The coordinator
+// takes its own leases, so the caller holds none.
+func (a ListActivitiesAction) Run(ctx context.Context, wait bool) (*ActivityList, error) {
+	return a.jobs.Activities(ctx, wait)
 }
+
+// DefaultDays is how many days DailyAction covers when nobody says. A longer
+// span is read with HistoryAction.
+const DefaultDays = 14
 
 // DailyAction reads short daily summaries.
-type DailyAction struct{ Access AccountAccess }
+type DailyAction struct{ accessFor AccessFor }
 
 // Run preserves defaults, bounds, concurrency and per-day errors.
-func (a DailyAction) Run(ctx context.Context, days int) ([]DailyHealth, error) {
-	return newAccountReader(a.Access).daily(ctx, days)
-}
-
-// HistoryAction reads/cache-merges Connect range endpoints.
-type HistoryAction struct{ Access AccountAccess }
-
-// Run retains windows, final-day policy and partial range behavior.
-func (a HistoryAction) Run(ctx context.Context, days int) ([]DailyHealth, error) {
-	return newAccountReader(a.Access).history(ctx, days)
-}
-
-// DayAction reads intraday series and sleep.
-type DayAction struct{ Access AccountAccess }
-
-// Run retains date validation and endpoint-specific warnings.
-func (a DayAction) Run(ctx context.Context, date string) (*DayDetail, error) {
-	return newAccountReader(a.Access).day(ctx, date)
-}
-
-// ExtrasAction reads optional fitness metrics, records, badges and weight.
-type ExtrasAction struct{ Access AccountAccess }
-
-// Run retains optional failures in the result's errors list.
-func (a ExtrasAction) Run(ctx context.Context) (*Extras, error) {
-	return newAccountReader(a.Access).extras(ctx)
-}
-
-// LogWeightAction records one manual weigh-in.
-type LogWeightAction struct{ Access AccountAccess }
-
-// Run preserves validation and timestamp/unit payloads without retries.
-func (a LogWeightAction) Run(ctx context.Context, kg float64, when time.Time) error {
-	return newAccountReader(a.Access).logWeight(ctx, kg, when)
+func (a DailyAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
+	return dailyHealth(ctx, newAccountReader(a.accessFor(sess)), days)
 }

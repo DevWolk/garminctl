@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"net/http"
 	"path/filepath"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
@@ -10,18 +9,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
-// NewApplicationReleaseHistory composes an explicit, persistent history check.
-// An empty directory selects the app's private history cache. A nonempty path
-// is trusted local composition, not an HTTP/CLI option. Construction performs no IO.
-func NewApplicationReleaseHistory(client *http.Client, directory string) (*application.CheckReleaseHistoryAction, error) {
-	store, err := applicationHistoryStoreFor(directory)
-	if err != nil {
-		return nil, err
-	}
-
-	return application.NewCheckReleaseHistoryAction(applicationReleaseFeed{source: updatetransport.NewGitHub(client)}, store), nil
-}
-
+// applicationHistoryStoreFor opens the store of release metadata without IO. An
+// empty directory selects the app's private cache; another one is trusted local
+// composition, not an HTTP/CLI option.
 func applicationHistoryStoreFor(directory string) (applicationHistoryStore, error) {
 	if directory == "" {
 		directory = filepath.Join(paths.Cache(), "application-history")

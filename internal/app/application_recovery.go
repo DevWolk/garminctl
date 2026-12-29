@@ -1,46 +1,49 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
-// NewApplicationRecovery uses this CLI's compiled trust key without a native host,
-// backend probe, watch runtime, account client or release-feed request. A build
-// without a usable key still lists and removes retained metadata; only export
-// reports the missing verifier.
-func NewApplicationRecovery(version, compiledKey string) (*application.RecoveryAction, error) {
+// newApplicationRecoveryPackages opens the saved packages with this program's
+// compiled trust key. A build without a usable key still lists and removes them;
+// only export reports the missing verifier.
+func newApplicationRecoveryPackages(version, compiledKey string) applicationRecoveryPackages {
+	packages := applicationRecoveryPackages{directory: filepath.Join(paths.Cache(), "application-recovery")}
+
 	cli, err := os.Executable()
 	if err != nil {
-		return nil, err
+		return applicationRecoveryPackages{unavailable: err}
 	}
-
-	packages := applicationRecoveryPackages{directory: filepath.Join(paths.Cache(), "application-recovery")}
 
 	packages.cache, packages.unverified = NewApplicationPackageCache(cli, version, compiledKey)
 	if packages.unverified != nil {
-		packages.cache, err = updatetransport.NewPackageCatalog(applicationPackageDirectory())
-		if err != nil {
-			return nil, err
-		}
+		packages.cache, packages.unavailable = updatetransport.NewPackageCatalog(applicationPackageDirectory())
 	}
 
-	return application.NewRecoveryAction(packages, runtime.GOOS, runtime.GOARCH), nil
+	return packages
 }
 
+// applicationRecoveryPackages fails every call with unavailable when the saved
+// packages cannot be opened at all.
 type applicationRecoveryPackages struct {
-	cache      *updatetransport.PackageCache
-	directory  string
-	unverified error
+	cache       *updatetransport.PackageCache
+	directory   string
+	unverified  error
+	unavailable error
 }
 
 func (s applicationRecoveryPackages) List(ctx context.Context) ([]application.PackageRecord, error) {
+	if s.unavailable != nil {
+		return nil, s.unavailable
+	}
+
 	rows, err := s.cache.List(ctx)
 	if err != nil {
 		return nil, err
@@ -55,8 +58,8 @@ func (s applicationRecoveryPackages) List(ctx context.Context) ([]application.Pa
 }
 
 func (s applicationRecoveryPackages) Export(ctx context.Context, id string) (*application.RecoveryExport, error) {
-	if s.unverified != nil {
-		return nil, s.unverified
+	if err := cmp.Or(s.unavailable, s.unverified); err != nil {
+		return nil, err
 	}
 
 	value, err := s.cache.Export(ctx, id, s.directory, nil)
@@ -68,6 +71,10 @@ func (s applicationRecoveryPackages) Export(ctx context.Context, id string) (*ap
 }
 
 func (s applicationRecoveryPackages) Unusable(ctx context.Context) ([]application.UnusableEntry, error) {
+	if s.unavailable != nil {
+		return nil, s.unavailable
+	}
+
 	_, skipped, err := s.cache.Catalog(ctx)
 	if err != nil {
 		return nil, err
@@ -82,5 +89,9 @@ func (s applicationRecoveryPackages) Unusable(ctx context.Context) ([]applicatio
 }
 
 func (s applicationRecoveryPackages) Remove(ctx context.Context, id string) error {
+	if s.unavailable != nil {
+		return s.unavailable
+	}
+
 	return s.cache.Remove(ctx, id)
 }

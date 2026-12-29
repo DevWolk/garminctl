@@ -326,6 +326,8 @@ func TestSendCourseKeepsAHiddenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Cleanup(func() { _ = fs.Close() })
+
 	sent, err := New().SendCourse.Run(t.Context(), watchsession.New(hiddenCourse{fs}), "a.gpx", []byte(testdump.NavigationGPX))
 	if err != nil || sent.Path != "Garmin/Courses/a_2.fit" {
 		t.Fatalf("sent = %+v, %v", sent, err)

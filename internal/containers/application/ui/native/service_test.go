@@ -29,62 +29,42 @@ func (w *windowFixture) Acquire() (context.Context, func(), error) {
 }
 func (*windowFixture) Backend() (string, bool, error) { return "http://127.0.0.1:8787", false, nil }
 
-type readerFixture struct {
-	refreshes   []bool
-	prereleases []bool
-	info        func(context.Context) (*application.InventoryResult, error)
-}
-
-func (r *readerFixture) Info(ctx context.Context) (*application.InventoryResult, error) {
-	if r.info != nil {
-		return r.info(ctx)
-	}
-
-	return &application.InventoryResult{Desktop: application.BinaryVersion{Version: "native-build"}}, nil
-}
-
-func (r *readerFixture) History(_ context.Context, prerelease, refresh bool) (*application.ReleaseHistoryResult, error) {
-	r.refreshes = append(r.refreshes, refresh)
-	r.prereleases = append(r.prereleases, prerelease)
-
-	return &application.ReleaseHistoryResult{}, nil
-}
-
-func TestNativeReadServiceUsesOneReaderAndSeparatesSavedFromRefresh(t *testing.T) {
+func TestNativeReadServiceBuildsActionsOnceAndSeparatesSavedFromRefresh(t *testing.T) {
 	t.Parallel()
+
 	window := &windowFixture{current: t.Context}
-	reader := &readerFixture{}
+	c := new(computer)
 	created := 0
-	service := applicationnative.NewService(window, func(address string, owned bool) (applicationnative.Reader, error) {
+	service := applicationnative.NewService(window, func(address string, owned bool) (application.Actions, error) {
 		created++
 
 		if address != "http://127.0.0.1:8787" || owned {
 			t.Fatal("backend identity changed")
 		}
 
-		return reader, nil
+		return c.factory(address, owned)
 	})
 
 	if created != 0 {
 		t.Fatal("constructor performed work")
 	}
 
-	if result, err := service.Info(); err != nil || result == nil || result.Desktop.Version != "native-build" {
+	if result, err := service.Info(); err != nil || result == nil || result.Desktop.Version != runningTestTag {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}
 
-	if _, err := service.History(false); err != nil {
-		t.Fatal(err)
+	saved, err := service.History(false)
+	assertReadPolicy(t, saved, err, selectedTestTag, true)
+
+	if c.feedChecks.Load() != 0 {
+		t.Fatal("reading the saved history contacted the feed")
 	}
 
-	if _, err := service.Check(true); err != nil {
-		t.Fatal(err)
-	}
+	fresh, err := service.Check(true)
+	assertReadPolicy(t, fresh, err, "v2.0.0-beta.1", false)
 
-	assertReadPolicy(t, reader)
-
-	if created != 1 || window.releases.Load() != 3 {
-		t.Fatalf("created=%d releases=%d reader=%+v", created, window.releases.Load(), reader)
+	if created != 1 || window.releases.Load() != 3 || c.feedChecks.Load() != 1 {
+		t.Fatalf("created=%d releases=%d checks=%d", created, window.releases.Load(), c.feedChecks.Load())
 	}
 }
 
@@ -94,7 +74,11 @@ func TestNativeReadServiceRejectsBeforeStartupAndAfterClose(t *testing.T) {
 	window := &windowFixture{}
 	created := 0
 
-	service := applicationnative.NewService(window, func(string, bool) (applicationnative.Reader, error) { created++; return &readerFixture{}, nil })
+	service := applicationnative.NewService(window, func(address string, owned bool) (application.Actions, error) {
+		created++
+
+		return new(computer).factory(address, owned)
+	})
 	if _, err := service.Info(); err == nil || created != 0 {
 		t.Fatalf("pre-start error=%v created=%d", err, created)
 	}
@@ -116,13 +100,13 @@ func TestNativeReadServiceJoinsScopeAfterCancellation(t *testing.T) {
 
 	window := &windowFixture{current: func() context.Context { return ctx }}
 	entered := make(chan struct{})
-	reader := &readerFixture{info: func(ctx context.Context) (*application.InventoryResult, error) {
+	c := &computer{inspect: func(ctx context.Context) error {
 		close(entered)
 		<-ctx.Done()
 
-		return nil, ctx.Err()
+		return ctx.Err()
 	}}
-	service := applicationnative.NewService(window, func(string, bool) (applicationnative.Reader, error) { return reader, nil })
+	service := applicationnative.NewService(window, c.factory)
 	done := make(chan error, 1)
 
 	go func() { _, err := service.Info(); done <- err }()
@@ -130,7 +114,7 @@ func TestNativeReadServiceJoinsScopeAfterCancellation(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
-		t.Fatal("reader not entered")
+		t.Fatal("inventory not entered")
 	}
 
 	cancel()
@@ -140,10 +124,10 @@ func TestNativeReadServiceJoinsScopeAfterCancellation(t *testing.T) {
 	}
 }
 
-func assertReadPolicy(t *testing.T, reader *readerFixture) {
+func assertReadPolicy(t *testing.T, result *application.ReleaseHistoryResult, err error, available string, fromCache bool) {
 	t.Helper()
 
-	if len(reader.refreshes) != 2 || reader.refreshes[0] || !reader.refreshes[1] || reader.prereleases[0] || !reader.prereleases[1] {
-		t.Fatalf("read/refresh policy=%+v", reader)
+	if err != nil || result == nil || result.FromCache != fromCache || result.Available == nil || result.Available.Tag != available {
+		t.Fatalf("history=%+v error=%v, want %s from cache %t", result, err, available, fromCache)
 	}
 }

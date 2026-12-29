@@ -41,7 +41,7 @@ func TestBackupDataKeepsPreparationOnSuccessAndReleasesOnFailure(t *testing.T) {
 			inventory, packages, request := preflightFixture()
 			gate := new(lifecycle.Gate)
 
-			prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+			prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +65,7 @@ func TestBackupDataKeepsPreparationOnSuccessAndReleasesOnFailure(t *testing.T) {
 				return &application.DataSnapshot{ID: strings.Repeat("e", 64), Files: 2, Bytes: 42}, nil
 			}}
 
-			got, err := application.NewBackupDataAction(store).Run(t.Context(), prepared)
+			got, err := application.NewBackupDataTask(store).Run(t.Context(), prepared)
 			if fail {
 				if got != nil || !errors.Is(err, failure) {
 					t.Fatalf("failure=%v %v", got, err)
@@ -85,7 +85,7 @@ func TestBackupDataCloseCancelsAndJoinsCopy(t *testing.T) {
 		inventory, packages, request := preflightFixture()
 		gate := new(lifecycle.Gate)
 
-		prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+		prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func TestBackupDataCloseCancelsAndJoinsCopy(t *testing.T) {
 
 			return nil, ctx.Err()
 		}}
-		go func() { _, err := application.NewBackupDataAction(store).Run(t.Context(), prepared); finished <- err }()
+		go func() { _, err := application.NewBackupDataTask(store).Run(t.Context(), prepared); finished <- err }()
 
 		synctest.Wait()
 
@@ -155,7 +155,7 @@ func TestBackupDataRejectsMissingClosedAndCancelledPreparation(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
-			prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(ctx, request)
+			prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(ctx, request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,7 +186,7 @@ func TestBackupDataRejectsMissingClosedAndCancelledPreparation(t *testing.T) {
 				store = nil
 			}
 
-			if got, err := application.NewBackupDataAction(store).Run(t.Context(), selected); got != nil || err == nil {
+			if got, err := application.NewBackupDataTask(store).Run(t.Context(), selected); got != nil || err == nil {
 				t.Fatalf("accepted=%v %v", got, err)
 			}
 		})
@@ -231,7 +231,7 @@ func TestBackupDataConcurrentRequestDoesNotCancelActiveCopy(t *testing.T) {
 		inventory, packages, request := preflightFixture()
 		gate := new(lifecycle.Gate)
 
-		prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+		prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,7 +250,7 @@ func TestBackupDataConcurrentRequestDoesNotCancelActiveCopy(t *testing.T) {
 			return &application.DataSnapshot{ID: strings.Repeat("e", 64)}, ctx.Err()
 		}}
 
-		action := application.NewBackupDataAction(store)
+		action := application.NewBackupDataTask(store)
 		go func() { _, err := action.Run(t.Context(), prepared); done <- err }()
 
 		synctest.Wait()
@@ -283,7 +283,7 @@ func TestBackupDataPortBusyErrorReleasesItsOwnPreparation(t *testing.T) {
 	inventory, packages, request := preflightFixture()
 	gate := new(lifecycle.Gate)
 
-	prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
+	prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestBackupDataPortBusyErrorReleasesItsOwnPreparation(t *testing.T) {
 		return nil, application.ErrPreparationBusy
 	}}
 
-	result, err := application.NewBackupDataAction(store).Run(t.Context(), prepared)
+	result, err := application.NewBackupDataTask(store).Run(t.Context(), prepared)
 	if result != nil || !errors.Is(err, application.ErrPreparationBusy) {
 		t.Fatalf("port refusal=%+v %v", result, err)
 	}
@@ -316,7 +316,7 @@ func TestBackupDataTimeoutReportsItsCauseOnce(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 
-		prepared, err := application.NewPreflightAction(inventory, packages, gate.TryMaintenance).Run(ctx, request)
+		prepared, err := application.NewPreflightTask(inventory, packages, gate.TryMaintenance).Run(ctx, request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -327,7 +327,7 @@ func TestBackupDataTimeoutReportsItsCauseOnce(t *testing.T) {
 			return nil, ctx.Err()
 		}}
 
-		got, err := application.NewBackupDataAction(store).Run(ctx, prepared)
+		got, err := application.NewBackupDataTask(store).Run(ctx, prepared)
 		if got != nil || !errors.Is(err, context.DeadlineExceeded) || strings.Count(err.Error(), context.DeadlineExceeded.Error()) != 1 {
 			t.Fatalf("snapshot=%v error=%q", got, err)
 		}

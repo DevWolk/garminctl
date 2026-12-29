@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 )
@@ -35,21 +36,59 @@ type BackupObserver struct {
 	Skipped func(path string, err error)
 }
 
-// BackupAction copies device storage through a caller-owned file capability.
-type BackupAction struct {
-	source   BackupSource
-	observer BackupObserver
+// BackupAction copies the storage of the watch into a folder the caller names.
+type BackupAction struct{}
+
+// Run reads through source, which may take a lease for every file.
+func (BackupAction) Run(ctx context.Context, source BackupSource, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
+	return copyStorage(ctx, source, request, observer)
 }
 
-// NewBackupAction uses the supplied file source and optional progress callbacks.
-func NewBackupAction(source BackupSource, observer BackupObserver) *BackupAction {
-	return &BackupAction{source: source, observer: observer}
+// CacheBackup is a backup in a folder garminctl chose.
+type CacheBackup struct {
+	BackupResult
+
+	Destination string
+	Skipped     int // files that could not be read
 }
 
-// Run copies files beneath an os.Root, preserving the existing best-effort read
-// policy. It starts no goroutines and never opens or closes a device.
-func (a *BackupAction) Run(ctx context.Context, request BackupRequest) (*BackupResult, error) {
-	b := &backupRun{source: a.source, observer: a.observer, skip: map[string]bool{}}
+// BackupToCacheAction copies the storage of the watch into a new folder of the
+// cache. The caller cannot choose the folder, so it cannot write elsewhere.
+type BackupToCacheAction struct{ root BackupRoot }
+
+// Run leaves out the top-level folders in skip; nil leaves out the media.
+func (a BackupToCacheAction) Run(ctx context.Context, source BackupSource, skip []string) (*CacheBackup, error) {
+	if skip == nil {
+		skip = []string{"Music", "Podcasts", "Audiobooks"}
+	}
+
+	parent := a.root()
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		return nil, err
+	}
+
+	dir, err := os.MkdirTemp(parent, time.Now().Format("20060102-150405")+"-*")
+	if err != nil {
+		return nil, err
+	}
+
+	out := &CacheBackup{Destination: dir}
+
+	result, err := copyStorage(ctx, source, BackupRequest{Destination: dir, Skip: skip}, BackupObserver{Skipped: func(string, error) { out.Skipped++ }})
+	if err != nil {
+		return nil, err
+	}
+
+	out.BackupResult = *result
+
+	return out, nil
+}
+
+// copyStorage copies files beneath an os.Root, preserving the existing
+// best-effort read policy. It starts no goroutines and never opens or closes a
+// device.
+func copyStorage(ctx context.Context, source BackupSource, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
+	b := &backupRun{source: source, observer: observer, skip: map[string]bool{}}
 
 	for _, s := range request.Skip {
 		if s = strings.TrimSpace(s); s != "" {

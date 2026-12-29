@@ -71,7 +71,7 @@ func appTestSession(t *testing.T, dev device.Device) *watchsession.Session {
 	return sess
 }
 
-func TestAppHiddenWriteAndListContracts(t *testing.T) {
+func TestAppHiddenWriteContract(t *testing.T) {
 	t.Parallel()
 
 	base, _ := testdump.Apps(t)
@@ -80,7 +80,7 @@ func TestAppHiddenWriteAndListContracts(t *testing.T) {
 
 	data := []byte{0, 1, 2, 0xff}
 
-	path, err := (WriteFileAction{}).Run(t.Context(), sess, "fixture.PRG", data)
+	path, err := WriteAppFile(t.Context(), sess, "fixture.PRG", data)
 	if err != nil || path != AppFolder+"/fixture.PRG" {
 		t.Fatalf("hidden write path=%q error=%v", path, err)
 	}
@@ -90,12 +90,7 @@ func TestAppHiddenWriteAndListContracts(t *testing.T) {
 		t.Fatalf("hidden write bytes=%x error=%v", back, err)
 	}
 
-	entries, err := (FilesAction{}).Run(t.Context(), sess)
-	if err != nil || !reflect.DeepEqual(entries, []device.Entry{{Name: "fixture.PRG", Size: 4}}) {
-		t.Fatalf("hidden list=%v error=%v", entries, err)
-	}
-
-	want := []string{"stat " + AppFolder, "hidden write " + path, "list " + AppFolder, "hidden list " + AppFolder}
+	want := []string{"stat " + AppFolder, "hidden write " + path}
 	if !reflect.DeepEqual(d.calls, want) {
 		t.Fatalf("capability call order=%v want=%v", d.calls, want)
 	}
@@ -148,12 +143,8 @@ func TestAppFolderWithoutHiddenCapabilityContracts(t *testing.T) {
 	base, _ := testdump.Apps(t)
 	sess := appTestSession(t, &unavailableAppFolder{Device: base})
 
-	if _, err := (WriteFileAction{}).Run(t.Context(), sess, "fixture.PRG", nil); err == nil || err.Error() != "this watch does not expose its app folder (GARMIN/APPS/MEDIA) over USB, so apps can only be installed through Garmin Connect on the phone" {
+	if _, err := WriteAppFile(t.Context(), sess, "fixture.PRG", nil); err == nil || err.Error() != "this watch does not expose its app folder (GARMIN/APPS/MEDIA) over USB, so apps can only be installed through Garmin Connect on the phone" {
 		t.Fatalf("unsupported write error=%v", err)
-	}
-
-	if _, err := (FilesAction{}).Run(t.Context(), sess); !errors.Is(err, device.ErrNotFound) {
-		t.Fatalf("unsupported list error=%v", err)
 	}
 
 	if _, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef); err == nil || err.Error() != "this watch does not expose its app folder over USB from here" {

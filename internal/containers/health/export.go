@@ -7,7 +7,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,10 +42,93 @@ type ExportedActivity struct {
 }
 
 // ExportActivityAction reads one activity at full resolution and renders it.
-type ExportActivityAction struct{ Profile *fit.Profile }
+type ExportActivityAction struct{ profile *fit.Profile }
 
 // Run reads GARMIN/Activity/name and renders it as format.
 func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Session, name, format string) (*ExportedActivity, error) {
+	return exportFile(ctx, sess, a.profile, name, format)
+}
+
+// ExportDir is the folder on the computer that takes exports nobody chose a
+// place for.
+type ExportDir func() string
+
+// SavedExport is an exported file on this computer.
+type SavedExport struct {
+	Path   string
+	Format string
+	Points int // track points written
+	Bytes  int
+}
+
+// SaveExportAction exports an activity into the export folder. The caller cannot
+// choose the folder, so it cannot write elsewhere.
+type SaveExportAction struct {
+	profile   *fit.Profile
+	directory ExportDir
+}
+
+// Run never replaces a file.
+func (a SaveExportAction) Run(ctx context.Context, sess *watchsession.Session, name, format string) (*SavedExport, error) {
+	export, err := exportFile(ctx, sess, a.profile, name, format)
+	if err != nil {
+		return nil, err
+	}
+
+	path, err := saveExport(a.directory(), export)
+	if err != nil {
+		return nil, err
+	}
+
+	return &SavedExport{Path: path, Format: strings.TrimPrefix(filepath.Ext(export.Name), "."), Points: export.Points, Bytes: len(export.Data)}, nil
+}
+
+// maxExportCopies bounds the _2, _3 … names tried for one activity.
+const maxExportCopies = 99
+
+// saveExport writes the export into dir under its own name, or name_2,
+// name_3 … when that is taken. The name comes from a listed activity file.
+func saveExport(dir string, exp *ExportedActivity) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+
+	ext := filepath.Ext(exp.Name)
+	base := strings.TrimSuffix(exp.Name, ext)
+
+	for i := 1; i <= maxExportCopies; i++ {
+		name := exp.Name
+		if i > 1 {
+			name = fmt.Sprintf("%s_%d%s", base, i, ext)
+		}
+
+		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+
+		if err != nil {
+			return "", err
+		}
+
+		_, err = f.Write(exp.Data)
+		if err = errors.Join(err, f.Close()); err != nil {
+			return "", errors.Join(err, root.Remove(name))
+		}
+
+		return filepath.Join(dir, name), nil
+	}
+
+	return "", fmt.Errorf("%s already has %d copies of %s; remove some", dir, maxExportCopies, exp.Name)
+}
+
+func exportFile(ctx context.Context, sess *watchsession.Session, profile *fit.Profile, name, format string) (*ExportedActivity, error) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	if format == "" {
 		format = FormatGPX
@@ -52,7 +138,7 @@ func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Sessio
 		return nil, fmt.Errorf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
 	}
 
-	d, err := newActivityReader(a.Profile, sess).Activity(ctx, name, AllPoints)
+	d, err := newActivityReader(profile, sess).Activity(ctx, name, AllPoints)
 	if err != nil {
 		return nil, err
 	}

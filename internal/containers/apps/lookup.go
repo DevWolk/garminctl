@@ -8,15 +8,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// FindAction resolves a store app by file id, store id or name.
-type FindAction struct{}
-
-// Run matches exactly first, then by part of the name; a ref that matches
-// more than one app is refused.
-func (FindAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
-	return findApp(ctx, sess, ref)
-}
-
+// findApp resolves a store app by file id, store id or name. It matches exactly
+// first, then by part of the name; a ref that matches more than one app is
+// refused.
 func findApp(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
 	apps, err := readRegistry(ctx, sess)
 	if err != nil {

@@ -35,11 +35,13 @@ func newRecoveryCommand(t *testing.T, asJSON bool) (*Command, *recoveryStore, *b
 
 	var out, diagnostics bytes.Buffer
 
-	command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON, Recovery: func() (*application.RecoveryAction, error) {
-		return application.NewRecoveryAction(store, "linux", "amd64"), nil
-	}}
+	command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON, Actions: application.New(recoveryPorts(store))}
 
 	return command, store, &out
+}
+
+func recoveryPorts(store application.RecoveryPackages) application.Ports {
+	return application.Ports{Retained: store, OS: "linux", Arch: "amd64"}
 }
 
 func TestRecoveryCLIDistinguishesMetadataAndVerifiedExport(t *testing.T) {
@@ -81,20 +83,16 @@ func TestRecoveryCLIDistinguishesMetadataAndVerifiedExport(t *testing.T) {
 	}
 }
 
-func TestRecoveryCLIValidatesBeforeComposition(t *testing.T) {
+func TestRecoveryCLIValidatesBeforeReadingTheStore(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{nil, {recoveryCommand}, {recoveryCommand, removePackageCommand}, {recoveryCommand, removePackageCommand, "../outside"}, {recoveryCommand, removeSnapshotCommand}, {recoveryCommand, listCommand, "extra"}, {recoveryCommand, exportCommand}, {recoveryCommand, exportCommand, "../outside"}, {recoveryCommand, exportCommand, strings.Repeat("a", 64), "extra"}, {recoveryCommand, "install"}, {recoveryCommand, listCommand, "--public-key=foreign"}, {recoveryCommand, snapshotsCommand, "extra"}, {recoveryCommand, inspectCommand}, {recoveryCommand, inspectCommand, "../outside"}} {
 		t.Run(strings.Join(args, "/"), func(t *testing.T) {
 			t.Parallel()
-			cli, _, _ := newRecoveryCommand(t, false)
+			cli, store, _ := newRecoveryCommand(t, false)
 
-			cli.Recovery = func() (*application.RecoveryAction, error) {
-				t.Error("invalid args reached composition")
-				return nil, errors.New("unexpected")
-			}
-			if err := cli.Run(t.Context(), args); clix.ExitCode(err) != 2 {
-				t.Fatalf("usage error=%v", err)
+			if err := cli.Run(t.Context(), args); clix.ExitCode(err) != 2 || store.calls != 0 {
+				t.Fatalf("usage error=%v store calls=%d", err, store.calls)
 			}
 		})
 	}
@@ -136,9 +134,7 @@ func skippedPackageCommand(t *testing.T, asJSON bool) (*Command, *cleanupStore, 
 	diagnostics := new(bytes.Buffer)
 
 	cli.ErrOut = clix.NewPrinter(diagnostics)
-	cli.Recovery = func() (*application.RecoveryAction, error) {
-		return application.NewRecoveryAction(store, "linux", "amd64"), nil
-	}
+	cli.Actions = application.New(recoveryPorts(store))
 
 	return cli, store, out, diagnostics
 }

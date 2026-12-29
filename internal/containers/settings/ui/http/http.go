@@ -6,17 +6,15 @@ import (
 	"net/http"
 
 	"github.com/DevWolk/garminctl/internal/containers/settings"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing Manager and profile. The server shell
+// Handler uses the backend's existing Manager. The server shell
 // applies Host/Origin guards, logging and static routing around these handlers.
 type Handler struct {
-	Manager   *watchsession.Manager
-	Profile   *fit.Profile
-	Snapshots *settings.SnapshotStore
+	Manager *watchsession.Manager
+	Actions settings.Actions
 }
 
 // RegisterRoutes preserves the current settings read, apply and schema paths.
@@ -32,7 +30,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		rows, err := settings.NewReadAction(h.Profile).Run(ctx, lease.Session(), r.URL.Query().Get("find"))
+		rows, err := h.Actions.Read.Run(ctx, lease.Session(), r.URL.Query().Get("find"))
 		if err != nil {
 			return nil, err
 		}
@@ -52,23 +50,22 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		action := settings.NewApplyAction(h.Profile)
 		if body.DryRun {
-			return action.Plan(ctx, lease.Session(), body.Changes)
+			return h.Actions.Apply.Preview(ctx, lease.Session(), body.Changes)
 		}
 
-		return action.RecordPlans(h.Snapshots).Run(ctx, lease.Session(), body.Changes)
+		return h.Actions.Apply.Run(ctx, lease.Session(), body.Changes)
 	})
 }
 
 func (h *Handler) schema(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(context.Context, *watchsession.Lease) (any, error) {
-		return settings.NewSchemaAction(h.Profile).Run(r.URL.Query().Get("mesg"))
+		return h.Actions.Schema.Run(r.URL.Query().Get("mesg"))
 	})
 }
 
 func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
-	snaps, err := settings.NewListSnapshotsAction(h.Snapshots).Run()
+	snaps, err := h.Actions.ListSnapshots.Run()
 	if err != nil {
 		httpx.WriteErr(w, err)
 		return
@@ -83,7 +80,7 @@ func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return settings.NewSnapshotAction(h.Snapshots).Run(ctx, lease.Session())
+		return h.Actions.Snapshot.Run(ctx, lease.Session())
 	})
 }
 
@@ -91,12 +88,12 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return settings.NewDiffAction(h.Profile, h.Snapshots).Run(ctx, lease.Session(), q.Get("from"), q.Get("to"))
+		return h.Actions.Diff.Run(ctx, lease.Session(), q.Get("from"), q.Get("to"))
 	})
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return settings.NewVerifyAction(h.Profile, h.Snapshots).Run(ctx, lease.Session())
+		return h.Actions.Verify.Run(ctx, lease.Session())
 	})
 }

@@ -48,7 +48,7 @@ func TestApplicationRecoveryListNeedsNoCompiledKey(t *testing.T) {
 
 	var out, diagnostics bytes.Buffer
 
-	if err := Run("v1.2.0", []string{applicationCommandName, recoverySubcommand, "list"}, &out, &diagnostics); err != nil || !bytes.Contains(out.Bytes(), []byte("Retained metadata only")) {
+	if err := Run("v1.2.0", []string{applicationCommand, recoverySubcommand, "list"}, &out, &diagnostics); err != nil || !bytes.Contains(out.Bytes(), []byte("Retained metadata only")) {
 		t.Fatalf("metadata listing: %v out=%q diagnostics=%q", err, &out, &diagnostics)
 	}
 }
@@ -60,7 +60,7 @@ func TestApplicationRecoveryInspectOfAnUnknownSnapshotSaysItIsNotRetained(t *tes
 
 	var out, diagnostics bytes.Buffer
 
-	err := Run("v1.2.0", []string{applicationCommandName, recoverySubcommand, inspectSubcommand, strings.Repeat("ab", 32)}, &out, &diagnostics)
+	err := Run("v1.2.0", []string{applicationCommand, recoverySubcommand, inspectSubcommand, strings.Repeat("ab", 32)}, &out, &diagnostics)
 	if clix.ExitCode(err) != 1 || !strings.Contains(err.Error(), "not retained") || strings.Contains(err.Error(), directory) || out.Len() != 0 {
 		t.Fatalf("inspect of a missing backup: error=%v out=%q", err, &out)
 	}

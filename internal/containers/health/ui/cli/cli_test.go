@@ -107,7 +107,7 @@ func TestHealthDailyPreservesOutputForBothSources(t *testing.T) {
 
 				var out, errOut bytes.Buffer
 
-				c := &Command{JSON: asJSON, Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&errOut)}
+				c := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&errOut), JSON: asJSON}
 				if err := c.healthDaily(t.Context(), &healthReaderStub{rows: rows}, []string{healthDaysFlag, days}); err != nil {
 					t.Fatal(err)
 				}

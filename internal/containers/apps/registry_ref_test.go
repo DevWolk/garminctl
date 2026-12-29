@@ -89,12 +89,12 @@ func TestFindAppRefusesAmbiguousRefs(t *testing.T) {
 	dev, _ := testdump.Apps(t)
 	sess := appTestSession(t, dev)
 
-	if app, err := (FindAction{}).Run(t.Context(), sess, "fixture"); err == nil {
+	if app, err := findApp(t.Context(), sess, "fixture"); err == nil {
 		t.Fatalf("partial name of several apps accepted: %+v", app)
 	}
 
 	for ref, file := range map[string]string{fixtureTrackerName: fixtureTrackerFile, "track": fixtureTrackerFile, "routes": "ROUTE001"} {
-		if app, err := (FindAction{}).Run(t.Context(), sess, ref); err != nil || app.FileName != file {
+		if app, err := findApp(t.Context(), sess, ref); err != nil || app.FileName != file {
 			t.Fatalf("%q: %+v, %v", ref, app, err)
 		}
 	}

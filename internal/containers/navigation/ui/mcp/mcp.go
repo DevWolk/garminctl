@@ -16,7 +16,7 @@ type (
 	Tools struct {
 		Manager     *watchsession.Manager
 		Actions     navigation.Actions
-		BindContext func(context.Context) (context.Context, context.CancelFunc)
+		BindContext mcpx.Binder
 	}
 	empty  struct{}
 	sendIn struct {

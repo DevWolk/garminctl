@@ -64,7 +64,7 @@ func TestBackupRetainsReadFailurePolicy(t *testing.T) {
 				},
 			}
 
-			result, err := watch.NewBackupAction(source, observer).Run(t.Context(), watch.BackupRequest{Destination: t.TempDir()})
+			result, err := (watch.BackupAction{}).Run(t.Context(), source, watch.BackupRequest{Destination: t.TempDir()}, observer)
 			if test.terminal {
 				if !errors.Is(err, test.err) || result != nil || copied != 0 || skipped != 0 {
 					t.Fatalf("terminal backup result=%+v error=%v copied=%d skipped=%d", result, err, copied, skipped)
@@ -88,7 +88,7 @@ func TestBackupCannotEscapeDestinationThroughReportedNames(t *testing.T) {
 	parent := t.TempDir()
 	source := backupFiles{entries: []device.Entry{{Name: "../escape.bin"}}}
 
-	result, err := watch.NewBackupAction(source, watch.BackupObserver{}).Run(t.Context(), watch.BackupRequest{Destination: filepath.Join(parent, "dest")})
+	result, err := (watch.BackupAction{}).Run(t.Context(), source, watch.BackupRequest{Destination: filepath.Join(parent, "dest")}, watch.BackupObserver{})
 	if err == nil || result != nil {
 		t.Fatalf("escaping name accepted: result=%+v error=%v", result, err)
 	}
@@ -103,5 +103,32 @@ func requireBackupResult(t *testing.T, got *watch.BackupResult, want watch.Backu
 
 	if got == nil || *got != want {
 		t.Fatalf("backup result=%+v want %+v", got, want)
+	}
+}
+
+func TestBackupToCacheChoosesANewFolderAndLeavesOutMedia(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "backups")
+	source := backupFiles{entries: []device.Entry{{Name: backupMissingPath}, {Name: "good"}, {Name: "Music"}, {Name: "Podcasts"}, {Name: "Audiobooks"}}, err: device.ErrNotFound}
+	action := watch.New(nil, nil, func() string { return root }, nil).BackupToCache
+
+	first, err := action.Run(t.Context(), source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := watch.CacheBackup{Files: 1, Bytes: 3, Destination: first.Destination, Skipped: 1}
+	if *first != want || filepath.Dir(first.Destination) != root {
+		t.Fatalf("backup=%+v, want %+v", first, want)
+	}
+
+	if data, err := os.ReadFile(filepath.Join(first.Destination, "good")); err != nil || len(data) != 3 {
+		t.Fatalf("copied file=%v error=%v", data, err)
+	}
+
+	second, err := action.Run(t.Context(), source, []string{})
+	if err != nil || second.Destination == first.Destination || second.Files != 4 {
+		t.Fatalf("backup with media=%+v error=%v", second, err)
 	}
 }

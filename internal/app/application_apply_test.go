@@ -28,11 +28,11 @@ func TestApplicationNativeInstallVerifiesBacksUpAndJoinsBeforeFakeCommit(t *test
 			return nil
 		}, close: func() error { return nil }}, nil
 	}}
-	f.reader.handoff = application.NewInstallHandoffAction(f.reader.ApplicationReads, installer, f.backend.control.stopFor(f.backend.address, true))
+	f.ports.Installer = installer
 
 	var phases []string
 
-	result, err := f.reader.Install(t.Context(), f.request(), application.InstallConsent{Confirmed: true, EditsResolved: true}, func(phase string) { phases = append(phases, phase) })
+	result, err := application.New(f.ports).Install.Run(t.Context(), f.request(), application.InstallConsent{Confirmed: true, EditsResolved: true}, func(phase string) { phases = append(phases, phase) })
 	if err != nil || result == nil || result.State != application.HandoffAccepted || commits != 1 || !slices.Equal(phases, []string{"verifying", "backing-up", "handoff"}) {
 		t.Fatalf("result=%+v %v phases=%v commits=%d", result, err, phases, commits)
 	}
@@ -47,8 +47,12 @@ func TestApplicationNativeInstallVerifiesBacksUpAndJoinsBeforeFakeCommit(t *test
 func TestApplicationNativeInstallRefusesConsentBeforeIO(t *testing.T) {
 	t.Parallel()
 
-	reader := new(applicationNativeReader)
-	if value, err := reader.Install(t.Context(), application.PreflightRequest{}, application.InstallConsent{}, nil); err == nil || value != nil {
+	ports := application.Ports{Maintenance: func(context.Context) (func(), error) {
+		t.Error("unconfirmed install took maintenance")
+
+		return func() {}, nil
+	}}
+	if value, err := application.New(ports).Install.Run(t.Context(), application.PreflightRequest{}, application.InstallConsent{}, func(string) {}); err == nil || value != nil {
 		t.Fatalf("unconfirmed install=%+v %v", value, err)
 	}
 }

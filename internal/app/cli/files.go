@@ -7,10 +7,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-func (c *cli) backup(ctx context.Context, args []string) error {
-	return c.watchCLI().Backup(ctx, &backupSource{cli: c}, args)
-}
-
 // backupSource releases each operation lease before host I/O/progress. The
 // existing CLI job wrapper retains admission and epoch binding for the job.
 type backupSource struct{ cli *cli }

@@ -10,11 +10,11 @@ import (
 
 // RetainedUpdates lists eligible display metadata without maintenance or opening bytes.
 // Run still rechecks inventory, verifies both packages and requires recovery.
-func (a *PreflightAction) RetainedUpdates(ctx context.Context, prerelease bool) ([]PackageRecord, error) {
+func (a *PreflightTask) RetainedUpdates(ctx context.Context, prerelease bool) ([]PackageRecord, error) {
 	return a.retained(ctx, prerelease, false)
 }
 
-func (a *PreflightAction) retained(ctx context.Context, prerelease, rollback bool) ([]PackageRecord, error) {
+func (a *PreflightTask) retained(ctx context.Context, prerelease, rollback bool) ([]PackageRecord, error) {
 	if a.inventory == nil || a.packages == nil {
 		return nil, errors.New("application package inventory is unavailable")
 	}

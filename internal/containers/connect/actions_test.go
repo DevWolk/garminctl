@@ -25,7 +25,7 @@ func TestLogoutDeletesSessionCopiesAndReportsEveryFailure(t *testing.T) {
 	forgotten := 0
 	failure := errors.New("fixture backup is read-only")
 
-	err := LogoutAction{Client: gc.New(store), ForgetCopies: func(context.Context) error {
+	err := LogoutAction{account: func() *gc.Client { return gc.New(store) }, forget: func(context.Context) error {
 		forgotten++
 
 		if _, err := os.Stat(store); !errors.Is(err, os.ErrNotExist) {
@@ -36,9 +36,5 @@ func TestLogoutDeletesSessionCopiesAndReportsEveryFailure(t *testing.T) {
 	}}.Run(t.Context())
 	if !errors.Is(err, failure) || forgotten != 1 {
 		t.Fatalf("error=%v calls=%d", err, forgotten)
-	}
-
-	if err := (LogoutAction{Client: gc.New(store)}).Run(t.Context()); err != nil {
-		t.Fatalf("an entry point without copies: %v", err)
 	}
 }

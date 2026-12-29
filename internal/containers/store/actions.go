@@ -5,22 +5,30 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// InstalledApps reads registry entries within the caller's existing watch lease.
-// Nil and failed readers leave catalog records undecorated.
-type InstalledApps func(context.Context) ([]apps.App, error)
+// InstalledApps reads registry entries within the caller's existing watch
+// lease. A failed read leaves catalog records undecorated.
+type InstalledApps func(context.Context, *watchsession.Session) ([]apps.App, error)
+
+// Actions are the operations of the store feature, ready to call.
+type Actions struct {
+	Browse BrowseAction
+	Detail DetailAction
+}
+
+// New builds the actions over the registry of the watch.
+func New(installed InstalledApps) Actions {
+	return Actions{Browse: BrowseAction{installed}, Detail: DetailAction{installed}}
+}
 
 // BrowseAction reads a catalog page and annotates installed versions.
 type BrowseAction struct{ installed InstalledApps }
 
-// NewBrowseAction accepts the registry capability for one operation scope.
-func NewBrowseAction(installed InstalledApps) *BrowseAction {
-	return &BrowseAction{installed: installed}
-}
-
-// Run searches or lists the store; part is empty without a selected watch.
-func (a *BrowseAction) Run(ctx context.Context, part string, q ciqstore.StoreQuery) (*View, error) {
+// Run searches or lists the store. Without a watch sess is nil, part is empty
+// and nothing is marked as installed.
+func (a BrowseAction) Run(ctx context.Context, sess *watchsession.Session, part string, q ciqstore.StoreQuery) (*View, error) {
 	q.PartNumber = part
 	q.DeviceTypeID = storeDeviceType(ctx, part)
 
@@ -29,26 +37,22 @@ func (a *BrowseAction) Run(ctx context.Context, part string, q ciqstore.StoreQue
 		return nil, err
 	}
 
-	return &View{Total: page.Total, Apps: decorateStore(ctx, a.installed, page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
+	return &View{Total: page.Total, Apps: decorateStore(installedMap(ctx, sess, a.installed), page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
 type DetailAction struct{ installed InstalledApps }
 
-// NewDetailAction accepts the registry capability for one operation scope.
-func NewDetailAction(installed InstalledApps) *DetailAction {
-	return &DetailAction{installed: installed}
-}
-
-// Run retains an app's details when its separate review request fails.
-func (a *DetailAction) Run(ctx context.Context, part, id string) (*Detail, error) {
+// Run retains an app's details when its separate review request fails. sess and
+// part are as in BrowseAction.
+func (a DetailAction) Run(ctx context.Context, sess *watchsession.Session, part, id string) (*Detail, error) {
 	d, err := ciqstore.Detail(ctx, id, part, storeDeviceType(ctx, part))
 	if err != nil {
 		return nil, err
 	}
 
 	rv, _ := ciqstore.Reviews(ctx, id, 8)
-	v := decorateStore(ctx, a.installed, []ciqstore.StoreApp{*d})[0]
+	v := decorateStore(installedMap(ctx, sess, a.installed), []ciqstore.StoreApp{*d})[0]
 
 	return &Detail{App: v, Reviews: rv}, nil
 }

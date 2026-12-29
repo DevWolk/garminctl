@@ -10,12 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
+	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -79,7 +82,7 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 		return delegate.RoundTrip(req)
 	})
 	cache := runtime.AppSchemaCacheFor(lease.Session())
-	accessFor := HealthAccess(runtime, client)
+	accessFor := resolve[health.AccessFor](t, testServices(t, runtime, client))
 
 	access := accessFor(lease.Session())
 	if access.Client != client {
@@ -132,12 +135,28 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 
 	defer func() { _ = lease.Release() }()
 
+	var requests []string
+
 	account := testdump.WorkoutClient(t, "")
+	account.HTTP.Transport = deliveryTransport(func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, req.Method+" "+req.URL.Path)
+
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
+	})
 	cache := runtime.AppSchemaCacheFor(lease.Session())
 
-	queue, ok := workoutDelivery(runtime, account)(lease.Session()).(workoutQueue)
-	if !ok || queue.cloud.Client() != account {
-		t.Fatal("workout delivery created a separate account")
+	services := testServices(t, runtime, account)
+
+	queue := resolve[workouts.DeliveryFor](t, services)(lease.Session())
+	shared := resolve[workouts.Account](t, services)
+
+	var out map[string]any
+	if err := errors.Join(shared.GetJSON(ctx, "/get", &out), shared.SendJSON(ctx, http.MethodPut, "/json", out, nil), shared.SendForm(ctx, http.MethodPost, "/form", strings.NewReader("a=b"), &out)); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"GET /get", "PUT /json", "POST /form"}; !slices.Equal(requests, want) {
+		t.Fatalf("requests of the shared account=%q, want %q", requests, want)
 	}
 
 	if dx, err := queue.DeviceXML(ctx); err != nil || dx.UnitID == 0 {
@@ -209,7 +228,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 
 	defer func() { _ = lease.Release() }()
 
-	pulled, err := WorkoutActions(runtime, client).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
+	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("pulled=%+v error=%v queue=%d downloads=%d opens=%d", pulled, err, queued.Load(), downloads.Load(), opens.Load())
 	}

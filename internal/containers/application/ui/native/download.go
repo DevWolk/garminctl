@@ -8,12 +8,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/application"
 )
 
-// Downloader borrows preparation policy and cannot install a package.
-type Downloader interface {
-	DownloadDisabledReason() string
-	Download(context.Context, application.DownloadRequest, func(application.DownloadProgress)) (*application.DownloadResult, error)
-}
-
 // DownloadState is a snapshot, not permission or paths for an installer.
 type DownloadState struct {
 	ID  uint64 `json:"id"`
@@ -45,19 +39,13 @@ func (s *Service) StartDownload(tag string, includePrerelease bool) (*DownloadSt
 		return nil, err
 	}
 
-	reader, err := s.source()
+	actions, err := s.source()
 	if err != nil {
 		release()
 		return nil, err
 	}
 
-	downloader, ok := reader.(Downloader)
-	if !ok {
-		release()
-		return nil, errors.New("application downloads are unavailable")
-	}
-
-	if reason := downloader.DownloadDisabledReason(); reason != "" {
+	if reason := actions.CheckDownloads.Run(); reason != "" {
 		release()
 		return nil, errors.New(reason)
 	}
@@ -81,7 +69,7 @@ func (s *Service) StartDownload(tag string, includePrerelease bool) (*DownloadSt
 		defer release()
 		defer cancel()
 
-		result, err := downloader.Download(ctx, application.DownloadRequest{Tag: tag, IncludePrerelease: includePrerelease}, func(p application.DownloadProgress) { s.updateDownload(operation, p) })
+		result, err := actions.DownloadRelease.Run(ctx, application.DownloadRequest{Tag: tag, IncludePrerelease: includePrerelease}, func(p application.DownloadProgress) { s.updateDownload(operation, p) })
 		s.finishDownload(ctx, operation, result, err)
 	}()
 
@@ -90,7 +78,7 @@ func (s *Service) StartDownload(tag string, includePrerelease bool) (*DownloadSt
 
 // DownloadStatus survives page reload while the window owns the operation.
 func (s *Service) DownloadStatus() (*DownloadState, error) {
-	return invokeRead(s, func(_ context.Context, r Reader) (*DownloadState, error) {
+	return invokeRead(s, func(_ context.Context, a *application.Actions) (*DownloadState, error) {
 		s.operationMu.Lock()
 		defer s.operationMu.Unlock()
 
@@ -99,11 +87,7 @@ func (s *Service) DownloadStatus() (*DownloadState, error) {
 			state = s.operation.state
 		}
 
-		if d, ok := r.(Downloader); ok {
-			state.DisabledReason = d.DownloadDisabledReason()
-		} else {
-			state.DisabledReason = "Application downloads are unavailable in this build."
-		}
+		state.DisabledReason = a.CheckDownloads.Run()
 
 		return cloneDownloadState(state), nil
 	})
@@ -111,7 +95,7 @@ func (s *Service) DownloadStatus() (*DownloadState, error) {
 
 // CancelDownload affects only the supplied current operation, never a successor.
 func (s *Service) CancelDownload(id uint64) (*DownloadState, error) {
-	return invokeRead(s, func(context.Context, Reader) (*DownloadState, error) {
+	return invokeRead(s, func(context.Context, *application.Actions) (*DownloadState, error) {
 		s.operationMu.Lock()
 		defer s.operationMu.Unlock()
 

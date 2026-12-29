@@ -8,6 +8,13 @@ import (
 	"io"
 )
 
+// Output is where a command writes and in which form.
+type Output struct {
+	Out    *Printer // the result
+	ErrOut *Printer // prompts and diagnostics
+	JSON   bool
+}
+
 // Printer retains the first output error for run to report.
 type Printer struct {
 	w   io.Writer

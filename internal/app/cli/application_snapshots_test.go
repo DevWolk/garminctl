@@ -53,7 +53,7 @@ func TestRecoverySnapshotDispatchUsesNoKeyWatchOrNativeHost(t *testing.T) {
 	}
 
 	for _, command := range []string{"snapshots", inspectSubcommand} {
-		args := []string{"-json", rootFlag, "/unavailable-watch", applicationCommandName, recoverySubcommand, command}
+		args := []string{"-json", rootFlag, "/unavailable-watch", applicationCommand, recoverySubcommand, command}
 		if command == inspectSubcommand {
 			args = append(args, snapshot.ID)
 		}

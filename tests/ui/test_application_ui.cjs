@@ -134,11 +134,40 @@ test('desktop bridge supplies typed reads and preparation methods and routes Hel
   await bridge.info();await bridge.history(false);await bridge.check(true);await bridge.downloadStatus();await bridge.startDownload('v1.2.0',false);await bridge.cancelDownload(7);
   await bridge.installationStatus();await bridge.startInstallation({tag:'v1.2.0',cacheId:'cached'},{confirmed:true,editsResolved:true});await bridge.cancelInstallation(8);
   await bridge.savedPackages(true);
-  await bridge.savedRollbacks(true);await bridge.startRollback({package:{tag:'v0.9.0',cacheId:'old'},snapshotId:'backup'});await bridge.confirmRollback(9,{data:{reviewId:'review'}});
+  await bridge.savedRollbacks(true);await bridge.unusableSaved();await bridge.startRollback({package:{tag:'v0.9.0',cacheId:'old'},snapshotId:'backup'});await bridge.confirmRollback(9,{data:{reviewId:'review'}});
   const prefix='github.com/DevWolk/garminctl/internal/containers/application/ui/native.Service.';
-  assert.deepEqual(calls.slice(1),[[prefix+'Info'],[prefix+'History',false],[prefix+'Check',true],[prefix+'DownloadStatus'],[prefix+'StartDownload','v1.2.0',false],[prefix+'CancelDownload',7],[prefix+'InstallationStatus'],[prefix+'StartInstallation',{tag:'v1.2.0',cacheId:'cached'},{confirmed:true,editsResolved:true}],[prefix+'CancelInstallation',8],[prefix+'SavedPackages',true],[prefix+'SavedRollbacks',true],[prefix+'StartRollback',{package:{tag:'v0.9.0',cacheId:'old'},snapshotId:'backup'}],[prefix+'ConfirmRollback',9,{data:{reviewId:'review'}}]]);
+  assert.deepEqual(calls.slice(1),[[prefix+'Info'],[prefix+'History',false],[prefix+'Check',true],[prefix+'DownloadStatus'],[prefix+'StartDownload','v1.2.0',false],[prefix+'CancelDownload',7],[prefix+'InstallationStatus'],[prefix+'StartInstallation',{tag:'v1.2.0',cacheId:'cached'},{confirmed:true,editsResolved:true}],[prefix+'CancelInstallation',8],[prefix+'SavedPackages',true],[prefix+'SavedRollbacks',true],[prefix+'UnusableSaved'],[prefix+'StartRollback',{package:{tag:'v0.9.0',cacheId:'old'},snapshotId:'backup'}],[prefix+'ConfirmRollback',9,{data:{reviewId:'review'}}]]);
   await event({data:'application'});
   assert.deepEqual(navigation,['application','']);
+});
+
+test('saved entries this build cannot use are named with their removal command', async () => {
+  let failure = null;
+  const ui=fixture();
+  const list=()=>ui.get('install-unusable-list').children.map(item=>item.textContent);
+  await ui.page.attach(bridge({installationStatus:async()=>({id:0,phase:'idle'}),startInstallation:async()=>{},savedPackages:async()=>[{tag:'v2.0.0',cacheId:'cached'}],
+    unusableSaved:async()=>{if(failure)throw failure;return [{kind:'package',id:'aa',reason:'another update key'},{kind:'backup',id:'bb',reason:'json: unknown field "x"'}];}}));
+  await ui.page.activate();
+  assert.equal(ui.get('install-unusable').hidden,false);
+  assert.deepEqual(list(),['Saved package aa: another update key. To delete it: garminctl application recovery remove-package aa','Data backup bb: json: unknown field "x". To delete it: garminctl application recovery remove-snapshot bb']);
+  failure=new Error('disk error');await ui.page.activate();
+  assert.deepEqual(list(),['Could not look for them: disk error']);
+  assert.equal(ui.get('install-start').disabled,false);
+});
+
+test('unreadable entries are named although the saved packages cannot be listed', async () => {
+  const ui=fixture();
+  await ui.page.attach(bridge({installationStatus:async()=>({id:0,phase:'idle'}),startInstallation:async()=>{},savedPackages:async()=>{throw new Error('no update key');},
+    unusableSaved:async()=>[{kind:'package',id:'',reason:'access denied'},{kind:'backup',id:'bb',reason:'later format'}]}));
+  await ui.page.activate();
+  assert.deepEqual(ui.get('install-unusable-list').children.map(item=>item.textContent),['Could not look for saved packages: access denied','Data backup bb: later format. To delete it: garminctl application recovery remove-snapshot bb']);
+});
+
+test('without unreadable entries their section stays hidden', async () => {
+  const ui=fixture();
+  await ui.page.attach(bridge({installationStatus:async()=>({id:0,phase:'idle'}),savedPackages:async()=>[],unusableSaved:async()=>[]}));
+  await ui.page.activate();
+  assert.equal(ui.get('install-unusable').hidden,true);
 });
 
 function downloadClock() {

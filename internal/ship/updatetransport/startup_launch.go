@@ -38,16 +38,21 @@ func startInstalledDesktop(ctx context.Context, options InstallOptions, tag, dir
 		return err
 	}
 
-	if err := command.Process.Release(); err != nil {
-		return err
-	}
+	// The window outlives this helper; waiting only tells when it closes early.
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
 
-	report, err := awaitStartup(ctx, root, ticket, tag)
+	report, err := awaitStartup(ctx, root, ticket, tag, exited)
 	if err != nil {
 		return err
 	}
 
-	return checkStartupServices(ctx, report, tag, probe)
+	err = checkStartupServices(ctx, report, tag, probe)
+	if err != nil && ctx.Err() != nil {
+		return errServerUnchecked
+	}
+
+	return err
 }
 
 // desktopCommand starts the window as the user would. It carries no console

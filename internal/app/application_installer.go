@@ -79,11 +79,6 @@ func LastApplicationInstallation(ctx context.Context) (*application.Installation
 	return &application.InstallationOutcome{Tag: result.Tag, Status: result.Status, Error: result.Error, From: result.From, Finished: result.Finished, Directory: result.Directory}, nil
 }
 
-// LastInstallation lets the native window show an installation that failed after the application closed.
-func (r *applicationNativeReader) LastInstallation(ctx context.Context) (*application.InstallationOutcome, error) {
-	return LastApplicationInstallation(ctx)
-}
-
 type applicationInstallerPort struct {
 	key  string
 	args []string
@@ -171,13 +166,4 @@ func (b *ApplicationBackend) stopFor(address string, owned bool) func(context.Co
 			return err
 		}
 	}
-}
-
-// Handoff is internal to the owned native installation pipeline.
-func (r *applicationNativeReader) Handoff(ctx context.Context, prepared *application.PreparedUpdate, consent application.InstallConsent) (*application.InstallHandoffResult, error) {
-	if r.handoff == nil {
-		return nil, abortApplicationSnapshot(prepared, errors.New("native installer handoff is not configured"))
-	}
-
-	return r.handoff.Run(ctx, prepared, consent)
 }

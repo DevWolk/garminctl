@@ -75,7 +75,7 @@ func managedTestCloud(t *testing.T, root string, transport syncTransport) (*Clou
 		t.Fatal(err)
 	}
 
-	c := NewJobCloud(l, epoch, syncTestClient(t, transport))
+	c := NewJobCloud(l, epoch, syncTestClient(t, transport), Config{})
 	c.cacheDir = t.TempDir()
 
 	return c, l, epoch
@@ -140,9 +140,7 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 		}
 	})
 
-	job, _, err := coordinator.Start(t.Context(), SyncOptions{Download: true, Epoch: epoch}, func(ctx context.Context, progress Progress) (*SyncResult, error) {
-		return c.Sync(ctx, false, true, progress)
-	})
+	job, err := testSync(t, coordinator, c).start(t.Context(), SyncOptions{Download: true, Epoch: epoch}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,11 +164,20 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 		t.Fatal("network stage lost job ownership")
 	}
 
+	same := SyncOptions{Download: true, Epoch: epoch}
+	if _, err := (StartSyncAction{testSync(t, coordinator, c)}).Run(t.Context(), same, nil); !errors.Is(err, ErrSyncBusy) {
+		t.Fatalf("second start=%v", err)
+	}
+
 	close(download)
 
 	result, err := job.Wait(t.Context())
 	if err != nil || len(result.Pulled) != 1 || result.Pulled[0].Error != "" || transport.acks.Load() != 1 {
 		t.Fatalf("managed delivery: result=%+v err=%v acks=%d", result, err, transport.acks.Load())
+	}
+
+	if log := job.Snapshot().Log; len(log) != 1 || !strings.Contains(log[0], result.Pulled[0].Path) {
+		t.Fatalf("job log=%q", log)
 	}
 }
 
@@ -227,7 +234,7 @@ func TestManagedSyncDropCancelsNetworkBeforeAnyDeliveryOrAck(t *testing.T) {
 	}))
 	done := make(chan error, 1)
 
-	go func() { _, err := c.Sync(t.Context(), false, true, nil); done <- err }()
+	go func() { _, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Download: true}, quiet); done <- err }()
 
 	<-entered
 
@@ -347,14 +354,25 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 		}
 	})
 
-	job, _, err := coordinator.Start(t.Context(), options, func(ctx context.Context, progress Progress) (*SyncResult, error) {
-		return c.Sync(ctx, options.Upload, options.Download, progress)
-	})
+	job, err := testSync(t, coordinator, c).start(t.Context(), options, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return job
+}
+
+// testSync runs every job on c and expects it to be of the same connection.
+func testSync(t *testing.T, coordinator *SyncCoordinator, c *Cloud) SyncSubAction {
+	t.Helper()
+
+	return SyncSubAction{jobs: coordinator, jobFor: func(epoch watchsession.ConnectionEpoch) *Cloud {
+		if epoch != c.epoch {
+			t.Errorf("sync of connection %d, want %d", epoch, c.epoch)
+		}
+
+		return c
+	}}
 }
 
 func awaitSyncStage(t *testing.T, entered <-chan struct{}, job *SyncJob) {
@@ -420,7 +438,7 @@ func TestManagedPullDoesNotAckFailedWrite(t *testing.T) {
 			return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 		}
 	}))
-	c := NewJobCloud(l, epoch, client)
+	c := NewJobCloud(l, epoch, client, Config{})
 	c.cacheDir = t.TempDir()
 	job := startManagedTestSync(t, c, l, SyncOptions{Download: true, Epoch: epoch})
 

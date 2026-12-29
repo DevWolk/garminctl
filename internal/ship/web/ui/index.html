@@ -357,6 +357,10 @@
           <p class="hint">Saved packages are verified again before installation. A download also saves the package of the running version as the way back.</p>
           <button class="btn" type="button" id="application-install-start" disabled hidden>Install saved release…</button>
           <p id="application-install-status" class="hint" role="status" aria-live="polite"></p>
+          <div id="application-install-unusable" hidden>
+            <p class="hint">This version cannot use these saved entries. They stay in place because another build may read them.</p>
+            <ul id="application-install-unusable-list"></ul>
+          </div>
           <div id="application-install-rollback-section" hidden>
             <h3>Return to an older version</h3>
             <label for="application-install-rollback-package">Saved version and data backup</label>

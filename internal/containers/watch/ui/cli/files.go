@@ -7,14 +7,13 @@ import (
 	"sort"
 	"text/tabwriter"
 
-	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Devices prints the injected discovery result without opening a Session.
+// Devices prints what the computer sees without opening a Session.
 func (c *Commands) Devices(ctx context.Context, _ []string) error {
-	devs, err := c.Discover(ctx)
+	devs, err := c.Actions.ListDevices.Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -37,7 +36,7 @@ func (c *Commands) Devices(ctx context.Context, _ []string) error {
 
 // Info prints the connected watch summary.
 func (c *Commands) Info(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	sum, err := watch.NewSummaryAction(c.Profile, c.AppCount).Run(ctx, sess)
+	sum, err := c.Actions.Summary.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -66,7 +65,7 @@ func (c *Commands) List(ctx context.Context, sess *watchsession.Session, args []
 		p = args[0]
 	}
 
-	entries, err := sess.List(ctx, p)
+	entries, err := c.Actions.ListFiles.Run(ctx, sess, p)
 	if err != nil {
 		return err
 	}
@@ -109,7 +108,7 @@ func (c *Commands) Cat(ctx context.Context, sess *watchsession.Session, args []s
 		return clix.UsageErrorf("usage: cat [-o FILE] PATH")
 	}
 
-	data, err := sess.ReadFile(ctx, fs.Arg(0))
+	data, err := c.Actions.ReadFile.Run(ctx, sess, fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -149,7 +148,7 @@ func (c *Commands) Put(ctx context.Context, sess *watchsession.Session, args []s
 		return err
 	}
 
-	if err := sess.WriteFile(ctx, args[1], data); err != nil {
+	if err := c.Actions.WriteFile.Run(ctx, sess, args[1], data); err != nil {
 		return err
 	}
 
@@ -164,7 +163,7 @@ func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: rm PATH")
 	}
 
-	return sess.DeleteFile(ctx, args[0])
+	return c.Actions.DeleteFile.Run(ctx, sess, args[0])
 }
 
 // Mkdir creates one watch directory.
@@ -173,7 +172,7 @@ func (c *Commands) Mkdir(ctx context.Context, sess *watchsession.Session, args [
 		return clix.UsageErrorf("usage: mkdir PATH")
 	}
 
-	return sess.Mkdir(ctx, args[0])
+	return c.Actions.MakeDirectory.Run(ctx, sess, args[0])
 }
 
 // Decode prints FIT records with their profile names.
@@ -182,7 +181,7 @@ func (c *Commands) Decode(ctx context.Context, sess *watchsession.Session, args 
 		return clix.UsageErrorf("usage: decode PATH")
 	}
 
-	msgs, err := watch.NewDecodeAction(c.Profile).Run(ctx, sess, args[0])
+	msgs, err := c.Actions.Decode.Run(ctx, sess, args[0])
 	if err != nil {
 		return err
 	}

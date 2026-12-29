@@ -282,7 +282,7 @@ func TestApplicationDownloadKeepsAnOlderSavedSelectionBesideTheRunningVersion(t 
 	}
 
 	info := &application.InventoryResult{OS: target.OS, Arch: target.Arch, Desktop: application.BinaryVersion{Version: downloadTestBuild}, CLI: application.BinaryVersion{Path: target.CLIPath, Version: downloadTestBuild}, Installation: application.InstallationInfo{Kind: target.Installation}}
-	action := application.NewDownloadReleaseAction(downloadTestInventory{info}, releases, pipeline)
+	action := application.New(application.Ports{Inventory: downloadTestInventory{info}, Feed: releases, Downloads: pipeline}).DownloadRelease
 
 	result, err := action.Run(t.Context(), application.DownloadRequest{Tag: saved[0]}, nil)
 	if err != nil || result == nil || result.Tag != saved[0] {
@@ -418,19 +418,43 @@ func TestApplicationDownloadCancellationDoesNotRetainPartialPackage(t *testing.T
 	}
 }
 
-func TestNativeApplicationReaderMissingKeyDisablesOnlyDownloads(t *testing.T) {
+func TestNativeApplicationWithoutAKeyDisablesOnlyPackages(t *testing.T) {
 	t.Parallel()
 
-	reader, err := newApplicationNativeReader(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: downloadTestBuild}, HistoryDirectory: filepath.Join(t.TempDir(), "history")}, "")
-	if err != nil || reader == nil || reader.DownloadDisabledReason() == "" {
-		t.Fatalf("reader=%+v %v", reader, err)
+	ports, err := new(ApplicationBackend).nativePorts(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: downloadTestBuild}, HistoryDirectory: filepath.Join(t.TempDir(), "history")}, "")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if value, err := reader.Download(t.Context(), application.DownloadRequest{Tag: applicationDownloadTag}, nil); err == nil || value != nil {
-		t.Fatalf("missing key started package preparation=%+v %v", value, err)
+	actions := application.New(ports)
+
+	reason := actions.CheckDownloads.Run()
+	if reason == "" {
+		t.Fatal("a build without a key offers downloads")
 	}
 
-	if value, err := reader.History(t.Context(), false, false); err != nil || value != nil {
+	for name, run := range map[string]func() error{
+		"download": func() error {
+			_, err := actions.DownloadRelease.Run(t.Context(), application.DownloadRequest{Tag: applicationDownloadTag}, nil)
+			return err
+		},
+		"saved updates":   func() error { _, err := actions.ListUpdates.Run(t.Context(), false); return err },
+		"saved rollbacks": func() error { _, err := actions.ListRollbacks.Run(t.Context(), false); return err },
+		"rollback": func() error {
+			_, err := actions.PrepareRollback.Run(t.Context(), application.RollbackRequest{})
+			return err
+		},
+		"install": func() error {
+			_, err := actions.Install.Run(t.Context(), application.PreflightRequest{}, application.InstallConsent{Confirmed: true, EditsResolved: true}, func(string) {})
+			return err
+		},
+	} {
+		if err := run(); err == nil || err.Error() != reason {
+			t.Errorf("%s without a key=%v, want %q", name, err, reason)
+		}
+	}
+
+	if value, err := actions.ReadReleaseHistory.Run(t.Context(), false); err != nil || value != nil {
 		t.Fatalf("read-only first use changed=%+v %v", value, err)
 	}
 }

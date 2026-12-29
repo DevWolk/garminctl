@@ -57,7 +57,7 @@ func TestStartupNoticeBindsOperationAndCompiledVersion(t *testing.T) {
 	t.Parallel()
 	cache, root, ticket := startupFixture(t)
 
-	notify, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,11 +66,11 @@ func TestStartupNoticeBindsOperationAndCompiledVersion(t *testing.T) {
 		t.Fatal("registration wrote readiness before the frontend loaded")
 	}
 
-	if err := notify(t.Context(), "http://127.0.0.1:8787", true); err != nil {
+	if err := notice.Ready(t.Context(), "http://127.0.0.1:8787", true); err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := awaitStartup(t.Context(), root, ticket, startupTestVersion)
+	report, err := awaitStartup(t.Context(), root, ticket, startupTestVersion, nil)
 	if err != nil || report.DesktopVersion != startupTestVersion || !report.BackendOwned {
 		t.Fatalf("report=%+v error=%v", report, err)
 	}
@@ -121,7 +121,7 @@ func TestStartupTicketAndReceiptRejectForeignOrUnboundedState(t *testing.T) {
 				encoded += " {}"
 			}
 
-			notify, err := NewStartupNotice(cache, encoded, startupTestVersion)
+			notice, err := NewStartupNotice(cache, encoded, startupTestVersion)
 			if err == nil {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
@@ -130,7 +130,7 @@ func TestStartupTicketAndReceiptRejectForeignOrUnboundedState(t *testing.T) {
 					cancel()
 				}
 
-				err = notify(ctx, "http://127.0.0.1:8787", true)
+				err = notice.Ready(ctx, "http://127.0.0.1:8787", true)
 			}
 
 			if err == nil {
@@ -173,22 +173,187 @@ func TestStartupReportRejectsMalformedFiles(t *testing.T) {
 	}
 }
 
-func TestStartupWaitHasDefaultDeadlineAndPreservesCancellation(t *testing.T) {
+// A window that takes minutes to open is not a failed update.
+func TestStartupWaitOutlastsASlowWindow(t *testing.T) {
 	t.Parallel()
-	_, root, ticket := startupFixture(t)
-	synctest.Test(t, func(t *testing.T) {
-		started := time.Now()
 
-		_, err := awaitStartup(t.Context(), root, ticket, startupTestVersion)
-		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != 45*time.Second {
-			t.Fatalf("startup wait=%s error=%v", time.Since(started), err)
+	cache, root, ticket := startupFixture(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go func() {
+			// The native host met an error it survives.
+			notice.Trouble(errors.New("menu icon is missing"))
+			time.Sleep(5 * time.Minute)
+
+			if err := notice.Ready(t.Context(), "http://127.0.0.1:8787", true); err != nil {
+				t.Error(err)
+			}
+		}()
+
+		if _, err := awaitStartup(t.Context(), root, ticket, startupTestVersion, nil); err != nil {
+			t.Fatalf("slow window=%v", err)
 		}
 	})
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
+}
 
-	if _, err := awaitStartup(ctx, root, ticket, startupTestVersion); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled startup=%v", err)
+func TestStartupWaitEndsUnreportedWithTheMonitoring(t *testing.T) {
+	t.Parallel()
+
+	cache, root, ticket := startupFixture(t)
+
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unreported := func(t *testing.T) string {
+		t.Helper()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
+		defer cancel()
+
+		_, err := awaitStartup(ctx, root, ticket, startupTestVersion, nil)
+		if !errors.Is(err, errStartupUnreported) || startupFailure(err).Error() != err.Error() {
+			t.Fatalf("unreported window=%v", err)
+		}
+
+		return err.Error()
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		if got := unreported(t); got != errStartupUnreported.Error() {
+			t.Fatalf("silent window=%s", got)
+		}
+
+		stopped, stop := context.WithCancel(t.Context())
+		stop()
+
+		if _, err := awaitStartup(stopped, root, ticket, startupTestVersion, nil); !errors.Is(err, errStartupUnreported) || err.Error() != errStartupUnreported.Error()+"; the wait was stopped" {
+			t.Fatalf("stopped wait=%v", err)
+		}
+
+		notice.Trouble(errors.New("the web view process keeps failing"))
+
+		if got := unreported(t); got != errStartupUnreported.Error()+"; it recorded: the web view process keeps failing" {
+			t.Fatalf("window without its web view=%s", got)
+		}
+	})
+}
+
+// A report that could not be written leaves the start undecided.
+func TestStartupNoticeReportsAfterALostReport(t *testing.T) {
+	t.Parallel()
+
+	cache, root, ticket := startupFixture(t)
+
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notice.Failed(errors.New(strings.Repeat("\x01", 1000)))
+	notice.Trouble(errors.New("WebView2 runtime is missing"))
+
+	if got := readStartupTrouble(root, ticket); got.Error != "WebView2 runtime is missing" {
+		t.Fatalf("recorded trouble=%+v", got)
+	}
+
+	markup := strings.Repeat("<", 1000)
+	notice.Failed(errors.New(markup))
+
+	if got := readStartupTrouble(root, ticket); got.Error != markup || !got.Shown {
+		t.Fatalf("recorded markup=%+v", got)
+	}
+}
+
+func TestStartupWaitNamesWhyTheWindowDidNotStart(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		report func(*StartupNotice)
+		exited error
+		closed bool
+		want   string
+	}{
+		{name: "it shows the error of its server", report: func(n *StartupNotice) { n.Failed(errors.New("port 8787 is taken")) }, want: "shows an error instead of the application: port 8787 is taken"},
+		{name: "a host error does not hide the shown one", report: func(n *StartupNotice) {
+			n.Failed(errors.New("port 8787 is taken"))
+			n.Trouble(errors.New("menu icon is missing"))
+		}, want: "port 8787 is taken"},
+		{name: "the native host ended it", report: func(n *StartupNotice) { n.Trouble(errors.New("WebView2 runtime is missing")) }, exited: errors.New("exit status 1"), closed: true, want: "closed before it was ready (exit status 1): WebView2 runtime is missing"},
+		{name: "the cause comes before the fatal error", report: func(n *StartupNotice) {
+			n.Trouble(errors.New("WebView2 version: access denied"))
+			n.Trouble(errors.New("unable to initialise WebView2"))
+			n.Trouble(errors.New("unable to initialise WebView2"))
+		}, closed: true, want: "(exit status 0): WebView2 version: access denied; unable to initialise WebView2"},
+		{name: "it closed without a word", report: func(*StartupNotice) {}, closed: true, want: "closed before it was ready (exit status 0)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cache, root, ticket := startupFixture(t)
+
+			notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			tc.report(notice)
+
+			exited := make(chan error, 1)
+			if tc.closed {
+				exited <- tc.exited
+			}
+
+			_, err = awaitStartup(t.Context(), root, ticket, startupTestVersion, exited)
+			if err == nil || errors.Is(err, errStartupUnreported) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("startup=%v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// A window that was ready reports nothing later: its operation has ended.
+func TestStartupNoticeStaysSilentAfterReadyAndWithoutATicket(t *testing.T) {
+	t.Parallel()
+
+	cache, root, ticket := startupFixture(t)
+
+	notice, err := NewStartupNotice(cache, startupEncoded(t, ticket), startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := notice.Ready(t.Context(), "http://127.0.0.1:8787", true); err != nil {
+		t.Fatal(err)
+	}
+
+	notice.Failed(errors.New("the page failed an hour later"))
+
+	if _, err := root.Stat(startupErrorName); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a ready window reported an error: %v", err)
+	}
+
+	byHand, err := NewStartupNotice(cache, "", startupTestVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if notice.AlreadyOpenExit() != StartupExitAlreadyOpen || byHand.AlreadyOpenExit() != 0 {
+		t.Fatalf("already open: updater=%d user=%d", notice.AlreadyOpenExit(), byHand.AlreadyOpenExit())
+	}
+
+	byHand.Failed(errors.New("ignored"))
+	byHand.Trouble(errors.New("ignored"))
+
+	if err := byHand.Ready(t.Context(), "http://127.0.0.1:8787", true); err != nil {
+		t.Fatalf("a window the user opened=%v", err)
 	}
 }
 
@@ -204,7 +369,7 @@ func TestStartupReceiptRejectsStaleVersionsOwnershipAndURLs(t *testing.T) {
 		{"foreign operation", func(r *startupReceipt) { r.Operation = strings.Repeat("b", 64) }},
 		{"stale token", func(r *startupReceipt) { r.Token = strings.Repeat("b", 64) }},
 		{"old protocol", func(r *startupReceipt) { r.Protocol++ }},
-		{"mixed desktop", func(r *startupReceipt) { r.DesktopVersion = "v0.9.0" }},
+		{"another desktop version", func(r *startupReceipt) { r.DesktopVersion = "v0.9.0" }},
 		{"reused backend", func(r *startupReceipt) { r.BackendOwned = false }},
 		{"remote backend", func(r *startupReceipt) { r.BackendURL = "http://192.0.2.1:8787" }},
 		{"credentials", func(r *startupReceipt) { r.BackendURL = "http://user:secret@127.0.0.1:8787" }},

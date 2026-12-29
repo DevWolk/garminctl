@@ -119,7 +119,7 @@ func TestNativeUpdateExitCancelsOtherReadsAndDoesNotVetoQuit(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
-	a := &App{host: host}
+	a := quietApp(host)
 	a.startup(t.Context())
 	a.Ready()
 	scope := serviceScope{app: a}

@@ -14,8 +14,8 @@ import (
 
 // Handler decorates network results only when the shared Manager is connected.
 type Handler struct {
-	Manager  *watchsession.Manager
-	Registry func(*watchsession.Session) store.InstalledApps
+	Manager *watchsession.Manager
+	Actions store.Actions
 }
 
 // RegisterRoutes mounts the two existing read-only catalog endpoints.
@@ -57,12 +57,12 @@ func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	query := ciqstore.StoreQuery{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
 	h.withCurrent(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return store.NewBrowseAction(h.Registry(sess)).Run(ctx, selectedPart(ctx, sess), query)
+		return h.Actions.Browse.Run(ctx, sess, selectedPart(ctx, sess), query)
 	})
 }
 
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 	h.withCurrent(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return store.NewDetailAction(h.Registry(sess)).Run(ctx, selectedPart(ctx, sess), r.PathValue("id"))
+		return h.Actions.Detail.Run(ctx, sess, selectedPart(ctx, sess), r.PathValue("id"))
 	})
 }

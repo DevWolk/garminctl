@@ -22,6 +22,7 @@ window.runtime.ClipboardSetText = Clipboard.SetText;
     installationStatus: () => applicationCall('InstallationStatus'),
     savedPackages: (includePrerelease) => applicationCall('SavedPackages', includePrerelease),
     savedRollbacks: (includePrerelease) => applicationCall('SavedRollbacks', includePrerelease),
+    unusableSaved: () => applicationCall('UnusableSaved'),
     startRollback: (request) => applicationCall('StartRollback', request),
     confirmRollback: (id, consent) => applicationCall('ConfirmRollback', id, consent),
     confirmRollbackPreparation,

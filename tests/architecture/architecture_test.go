@@ -3,6 +3,7 @@ package architecture
 import (
 	"context"
 	"fmt"
+	"go/ast"
 	"go/token"
 	"go/types"
 	"os"
@@ -21,6 +22,9 @@ import (
 const (
 	architectureModule      = "github.com/DevWolk/garminctl"
 	architectureCGODisabled = "CGO_ENABLED=0"
+	architectureContainer   = "github.com/samber/do"
+	architectureNew         = "New"
+	architectureGraph       = "ship/di"
 	architectureUpdater     = "github.com/wailsapp/wails/v3/pkg/updater"
 	architectureWindows     = "golang.org/x/sys/windows"
 	architectureUnix        = "golang.org/x/sys/unix"
@@ -47,43 +51,25 @@ var architectureFeatureEdges = map[string][]string{
 }
 
 // architectureAdapterCalls declares, by feature, what its adapters call beside
-// actions, leases and the helpers of their interface: a job or an analysis that
-// outlives one lease, the wording of a returned result, input parsing. Any
-// other use case is an action.
+// actions, leases and the helpers of their interface: the wording and counts of
+// a returned result, input parsing. Any other use case is an action.
 var architectureAdapterCalls = map[string][]string{
-	// The wording of an installation's result.
-	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary"},
+	// The wording of an installation's result, and the review of a prepared
+	// rollback, which the window holds until the user confirms it.
+	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary", "application.PreparedRollback.View", "application.PreparedRollback.Close"},
 	// One field of a returned schema.
 	architectureAppsFeature: {"ciqstore.Schema.Get"},
-	"connect": {
-		// The sync job, which takes its own leases.
-		"connect.SyncCoordinator.JoinOrStart", "connect.SyncCoordinator.Snapshot", "connect.SyncCoordinator.Start", "connect.SyncJob.Wait", "lifecycle.Gate.Enter",
-		// Counts in a result.
-		"connect.Written",
-		// The sign-in state, and the raw requests of "cloud get" and "cloud post".
-		"gc.Client.LoggedIn", "gc.Client.Email", "gc.Client.Do", "gc.Client.DoOAuth1",
-	},
-	"health": {
-		// Decoding and analysis over several leases.
-		"health.ActivityCoordinator.Activities",
-		"health.Analyst.CompareFiles", "health.Analyst.Effort", "health.Analyst.History", "health.Analyst.SimilarTo",
-		"health.Analyst.Strength", "health.Analyst.TrainingLoad", "health.Analyst.TrainingVolume",
-		// Input, wording, and where an exported file goes.
-		"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks", "paths.Cache",
-	},
+	// The end of a started sync, counts in its result, and the admission of a
+	// status request without a watch.
+	"connect": {"connect.SyncJob.Wait", "connect.Written", "lifecycle.Gate.Enter"},
+	// Input, wording, and where an exported file goes.
+	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks"},
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// The watch's model, which the store filters by.
 	"store": {"watchsession.Session.DeviceXML"},
-	// The files of the watch are this feature; a backup goes to the cache.
-	"watch": {
-		"watchsession.Session.List", "watchsession.Session.Stat", "watchsession.Session.ReadFile", "watchsession.Session.WriteFile",
-		"watchsession.Session.DeleteFile", "watchsession.Session.Mkdir", "watchsession.Session.WithDiagnostics",
-		"watchsession.Session.SupportsRawMTP", "watchsession.Session.RawMTPRead",
-		"watchsession.Diagnostics.AllChildren", "watchsession.Diagnostics.DeleteHandle", "watchsession.Diagnostics.FindChild",
-		"watchsession.Diagnostics.Handles", "watchsession.Diagnostics.ReadHandle", "watchsession.Diagnostics.SendFile",
-		"device.MTPObject.IsDir", "paths.Cache",
-	},
+	// Whether the connection reads raw operations, and the kind of an object.
+	"watch": {"watchsession.Session.SupportsRawMTP", "device.MTPObject.IsDir"},
 	// Wording and counts of a result.
 	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"},
 }
@@ -103,11 +89,11 @@ const (
 )
 
 var architectureOwners = []architectureOwner{
-	{pkg: ownerProcess, names: []string{"New"}, callers: []string{ownerApp}},
+	{pkg: ownerProcess, names: []string{architectureNew}, callers: []string{ownerApp}},
 	{pkg: "internal/ship/watchsession", names: []string{"NewManager", "NewManagerWithGate"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/connect", names: []string{"NewSyncCoordinator"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/health", names: []string{"NewActivityCoordinator"}, callers: []string{ownerProcess}},
-	{pkg: "internal/ship/gc", names: []string{"New"}, callers: []string{ownerApp, ownerApp + "/cli", "internal/ship/testdump"}},
+	{pkg: "internal/ship/gc", names: []string{architectureNew}, callers: []string{ownerApp, "internal/ship/testdump"}},
 }
 
 // architectureRoot finds the module above the working directory, which go test
@@ -198,7 +184,7 @@ func TestArchitecture(t *testing.T) {
 	for _, pkg := range loadArchitecture(ctx, t, active, packages.LoadSyntax, patterns...) {
 		checkArchitecturePackage(t, pkg, true)
 
-		for _, issue := range architectureActionViolations(pkg.Types) {
+		for _, issue := range slices.Concat(architectureActionViolations(pkg.Types), architectureLayerViolations(pkg.Types), architectureSharedActions(pkg.Types, pkg.Syntax, pkg.TypesInfo, pkg.Fset)) {
 			t.Error(issue)
 		}
 
@@ -358,6 +344,14 @@ func architectureFeatureUI(path string) bool {
 	return architectureFeature(path) != "" && (strings.Contains(path, "/ui/") || strings.HasSuffix(path, "/ui"))
 }
 
+// architectureProvider reports the package that registers a feature in the
+// dependency container.
+func architectureProvider(path string) bool {
+	feature := architectureFeature(path)
+
+	return feature != "" && architectureInternal(path) == "containers/"+feature+"/provider"
+}
+
 func architectureTransport(path string) bool {
 	rel := architectureInternal(path)
 	for _, prefix := range []string{"ship/httpx", "ship/mcpx", "ship/clix"} {
@@ -374,7 +368,7 @@ func architectureInfrastructure(path string) bool {
 }
 
 func architectureCore(path string) bool {
-	return !architectureTransport(path) && (architectureInfrastructure(path) || architectureFeature(path) != "")
+	return !architectureTransport(path) && !architectureProvider(path) && (architectureInfrastructure(path) || architectureFeature(path) != "")
 }
 
 func architectureImportViolation(from, to string) string {
@@ -392,6 +386,10 @@ func architectureImportViolation(from, to string) string {
 
 	if architectureShell(from) {
 		return architectureShellImportViolation(from, to)
+	}
+
+	if architectureProvider(from) {
+		return architectureProviderImportViolation(from, to)
 	}
 
 	if architectureCore(from) {
@@ -412,6 +410,19 @@ func architectureRestrictedImport(from, to string) string {
 		if reason := architectureForbiddenPackage(path); reason != "" {
 			return reason
 		}
+	}
+
+	if architectureWithin(to, architectureContainer) && architectureInternal(from) != architectureGraph {
+		return "only ship/di imports the container library"
+	}
+
+	// Actions, adapters and shells get their dependencies as plain values.
+	if architectureInternal(to) == architectureGraph && !architectureProvider(from) && !architectureWithin(architectureInternal(from), "app") {
+		return "only providers and app see the service graph"
+	}
+
+	if architectureProvider(to) && !architectureWithin(architectureInternal(from), "app/container") {
+		return "only the container registers a provider"
 	}
 
 	// The fixtures import testing; the views checked here load no test files,
@@ -458,6 +469,29 @@ func architectureFeatureUIImportViolation(from, to string) string {
 	return ""
 }
 
+// architectureProviderImportViolation keeps a provider to its own feature: what
+// it needs from another comes from the container by type.
+func architectureProviderImportViolation(from, to string) string {
+	if architectureShell(to) {
+		return "a provider cannot import server or native shells"
+	}
+
+	if architectureFeature(to) != "" && architectureFeature(from) != architectureFeature(to) {
+		return "a provider registers its own feature only"
+	}
+
+	return architectureLibraryViolation(from, to)
+}
+
+// architectureLibraryViolation reports a third-party import without an allowance.
+func architectureLibraryViolation(from, to string) string {
+	if !strings.HasPrefix(to, architectureModule+"/") && strings.Contains(strings.Split(to, "/")[0], ".") && !architectureApprovedLibrary(from, to) {
+		return "a third-party dependency needs an explicit reviewed allowance"
+	}
+
+	return ""
+}
+
 func architectureCoreImportViolation(from, to string) string {
 	if architectureTransport(to) {
 		return "core cannot import transport adapters"
@@ -467,11 +501,7 @@ func architectureCoreImportViolation(from, to string) string {
 		return "feature core may import another feature only through a declared edge"
 	}
 
-	if !strings.HasPrefix(to, architectureModule+"/") && strings.Contains(strings.Split(to, "/")[0], ".") && !architectureApprovedLibrary(from, to) {
-		return "third-party core dependency needs an explicit reviewed allowance"
-	}
-
-	return ""
+	return architectureLibraryViolation(from, to)
 }
 
 func architectureApprovedLibrary(from, to string) bool {
@@ -493,6 +523,7 @@ func architectureApprovedLibrary(from, to string) bool {
 	allow := map[string][]string{
 		"ship/device/mtp":        {"github.com/google/gousb"},
 		"ship/ciqstore":          {"golang.org/x/net/html"},
+		architectureGraph:        {architectureContainer},
 		"ship/gc":                {"golang.org/x/net/publicsuffix"},
 		"containers/application": {"golang.org/x/mod/semver"}, // pinned SemVer policy without the Wails runtime
 	}
@@ -522,6 +553,68 @@ func architectureHTTPRole(name string) bool {
 	default:
 		return false
 	}
+}
+
+// architectureLeased are the types that live as long as a lease or a connection,
+// not as long as the process. A graph holds the function that makes one.
+var architectureLeased = []string{
+	"watchsession.Session", "watchsession.Lease", "watchsession.ConnectionEpoch",
+	"connect.Cloud", "apps.SchemaCache", "health.AccountAccess", "workouts.Delivery",
+}
+
+// architectureRegistrations checks the type arguments of a function of ship/di.
+func architectureRegistrations(pkg string, call types.Instance) []string {
+	if architectureInternal(pkg) != architectureGraph {
+		return nil
+	}
+
+	var violations []string
+
+	for typ := range call.TypeArgs.Types() {
+		if reason := architectureRegistration(typ); reason != "" {
+			violations = append(violations, reason)
+		}
+	}
+
+	return violations
+}
+
+// architectureRegistration reports a service that outlives what it is bound to.
+func architectureRegistration(typ types.Type) string {
+	if pointer, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = pointer.Elem()
+	}
+
+	name := architectureTypeName(typ)
+	if slices.Contains(architectureLeased, name) {
+		return name + " belongs to a lease or a connection; register the function that makes it"
+	}
+
+	if structure, ok := typ.Underlying().(*types.Struct); ok {
+		for field := range structure.Fields() {
+			// The package that makes a leased object also has its owner.
+			held := architectureTypeName(field.Type())
+			if slices.Contains(architectureLeased, held) && strings.Split(held, ".")[0] != strings.Split(name, ".")[0] {
+				return name + " holds " + held + ", which belongs to a lease or a connection"
+			}
+		}
+	}
+
+	return ""
+}
+
+// architectureTypeName names a type or what it points to as package.Name.
+func architectureTypeName(typ types.Type) string {
+	if pointer, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = pointer.Elem()
+	}
+
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return ""
+	}
+
+	return path.Base(named.Obj().Pkg().Path()) + "." + named.Obj().Name()
 }
 
 // architectureOwnerViolation reports a call to an owner constructor outside
@@ -561,9 +654,7 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 	receiver := architectureReceiver(fn)
 
 	switch {
-	case architectureFeature(target) != "" && strings.HasSuffix(receiver, "Action"):
-		return ""
-	case architectureFeature(target) != "" && receiver == "" && strings.HasPrefix(fn.Name(), "New") && strings.HasSuffix(fn.Name(), "Action"):
+	case architectureFeature(target) != "" && architectureAction(receiver):
 		return ""
 	case architectureInfrastructure(target) && architectureTransport(target):
 		return "" // httpx, mcpx and clix
@@ -583,16 +674,31 @@ const architectureActions = "Actions"
 // actions in a type named Actions: the type holds nothing else, and each action
 // is one use case with its dependencies hidden.
 func architectureActionViolations(core *types.Package) []string {
-	if architectureFeature(core.Path()) == "" || !architectureHasActions(core) {
+	feature := architectureFeature(core.Path())
+	if feature == "" {
+		return nil
+	}
+
+	if !architectureHasActions(core) {
+		if core.Path() == architectureModule+"/internal/containers/"+feature {
+			return []string{core.Path() + " has no type Actions, which hands the feature's operations to its adapters"}
+		}
+
 		return nil
 	}
 
 	var violations []string
 
+	ready := architectureReadyActions(core)
+
 	for _, name := range core.Scope().Names() {
 		object, ok := core.Scope().Lookup(name).(*types.TypeName)
-		if !ok || !strings.HasSuffix(name, "Action") && name != architectureActions {
+		if !ok || !architectureAction(name) && name != architectureActions {
 			continue
+		}
+
+		if name != architectureActions && !ready[name] {
+			violations = append(violations, core.Path()+"."+name+" is not one of the feature's Actions")
 		}
 
 		for _, issue := range append(architectureActionFields(object), architectureActionMethods(object)...) {
@@ -601,6 +707,148 @@ func architectureActionViolations(core *types.Package) []string {
 	}
 
 	return violations
+}
+
+// architectureAction reports the name of an action, not of a sub-action.
+func architectureAction(name string) bool {
+	return strings.HasSuffix(name, "Action") && !strings.HasSuffix(name, "SubAction")
+}
+
+// architectureLayerViolations keeps the layers under the actions apart. A
+// sub-action is a sequence of tasks that several actions share, so it holds
+// tasks and what they need; a task holds neither a sub-action nor another task.
+func architectureLayerViolations(core *types.Package) []string {
+	if architectureFeature(core.Path()) == "" {
+		return nil
+	}
+
+	var violations []string
+
+	for _, name := range core.Scope().Names() {
+		object, ok := core.Scope().Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+
+		structure, ok := object.Type().Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+
+		tasks, others := architectureHeldLayers(structure)
+
+		switch {
+		case strings.HasSuffix(name, "Task") && len(tasks)+len(others) > 0:
+			violations = append(violations, fmt.Sprintf("%s.%s holds %s; a sequence of tasks is a sub-action", core.Path(), name, strings.Join(append(tasks, others...), ", ")))
+		case strings.HasSuffix(name, "SubAction") && (len(tasks) == 0 || len(others) > 0):
+			violations = append(violations, fmt.Sprintf("%s.%s holds tasks %v and %v; a sub-action holds at least one task and neither an action nor another sub-action", core.Path(), name, tasks, others))
+		}
+	}
+
+	return violations
+}
+
+// architectureHeldLayers names the tasks and the higher layers among the fields.
+func architectureHeldLayers(structure *types.Struct) (tasks, others []string) {
+	for field := range structure.Fields() {
+		name := field.Type().String()
+		name = name[strings.LastIndex(name, ".")+1:]
+
+		switch {
+		case strings.HasSuffix(name, "Task"):
+			tasks = append(tasks, name)
+		case strings.HasSuffix(name, "Action"), name == architectureActions:
+			others = append(others, name)
+		}
+	}
+
+	return tasks, others
+}
+
+// architectureReadyActions names the types of the fields of Actions.
+func architectureReadyActions(core *types.Package) map[string]bool {
+	ready := map[string]bool{}
+
+	if structure, ok := core.Scope().Lookup(architectureActions).Type().Underlying().(*types.Struct); ok {
+		for field := range structure.Fields() {
+			name := field.Type().String()
+			ready[name[strings.LastIndex(name, ".")+1:]] = true
+		}
+	}
+
+	return ready
+}
+
+// architectureSharedActions finds a core that uses an action outside New, the
+// Actions type and the action's own methods. What two actions share is a task: a
+// function, or a type XTask when it keeps ports; a sequence of tasks is a type
+// XSubAction.
+func architectureSharedActions(core *types.Package, files []*ast.File, info *types.Info, positions *token.FileSet) []string {
+	if architectureFeature(core.Path()) == "" || !architectureCore(core.Path()) || !architectureHasActions(core) {
+		return nil
+	}
+
+	var violations []string
+
+	for _, node := range architectureCoreCode(files) {
+		ast.Inspect(node, func(node ast.Node) bool {
+			id, ok := node.(*ast.Ident)
+			if !ok {
+				return true
+			}
+
+			if object := info.Uses[id]; object != nil && object.Pkg() != nil && architectureFeature(object.Pkg().Path()) != "" && architectureReachesActions(object) {
+				violations = append(violations, fmt.Sprintf("%s: the core uses %s; share a task instead", positions.Position(id.Pos()), object.Name()))
+			}
+
+			return true
+		})
+	}
+
+	return violations
+}
+
+// architectureReachesActions reports an action, the set of them and the function
+// that builds the set.
+func architectureReachesActions(object types.Object) bool {
+	switch object := object.(type) {
+	case *types.TypeName:
+		return architectureAction(object.Name()) || object.Name() == architectureActions
+	case *types.Func:
+		return object.Name() == architectureNew && object.Signature().Recv() == nil
+	default:
+		return false
+	}
+}
+
+// architectureCoreCode returns the declarations that may name no action: all but
+// New, the Actions type and the receivers of the actions' own methods.
+func architectureCoreCode(files []*ast.File) []ast.Node {
+	var nodes []ast.Node
+
+	for _, file := range files {
+		for _, declaration := range file.Decls {
+			switch declaration := declaration.(type) {
+			case *ast.FuncDecl:
+				if declaration.Recv == nil && declaration.Name.Name == architectureNew {
+					continue
+				}
+
+				nodes = append(nodes, declaration.Type)
+				if declaration.Body != nil {
+					nodes = append(nodes, declaration.Body)
+				}
+			case *ast.GenDecl:
+				for _, spec := range declaration.Specs {
+					if named, ok := spec.(*ast.TypeSpec); !ok || named.Name.Name != architectureActions {
+						nodes = append(nodes, spec)
+					}
+				}
+			}
+		}
+	}
+
+	return nodes
 }
 
 func architectureActionFields(object *types.TypeName) []string {
@@ -615,7 +863,7 @@ func architectureActionFields(object *types.TypeName) []string {
 		switch {
 		case object.Name() != architectureActions && field.Exported():
 			issues = append(issues, "shows its dependency "+field.Name())
-		case object.Name() == architectureActions && !strings.HasSuffix(field.Type().String(), "Action"):
+		case object.Name() == architectureActions && !architectureAction(field.Type().String()):
 			issues = append(issues, "holds "+field.Name()+", which is not an action")
 		}
 	}
@@ -688,13 +936,17 @@ func architectureTypedViolations(owner string, info *types.Info, positions *toke
 			violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
 		}
 
+		for _, reason := range architectureRegistrations(pkg.Path(), info.Instances[id]) {
+			violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
+		}
+
 		if fn, ok := object.(*types.Func); ok && architectureFeatureUI(owner) {
 			if reason := architectureAdapterCallViolation(owner, fn); reason != "" {
 				violations = append(violations, fmt.Sprintf("%s: %s", positions.Position(id.Pos()), reason))
 			}
 		}
 
-		if name, ok := object.(*types.TypeName); ok && architectureFeatureUI(owner) && strings.HasSuffix(name.Name(), "Action") && architectureHasActions(pkg) {
+		if name, ok := object.(*types.TypeName); ok && architectureFeatureUI(owner) && architectureAction(name.Name()) && architectureHasActions(pkg) {
 			violations = append(violations, fmt.Sprintf("%s: an adapter receives %s ready in %s.Actions", positions.Position(id.Pos()), name.Name(), pkg.Name()))
 		}
 

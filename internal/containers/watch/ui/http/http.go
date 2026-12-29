@@ -10,7 +10,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -18,7 +17,7 @@ import (
 // Handler uses the existing Manager; the shell applies origin guards and logging.
 type Handler struct {
 	Manager *watchsession.Manager
-	Profile *fit.Profile
+	Actions watch.Actions
 }
 
 // RegisterRoutes retains the existing file and decode paths.
@@ -32,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return lease.Session().List(ctx, r.URL.Query().Get("path"))
+		return h.Actions.ListFiles.Run(ctx, lease.Session(), r.URL.Query().Get("path"))
 	})
 }
 
@@ -45,7 +44,7 @@ func (h *Handler) fileGet(w http.ResponseWriter, r *http.Request) {
 
 	p := r.URL.Query().Get("path")
 
-	data, err := lease.Session().ReadFile(lease.Context(), p)
+	data, err := h.Actions.ReadFile.Run(lease.Context(), lease.Session(), p)
 	if errors.Is(err, device.ErrDisconnected) {
 		err = errors.Join(err, h.Manager.DropAt(lease.Epoch()))
 	}
@@ -75,7 +74,7 @@ func (h *Handler) filePut(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		p := r.URL.Query().Get("path")
-		if err := lease.Session().WriteFile(ctx, p, data); err != nil {
+		if err := h.Actions.WriteFile.Run(ctx, lease.Session(), p, data); err != nil {
 			return nil, err
 		}
 
@@ -86,7 +85,7 @@ func (h *Handler) filePut(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) fileDelete(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
 		p := r.URL.Query().Get("path")
-		if err := lease.Session().DeleteFile(ctx, p); err != nil {
+		if err := h.Actions.DeleteFile.Run(ctx, lease.Session(), p); err != nil {
 			return nil, err
 		}
 
@@ -96,6 +95,6 @@ func (h *Handler) fileDelete(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) decode(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return watch.NewDecodeAction(h.Profile).Run(ctx, lease.Session(), r.URL.Query().Get("path"))
+		return h.Actions.Decode.Run(ctx, lease.Session(), r.URL.Query().Get("path"))
 	})
 }

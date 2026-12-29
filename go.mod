@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/google/gousb v1.1.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/samber/do/v2 v2.1.0
 	github.com/tc-hib/winres v0.3.1
 	github.com/wailsapp/wails/v3 v3.2.0
 	golang.org/x/mod v0.44.0
@@ -21,6 +22,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
+	github.com/samber/go-type-to-string v1.8.0 // indirect
 	github.com/segmentio/asm v1.1.5 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect

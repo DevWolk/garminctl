@@ -13,7 +13,27 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 )
 
+var errApplicationDataDirectory = errors.New("application data directory is unavailable")
+
 type applicationDataSnapshots struct{ build string }
+
+// ownedDataSnapshots ties each copy to the owned backend: a copy needs its
+// maintenance and ends with it.
+type ownedDataSnapshots struct {
+	applicationDataSnapshots
+
+	bind func(context.Context) (context.Context, context.CancelFunc, error)
+}
+
+func (s ownedDataSnapshots) Create(ctx context.Context, info application.PreflightInfo) (*application.DataSnapshot, error) {
+	bound, cancel, err := s.bind(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+
+	return s.applicationDataSnapshots.Create(bound, info)
+}
 
 // ForgetApplicationSessionCopies deletes the saved Connect session and pending
 // verification state from every application data backup, so that signing out
@@ -21,7 +41,7 @@ type applicationDataSnapshots struct{ build string }
 func ForgetApplicationSessionCopies(ctx context.Context) error {
 	_, backups, ok := applicationDataRoot()
 	if !ok {
-		return errors.New("application data directory is unavailable")
+		return errApplicationDataDirectory
 	}
 
 	name := filepath.Base(gc.DefaultStorePath())
@@ -52,7 +72,7 @@ type applicationBackupMetadata struct {
 func (s applicationDataSnapshots) Create(ctx context.Context, info application.PreflightInfo) (*application.DataSnapshot, error) {
 	config, backups, ok := applicationDataRoot()
 	if !ok {
-		return nil, errors.New("application data directory is unavailable")
+		return nil, errApplicationDataDirectory
 	}
 
 	value := applicationBackupMetadata{Current: info.Current, Update: info.Update}
@@ -115,27 +135,4 @@ func (b *ApplicationBackend) snapshotContextFor(address string, owned bool) func
 
 		return bound, cancel, nil
 	}
-}
-
-// BackupData is internal to the owned preparation and installation pipeline.
-func (r *applicationNativeReader) BackupData(ctx context.Context, prepared *application.PreparedUpdate) (*application.DataSnapshot, error) {
-	if r.snapshotContext == nil || r.snapshot == nil {
-		return nil, abortApplicationSnapshot(prepared, errors.New("owned application data backup is not configured"))
-	}
-
-	bound, cancel, err := r.snapshotContext(ctx)
-	if err != nil {
-		return nil, abortApplicationSnapshot(prepared, err)
-	}
-	defer cancel()
-
-	return r.snapshot.Run(bound, prepared)
-}
-
-func abortApplicationSnapshot(prepared *application.PreparedUpdate, err error) error {
-	if prepared != nil {
-		return errors.Join(err, prepared.Close())
-	}
-
-	return err
 }

@@ -28,8 +28,8 @@ type Freed struct {
 // is copied under the cache directory first, and removed only when the copy
 // has the size the watch reported.
 type FreeSpaceAction struct {
-	CacheDir string
-	Now      func() time.Time
+	cache CacheDir
+	now   func() time.Time
 }
 
 // Preview lists the dumps and which of them Run would remove.
@@ -46,12 +46,7 @@ func (a FreeSpaceAction) Run(ctx context.Context, sess *watchsession.Session) (*
 
 	out := &Freed{Removed: []Dump{}, Kept: []Dump{}, Notes: dumps.Notes}
 
-	now := time.Now
-	if a.Now != nil {
-		now = a.Now
-	}
-
-	dir := filepath.Join(a.CacheDir, "dumps", now().UTC().Format("20060102-150405"))
+	dir := filepath.Join(a.cache(), "dumps", a.now().UTC().Format("20060102-150405"))
 
 	for _, d := range dumps.Dumps {
 		if !d.Removable {

@@ -14,16 +14,16 @@ import (
 	applicationnative "github.com/DevWolk/garminctl/internal/containers/application/ui/native"
 )
 
-func TestNativeRollbackAdapterKeepsOneOwnedPreparationThroughConfirmation(t *testing.T) { //nolint:paralleltest // Fixture backend and cached CLI isolate process account/cache paths.
+func TestNativeRollbackKeepsOneOwnedPreparationThroughConfirmation(t *testing.T) { //nolint:paralleltest // Fixture backend and cached CLI isolate process account/cache paths.
 	f := newApplicationRollbackFixture(t)
-	f.action(t, false)
+	actions := f.actions(t, false)
 
-	rows, err := f.f.reader.RetainedRollbacks(t.Context(), false)
+	rows, err := actions.ListRollbacks.Run(t.Context(), false)
 	if err != nil || len(rows) != 1 || rows[0].SnapshotID != f.old.ID {
 		t.Fatalf("native options=%+v %v", rows, err)
 	}
 
-	prepared, err := f.f.reader.PrepareRollback(t.Context(), f.request)
+	prepared, err := actions.PrepareRollback.Run(t.Context(), f.request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestNativeRollbackAdapterKeepsOneOwnedPreparationThroughConfirmation(t *tes
 		t.Fatal("review replaced live data")
 	}
 
-	result, err := prepared.Run(t.Context(), application.RollbackConsent{Installation: application.InstallConsent{Confirmed: true, EditsResolved: true}, Data: application.RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: view.Data.ReviewID}})
+	result, err := actions.Rollback.Run(t.Context(), prepared, application.RollbackConsent{Installation: application.InstallConsent{Confirmed: true, EditsResolved: true}, Data: application.RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: view.Data.ReviewID}})
 	assertApplicationRollback(t, f, result, err, false)
 }
 
@@ -70,7 +70,7 @@ func (w *rollbackTestWindow) HoldClose() (func(), error) {
 
 func TestNativeRollbackRestoresAndCommitsAfterTheWindowLifetimeEndsMidHandoff(t *testing.T) { //nolint:paralleltest // Fixture backend and cached CLI isolate process account/cache paths.
 	f := newApplicationRollbackFixture(t)
-	f.action(t, false)
+	actions := f.actions(t, false)
 
 	lifetime, closeWindow := context.WithCancel(t.Context())
 	defer closeWindow()
@@ -78,7 +78,7 @@ func TestNativeRollbackRestoresAndCommitsAfterTheWindowLifetimeEndsMidHandoff(t 
 	window := &rollbackTestWindow{current: func() context.Context { return lifetime }, address: f.f.backend.address, exited: make(chan struct{})}
 	// The window lifetime ends after confirmation, before the owned stop and the restore.
 	f.payload = closeWindow
-	service := applicationnative.NewService(window, func(string, bool) (applicationnative.Reader, error) { return f.f.reader, nil })
+	service := applicationnative.NewService(window, func(string, bool) (application.Actions, error) { return actions, nil })
 
 	started, err := service.StartRollback(f.request)
 	if err != nil {

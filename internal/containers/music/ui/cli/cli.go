@@ -17,9 +17,9 @@ type (
 	WithSession func(context.Context, func(context.Context, *watchsession.Session) error) error
 	// Command receives output writers and leases from the entry point, not an owner.
 	Command struct {
-		Out    *clix.Printer
-		ErrOut *clix.Printer
-		JSON   bool
+		clix.Output
+
+		Actions music.Actions
 	}
 )
 
@@ -37,7 +37,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 			return clix.UsageErrorf("usage: music playlist NAME TRACK [TRACK ...]")
 		}
 
-		pl, err := (music.WritePlaylistAction{}).Run(ctx, sess, args[1], args[2:])
+		pl, err := c.Actions.WritePlaylist.Run(ctx, sess, args[1], args[2:])
 		if err != nil {
 			return err
 		}
@@ -51,7 +51,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 }
 
 func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
-	lib, err := (music.ListAction{}).Run(ctx, sess)
+	lib, err := c.Actions.List.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (c *Command) Add(ctx context.Context, args []string, withSession WithSessio
 		}
 
 		if err := withSession(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-			track, err := (music.AddTrackAction{}).Run(ctx, sess, *folder, filepath.Base(f), data)
+			track, err := c.Actions.AddTrack.Run(ctx, sess, *folder, filepath.Base(f), data)
 			if err == nil {
 				c.Out.Println("added", track.Path)
 			}
@@ -113,7 +113,7 @@ func (c *Command) Add(ctx context.Context, args []string, withSession WithSessio
 func (c *Command) Remove(ctx context.Context, paths []string, withSession WithSession) error {
 	for _, p := range paths {
 		if err := withSession(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-			return (music.RemoveTrackAction{}).Run(ctx, sess, p)
+			return c.Actions.RemoveTrack.Run(ctx, sess, p)
 		}); err != nil {
 			return err
 		}

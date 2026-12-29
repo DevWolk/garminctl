@@ -23,7 +23,7 @@ func TestRetainedUpdatesReadsOnlyEligibleMetadataWithoutMaintenance(t *testing.T
 	draft.Draft = true
 	draft.ID = strings.Repeat("0", 64)
 	packages.rows = append(packages.rows, pre, foreign, draft)
-	action := application.NewPreflightAction(inventory, packages, func(context.Context) (func(), error) { t.Fatal("listing obtained maintenance"); return nil, nil })
+	action := application.NewPreflightTask(inventory, packages, func(context.Context) (func(), error) { t.Fatal("listing obtained maintenance"); return nil, nil })
 
 	rows, err := action.RetainedUpdates(t.Context(), false)
 	if err != nil || len(rows) != 1 || rows[0].ID != request.CacheID || len(packages.opened) != 0 {

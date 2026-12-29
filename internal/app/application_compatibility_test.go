@@ -27,12 +27,9 @@ func TestApplicationCompatibleRollbackPreservesCurrentEditsAndMFAWithoutRestorat
 	writeApplicationState(t, filepath.Dir(f.account), filepath.Base(f.account)+".mfa", mfaData)
 	compatibleInstaller(t, f)
 
-	action, err := f.f.backend.control.rollbackAction(f.f.reader, f.f.backend.address, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	actions := application.New(f.f.ports)
 
-	prepared, err := action.Prepare(t.Context(), request)
+	prepared, err := actions.PrepareRollback.Run(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +41,7 @@ func TestApplicationCompatibleRollbackPreservesCurrentEditsAndMFAWithoutRestorat
 		t.Fatalf("review=%+v", view.Data)
 	}
 
-	result, err := action.Run(t.Context(), prepared, application.RollbackConsent{Installation: application.InstallConsent{Confirmed: true, EditsResolved: true}, Data: application.RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: view.Data.ReviewID}})
+	result, err := actions.Rollback.Run(t.Context(), prepared, application.RollbackConsent{Installation: application.InstallConsent{Confirmed: true, EditsResolved: true}, Data: application.RestoreConsent{Confirmed: true, EditsResolved: true, ReviewID: view.Data.ReviewID}})
 	if err != nil || result == nil || result.Data != nil || result.Handoff.State != application.HandoffAccepted || f.commits != 1 {
 		t.Fatalf("result=%+v commits=%d error=%v", result, f.commits, err)
 	}
@@ -89,7 +86,7 @@ func compatibleInstaller(t *testing.T, f *applicationRollbackFixture) {
 			return nil
 		}, close: func() error { return nil }}, nil
 	}}
-	f.f.reader.handoff = application.NewInstallHandoffAction(f.f.reader.ApplicationReads, installer, f.f.backend.control.stopFor(f.f.backend.address, true))
+	f.f.ports.Installer = installer
 }
 
 func assertCompatibleRollbackData(t *testing.T, f *applicationRollbackFixture, request application.RollbackRequest, view application.RollbackView, accountData, mfaData []byte) {
@@ -101,13 +98,8 @@ func assertCompatibleRollbackData(t *testing.T, f *applicationRollbackFixture, r
 		}
 	}
 
-	snapshots, err := NewApplicationRecoverySnapshots()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	for _, id := range []string{request.SnapshotID, view.Data.SafetySnapshotID} {
-		if _, err := snapshots.Verify(t.Context(), id); err != nil {
+		if _, err := newApplicationRecoverySnapshots().Verify(t.Context(), id); err != nil {
 			t.Fatal(err)
 		}
 	}

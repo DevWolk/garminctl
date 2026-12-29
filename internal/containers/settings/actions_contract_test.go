@@ -58,7 +58,7 @@ func TestSettingsRejectInvalidValuesBeforeWriting(t *testing.T) {
 
 	sess, d := writeCountFixture(t)
 
-	apply := NewApplyAction(fit.MustProfile())
+	apply := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Apply
 	for _, change := range cases {
 		result, err := apply.Run(t.Context(), sess, []Change{change})
 		if err == nil || result != nil || d.writes != 0 {
@@ -73,7 +73,7 @@ func TestApplyChangesDoesNotWriteAfterEncodingFailure(t *testing.T) {
 	sess, d := writeCountFixture(t)
 	change := Change{Mesg: "2", Field: "58", Index: math.MaxUint16 + 1, Value: 1500}
 
-	result, err := NewApplyAction(fit.MustProfile()).Run(t.Context(), sess, []Change{change})
+	result, err := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Apply.Run(t.Context(), sess, []Change{change})
 	if err == nil || result != nil || d.writes != 0 {
 		t.Fatalf("invalid settings staged: result=%+v error=%v writes=%d", result, err, d.writes)
 	}
@@ -89,7 +89,7 @@ func TestSettingsQueuesTwoChangesWithoutRewritingSource(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	apply := NewApplyAction(fit.MustProfile())
+	apply := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Apply
 	start := fit.Timestamp(time.Now())
 
 	first, err := apply.Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})

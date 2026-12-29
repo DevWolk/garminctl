@@ -26,8 +26,8 @@ type ApplicationInventoryConfig struct {
 	LocalSource                          application.LocalInventorySource
 }
 
-// NewApplicationInventory constructs read-only probes without running them.
-func NewApplicationInventory(config ApplicationInventoryConfig) (*application.ReadInventoryAction, error) {
+// applicationInventory constructs read-only probes without running them.
+func applicationInventory(config ApplicationInventoryConfig) (*application.InventoryTask, error) {
 	backend, err := applicationBackendInventory(config)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func NewApplicationInventory(config ApplicationInventoryConfig) (*application.Re
 		local = applicationLocalInventory{reader: hostinfo.New(hostinfo.Config{DesktopPath: config.DesktopPath, CLIPath: config.CLIPath, PackageName: "garminctl", RegistryKey: `Software\garminctl`})}
 	}
 
-	return application.NewReadInventoryAction(config.DesktopVersion, local, backend), nil
+	return application.NewInventoryTask(config.DesktopVersion, local, backend), nil
 }
 
 type applicationLocalInventory struct{ reader *hostinfo.Reader }

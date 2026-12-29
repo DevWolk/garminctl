@@ -31,12 +31,10 @@ func TestStatusCLIPrintsTheLastInstallationResult(t *testing.T) {
 
 			var out, diagnostics bytes.Buffer
 
-			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), LastInstallation: func(context.Context) (*application.InstallationOutcome, error) {
-				return tc.outcome, nil
-			}, Recovery: func() (*application.RecoveryAction, error) {
-				t.Fatal("status opened the package cache")
-				return nil, nil
-			}}
+			packages := new(recoveryStore)
+			ports := recoveryPorts(packages)
+			ports.LastInstallation = func(context.Context) (*application.InstallationOutcome, error) { return tc.outcome, nil }
+			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), Actions: application.New(ports)}
 
 			if err := command.Run(t.Context(), []string{statusCommand}); err != nil {
 				t.Fatal(err)
@@ -63,6 +61,10 @@ func TestStatusCLIPrintsTheLastInstallationResult(t *testing.T) {
 			if (value.LastInstallation == nil) != (tc.outcome == nil) || (tc.outcome != nil && *value.LastInstallation != *tc.outcome) {
 				t.Fatalf("status JSON=%+v", value.LastInstallation)
 			}
+
+			if packages.calls != 0 {
+				t.Fatal("status opened the package cache")
+			}
 		})
 	}
 }
@@ -71,9 +73,10 @@ func TestStatusCLIReportsUnreadableRecordAndRejectsArguments(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("record is damaged")
-	command := &Command{Out: clix.NewPrinter(new(bytes.Buffer)), ErrOut: clix.NewPrinter(new(bytes.Buffer)), LastInstallation: func(context.Context) (*application.InstallationOutcome, error) {
+	output := clix.Output{Out: clix.NewPrinter(new(bytes.Buffer)), ErrOut: clix.NewPrinter(new(bytes.Buffer))}
+	command := &Command{Output: output, Actions: application.New(application.Ports{LastInstallation: func(context.Context) (*application.InstallationOutcome, error) {
 		return nil, failure
-	}}
+	}})}
 
 	if err := command.Run(t.Context(), []string{statusCommand}); !errors.Is(err, failure) {
 		t.Fatalf("unreadable record=%v", err)
@@ -83,7 +86,7 @@ func TestStatusCLIReportsUnreadableRecordAndRejectsArguments(t *testing.T) {
 		t.Fatalf("status with an argument=%v", err)
 	}
 
-	command.LastInstallation = nil
+	command.Actions = application.New(application.Ports{})
 	if err := command.Run(t.Context(), []string{statusCommand}); err == nil {
 		t.Fatal("unconfigured status succeeded")
 	}

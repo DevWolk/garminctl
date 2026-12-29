@@ -27,7 +27,7 @@ type App struct {
 	ready       atomic.Bool
 	closing     atomic.Bool
 	operations  nativeOperations
-	onReady     func(context.Context, Scope)
+	report      Startup
 	readyNotice sync.Once
 
 	// closeHolds counts confirmed work that must end before the window closes;
@@ -35,6 +35,20 @@ type App struct {
 	closeMu    sync.Mutex
 	closeHolds int
 	closeAsked bool
+}
+
+// Startup observes how the window starts.
+type Startup struct {
+	// Ready runs once, when the page has loaded.
+	Ready func(context.Context, Scope)
+	// Failed receives the error the window shows instead of the application.
+	Failed func(error)
+	// Trouble receives an error of the native host, which may end the program
+	// right after it returns.
+	Trouble func(error)
+	// AlreadyOpenExit is the exit code when another copy is open and takes the
+	// start over.
+	AlreadyOpenExit int
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -118,17 +132,15 @@ func (a *App) Ready() {
 	slog.Info("desktop window ready")
 	a.host.Reveal()
 
-	if a.onReady != nil {
-		a.readyNotice.Do(func() {
-			ctx, release, err := a.operations.begin()
-			if err != nil {
-				return
-			}
-			defer release()
+	a.readyNotice.Do(func() {
+		ctx, release, err := a.operations.begin()
+		if err != nil {
+			return
+		}
+		defer release()
 
-			a.onReady(ctx, serviceScope{app: a})
-		})
-	}
+		a.report.Ready(ctx, serviceScope{app: a})
+	})
 }
 
 // FinishClose is called after the frontend confirms pending edits may be lost.

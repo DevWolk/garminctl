@@ -19,14 +19,12 @@ func TestApplicationHistorySurvivesNewCompositionOffline(t *testing.T) {
 	fresh := saveApplicationHistory(t, directory)
 	offline := &http.Client{Transport: releaseRoundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("offline fixture") })}
 
-	restarted, err := app.NewApplicationReleaseHistory(offline, directory)
+	restarted, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.1.0"}, ReleaseClient: offline, HistoryDirectory: directory})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	request := application.CheckRequest{CurrentVersion: "v1.1.0", IncludePrerelease: true}
-
-	cached, err := restarted.Run(t.Context(), request)
+	cached, err := restarted.CheckReleaseHistory.Run(t.Context(), true)
 	if err != nil || cached == nil || !cached.FromCache || cached.RefreshError == "" || !cached.CheckedAt.Equal(fresh.CheckedAt) || cached.Available.Tag != "v2.0.0-beta.1" || len(cached.History) != 2 {
 		t.Fatalf("cached=%+v error=%v", cached, err)
 	}
@@ -39,7 +37,7 @@ func TestApplicationHistorySurvivesNewCompositionOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result, err := restarted.Run(t.Context(), request); result != nil || err == nil {
+	if result, err := restarted.CheckReleaseHistory.Run(t.Context(), true); result != nil || err == nil {
 		t.Fatalf("corrupt offline=%+v %v", result, err)
 	}
 }
@@ -58,7 +56,7 @@ func saveApplicationHistory(t *testing.T, directory string) *application.Release
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`[{"tag_name":"v1.3.0","body":"<notes>"},{"tag_name":"v2.0.0-beta.1","prerelease":true},{"tag_name":"v9.0.0","draft":true}]`))}, nil
 	})}
 
-	check, err := app.NewApplicationReleaseHistory(online, directory)
+	check, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.1.0"}, ReleaseClient: online, HistoryDirectory: directory})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +65,7 @@ func saveApplicationHistory(t *testing.T, directory string) *application.Release
 		t.Fatal("composition fetched metadata")
 	}
 
-	request := application.CheckRequest{CurrentVersion: "v1.1.0"}
-
-	fresh, err := check.Run(t.Context(), request)
+	fresh, err := check.CheckReleaseHistory.Run(t.Context(), false)
 	if err != nil || fresh == nil || fresh.FromCache || fresh.Available.Tag != "v1.3.0" || fresh.CacheError != "" {
 		t.Fatalf("fresh=%+v error=%v", fresh, err)
 	}

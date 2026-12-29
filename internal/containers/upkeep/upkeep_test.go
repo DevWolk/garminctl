@@ -194,7 +194,7 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 	cache := t.TempDir()
 	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 
-	freed, err := (FreeSpaceAction{CacheDir: cache, Now: func() time.Time { return at }}).Run(t.Context(), session(t, dirFS(t, root)))
+	freed, err := (FreeSpaceAction{cache: func() string { return cache }, now: func() time.Time { return at }}).Run(t.Context(), session(t, dirFS(t, root)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,12 +232,12 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 	requests := 0
 	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Requests: &requests}, time.Now())
 
-	st, err := (SatelliteStatusAction{Config: cfg}).Run(t.Context(), sess)
+	st, err := (SatelliteStatusAction{config: cfg}).Run(t.Context(), sess)
 	if err != nil || st.Kind != SatelliteCPE || strings.Join(st.Updatable, ",") != cpeName {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
 
-	up, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 		t.Fatalf("calls = %q", dev.calls)
 	}
 
-	again, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess)
+	again, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess)
 	if err != nil || again.Files[0].Changed || again.Files[0].Source != fromCache || requests != 1 {
 		t.Fatalf("second update = %+v, %v after %d requests", again, err, requests)
 	}
@@ -277,7 +277,7 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 
 	sess := session(t, dirFS(t, root))
 
-	up, err := (SatelliteUpdateAction{Config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,15 +300,15 @@ func TestSatelliteHonoursRetryAfter(t *testing.T) {
 	requests := 0
 	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
 
-	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
+	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
 		t.Fatalf("limited: %v", err)
 	}
 
-	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
+	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
 		t.Fatalf("second call: %v after %d requests", err, requests)
 	}
 
-	st, err := (SatelliteStatusAction{Config: cfg}).Run(t.Context(), sess)
+	st, err := (SatelliteStatusAction{config: cfg}).Run(t.Context(), sess)
 	if err != nil || st.BlockedUntil != "2026-12-02T10:02:00Z" {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
@@ -323,7 +323,7 @@ func TestSatelliteRefusedCPE(t *testing.T) {
 	}
 
 	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())
-	if _, err := (SatelliteUpdateAction{Config: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
+	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
 		t.Fatalf("refused CPE: %v", err)
 	}
 }
