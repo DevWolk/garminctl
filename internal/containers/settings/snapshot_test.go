@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -56,9 +57,31 @@ func TestSnapshotStoreSavesLoadsAndListsNewestFirst(t *testing.T) {
 		t.Fatal("a changed snapshot file was loaded")
 	}
 
-	for _, id := range []string{"", "..", "../x", `a\b`, "missing"} {
-		if _, _, err := store.Load(id); err == nil {
-			t.Fatalf("Load(%q) succeeded", id)
+	if _, _, err := store.Load("missing"); err == nil || err.Error() != `no snapshot "missing"` {
+		t.Fatalf("missing snapshot: %v", err)
+	}
+}
+
+// Each folder a wrong ID could lead to holds a readable snapshot, so only the
+// check of the ID refuses it.
+func TestSnapshotStoreLoadsOnlyItsOwnFolders(t *testing.T) {
+	t.Parallel()
+
+	store := &SnapshotStore{Dir: t.TempDir()}
+
+	for _, dir := range []string{"", "x", snapshotsDir, filepath.Join(snapshotsDir, "a", "b")} {
+		if err := os.MkdirAll(filepath.Join(store.Dir, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := writeJSONFile(filepath.Join(store.Dir, dir, snapshotManifest), Snapshot{ID: "outside"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, id := range []string{"", ".", "..", "../x", "a/b", "/a/b", `a\b`, "C:a"} {
+		if _, _, err := store.Load(id); err == nil || err.Error() != fmt.Sprintf("invalid snapshot id %q", id) {
+			t.Errorf("Load(%q): %v", id, err)
 		}
 	}
 }
