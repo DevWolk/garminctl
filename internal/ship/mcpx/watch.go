@@ -12,6 +12,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// Binder adds the lifetime of the backend to the context of one call.
+type Binder func(context.Context) (context.Context, context.CancelFunc)
+
 // WatchLease is the lifetime contract of a watch lease.
 type WatchLease interface {
 	Context() context.Context
@@ -29,7 +32,7 @@ type WatchOwner[L WatchLease] interface {
 // WithWatch scopes a tool body to one lease and optional process-bound context.
 // body must use the supplied context and must not retain or release its lease.
 // A non-nil body/cleanup error is passed to the SDK, which drops structured out.
-func WithWatch[In, Out any, L WatchLease](owner WatchOwner[L], bind func(context.Context) (context.Context, context.CancelFunc), body func(context.Context, L, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
+func WithWatch[In, Out any, L WatchLease](owner WatchOwner[L], bind Binder, body func(context.Context, L, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		if bind != nil {
 			bound, cancel := bind(ctx)
@@ -64,7 +67,7 @@ type Admitter interface {
 // WithAccount runs a body that talks to Garmin Connect but not the watch. It
 // is admitted like watch work, so maintenance waits for it, but it holds no
 // watch lease and works with no watch connected.
-func WithAccount[In, Out any](owner Admitter, bind func(context.Context) (context.Context, context.CancelFunc), body func(context.Context, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
+func WithAccount[In, Out any](owner Admitter, bind Binder, body func(context.Context, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		if bind != nil {
 			bound, cancel := bind(ctx)
@@ -89,7 +92,7 @@ func WithAccount[In, Out any](owner Admitter, bind func(context.Context) (contex
 
 // ResourceWithWatch reads a resource under a watch lease and returns the
 // body's value as JSON text, like WithWatch does for a tool.
-func ResourceWithWatch[L WatchLease](owner WatchOwner[L], bind func(context.Context) (context.Context, context.CancelFunc), body func(context.Context, L) (any, error)) mcp.ResourceHandler {
+func ResourceWithWatch[L WatchLease](owner WatchOwner[L], bind Binder, body func(context.Context, L) (any, error)) mcp.ResourceHandler {
 	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		if bind != nil {
 			bound, cancel := bind(ctx)

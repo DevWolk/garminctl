@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	installTestTag        = "v4.5.6"
 	installStopFailed     = "stop failed"
 	installPhaseCanceling = "canceling"
 )
@@ -42,28 +41,15 @@ func (w *installWindow) Backend() (string, bool, error) { return "http://127.0.0
 
 func (w *installWindow) ExitForUpdate() { w.tooEarly.Store(w.active.Load() != 0); close(w.exited) }
 
-type installReader struct {
-	downloadReader
-	install func(context.Context, application.PreflightRequest, application.InstallConsent, func(string)) (*application.InstallHandoffResult, error)
-}
-
-func (r *installReader) Install(ctx context.Context, req application.PreflightRequest, consent application.InstallConsent, p func(string)) (*application.InstallHandoffResult, error) {
-	return r.install(ctx, req, consent, p)
-}
-
-func installationFixture(t *testing.T, r *installReader) (*applicationnative.Service, *installWindow) {
+func installationFixture(t *testing.T, c *computer) (*applicationnative.Service, *installWindow) {
 	t.Helper()
 	w := &installWindow{current: t.Context, owned: true, exited: make(chan struct{})}
-	r.run = func(context.Context, application.DownloadRequest, func(application.DownloadProgress)) (*application.DownloadResult, error) {
-		return nil, errors.New("unexpected concurrent download")
-	}
-	s := applicationnative.NewService(w, func(string, bool) (applicationnative.Reader, error) { return r, nil })
 
-	return s, w
+	return applicationnative.NewService(w, c.factory), w
 }
 
 func installationRequest() application.PreflightRequest {
-	return application.PreflightRequest{Tag: installTestTag, CacheID: "retained-id"}
+	return application.PreflightRequest{Tag: installTestTag, CacheID: savedPackage(installTestTag).ID}
 }
 
 func installationConsent() application.InstallConsent {
@@ -104,12 +90,8 @@ func TestNativeInstallRequiresConsentAndOwnedBackend(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			calls := atomic.Int32{}
-			r := &installReader{install: func(context.Context, application.PreflightRequest, application.InstallConsent, func(string)) (*application.InstallHandoffResult, error) {
-				calls.Add(1)
-				return nil, nil
-			}}
-			s, w := installationFixture(t, r)
+			c := new(computer)
+			s, w := installationFixture(t, c)
 			consent := installationConsent()
 
 			switch name {
@@ -121,8 +103,8 @@ func TestNativeInstallRequiresConsentAndOwnedBackend(t *testing.T) {
 				w.owned = false
 			}
 
-			if value, err := s.StartInstallation(installationRequest(), consent); err == nil || value != nil || calls.Load() != 0 || w.active.Load() != 0 {
-				t.Fatalf("admitted=%+v %v calls=%d", value, err, calls.Load())
+			if value, err := s.StartInstallation(installationRequest(), consent); err == nil || value != nil || c.preparations.Load() != 0 || w.active.Load() != 0 {
+				t.Fatalf("admitted=%+v %v preparations=%d", value, err, c.preparations.Load())
 			}
 		})
 	}
@@ -135,19 +117,13 @@ func TestNativeInstallCancelRetainsOwnershipUntilCleanup(t *testing.T) {
 	finish := sync.OnceFunc(func() { close(cleanup) })
 	t.Cleanup(finish)
 
-	r := &installReader{install: func(ctx context.Context, req application.PreflightRequest, _ application.InstallConsent, p func(string)) (*application.InstallHandoffResult, error) {
-		if req != installationRequest() {
-			return nil, errors.New("request changed")
-		}
-
-		p("backing-up")
+	s, w := installationFixture(t, &computer{backup: func(ctx context.Context) error {
 		close(entered)
 		<-ctx.Done()
 		<-cleanup
 
-		return nil, ctx.Err()
-	}}
-	s, w := installationFixture(t, r)
+		return ctx.Err()
+	}})
 
 	first, err := s.StartInstallation(installationRequest(), installationConsent())
 	if err != nil {
@@ -197,14 +173,15 @@ func TestNativeInstallExitsAfterReleaseEvenForUncertainCommit(t *testing.T) {
 			release := sync.OnceFunc(func() { close(finish) })
 			t.Cleanup(release)
 
-			r := &installReader{install: func(_ context.Context, _ application.PreflightRequest, _ application.InstallConsent, p func(string)) (*application.InstallHandoffResult, error) {
-				p("handoff")
+			c := &computer{stop: func(context.Context) error {
 				close(entered)
 				<-finish
 
-				return installationOutcome(name)
+				return nil
 			}}
-			s, w := installationFixture(t, r)
+			failInstallation(c, name)
+
+			s, w := installationFixture(t, c)
 
 			first, err := s.StartInstallation(installationRequest(), installationConsent())
 			if err != nil {
@@ -234,7 +211,7 @@ func TestNativeInstallExitsAfterReleaseEvenForUncertainCommit(t *testing.T) {
 
 			assertInstallationOutcomePhase(t, name, state)
 
-			if _, err := s.StartDownload("v1.3.0", false); err == nil {
+			if _, err := s.StartDownload(successorTestTag, false); err == nil {
 				t.Fatal("new download admitted after stop")
 			}
 
@@ -280,18 +257,15 @@ func assertInstallationOutcomePhase(t *testing.T, name string, state *applicatio
 	}
 }
 
-func installationOutcome(name string) (*application.InstallHandoffResult, error) {
-	value := &application.InstallHandoffResult{From: "v1.0.0", To: installTestTag, State: application.HandoffAccepted}
+// failInstallation makes the named step fail; an accepted handoff keeps both.
+func failInstallation(c *computer, name string) {
+	stop := c.stop
 
 	switch name {
 	case "lost acknowledgement":
-		value.State = application.HandoffCommitAttempted
-		return value, errors.New("reply lost")
+		c.commit = func(context.Context) error { return errors.New("reply lost") }
 	case installStopFailed:
-		value.State = application.HandoffStopRequested
-		return value, errors.New(installStopFailed)
-	default:
-		return value, nil
+		c.stop = func(ctx context.Context) error { return errors.Join(stop(ctx), errors.New(installStopFailed)) }
 	}
 }
 
@@ -299,13 +273,11 @@ func TestNativeInstallReportsExpiredPreparationInOneSentence(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		r := &installReader{install: func(ctx context.Context, _ application.PreflightRequest, _ application.InstallConsent, p func(string)) (*application.InstallHandoffResult, error) {
-			p("backing-up")
+		s, w := installationFixture(t, &computer{backup: func(ctx context.Context) error {
 			<-ctx.Done()
 			// Each layer below joins the same expired deadline to its own error.
-			return nil, errors.Join(ctx.Err(), ctx.Err(), ctx.Err(), ctx.Err())
-		}}
-		s, w := installationFixture(t, r)
+			return errors.Join(ctx.Err(), ctx.Err(), ctx.Err(), ctx.Err())
+		}})
 
 		if _, err := s.StartInstallation(installationRequest(), installationConsent()); err != nil {
 			t.Fatal(err)
@@ -329,16 +301,6 @@ func TestNativeInstallReportsExpiredPreparationInOneSentence(t *testing.T) {
 		default:
 		}
 	})
-}
-
-type installRecordsReader struct {
-	installReader
-	outcome *application.InstallationOutcome
-	err     error
-}
-
-func (r *installRecordsReader) LastInstallation(context.Context) (*application.InstallationOutcome, error) {
-	return r.outcome, r.err
 }
 
 // A failure after handoff happens while the application is closed; the next
@@ -370,15 +332,7 @@ func TestNativeIdleStatusShowsLastIncompleteInstallation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			r := &installRecordsReader{outcome: tc.outcome, err: tc.err}
-			if tc.running != "" {
-				r.info = func(context.Context) (*application.InventoryResult, error) {
-					return &application.InventoryResult{Desktop: application.BinaryVersion{Version: tc.running}, CLI: application.BinaryVersion{Version: tc.running}}, nil
-				}
-			}
-
-			w := &installWindow{current: t.Context, owned: true, exited: make(chan struct{})}
-			s := applicationnative.NewService(w, func(string, bool) (applicationnative.Reader, error) { return r, nil })
+			s, _ := installationFixture(t, &computer{running: tc.running, outcome: func(context.Context) (*application.InstallationOutcome, error) { return tc.outcome, tc.err }})
 
 			state, err := s.InstallationStatus()
 			if err != nil || state.Phase != "idle" || (state.LastResult != "") != tc.shown {

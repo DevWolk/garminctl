@@ -38,9 +38,9 @@ func TestSnapshotCLISeparatesListingVerificationAndCompatibility(t *testing.T) {
 
 			command.Out = clix.NewPrinter(&out)
 			store := &snapshotCLIStore{row: application.RecoverySnapshot{ID: strings.Repeat("e", 64), CreatedAt: time.Now(), Current: packages.row, Update: packages.row, Files: []application.SnapshotFileRecord{{Area: "config", Path: "garmin-connect.json", Bytes: 20, Digest: strings.Repeat("d", 64)}}}}
-			command.Snapshots = func() (*application.RecoverySnapshotsAction, error) {
-				return application.NewRecoverySnapshotsAction(store), nil
-			}
+			ports := recoveryPorts(packages)
+			ports.Backups = store
+			command.Actions = application.New(ports)
 
 			args := []string{recoveryCommand, name}
 			if name == inspectCommand {
@@ -110,9 +110,10 @@ func TestSnapshotCLIWarnsAboutSkippedBackupsAndRemovesOne(t *testing.T) {
 	skipped := strings.Repeat("9", 64)
 	store := &snapshotCleanupStore{unusable: []application.UnusableEntry{{ID: skipped, Reason: `json: unknown field "compression"`}}}
 	store.row = application.RecoverySnapshot{ID: strings.Repeat("e", 64), CreatedAt: time.Now(), Current: packages.row, Update: packages.row}
-	command.Snapshots = func() (*application.RecoverySnapshotsAction, error) {
-		return application.NewRecoverySnapshotsAction(store), nil
-	}
+
+	ports := recoveryPorts(packages)
+	ports.Backups = store
+	command.Actions = application.New(ports)
 
 	if err := command.Run(t.Context(), []string{recoveryCommand, snapshotsCommand}); err != nil {
 		t.Fatal(err)

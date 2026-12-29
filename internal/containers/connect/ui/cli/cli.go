@@ -16,22 +16,17 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
-	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 
 	"golang.org/x/term"
 )
 
-// Command borrows an account, scoped Connect workflow and job runner.
+// Command writes to the entry point's output. Account needs no watch, Run uses
+// a leased Session and Sync runs a job of its own.
 type Command struct {
-	Out     *clix.Printer
-	ErrOut  *clix.Printer
-	JSON    bool
-	Client  *gc.Client
-	Cloud   *connect.Cloud
-	RunSync func(context.Context, bool, bool, connect.Progress) (*connect.SyncResult, error)
-	// ForgetSessionCopies is supplied by the composition that keeps copies of
-	// the saved session; sign-out deletes them.
-	ForgetSessionCopies func(context.Context) error
+	clix.Output
+
+	Actions connect.Actions
 }
 
 func (c *Command) flagSet(name string) *flag.FlagSet {
@@ -43,11 +38,9 @@ func (c *Command) flagSet(name string) *flag.FlagSet {
 
 // Account handles sign-in/out without acquiring a watch.
 func (c *Command) Account(ctx context.Context, args []string) error {
-	client := c.Client
-
 	switch args[0] {
 	case "logout":
-		if err := (connect.LogoutAction{Client: client, ForgetCopies: c.ForgetSessionCopies}).Run(ctx); err != nil {
+		if err := c.Actions.Logout.Run(ctx); err != nil {
 			return err
 		}
 
@@ -59,19 +52,19 @@ func (c *Command) Account(ctx context.Context, args []string) error {
 			return clix.UsageErrorf("usage: cloud mfa CODE")
 		}
 
-		if err := (connect.MFAAction{Client: client}).Run(ctx, args[1]); err != nil {
+		if err := c.Actions.VerifyCode.Run(ctx, args[1]); err != nil {
 			return err
 		}
 
-		c.Out.Println("signed in as", client.Email())
+		c.Out.Println("signed in as", c.Actions.Account.Run().Email)
 
 		return nil
 	}
 
-	return c.cloudLogin(ctx, client, args[1:])
+	return c.cloudLogin(ctx, args[1:])
 }
 
-func (c *Command) cloudLogin(ctx context.Context, client *gc.Client, args []string) error {
+func (c *Command) cloudLogin(ctx context.Context, args []string) error {
 	fs := c.flagSet("cloud login")
 	email := fs.String("email", os.Getenv("GARMIN_EMAIL"), "Garmin account email")
 
@@ -93,21 +86,21 @@ func (c *Command) cloudLogin(ctx context.Context, client *gc.Client, args []stri
 		}
 	}
 
-	res, err := (connect.LoginAction{Client: client}).Run(ctx, *email, password)
+	res, err := c.Actions.Login.Run(ctx, *email, password)
 	if err != nil {
 		return err
 	}
 
 	if res.NeedsMFA {
-		return c.cloudVerification(ctx, client, res.MFAMethod)
+		return c.cloudVerification(ctx, res.MFAMethod)
 	}
 
-	c.Out.Println("signed in as", client.Email())
+	c.Out.Println("signed in as", c.Actions.Account.Run().Email)
 
 	return nil
 }
 
-func (c *Command) cloudVerification(ctx context.Context, client *gc.Client, method string) error {
+func (c *Command) cloudVerification(ctx context.Context, method string) error {
 	code := ""
 
 	if term.IsTerminal(int(os.Stdin.Fd())) {
@@ -126,11 +119,11 @@ func (c *Command) cloudVerification(ctx context.Context, client *gc.Client, meth
 		return nil
 	}
 
-	if err := (connect.MFAAction{Client: client}).Run(ctx, code); err != nil {
+	if err := c.Actions.VerifyCode.Run(ctx, code); err != nil {
 		return err
 	}
 
-	c.Out.Println("signed in as", client.Email())
+	c.Out.Println("signed in as", c.Actions.Account.Run().Email)
 
 	return nil
 }
@@ -194,14 +187,11 @@ func (c *Command) promptPassword() (string, error) {
 	return string(b), nil
 }
 
-// Run preserves existing bounded watch-command dispatch and formatting.
-func (c *Command) Run(ctx context.Context, args []string) error {
+// Run handles the commands that use the leased Session.
+func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
 	if len(args) == 0 {
 		return clix.UsageErrorf("usage: cloud status|sync|messages|settings")
 	}
-
-	cl := c.Client
-	cloud := c.Cloud
 
 	switch args[0] {
 	case "get", "post", "get1", "post1":
@@ -209,55 +199,35 @@ func (c *Command) Run(ctx context.Context, args []string) error {
 			return clix.UsageErrorf("usage: cloud get|post|get1|post1 URL [BODY]")
 		}
 
-		return c.cloudRaw(ctx, cl, args)
+		return c.cloudRaw(ctx, args)
 	case "status":
-		return c.cloudStatus(ctx, cloud)
-	case "sync":
-		return c.cloudSync(ctx, args[1:])
+		return c.cloudStatus(ctx, sess)
 	case "messages":
-		return c.cloudMessages(ctx, cloud)
+		return c.cloudMessages(ctx, sess)
 	case "settings":
 		if len(args) >= 2 && args[1] == "set" {
-			return c.cloudSettingsSet(ctx, cloud, args[2:])
+			return c.cloudSettingsSet(ctx, sess, args[2:])
 		}
 
-		return c.cloudSettings(ctx, cloud)
+		return c.cloudSettings(ctx, sess)
 	}
 
 	return clix.UsageErrorf("unknown cloud command %q", args[0])
 }
 
 // cloudRaw uses bearer authentication for get/post and OAuth1 for get1/post1.
-func (c *Command) cloudRaw(ctx context.Context, cl *gc.Client, args []string) error {
-	method, ct := http.MethodGet, ""
-
-	var body []byte
+func (c *Command) cloudRaw(ctx context.Context, args []string) error {
+	request := connect.Request{Method: http.MethodGet, URL: args[1], OAuth1: strings.HasSuffix(args[0], "1")}
 
 	if strings.HasPrefix(args[0], "post") {
-		method, ct = http.MethodPost, "application/json"
+		request.Method, request.ContentType = http.MethodPost, "application/json"
 
 		if len(args) > 2 {
-			body = []byte(args[2])
+			request.Body = []byte(args[2])
 		}
 	}
 
-	var (
-		st  int
-		b   []byte
-		err error
-	)
-
-	if strings.HasSuffix(args[0], "1") {
-		st, b, err = cl.DoOAuth1(ctx, method, args[1], ct, body)
-	} else {
-		var r io.Reader
-		if body != nil {
-			r = bytes.NewReader(body)
-		}
-
-		st, b, err = cl.Do(ctx, method, args[1], ct, r)
-	}
-
+	st, b, err := c.Actions.Request.Run(ctx, request)
 	if err != nil {
 		return err
 	}
@@ -278,8 +248,8 @@ func (c *Command) cloudRaw(ctx context.Context, cl *gc.Client, args []string) er
 	return nil
 }
 
-func (c *Command) cloudStatus(ctx context.Context, cloud *connect.Cloud) error {
-	st := (connect.StatusAction{Cloud: cloud}).Run(ctx)
+func (c *Command) cloudStatus(ctx context.Context, sess *watchsession.Session) error {
+	st := c.Actions.Status.Run(ctx, sess)
 	if c.JSON {
 		return clix.PrintJSON(c.Out, st)
 	}
@@ -314,7 +284,9 @@ func (c *Command) cloudStatus(ctx context.Context, cloud *connect.Cloud) error {
 	return nil
 }
 
-func (c *Command) cloudSync(ctx context.Context, args []string) error {
+// Sync runs one sync on the watch connection epoch and waits for it. It holds
+// no lease: the job takes its own.
+func (c *Command) Sync(ctx context.Context, epoch watchsession.ConnectionEpoch, args []string) error {
 	fs := c.flagSet("cloud sync")
 	noUp := fs.Bool("no-upload", false, "skip uploading recorded files")
 	noDown := fs.Bool("no-download", false, "skip pulling queued messages")
@@ -329,11 +301,21 @@ func (c *Command) cloudSync(ctx context.Context, args []string) error {
 		}
 	}
 
-	res, err := c.RunSync(ctx, !*noUp, !*noDown, progress)
+	job, err := c.Actions.StartSync.Run(ctx, connect.SyncOptions{Upload: !*noUp, Download: !*noDown, Epoch: epoch}, progress)
 	if err != nil {
 		return err
 	}
 
+	res, err := job.Wait(ctx)
+	if err != nil {
+		return err
+	}
+
+	return c.reportSync(res)
+}
+
+// reportSync prints the counts and fails when something was not synced.
+func (c *Command) reportSync(res *connect.SyncResult) error {
 	if c.JSON {
 		return errors.Join(clix.PrintJSON(c.Out, res), syncFailure(res))
 	}
@@ -369,8 +351,8 @@ func syncFailure(res *connect.SyncResult) error {
 	return errors.Join(errs...)
 }
 
-func (c *Command) cloudMessages(ctx context.Context, cloud *connect.Cloud) error {
-	msgs, err := (connect.MessagesAction{Cloud: cloud}).Run(ctx)
+func (c *Command) cloudMessages(ctx context.Context, sess *watchsession.Session) error {
+	msgs, err := c.Actions.Messages.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -390,8 +372,8 @@ func (c *Command) cloudMessages(ctx context.Context, cloud *connect.Cloud) error
 	return nil
 }
 
-func (c *Command) cloudSettings(ctx context.Context, cloud *connect.Cloud) error {
-	items, err := (connect.SettingsAction{Cloud: cloud}).Run(ctx)
+func (c *Command) cloudSettings(ctx context.Context, sess *watchsession.Session) error {
+	items, err := c.Actions.Settings.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -408,7 +390,7 @@ func (c *Command) cloudSettings(ctx context.Context, cloud *connect.Cloud) error
 	return nil
 }
 
-func (c *Command) cloudSettingsSet(ctx context.Context, cloud *connect.Cloud, kvs []string) error {
+func (c *Command) cloudSettingsSet(ctx context.Context, sess *watchsession.Session, kvs []string) error {
 	changes := map[string]any{}
 
 	for _, kv := range kvs {
@@ -420,7 +402,7 @@ func (c *Command) cloudSettingsSet(ctx context.Context, cloud *connect.Cloud, kv
 		changes[k] = clix.ParseScalar(v)
 	}
 
-	res, err := (connect.ApplySettingsAction{Cloud: cloud}).Run(ctx, changes)
+	res, err := c.Actions.ApplySettings.Run(ctx, sess, changes)
 	if err != nil {
 		return err
 	}

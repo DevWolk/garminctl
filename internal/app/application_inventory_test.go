@@ -38,12 +38,12 @@ func TestApplicationInventoryDoesNotFollowRedirects(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	action, err := app.NewApplicationInventory(app.ApplicationInventoryConfig{BackendURL: endpoint, LocalSource: inventoryLocalFixture{}})
+	actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{BackendURL: endpoint, LocalSource: inventoryLocalFixture{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	result, err := action.Run(t.Context())
+	result, err := actions.ReadInventory.Run(t.Context())
 	if err != nil || result == nil || result.Backend.Error == "" {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}
@@ -64,7 +64,7 @@ func TestApplicationInventoryCancelsBackendRequest(t *testing.T) {
 		return nil, r.Context().Err()
 	})}
 
-	action, err := app.NewApplicationInventory(app.ApplicationInventoryConfig{BackendURL: endpoint, HTTPClient: client, LocalSource: inventoryLocalFixture{}})
+	actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{BackendURL: endpoint, HTTPClient: client, LocalSource: inventoryLocalFixture{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestApplicationInventoryCancelsBackendRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	t.Cleanup(cancel)
 
-	if result, err := action.Run(ctx); result != nil || !errors.Is(err, context.DeadlineExceeded) {
+	if result, err := actions.ReadInventory.Run(ctx); result != nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}
 }
@@ -97,7 +97,7 @@ func TestApplicationInventoryReadsSeparateLoopbackBackendVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	action, err := app.NewApplicationInventory(app.ApplicationInventoryConfig{DesktopVersion: "v1.2.3", BackendURL: endpoint, BackendOwned: false, LocalSource: inventoryLocalFixture{}})
+	actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.2.3", BackendURL: endpoint, BackendOwned: false, LocalSource: inventoryLocalFixture{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestApplicationInventoryReadsSeparateLoopbackBackendVersion(t *testing.T) {
 		t.Fatal("constructor performed IO")
 	}
 
-	result, err := action.Run(t.Context())
+	result, err := actions.ReadInventory.Run(t.Context())
 	if err != nil || result == nil {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}
@@ -128,7 +128,7 @@ func TestApplicationInventoryRejectsUnsafeEndpointBeforeIO(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err = app.NewApplicationInventory(app.ApplicationInventoryConfig{BackendURL: endpoint, LocalSource: inventoryLocalFixture{}}); err == nil {
+			if _, err = readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{BackendURL: endpoint, LocalSource: inventoryLocalFixture{}}}); err == nil {
 				t.Fatal("unsafe endpoint accepted")
 			}
 		})
@@ -147,12 +147,12 @@ func TestApplicationInventoryBoundsAndValidatesBackendMetadata(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 			})}
 
-			action, err := app.NewApplicationInventory(app.ApplicationInventoryConfig{BackendURL: endpoint, BackendOwned: true, HTTPClient: client, LocalSource: inventoryLocalFixture{}})
+			actions, err := readActions(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{BackendURL: endpoint, BackendOwned: true, HTTPClient: client, LocalSource: inventoryLocalFixture{}}})
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			result, err := action.Run(t.Context())
+			result, err := actions.ReadInventory.Run(t.Context())
 			if err != nil || result == nil || result.Backend.Error == "" || !result.Backend.Owned || result.Backend.Version != "" || result.CLI.Version == "" {
 				t.Fatalf("partial=%+v error=%v", result, err)
 			}

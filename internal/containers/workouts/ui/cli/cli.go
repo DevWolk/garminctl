@@ -17,9 +17,8 @@ import (
 
 // Command borrows the caller's watch lease and writers.
 type Command struct {
-	Out     *clix.Printer
-	ErrOut  *clix.Printer
-	JSON    bool
+	clix.Output
+
 	Actions workouts.Actions
 }
 

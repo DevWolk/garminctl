@@ -46,7 +46,7 @@ func (h *Handler) connectActivities(w http.ResponseWriter, r *http.Request) {
 	query := health.ConnectQuery{Start: start, Limit: limit, From: q.Get("from"), To: q.Get("to"), Type: q.Get("type"), Search: q.Get("search")}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		list, err := (health.ConnectActivitiesAction{Access: h.AccessFor(lease.Session())}).Run(ctx, query)
+		list, err := h.Actions.ConnectActivities.Run(ctx, lease.Session(), query)
 
 		return map[string]any{"activities": list}, err
 	})
@@ -59,7 +59,7 @@ func (h *Handler) connectActivity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.ConnectActivityAction{Access: h.AccessFor(lease.Session())}).Run(ctx, id)
+		return h.Actions.ConnectActivity.Run(ctx, lease.Session(), id)
 	})
 }
 
@@ -75,7 +75,7 @@ func (h *Handler) connectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.UpdateActivityAction{Access: h.AccessFor(lease.Session())}).Run(ctx, id, ch)
+		return h.Actions.UpdateActivity.Run(ctx, lease.Session(), id, ch)
 	})
 }
 
@@ -94,7 +94,7 @@ func (h *Handler) connectSets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.SetExercisesAction{Access: h.AccessFor(lease.Session())}).Run(ctx, id, in.Sets)
+		return h.Actions.SetExercises.Run(ctx, lease.Session(), id, in.Sets)
 	})
 }
 
@@ -105,7 +105,7 @@ func (h *Handler) connectDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		act, err := (health.DeleteActivityAction{Access: h.AccessFor(lease.Session())}).Run(ctx, id)
+		act, err := h.Actions.DeleteActivity.Run(ctx, lease.Session(), id)
 
 		return map[string]any{"deleted": act}, err
 	})
@@ -118,7 +118,7 @@ func (h *Handler) connectImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.ImportAction{Access: h.AccessFor(lease.Session())}).Run(ctx, r.URL.Query().Get("name"), data)
+		return h.Actions.Import.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -133,13 +133,13 @@ func (h *Handler) hydration(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.LogHydrationAction{Access: h.AccessFor(lease.Session())}).Run(ctx, in.ML, in.Date, time.Time{})
+		return h.Actions.LogHydration.Run(ctx, lease.Session(), in.ML, in.Date, time.Time{})
 	})
 }
 
 func (h *Handler) weighIns(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		list, err := (health.WeighInsAction{Access: h.AccessFor(lease.Session())}).Run(ctx, r.URL.Query().Get("date"))
+		list, err := h.Actions.WeighIns.Run(ctx, lease.Session(), r.URL.Query().Get("date"))
 
 		return map[string]any{"entries": list}, err
 	})
@@ -153,7 +153,7 @@ func (h *Handler) deleteWeighIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		entry, err := (health.DeleteWeighInAction{Access: h.AccessFor(lease.Session())}).Run(ctx, r.URL.Query().Get("date"), id)
+		entry, err := h.Actions.DeleteWeighIn.Run(ctx, lease.Session(), r.URL.Query().Get("date"), id)
 
 		return map[string]any{"deleted": entry}, err
 	})
@@ -161,7 +161,7 @@ func (h *Handler) deleteWeighIn(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		goals, err := (health.GoalsAction{Access: h.AccessFor(lease.Session())}).Run(ctx, r.URL.Query().Get("status"))
+		goals, err := h.Actions.Goals.Run(ctx, lease.Session(), r.URL.Query().Get("status"))
 
 		return map[string]any{"goals": goals}, err
 	})
@@ -169,13 +169,13 @@ func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) challenges(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (health.ChallengesAction{Access: h.AccessFor(lease.Session())}).Run(ctx)
+		return h.Actions.Challenges.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) gear(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		gear, err := (health.GearAction{Access: h.AccessFor(lease.Session())}).Run(ctx)
+		gear, err := h.Actions.Gear.Run(ctx, lease.Session())
 
 		return map[string]any{"gear": gear}, err
 	})
@@ -190,7 +190,7 @@ func (h *Handler) linkGear(w http.ResponseWriter, r *http.Request) {
 	gearID, unlink := r.PathValue("id"), r.Method == http.MethodDelete
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if err := (health.LinkGearAction{Access: h.AccessFor(lease.Session())}).Run(ctx, gearID, activity, unlink); err != nil {
+		if err := h.Actions.LinkGear.Run(ctx, lease.Session(), gearID, activity, unlink); err != nil {
 			return nil, err
 		}
 

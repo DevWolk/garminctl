@@ -4,12 +4,8 @@ package mcp
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -17,7 +13,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -27,9 +22,8 @@ const maxDecodedMsgs = 400
 // BindContext supplies the backend lifetime as well as caller cancellation.
 type Tools struct {
 	Manager     *watchsession.Manager
-	Profile     *fit.Profile
-	AppCount    watch.AppCount
-	BindContext func(context.Context) (context.Context, context.CancelFunc)
+	Actions     watch.Actions
+	BindContext mcpx.Binder
 }
 
 type empty struct{}
@@ -79,7 +73,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read the connected watch's model, unit ID, software, app count, pending files and storage.",
 		Annotations: mcpx.ReadOnly("Watch summary", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*watch.Summary, error) {
-		return watch.NewSummaryAction(t.Profile, t.AppCount).Run(ctx, lease.Session())
+		return t.Actions.Summary.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -87,7 +81,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "List watch files with names, sizes and modification times. Use their paths with watch_decode_fit or watch_delete_file.",
 		Annotations: mcpx.ReadOnly("List watch files", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in listIn) (filesResult, error) {
-		entries, err := lease.Session().List(ctx, in.Path)
+		entries, err := t.Actions.ListFiles.Run(ctx, lease.Session(), in.Path)
 		return filesResult{Entries: entries}, err
 	}))
 
@@ -96,7 +90,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Decode a watch FIT file into named messages and fields. Undocumented fields use numbers. Returns up to 400 messages; filter by message and page with offset and limit.",
 		Annotations: mcpx.ReadOnly("Decode FIT file", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in decodeIn) (messagesResult, error) {
-		msgs, err := watch.NewDecodeAction(t.Profile).Run(ctx, lease.Session(), in.Path)
+		msgs, err := t.Actions.Decode.Run(ctx, lease.Session(), in.Path)
 		if err != nil {
 			return messagesResult{}, err
 		}
@@ -111,19 +105,15 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Delete watch file", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in deleteIn) (deletedResult, error) {
 		if !in.Confirm {
-			entry, err := lease.Session().Stat(ctx, in.Path)
+			entry, err := t.Actions.DeleteFile.Preview(ctx, lease.Session(), in.Path)
 			if err != nil {
 				return deletedResult{}, err
-			}
-
-			if entry.Dir {
-				return deletedResult{}, fmt.Errorf("%s is a folder; only files can be deleted", in.Path)
 			}
 
 			return deletedResult{WouldDelete: in.Path, Bytes: entry.Size, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		if err := lease.Session().DeleteFile(ctx, in.Path); err != nil {
+		if err := t.Actions.DeleteFile.Run(ctx, lease.Session(), in.Path); err != nil {
 			return deletedResult{}, err
 		}
 
@@ -135,7 +125,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Copy the watch's files into a new folder on the computer, under garminctl's cache directory, and return its path. The watch is busy until the copy ends.",
 		Annotations: mcpx.ReadOnly("Back up the watch", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in backupIn) (*backupResult, error) {
-		return t.backup(ctx, lease.Session(), in.Skip)
+		copied, err := t.Actions.BackupToCache.Run(ctx, lease.Session(), in.Skip)
+		if err != nil {
+			return nil, err
+		}
+
+		return &backupResult{Destination: copied.Destination, Files: copied.Files, Bytes: copied.Bytes, Skipped: copied.Skipped}, nil
 	}))
 }
 
@@ -148,7 +143,7 @@ func (t *Tools) RegisterResources(srv *mcpx.Server) {
 		Description: "The connected watch's model, software, app count, pending files and storage, as watch_info returns them.",
 		MIMEType:    "application/json",
 	}, mcpx.ResourceWithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return watch.NewSummaryAction(t.Profile, t.AppCount).Run(ctx, lease.Session())
+		return t.Actions.Summary.Run(ctx, lease.Session())
 	}))
 }
 
@@ -157,36 +152,6 @@ type backupResult struct {
 	Files       int    `json:"files"`
 	Bytes       int    `json:"bytes"`
 	Skipped     int    `json:"skipped"`
-}
-
-// backup copies the watch into a new directory of the cache. The directory
-// is chosen here, never by the caller, so the tool cannot write elsewhere.
-func (t *Tools) backup(ctx context.Context, sess *watchsession.Session, skip []string) (*backupResult, error) {
-	if skip == nil {
-		skip = []string{"Music", "Podcasts", "Audiobooks"}
-	}
-
-	parent := filepath.Join(paths.Cache(), "backups")
-	if err := os.MkdirAll(parent, 0o700); err != nil {
-		return nil, err
-	}
-
-	dir, err := os.MkdirTemp(parent, time.Now().Format("20060102-150405")+"-*")
-	if err != nil {
-		return nil, err
-	}
-
-	out := &backupResult{Destination: dir}
-	observer := watch.BackupObserver{Skipped: func(string, error) { out.Skipped++ }}
-
-	res, err := watch.NewBackupAction(sess, observer).Run(ctx, watch.BackupRequest{Destination: dir, Skip: skip})
-	if err != nil {
-		return nil, err
-	}
-
-	out.Files, out.Bytes = res.Files, res.Bytes
-
-	return out, nil
 }
 
 // pageMessages filters decoded messages and returns one page of them.

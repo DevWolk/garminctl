@@ -26,6 +26,11 @@ type fakeFeed struct {
 
 var _ application.ReleaseFeed = (*fakeFeed)(nil)
 
+// checkReleases runs the check of a program of the given version.
+func checkReleases(ctx context.Context, feed application.ReleaseFeed, store application.ReleaseHistoryStore, version string, prerelease bool) (*application.ReleaseHistoryResult, error) {
+	return application.New(application.Ports{Version: version, Feed: feed, History: store}).CheckReleaseHistory.Run(ctx, prerelease)
+}
+
 func (f *fakeFeed) Releases(ctx context.Context) ([]application.Release, error) {
 	f.calls++
 
@@ -36,7 +41,7 @@ func (f *fakeFeed) Releases(ctx context.Context) ([]application.Release, error) 
 	return f.releases, f.err
 }
 
-func TestCheckReleasesActionRunChannels(t *testing.T) {
+func TestCheckReleaseHistoryChannels(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -65,9 +70,7 @@ func TestCheckReleasesActionRunChannels(t *testing.T) {
 				}
 			}}
 
-			result, err := application.NewCheckReleasesAction(feed).Run(t.Context(), application.CheckRequest{
-				CurrentVersion: version100, IncludePrerelease: tc.prerelease,
-			})
+			result, err := checkReleases(t.Context(), feed, new(historyStore), version100, tc.prerelease)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +109,7 @@ func checkReleaseMetadata(t *testing.T, history []application.Release) {
 	}
 }
 
-func TestCheckReleasesActionRunVersionOrder(t *testing.T) {
+func TestCheckReleaseHistoryVersionOrder(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -160,9 +163,7 @@ func TestCheckReleasesActionRunVersionOrder(t *testing.T) {
 					slices.Reverse(feed.releases)
 				}
 
-				result, err := application.NewCheckReleasesAction(feed).Run(t.Context(), application.CheckRequest{
-					CurrentVersion: tc.current, IncludePrerelease: true,
-				})
+				result, err := checkReleases(t.Context(), feed, new(historyStore), tc.current, true)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -193,7 +194,7 @@ func checkAvailable(t *testing.T, available *application.Release, tag string) {
 	}
 }
 
-func TestCheckReleasesActionRunRejectsInvalidCurrentBeforeFeed(t *testing.T) {
+func TestCheckReleaseHistoryRejectsInvalidCurrentBeforeFeed(t *testing.T) {
 	t.Parallel()
 
 	for _, current := range []string{"", "dev", "v1", "v1.2", "v01.0.0", "v1.0.0-01", "v1.0.0+", " v1.0.0"} {
@@ -202,7 +203,7 @@ func TestCheckReleasesActionRunRejectsInvalidCurrentBeforeFeed(t *testing.T) {
 
 			feed := new(fakeFeed)
 
-			result, err := application.NewCheckReleasesAction(feed).Run(t.Context(), application.CheckRequest{CurrentVersion: current})
+			result, err := checkReleases(t.Context(), feed, new(historyStore), current, false)
 			if err == nil || result != nil || feed.calls != 0 {
 				t.Fatalf("invalid current version reached feed: result=%+v err=%v calls=%d", result, err, feed.calls)
 			}
@@ -210,7 +211,7 @@ func TestCheckReleasesActionRunRejectsInvalidCurrentBeforeFeed(t *testing.T) {
 	}
 }
 
-func TestCheckReleasesActionRunPreservesFeedErrors(t *testing.T) {
+func TestCheckReleaseHistoryPreservesFeedErrors(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"offline", "rate limited"} {
@@ -220,7 +221,7 @@ func TestCheckReleasesActionRunPreservesFeedErrors(t *testing.T) {
 			failure := errors.New(name)
 			feed := &fakeFeed{releases: []application.Release{{Tag: "v9.0.0"}}, err: failure}
 
-			result, err := application.NewCheckReleasesAction(feed).Run(t.Context(), application.CheckRequest{CurrentVersion: version100})
+			result, err := checkReleases(t.Context(), feed, new(historyStore), version100, false)
 			if result != nil || !errors.Is(err, failure) || feed.calls != 1 {
 				t.Fatalf("feed error became success: result=%+v err=%v calls=%d", result, err, feed.calls)
 			}
@@ -228,7 +229,7 @@ func TestCheckReleasesActionRunPreservesFeedErrors(t *testing.T) {
 	}
 }
 
-func TestCheckReleasesActionRunCancellation(t *testing.T) {
+func TestCheckReleaseHistoryCancellation(t *testing.T) {
 	t.Parallel()
 
 	for _, duringFeed := range []bool{false, true} {
@@ -253,7 +254,7 @@ func TestCheckReleasesActionRunCancellation(t *testing.T) {
 				cancel()
 			}
 
-			result, err := application.NewCheckReleasesAction(feed).Run(ctx, application.CheckRequest{CurrentVersion: version100})
+			result, err := checkReleases(ctx, feed, new(historyStore), version100, false)
 			if result != nil || !errors.Is(err, context.Canceled) || feed.calls != wantCalls {
 				t.Fatalf("cancelled check: result=%+v err=%v calls=%d", result, err, feed.calls)
 			}
@@ -261,16 +262,15 @@ func TestCheckReleasesActionRunCancellation(t *testing.T) {
 	}
 }
 
-func TestCheckReleasesActionRunOwnsResultData(t *testing.T) {
+func TestCheckReleaseHistoryOwnsResultData(t *testing.T) {
 	t.Parallel()
 
 	const originalName = "Original"
 
 	feed := &fakeFeed{releases: []application.Release{{Tag: "v2.0.0", Name: originalName}}}
-	action := application.NewCheckReleasesAction(feed)
-	request := application.CheckRequest{CurrentVersion: version100}
+	action := application.New(application.Ports{Version: version100, Feed: feed, History: new(historyStore)}).CheckReleaseHistory
 
-	result, err := action.Run(t.Context(), request)
+	result, err := action.Run(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,29 +285,27 @@ func TestCheckReleasesActionRunOwnsResultData(t *testing.T) {
 		t.Fatal("history aliases feed")
 	}
 
-	again, err := action.Run(t.Context(), request)
+	again, err := action.Run(t.Context(), false)
 	if err != nil || again == nil || again.Available == nil || again.Available.Name != originalName {
 		t.Fatalf("prior caller mutation survived a new check: result=%+v err=%v", again, err)
 	}
 }
 
-func TestCheckReleasesActionRunRejectsDuplicateTags(t *testing.T) {
+func TestCheckReleaseHistoryRejectsDuplicateTags(t *testing.T) {
 	t.Parallel()
 
 	feed := &fakeFeed{releases: []application.Release{{Tag: "v2.0.0", Name: "first"}, {Tag: "v2.0.0", Name: "different"}}}
 
-	result, err := application.NewCheckReleasesAction(feed).Run(t.Context(), application.CheckRequest{CurrentVersion: version100})
+	result, err := checkReleases(t.Context(), feed, new(historyStore), version100, false)
 	if err == nil || result != nil {
 		t.Fatalf("ambiguous release identity accepted: result=%+v err=%v", result, err)
 	}
 }
 
-func TestCheckReleasesActionRunWithoutFeed(t *testing.T) {
+func TestCheckReleaseHistoryWithoutFeed(t *testing.T) {
 	t.Parallel()
 
-	var action application.CheckReleasesAction
-
-	result, err := action.Run(t.Context(), application.CheckRequest{CurrentVersion: version100})
+	result, err := checkReleases(t.Context(), nil, new(historyStore), version100, false)
 	if err == nil || result != nil {
 		t.Fatalf("unconfigured action accepted: result=%+v err=%v", result, err)
 	}

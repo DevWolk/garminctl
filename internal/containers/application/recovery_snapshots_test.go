@@ -34,7 +34,7 @@ func TestRecoverySnapshotsListIsIndependentMetadataOnly(t *testing.T) {
 	row := snapshotPolicyRecord()
 	source := &snapshotPolicyFixture{rows: []RecoverySnapshot{row}}
 
-	values, err := NewRecoverySnapshotsAction(source).List(t.Context())
+	values, err := NewSnapshotRecoveryTask(source).List(t.Context())
 	if err != nil || len(values) != 1 || values[0].ID != row.ID || source.verifies != 0 {
 		t.Fatalf("list=%+v verifies=%d error=%v", values, source.verifies, err)
 	}
@@ -71,7 +71,7 @@ func TestRecoverySnapshotsVerifyRequiresIdentityAndSelectedState(t *testing.T) {
 			tc.change(&row)
 			source := &snapshotPolicyFixture{result: &row}
 
-			value, err := NewRecoverySnapshotsAction(source).Verify(t.Context(), id)
+			value, err := NewSnapshotRecoveryTask(source).Verify(t.Context(), id)
 			if tc.name != "valid" {
 				if err == nil || value != nil {
 					t.Fatalf("accepted snapshot=%+v error=%v", value, err)
@@ -96,19 +96,19 @@ func TestRecoverySnapshotsRejectsTraversalCancellationAndCorruption(t *testing.T
 	t.Parallel()
 
 	source := &snapshotPolicyFixture{result: new(RecoverySnapshot)}
-	if value, err := NewRecoverySnapshotsAction(source).Verify(t.Context(), "../outside"); value != nil || err == nil || source.verifies != 0 {
+	if value, err := NewSnapshotRecoveryTask(source).Verify(t.Context(), "../outside"); value != nil || err == nil || source.verifies != 0 {
 		t.Fatalf("invalid snapshot=%+v count=%d error=%v", value, source.verifies, err)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if value, err := NewRecoverySnapshotsAction(source).Verify(ctx, strings.Repeat("a", 64)); value != nil || !errors.Is(err, context.Canceled) || source.verifies != 0 {
+	if value, err := NewSnapshotRecoveryTask(source).Verify(ctx, strings.Repeat("a", 64)); value != nil || !errors.Is(err, context.Canceled) || source.verifies != 0 {
 		t.Fatalf("canceled=%+v count=%d error=%v", value, source.verifies, err)
 	}
 
 	source.err = errors.New("snapshot digest mismatch")
-	if value, err := NewRecoverySnapshotsAction(source).Verify(t.Context(), strings.Repeat("a", 64)); value != nil || !errors.Is(err, source.err) {
+	if value, err := NewSnapshotRecoveryTask(source).Verify(t.Context(), strings.Repeat("a", 64)); value != nil || !errors.Is(err, source.err) {
 		t.Fatalf("corrupt=%+v error=%v", value, err)
 	}
 }
@@ -122,7 +122,7 @@ func TestRecoverySnapshotsListKeepsUsableSnapshotsBesideInvalidMetadata(t *testi
 
 	source := &snapshotCleanupFixture{unusable: []UnusableEntry{{ID: strings.Repeat("9", 64), Reason: "no manifest"}}}
 	source.rows = []RecoverySnapshot{invalid, usable}
-	action := NewRecoverySnapshotsAction(source)
+	action := NewSnapshotRecoveryTask(source)
 
 	values, err := action.List(t.Context())
 	if err != nil || len(values) != 1 || values[0].ID != usable.ID {
@@ -139,7 +139,7 @@ func TestRecoverySnapshotsRemoveDeletesOnlyAnExplicitIdentity(t *testing.T) {
 	t.Parallel()
 
 	source := new(snapshotCleanupFixture)
-	action := NewRecoverySnapshotsAction(source)
+	action := NewSnapshotRecoveryTask(source)
 	id := strings.Repeat("9", 64)
 
 	if err := action.Remove(t.Context(), "../outside"); err == nil || len(source.removed) != 0 {
@@ -150,7 +150,7 @@ func TestRecoverySnapshotsRemoveDeletesOnlyAnExplicitIdentity(t *testing.T) {
 		t.Fatalf("removed=%v error=%v", source.removed, err)
 	}
 
-	if err := NewRecoverySnapshotsAction(new(snapshotPolicyFixture)).Remove(t.Context(), id); err == nil {
+	if err := NewSnapshotRecoveryTask(new(snapshotPolicyFixture)).Remove(t.Context(), id); err == nil {
 		t.Fatal("a store without removal reported success")
 	}
 }

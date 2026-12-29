@@ -95,13 +95,11 @@ func TestHiddenWriteDiagnosticsUseTheSameHandles(t *testing.T) {
 
 	c := &Commands{Out: clix.NewPrinter(&bytes.Buffer{})}
 
-	if err := watchsession.New(d).WithDiagnostics(t.Context(), func(scope *watchsession.Diagnostics) error {
-		return c.hiddenWriteTest(scope, 0x11, 0x44)
-	}); err != nil {
+	if err := c.Hidden(t.Context(), watchsession.New(d), []string{"-write-test", "GARMIN/APPS/MEDIA"}); err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{"find:44:GCTLTEST.TMP", "send:44:GCTLTEST.TMP", "find:44:GCTLTEST.TMP", "read:99", "delete:99", "find:44:GCTLTEST.TMP"}
+	want := []string{"handles:GARMIN", "find:22:APPS", "find:33:MEDIA", "children:44", "find:44:GCTLTEST.TMP", "send:44:GCTLTEST.TMP", "find:44:GCTLTEST.TMP", "read:99", "delete:99", "find:44:GCTLTEST.TMP"}
 	if !reflect.DeepEqual(d.trace, want) || d.data != nil {
 		t.Fatalf("write/read/delete diagnostics trace=%q remaining=%q", d.trace, d.data)
 	}

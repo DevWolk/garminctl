@@ -17,7 +17,7 @@ import (
 type Tools struct {
 	Manager     *watchsession.Manager
 	Actions     workouts.Actions
-	BindContext func(context.Context) (context.Context, context.CancelFunc)
+	BindContext mcpx.Binder
 }
 type empty struct{}
 

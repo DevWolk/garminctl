@@ -2,12 +2,9 @@ package mcp
 
 import (
 	"context"
-	"errors"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -50,35 +47,6 @@ type (
 	}
 )
 
-// withLease runs fn with a watch lease, as WithWatch does for a whole tool.
-func (t *Tools) withLease(ctx context.Context, fn func(context.Context, *watchsession.Lease) error) error {
-	lease, err := t.Manager.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-
-	err = fn(lease.Context(), lease)
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, t.Manager.DropAt(lease.Epoch()))
-	}
-
-	return errors.Join(err, lease.Release())
-}
-
-// analyst gives the shared analysis the tools' watch lease.
-func (t *Tools) analyst() health.Analyst {
-	return health.Analyst{
-		Activities: t.Activities,
-		Profile:    t.Profile,
-		AccessFor:  t.AccessFor,
-		Lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
-			return t.withLease(ctx, func(ctx context.Context, lease *watchsession.Lease) error {
-				return fn(ctx, lease.Session())
-			})
-		},
-	}
-}
-
 func (t *Tools) bind(ctx context.Context) (context.Context, context.CancelFunc) {
 	if t.BindContext != nil {
 		return t.BindContext(ctx)
@@ -109,7 +77,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return t.analyst().History(ctx, health.HistoryQuery{Sport: in.Sport, From: from, To: to, Limit: in.Limit, Connect: in.Connect})
+		return t.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: in.Sport, From: from, To: to, Limit: in.Limit, Connect: in.Connect})
 	}))
 	srv.Narrow("activity_history", "Pass a smaller limit, a sport or a from/to day range.")
 
@@ -118,7 +86,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 		Description: "Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each (similar under 10 %, moderate under 25 %, large above).",
 		Annotations: mcpx.ReadOnly("Compare activities", true),
 	}, handler(t, func(ctx context.Context, in compareIn) (*health.Comparison, error) {
-		return t.analyst().CompareFiles(ctx, in.Files)
+		return t.Actions.CompareActivities.Run(ctx, in.Files)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -126,7 +94,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 		Description: "Find activities like one: same sport, distance and duration within 20 %, ascent within 30 %, scored 0 to 1.",
 		Annotations: mcpx.ReadOnly("Similar activities", true),
 	}, handler(t, func(ctx context.Context, in similarIn) (*health.SimilarReport, error) {
-		return t.analyst().SimilarTo(ctx, in.File, in.Limit, in.Connect)
+		return t.Actions.SimilarActivities.Run(ctx, in.File, in.Limit, in.Connect)
 	}))
 
 	t.registerTraining(srv)
@@ -144,7 +112,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 			return nil, err
 		}
 
-		return t.analyst().TrainingVolume(ctx, in.Period, from, to, in.Count, in.Connect)
+		return t.Actions.TrainingVolume.Run(ctx, in.Period, from, to, in.Count, in.Connect)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -152,15 +120,15 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 		Description: "Fitness (42-day load), fatigue (7-day load) and form (fitness minus fatigue) per day from heart-rate training stress (hrTSS). This is garminctl's estimate, on a different scale from Garmin's own load.",
 		Annotations: mcpx.ReadOnly("Training load", true),
 	}, handler(t, func(ctx context.Context, in loadIn) (*health.LoadModel, error) {
-		return t.analyst().TrainingLoad(ctx, health.LoadInputs{RestHR: in.RestHR, MaxHR: in.MaxHR, ThresholdHR: in.ThresholdHR}, in.Days, in.Connect)
+		return t.Actions.TrainingLoad.Run(ctx, health.LoadInputs{RestHR: in.RestHR, MaxHR: in.MaxHR, ThresholdHR: in.ThresholdHR}, in.Days, in.Connect)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_effort",
 		Description: "Cardiac drift (speed per heartbeat, first half against second, for efforts of 60 minutes or more) and climbs (3 % or steeper, at least 50 m gain) of one activity on the watch, from every record.",
 		Annotations: mcpx.ReadOnly("Effort analysis", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in effortIn) (*health.Effort, error) {
-		return (health.EffortAction{Profile: t.Profile}).Run(ctx, lease.Session(), in.File)
+	}, handler(t, func(ctx context.Context, in effortIn) (*health.Effort, error) {
+		return t.Actions.Effort.Run(ctx, in.File)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -168,7 +136,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 		Description: "Strength history per exercise from the sets the watch recorded (and Connect's edited sets with connect=true): sets, reps, top and working weight, estimated one-rep max (Epley) and the next working weight to try.",
 		Annotations: mcpx.ReadOnly("Strength progress", true),
 	}, handler(t, func(ctx context.Context, in strengthIn) (*health.StrengthReport, error) {
-		return t.analyst().Strength(ctx, in.Exercise, in.Connect)
+		return t.Actions.Strength.Run(ctx, in.Exercise, in.Connect)
 	}))
 }
 

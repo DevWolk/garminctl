@@ -211,7 +211,7 @@ pending `IN.BIN`, and both actions refuse a pending request-layout one.
 changed flags and the kinds whose order changes.
 
 [`InstallPRGAction`](../internal/containers/apps/binary.go) performs a minimal header check
-and writes a randomly named `.PRG` through `WriteFileAction`; it does not parse
+and writes a randomly named `.PRG` through `WriteAppFile`; it does not parse
 or validate every PRG section. A visible app folder uses ordinary writes;
 otherwise the service requires `device.HiddenFS`. Installation does not add
 an `IN.BIN` entry.

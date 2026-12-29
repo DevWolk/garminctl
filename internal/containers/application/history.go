@@ -34,25 +34,23 @@ type ReleaseHistoryResult struct {
 // CheckReleaseHistoryAction checks on request, falling back explicitly on error.
 // It owns no background checks; cancellation never becomes a cached success.
 type CheckReleaseHistoryAction struct {
-	feed  ReleaseFeed
-	store ReleaseHistoryStore
-}
-
-// NewCheckReleaseHistoryAction borrows the feed and isolated metadata store.
-func NewCheckReleaseHistoryAction(feed ReleaseFeed, store ReleaseHistoryStore) *CheckReleaseHistoryAction {
-	return &CheckReleaseHistoryAction{feed: feed, store: store}
+	version string
+	feed    ReleaseFeed
+	store   ReleaseHistoryStore
 }
 
 // Run applies the current channel/version policy to fresh or cached metadata.
 // Refresh errors remain visible in cached results; no valid cache means error.
-func (a *CheckReleaseHistoryAction) Run(ctx context.Context, request CheckRequest) (*ReleaseHistoryResult, error) {
+func (a CheckReleaseHistoryAction) Run(ctx context.Context, includePrerelease bool) (*ReleaseHistoryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	current := semanticVersion(request.CurrentVersion)
+	check := releaseCheck{version: a.version, prerelease: includePrerelease}
+
+	current := semanticVersion(check.version)
 	if current == "" {
-		return nil, fmt.Errorf("invalid current application version %q", request.CurrentVersion)
+		return nil, fmt.Errorf("invalid current application version %q", check.version)
 	}
 
 	if a.feed == nil || a.store == nil {
@@ -69,10 +67,10 @@ func (a *CheckReleaseHistoryAction) Run(ctx context.Context, request CheckReques
 	}
 
 	if err != nil {
-		return readReleaseHistory(ctx, a.store, request, current, err)
+		return readReleaseHistory(ctx, a.store, check, current, err)
 	}
 
-	selected, err := selectReleaseSnapshot(ctx, request, current, releases)
+	selected, err := selectReleaseSnapshot(ctx, check, current, releases)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +92,7 @@ func (a *CheckReleaseHistoryAction) Run(ctx context.Context, request CheckReques
 	return result, nil
 }
 
-func readReleaseHistory(ctx context.Context, store ReleaseHistoryStore, request CheckRequest, current string, refreshErr error) (*ReleaseHistoryResult, error) {
+func readReleaseHistory(ctx context.Context, store ReleaseHistoryStore, check releaseCheck, current string, refreshErr error) (*ReleaseHistoryResult, error) {
 	snapshot, err := store.Load(ctx)
 	if canceled := ctx.Err(); canceled != nil {
 		return nil, canceled
@@ -108,7 +106,7 @@ func readReleaseHistory(ctx context.Context, store ReleaseHistoryStore, request 
 		return nil, errors.Join(refreshErr, fmt.Errorf("load application release history: %w", err))
 	}
 
-	selected, err := selectReleaseSnapshot(ctx, request, current, snapshot.Releases)
+	selected, err := selectReleaseSnapshot(ctx, check, current, snapshot.Releases)
 	if err != nil {
 		return nil, errors.Join(refreshErr, err)
 	}

@@ -38,7 +38,7 @@ func TestRecoveryListsOlderAndPrereleaseMetadataWithoutExport(t *testing.T) {
 	draft := recoveryRecord("e", "v4.0.0")
 	draft.Draft = true
 	source := &recoveryFixture{rows: []PackageRecord{old, foreign, newer, draft}}
-	action := NewRecoveryAction(source, "linux", "amd64")
+	action := NewPackageRecoveryTask(source, "linux", "amd64")
 
 	rows, err := action.List(t.Context())
 	if err != nil || !slices.Equal(rows, []PackageRecord{newer, old}) || source.exports != 0 {
@@ -58,7 +58,7 @@ func TestRecoveryExportsExplicitOlderPackageWithoutInventory(t *testing.T) {
 	receipt := &RecoveryExport{Record: row, Directory: "/private/recovery", Path: "/private/recovery/package.deb", SignaturePath: "/private/recovery/package.deb.sig"}
 	source := &recoveryFixture{rows: []PackageRecord{row}, result: receipt}
 
-	result, err := NewRecoveryAction(source, "linux", "amd64").Export(t.Context(), row.ID)
+	result, err := NewPackageRecoveryTask(source, "linux", "amd64").Export(t.Context(), row.ID)
 	if err != nil || result == nil || *result != *receipt || source.exports != 1 {
 		t.Fatalf("export=%+v attempts=%d error=%v", result, source.exports, err)
 	}
@@ -90,7 +90,7 @@ func TestRecoveryRejectsAmbiguousForeignOrInvalidSelectionBeforeExport(t *testin
 
 			source := &recoveryFixture{rows: tc.rows}
 
-			result, err := NewRecoveryAction(source, "linux", "amd64").Export(t.Context(), tc.id)
+			result, err := NewPackageRecoveryTask(source, "linux", "amd64").Export(t.Context(), tc.id)
 			if err == nil || result != nil || source.exports != 0 {
 				t.Fatalf("export=%+v attempts=%d error=%v", result, source.exports, err)
 			}
@@ -117,7 +117,7 @@ func TestRecoveryRejectsUnverifiedMismatchedAndCanceledExports(t *testing.T) {
 
 			source := &recoveryFixture{rows: []PackageRecord{row}, result: tc.result, err: tc.err}
 
-			result, err := NewRecoveryAction(source, "linux", "amd64").Export(t.Context(), row.ID)
+			result, err := NewPackageRecoveryTask(source, "linux", "amd64").Export(t.Context(), row.ID)
 			if result != nil || err == nil {
 				t.Fatalf("accepted invalid export=%+v error=%v", result, err)
 			}
@@ -128,7 +128,7 @@ func TestRecoveryRejectsUnverifiedMismatchedAndCanceledExports(t *testing.T) {
 	cancel()
 
 	source := &recoveryFixture{rows: []PackageRecord{row}}
-	if result, err := NewRecoveryAction(source, "linux", "amd64").Export(ctx, row.ID); result != nil || !errors.Is(err, context.Canceled) || source.exports != 0 {
+	if result, err := NewPackageRecoveryTask(source, "linux", "amd64").Export(ctx, row.ID); result != nil || !errors.Is(err, context.Canceled) || source.exports != 0 {
 		t.Fatalf("canceled export=%+v attempts=%d error=%v", result, source.exports, err)
 	}
 }
@@ -142,7 +142,7 @@ func TestRecoveryListKeepsUsablePackagesBesideInvalidMetadata(t *testing.T) {
 
 	source := &recoveryCleanupFixture{unusable: []UnusableEntry{{ID: strings.Repeat("9", 64), Reason: "no manifest"}}}
 	source.rows = []PackageRecord{invalid, usable, unsupported}
-	action := NewRecoveryAction(source, "linux", "amd64")
+	action := NewPackageRecoveryTask(source, "linux", "amd64")
 
 	rows, err := action.List(t.Context())
 	if err != nil || !slices.Equal(rows, []PackageRecord{usable}) {
@@ -175,7 +175,7 @@ func TestRecoveryRemoveDeletesOnlyAnExplicitIdentity(t *testing.T) {
 	t.Parallel()
 
 	source := new(recoveryCleanupFixture)
-	action := NewRecoveryAction(source, "linux", "amd64")
+	action := NewPackageRecoveryTask(source, "linux", "amd64")
 	id := strings.Repeat("9", 64)
 
 	if err := action.Remove(t.Context(), "../outside"); err == nil || len(source.removed) != 0 {
@@ -191,7 +191,7 @@ func TestRecoveryRemoveDeletesOnlyAnExplicitIdentity(t *testing.T) {
 		t.Fatalf("store failure lost: %v", err)
 	}
 
-	if err := NewRecoveryAction(new(recoveryFixture), "linux", "amd64").Remove(t.Context(), id); err == nil {
+	if err := NewPackageRecoveryTask(new(recoveryFixture), "linux", "amd64").Remove(t.Context(), id); err == nil {
 		t.Fatal("a store without removal reported success")
 	}
 }

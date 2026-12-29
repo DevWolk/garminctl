@@ -16,12 +16,12 @@ import (
 const analyzeUsage = "analyze history|compare|similar|volume|load|effort|strength"
 
 // Analyze runs one analysis over the activity history.
-func (c *Command) Analyze(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) Analyze(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: " + analyzeUsage)
 	}
 
-	run := map[string]func(context.Context, health.Analyst, []string) error{
+	run := map[string]func(context.Context, []string) error{
 		"history":  c.analyzeHistory,
 		"compare":  c.analyzeCompare,
 		"similar":  c.analyzeSimilar,
@@ -34,7 +34,7 @@ func (c *Command) Analyze(ctx context.Context, a health.Analyst, args []string) 
 		return fmt.Errorf("unknown analysis %q; usage: %s", args[0], analyzeUsage)
 	}
 
-	return run(ctx, a, args[1:])
+	return run(ctx, args[1:])
 }
 
 func (c *Command) flags(name string) *flag.FlagSet {
@@ -44,7 +44,7 @@ func (c *Command) flags(name string) *flag.FlagSet {
 	return fs
 }
 
-func (c *Command) analyzeHistory(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeHistory(ctx context.Context, args []string) error {
 	fs := c.flags("history")
 	from := fs.String("from", "", "first day, YYYY-MM-DD")
 	to := fs.String("to", "", "last day, YYYY-MM-DD")
@@ -61,7 +61,7 @@ func (c *Command) analyzeHistory(ctx context.Context, a health.Analyst, args []s
 		return err
 	}
 
-	h, err := a.History(ctx, health.HistoryQuery{Sport: *sport, From: start, To: end, Limit: *n, Connect: *connect})
+	h, err := c.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: *sport, From: start, To: end, Limit: *n, Connect: *connect})
 	if err != nil {
 		return err
 	}
@@ -80,12 +80,12 @@ func (c *Command) analyzeHistory(ctx context.Context, a health.Analyst, args []s
 	return nil
 }
 
-func (c *Command) analyzeCompare(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeCompare(ctx context.Context, args []string) error {
 	if len(args) < 2 {
 		return errors.New("usage: analyze compare FILE1 FILE2 [FILE...]")
 	}
 
-	cmp, err := a.CompareFiles(ctx, args)
+	cmp, err := c.Actions.CompareActivities.Run(ctx, args)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (c *Command) analyzeCompare(ctx context.Context, a health.Analyst, args []s
 	return nil
 }
 
-func (c *Command) analyzeSimilar(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeSimilar(ctx context.Context, args []string) error {
 	fs := c.flags("similar")
 	n := fs.Int("n", health.DefaultSimilar, "how many to show")
 	connect := fs.Bool("connect", false, "also search Garmin Connect")
@@ -128,7 +128,7 @@ func (c *Command) analyzeSimilar(ctx context.Context, a health.Analyst, args []s
 		return errors.New("usage: analyze similar [-n N] [-connect] FILE")
 	}
 
-	r, err := a.SimilarTo(ctx, fs.Arg(0), *n, *connect)
+	r, err := c.Actions.SimilarActivities.Run(ctx, fs.Arg(0), *n, *connect)
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (c *Command) analyzeSimilar(ctx context.Context, a health.Analyst, args []s
 	return nil
 }
 
-func (c *Command) analyzeVolume(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeVolume(ctx context.Context, args []string) error {
 	fs := c.flags("volume")
 	period := fs.String("period", health.PeriodWeek, "week, month or range")
 	from := fs.String("from", "", "first day of a range, YYYY-MM-DD")
@@ -166,7 +166,7 @@ func (c *Command) analyzeVolume(ctx context.Context, a health.Analyst, args []st
 		return err
 	}
 
-	r, err := a.TrainingVolume(ctx, *period, start, end, *count, *connect)
+	r, err := c.Actions.TrainingVolume.Run(ctx, *period, start, end, *count, *connect)
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func (c *Command) analyzeVolume(ctx context.Context, a health.Analyst, args []st
 	return nil
 }
 
-func (c *Command) analyzeLoad(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeLoad(ctx context.Context, args []string) error {
 	fs := c.flags("load")
 	days := fs.Int("days", health.DefaultLoadDays, "days to show, ending today")
 	rest := fs.Float64("rest", 0, "resting heart rate (default the last 7 days from Garmin Connect)")
@@ -208,7 +208,7 @@ func (c *Command) analyzeLoad(ctx context.Context, a health.Analyst, args []stri
 		return err
 	}
 
-	m, err := a.TrainingLoad(ctx, health.LoadInputs{RestHR: *rest, MaxHR: *maxHR, ThresholdHR: *threshold}, *days, *connect)
+	m, err := c.Actions.TrainingLoad.Run(ctx, health.LoadInputs{RestHR: *rest, MaxHR: *maxHR, ThresholdHR: *threshold}, *days, *connect)
 	if err != nil {
 		return err
 	}
@@ -233,12 +233,12 @@ func (c *Command) analyzeLoad(ctx context.Context, a health.Analyst, args []stri
 	return nil
 }
 
-func (c *Command) analyzeEffort(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeEffort(ctx context.Context, args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: analyze effort FILE")
 	}
 
-	e, err := a.Effort(ctx, args[0])
+	e, err := c.Actions.Effort.Run(ctx, args[0])
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func (c *Command) analyzeEffort(ctx context.Context, a health.Analyst, args []st
 	return nil
 }
 
-func (c *Command) analyzeStrength(ctx context.Context, a health.Analyst, args []string) error {
+func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
 	fs := c.flags("strength")
 	exercise := fs.String("exercise", "", "part of an exercise name, e.g. BENCH_PRESS")
 	connect := fs.Bool("connect", false, "also read sets from Garmin Connect")
@@ -275,7 +275,7 @@ func (c *Command) analyzeStrength(ctx context.Context, a health.Analyst, args []
 		return err
 	}
 
-	r, err := a.Strength(ctx, *exercise, *connect)
+	r, err := c.Actions.Strength.Run(ctx, *exercise, *connect)
 	if err != nil {
 		return err
 	}

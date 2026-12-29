@@ -1,4 +1,3 @@
-// Package watch provides watch summaries, file interpretation and workflows.
 package watch
 
 import "github.com/DevWolk/garminctl/internal/ship/device"

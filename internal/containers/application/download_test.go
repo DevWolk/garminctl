@@ -58,7 +58,7 @@ func TestDownloadRechecksSelectionAndUsesOnlyObservedNativeTarget(t *testing.T) 
 
 	feed := &downloadFeed{values: []application.Release{{Tag: downloadTestStable}, {Tag: downloadTestBeta, Prerelease: true}}}
 	packages := &downloadPackages{}
-	action := application.NewDownloadReleaseAction(downloadInventory{downloadLocal()}, feed, packages)
+	action := application.New(application.Ports{Inventory: downloadInventory{downloadLocal()}, Feed: feed, Downloads: packages}).DownloadRelease
 
 	result, err := action.Run(t.Context(), application.DownloadRequest{Tag: downloadTestStable}, nil)
 	if err != nil || result == nil || result.Tag != downloadTestStable {
@@ -89,7 +89,7 @@ func TestDownloadRejectsIneligibleTagsBeforePackageIO(t *testing.T) {
 			feed := &downloadFeed{values: tc.records}
 			packages := &downloadPackages{}
 
-			a := application.NewDownloadReleaseAction(downloadInventory{downloadLocal()}, feed, packages)
+			a := application.New(application.Ports{Inventory: downloadInventory{downloadLocal()}, Feed: feed, Downloads: packages}).DownloadRelease
 			if _, err := a.Run(t.Context(), application.DownloadRequest{Tag: tc.tag}, nil); err == nil || packages.calls != 0 {
 				t.Fatalf("err=%v packages=%d", err, packages.calls)
 			}
@@ -122,7 +122,7 @@ func TestDownloadRejectsUnconfirmedNativeStateBeforeNetwork(t *testing.T) {
 			feed := &downloadFeed{}
 			packages := &downloadPackages{}
 
-			a := application.NewDownloadReleaseAction(downloadInventory{info}, feed, packages)
+			a := application.New(application.Ports{Inventory: downloadInventory{info}, Feed: feed, Downloads: packages}).DownloadRelease
 			if _, err := a.Run(t.Context(), application.DownloadRequest{Tag: downloadTestStable}, nil); err == nil || feed.calls != 0 || packages.calls != 0 {
 				t.Fatalf("error=%v feed=%d packages=%d", err, feed.calls, packages.calls)
 			}
@@ -135,7 +135,7 @@ func TestDownloadCancellationAndExplicitPrerelease(t *testing.T) {
 
 	feed := &downloadFeed{values: []application.Release{{Tag: downloadTestBeta}}}
 	packages := &downloadPackages{}
-	a := application.NewDownloadReleaseAction(downloadInventory{downloadLocal()}, feed, packages)
+	a := application.New(application.Ports{Inventory: downloadInventory{downloadLocal()}, Feed: feed, Downloads: packages}).DownloadRelease
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -202,7 +202,7 @@ func TestDownloadAlsoSavesTheRunningVersionAsTheWayBack(t *testing.T) {
 
 			var phases []string
 
-			a := application.NewDownloadReleaseAction(downloadInventory{info}, &downloadFeed{values: tc.records}, packages)
+			a := application.New(application.Ports{Inventory: downloadInventory{info}, Feed: &downloadFeed{values: tc.records}, Downloads: packages}).DownloadRelease
 
 			result, err := a.Run(t.Context(), application.DownloadRequest{Tag: tc.selected}, func(p application.DownloadProgress) { phases = append(phases, p.Phase) })
 			if err != nil || result == nil || result.Tag != tc.selected {
@@ -246,7 +246,7 @@ func TestDownloadReportsAWayBackThatCouldNotBeSaved(t *testing.T) {
 			t.Parallel()
 
 			packages := &downloadSeries{fail: tc.fail}
-			a := application.NewDownloadReleaseAction(downloadInventory{downloadLocal()}, &downloadFeed{values: tc.records}, packages)
+			a := application.New(application.Ports{Inventory: downloadInventory{downloadLocal()}, Feed: &downloadFeed{values: tc.records}, Downloads: packages}).DownloadRelease
 
 			result, err := a.Run(t.Context(), application.DownloadRequest{Tag: downloadTestStable}, nil)
 			if result != nil || err == nil || (tc.fail != nil && !errors.Is(err, offline)) {
@@ -272,7 +272,7 @@ func TestDownloadCanceledWhileSavingTheWayBackSkipsTheSelection(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	packages := &downloadSeries{cancel: cancel}
-	a := application.NewDownloadReleaseAction(downloadInventory{downloadLocal()}, &downloadFeed{values: []application.Release{{Tag: downloadTestStable}, {Tag: version100}}}, packages)
+	a := application.New(application.Ports{Inventory: downloadInventory{downloadLocal()}, Feed: &downloadFeed{values: []application.Release{{Tag: downloadTestStable}, {Tag: version100}}}, Downloads: packages}).DownloadRelease
 
 	result, err := a.Run(ctx, application.DownloadRequest{Tag: downloadTestStable}, nil)
 	if result != nil || !errors.Is(err, context.Canceled) || strings.Join(packages.tags, " ") != version100 {

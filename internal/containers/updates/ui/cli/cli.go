@@ -12,13 +12,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command receives the entry point's leased Session and scoped capabilities.
+// Command uses the entry point's leased Session.
 type Command struct {
-	Config      updates.Config
-	Installed   updates.InstalledApps
-	Invalidated func(uint64)
-	Out, ErrOut *clix.Printer
-	JSON        bool
+	clix.Output
+
+	Actions updates.Actions
 }
 
 const updatesUsage = "updates [install PART | rm PART]"
@@ -45,7 +43,7 @@ func (c *Command) Updates(ctx context.Context, sess *watchsession.Session, args 
 	}
 
 	if len(args) == 2 {
-		res, err := updates.NewInstallSoftwareAction(c.Config, c.Invalidated).Run(ctx, sess, args[1])
+		res, err := c.Actions.InstallSoftware.Run(ctx, sess, args[1])
 		if err != nil {
 			return err
 		}
@@ -59,8 +57,8 @@ func (c *Command) Updates(ctx context.Context, sess *watchsession.Session, args 
 		return nil
 	}
 
-	sw, swErr := updates.NewCheckSoftwareAction(c.Config).Run(ctx, sess)
-	apps, appErr := updates.NewCheckAppsAction(c.Installed).Run(ctx)
+	sw, swErr := c.Actions.CheckSoftware.Run(ctx, sess)
+	apps, appErr := c.Actions.CheckApps.Run(ctx, sess)
 
 	return errors.Join(c.reportUpdates(sw, swErr, apps, appErr), ctx.Err())
 }
@@ -123,7 +121,7 @@ func (c *Command) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps [
 
 // Software prints the installed software inventory.
 func (c *Command) Software(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	parts, err := (updates.InventoryAction{}).Run(ctx, sess)
+	parts, err := c.Actions.Inventory.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -165,7 +163,7 @@ func updateCheckErrors(swErr, appErr error, apps []updates.AppUpdate) (map[strin
 
 // removeFile deletes an offered update's file that stayed on the watch.
 func (c *Command) removeFile(ctx context.Context, sess *watchsession.Session, part string) error {
-	r, err := (updates.RemoveUpdateFileAction{Config: c.Config}).Run(ctx, sess, part)
+	r, err := c.Actions.RemoveUpdateFile.Run(ctx, sess, part)
 	if err != nil {
 		return err
 	}

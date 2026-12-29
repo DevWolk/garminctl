@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Limits of Connect activity requests.
@@ -150,10 +151,14 @@ func connectTime(s string) string {
 
 // ConnectActivitiesAction lists activities stored in Garmin Connect, which
 // keeps them after the watch has deleted its files.
-type ConnectActivitiesAction struct{ Access AccountAccess }
+type ConnectActivitiesAction struct{ accessFor AccessFor }
 
 // Run returns the newest matching activities first.
-func (a ConnectActivitiesAction) Run(ctx context.Context, q ConnectQuery) ([]ConnectActivity, error) {
+func (a ConnectActivitiesAction) Run(ctx context.Context, sess *watchsession.Session, q ConnectQuery) ([]ConnectActivity, error) {
+	return connectActivities(ctx, a.accessFor(sess), q)
+}
+
+func connectActivities(ctx context.Context, access AccountAccess, q ConnectQuery) ([]ConnectActivity, error) {
 	v := url.Values{}
 
 	limit := q.Limit
@@ -185,7 +190,7 @@ func (a ConnectActivitiesAction) Run(ctx context.Context, q ConnectQuery) ([]Con
 	}
 
 	var raw []listedActivity
-	if err := a.Access.Client.GetJSON(ctx, "/activitylist-service/activities/search/activities?"+v.Encode(), &raw); err != nil {
+	if err := access.Client.GetJSON(ctx, "/activitylist-service/activities/search/activities?"+v.Encode(), &raw); err != nil {
 		return nil, err
 	}
 
@@ -226,14 +231,18 @@ type activityRecord struct {
 
 // ConnectActivityAction reads one Connect activity with its parts. A part
 // that fails is named in Errors; the rest is returned.
-type ConnectActivityAction struct{ Access AccountAccess }
+type ConnectActivityAction struct{ accessFor AccessFor }
 
 // Run reads the activity, then splits, zones, weather and exercise sets.
-func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActivityDetail, error) {
+func (a ConnectActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivityDetail, error) {
+	return connectActivity(ctx, a.accessFor(sess), id)
+}
+
+func connectActivity(ctx context.Context, access AccountAccess, id int64) (*ConnectActivityDetail, error) {
 	base := fmt.Sprintf("/activity-service/activity/%d", id)
 
 	var rec activityRecord
-	if err := a.Access.Client.GetJSON(ctx, base, &rec); err != nil {
+	if err := access.Client.GetJSON(ctx, base, &rec); err != nil {
 		return nil, err
 	}
 
@@ -259,10 +268,10 @@ func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActiv
 		name string
 		read func() error
 	}{
-		{"laps", func() error { return a.laps(ctx, base, d) }},
-		{"heart rate zones", func() error { return a.zones(ctx, base, d) }},
-		{"weather", func() error { return a.weather(ctx, base, d) }},
-		{"exercise sets", func() error { return a.sets(ctx, base, d) }},
+		{"laps", func() error { return connectLaps(ctx, access, base, d) }},
+		{"heart rate zones", func() error { return connectZones(ctx, access, base, d) }},
+		{"weather", func() error { return connectWeather(ctx, access, base, d) }},
+		{"exercise sets", func() error { return connectSets(ctx, access, base, d) }},
 	}
 
 	for _, p := range parts {
@@ -274,7 +283,7 @@ func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActiv
 	return d, nil
 }
 
-func (a ConnectActivityAction) laps(ctx context.Context, base string, d *ConnectActivityDetail) error {
+func connectLaps(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
 	var sp struct {
 		Laps []struct {
 			LapIndex     int     `json:"lapIndex"`
@@ -287,7 +296,7 @@ func (a ConnectActivityAction) laps(ctx context.Context, base string, d *Connect
 		} `json:"lapDTOs"`
 	}
 
-	if err := a.Access.Client.GetJSON(ctx, base+"/splits", &sp); err != nil {
+	if err := access.Client.GetJSON(ctx, base+"/splits", &sp); err != nil {
 		return err
 	}
 
@@ -298,14 +307,14 @@ func (a ConnectActivityAction) laps(ctx context.Context, base string, d *Connect
 	return nil
 }
 
-func (a ConnectActivityAction) zones(ctx context.Context, base string, d *ConnectActivityDetail) error {
+func connectZones(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
 	var zs []struct {
 		ZoneNumber      int     `json:"zoneNumber"`
 		SecsInZone      float64 `json:"secsInZone"`
 		ZoneLowBoundary int     `json:"zoneLowBoundary"`
 	}
 
-	if err := a.Access.Client.GetJSON(ctx, base+"/hrTimeInZones", &zs); err != nil {
+	if err := access.Client.GetJSON(ctx, base+"/hrTimeInZones", &zs); err != nil {
 		return err
 	}
 
@@ -316,7 +325,7 @@ func (a ConnectActivityAction) zones(ctx context.Context, base string, d *Connec
 	return nil
 }
 
-func (a ConnectActivityAction) weather(ctx context.Context, base string, d *ConnectActivityDetail) error {
+func connectWeather(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
 	var w struct {
 		Temp             *float64 `json:"temp"`
 		ApparentTemp     *float64 `json:"apparentTemp"`
@@ -328,7 +337,7 @@ func (a ConnectActivityAction) weather(ctx context.Context, base string, d *Conn
 		} `json:"weatherTypeDTO"`
 	}
 
-	if err := a.Access.Client.GetJSON(ctx, base+"/weather", &w); err != nil {
+	if err := access.Client.GetJSON(ctx, base+"/weather", &w); err != nil {
 		return err
 	}
 
@@ -355,12 +364,12 @@ type rawSet struct {
 	} `json:"exercises"`
 }
 
-func (a ConnectActivityAction) sets(ctx context.Context, base string, d *ConnectActivityDetail) error {
+func connectSets(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
 	var es struct {
 		Sets []rawSet `json:"exerciseSets"`
 	}
 
-	if err := a.Access.Client.GetJSON(ctx, base+"/exerciseSets", &es); err != nil {
+	if err := access.Client.GetJSON(ctx, base+"/exerciseSets", &es); err != nil {
 		return err
 	}
 
@@ -392,23 +401,25 @@ type ActivityChange struct {
 
 // UpdateActivityAction changes the name, description, type, effort or feel
 // of a Connect activity. Only the changed fields are sent.
-type UpdateActivityAction struct{ Access AccountAccess }
+type UpdateActivityAction struct{ accessFor AccessFor }
 
 // Run sends the change and returns the activity as Connect then has it.
-func (a UpdateActivityAction) Run(ctx context.Context, id int64, ch ActivityChange) (*ConnectActivityDetail, error) {
-	body, err := a.body(ctx, id, ch)
+func (a UpdateActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64, ch ActivityChange) (*ConnectActivityDetail, error) {
+	access := a.accessFor(sess)
+
+	body, err := activityChangeBody(ctx, access, id, ch)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := a.Access.Client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/activity-service/activity/%d", id), body, nil); err != nil {
+	if err := access.Client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/activity-service/activity/%d", id), body, nil); err != nil {
 		return nil, err
 	}
 
-	return ConnectActivityAction(a).Run(ctx, id)
+	return connectActivity(ctx, access, id)
 }
 
-func (a UpdateActivityAction) body(ctx context.Context, id int64, ch ActivityChange) (map[string]any, error) {
+func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch ActivityChange) (map[string]any, error) {
 	body := map[string]any{"activityId": id}
 	summary := map[string]any{}
 
@@ -442,7 +453,7 @@ func (a UpdateActivityAction) body(ctx context.Context, id int64, ch ActivityCha
 	}
 
 	if ch.Type != "" {
-		dto, err := a.activityType(ctx, ch.Type)
+		dto, err := connectActivityType(ctx, access, ch.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -467,15 +478,15 @@ func indexOf(list []string, s string) int {
 	return -1
 }
 
-// activityType finds a type key in Connect's list of activity types.
-func (a UpdateActivityAction) activityType(ctx context.Context, key string) (map[string]any, error) {
+// connectActivityType finds a type key in Connect's list of activity types.
+func connectActivityType(ctx context.Context, access AccountAccess, key string) (map[string]any, error) {
 	var types []struct {
 		TypeID       int    `json:"typeId"`
 		TypeKey      string `json:"typeKey"`
 		ParentTypeID int    `json:"parentTypeId"`
 	}
 
-	if err := a.Access.Client.GetJSON(ctx, "/activity-service/activity/activityTypes", &types); err != nil {
+	if err := access.Client.GetJSON(ctx, "/activity-service/activity/activityTypes", &types); err != nil {
 		return nil, err
 	}
 
@@ -499,18 +510,20 @@ type SetSpec struct {
 }
 
 // SetExercisesAction replaces the exercise sets of a Connect strength activity.
-type SetExercisesAction struct{ Access AccountAccess }
+type SetExercisesAction struct{ accessFor AccessFor }
 
 // Run sends every set; Connect keeps them in the given order.
-func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (*ConnectActivityDetail, error) {
+func (a SetExercisesAction) Run(ctx context.Context, sess *watchsession.Session, id int64, sets []SetSpec) (*ConnectActivityDetail, error) {
 	if len(sets) == 0 {
 		return nil, errors.New("give at least one set")
 	}
 
 	// Connect answers HTTP 500 for a set without a start time. Sets follow
 	// each other from the activity start, in UTC like Connect's own sets.
+	access := a.accessFor(sess)
+
 	var rec activityRecord
-	if err := a.Access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec); err != nil {
+	if err := access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec); err != nil {
 		return nil, err
 	}
 
@@ -551,20 +564,20 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 	}
 
 	p := fmt.Sprintf("/activity-service/activity/%d/exerciseSets", id)
-	if err := a.Access.Client.SendJSON(ctx, http.MethodPut, p, map[string]any{"activityId": id, "exerciseSets": out}, nil); err != nil {
+	if err := access.Client.SendJSON(ctx, http.MethodPut, p, map[string]any{"activityId": id, "exerciseSets": out}, nil); err != nil {
 		return nil, err
 	}
 
-	return ConnectActivityAction(a).Run(ctx, id)
+	return connectActivity(ctx, access, id)
 }
 
 // DeleteActivityAction deletes an activity from Garmin Connect. Connect
 // cannot restore it; the file on the watch, if still there, is not touched.
-type DeleteActivityAction struct{ Access AccountAccess }
+type DeleteActivityAction struct{ accessFor AccessFor }
 
 // Preview names the activity Run would delete.
-func (a DeleteActivityAction) Preview(ctx context.Context, id int64) (*ConnectActivity, error) {
-	d, err := ConnectActivityAction(a).Run(ctx, id)
+func (a DeleteActivityAction) Preview(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivity, error) {
+	d, err := connectActivity(ctx, a.accessFor(sess), id)
 	if err != nil {
 		return nil, err
 	}
@@ -573,13 +586,13 @@ func (a DeleteActivityAction) Preview(ctx context.Context, id int64) (*ConnectAc
 }
 
 // Run deletes the activity after reading it once more.
-func (a DeleteActivityAction) Run(ctx context.Context, id int64) (*ConnectActivity, error) {
-	act, err := a.Preview(ctx, id)
+func (a DeleteActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivity, error) {
+	act, err := a.Preview(ctx, sess, id)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := a.Access.Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
+	if err := a.accessFor(sess).Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
 		return nil, err
 	}
 
@@ -602,16 +615,16 @@ type Imported struct {
 
 // ImportAction uploads a FIT, GPX or TCX file that did not come from the
 // watch as a new Connect activity. HTTP 409 means Connect has it already.
-type ImportAction struct{ Access AccountAccess }
+type ImportAction struct{ accessFor AccessFor }
 
 // Run checks the file's format and uploads it.
-func (a ImportAction) Run(ctx context.Context, name string, data []byte) (*Imported, error) {
+func (a ImportAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*Imported, error) {
 	format, err := importFormat(name, data)
 	if err != nil {
 		return nil, err
 	}
 
-	up, ok := a.Access.Client.(uploader)
+	up, ok := a.accessFor(sess).Client.(uploader)
 	if !ok {
 		return nil, errors.New("this account client cannot upload files")
 	}

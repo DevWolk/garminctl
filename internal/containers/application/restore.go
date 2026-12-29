@@ -59,24 +59,24 @@ type DataRestorations interface {
 // DataRestorePlan is action-owned, single-use and never reconstructed from JSON.
 // The caller keeps both verified packages alive until Run returns.
 type DataRestorePlan struct {
-	owner           *RestoreDataAction
+	owner           *RestoreDataTask
 	current, target VerifiedPackage
 	safety, backup  RecoverySnapshot
 	view            DataRestoreView
 	used            bool
 }
 
-// RestoreDataAction restores only after the same owned backend has joined.
-type RestoreDataAction struct {
-	snapshots *RecoverySnapshotsAction
+// RestoreDataTask restores only after the same owned backend has joined.
+type RestoreDataTask struct {
+	snapshots RecoverySnapshots
 	store     DataRestorations
 	stopped   func(context.Context) error
 	mu        sync.Mutex
 }
 
-// NewRestoreDataAction creates no runtime, file or installer authority.
-func NewRestoreDataAction(snapshots *RecoverySnapshotsAction, store DataRestorations, stopped func(context.Context) error) *RestoreDataAction {
-	return &RestoreDataAction{snapshots: snapshots, store: store, stopped: stopped}
+// NewRestoreDataTask creates no runtime, file or installer authority.
+func NewRestoreDataTask(snapshots RecoverySnapshots, store DataRestorations, stopped func(context.Context) error) *RestoreDataTask {
+	return &RestoreDataTask{snapshots: snapshots, store: store, stopped: stopped}
 }
 
 // View returns independent display data; it cannot grant restore permission.
@@ -88,7 +88,7 @@ func (p *DataRestorePlan) View() DataRestoreView {
 }
 
 // Prepare verifies both local backups and their borrowed signed-package identities.
-func (a *RestoreDataAction) Prepare(ctx context.Context, current, target VerifiedPackage, backupID, safetyID string) (*DataRestorePlan, error) {
+func (a *RestoreDataTask) Prepare(ctx context.Context, current, target VerifiedPackage, backupID, safetyID string) (*DataRestorePlan, error) {
 	if err := a.check(ctx); err != nil {
 		return nil, err
 	}
@@ -102,12 +102,12 @@ func (a *RestoreDataAction) Prepare(ctx context.Context, current, target Verifie
 		return nil, err
 	}
 
-	backup, err := a.snapshots.Verify(ctx, backupID)
+	backup, err := verifySnapshot(ctx, a.snapshots, backupID)
 	if err != nil {
 		return nil, err
 	}
 
-	safety, err := a.snapshots.Verify(ctx, safetyID)
+	safety, err := verifySnapshot(ctx, a.snapshots, safetyID)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func (a *RestoreDataAction) Prepare(ctx context.Context, current, target Verifie
 }
 
 // Run consumes one confirmed plan, refusing a live/reused backend or stale data.
-func (a *RestoreDataAction) Run(ctx context.Context, plan *DataRestorePlan, consent RestoreConsent) (*DataRestoreResult, error) {
+func (a *RestoreDataTask) Run(ctx context.Context, plan *DataRestorePlan, consent RestoreConsent) (*DataRestoreResult, error) {
 	if err := a.check(ctx); err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (a *RestoreDataAction) Run(ctx context.Context, plan *DataRestorePlan, cons
 	return a.restore(ctx, plan)
 }
 
-func (a *RestoreDataAction) restore(ctx context.Context, plan *DataRestorePlan) (*DataRestoreResult, error) {
+func (a *RestoreDataTask) restore(ctx context.Context, plan *DataRestorePlan) (*DataRestoreResult, error) {
 	result := &DataRestoreResult{TargetSnapshotID: plan.backup.ID, SafetySnapshotID: plan.safety.ID}
 
 	effect, err := a.store.Restore(ctx, plan.backup, plan.safety)
@@ -191,7 +191,7 @@ func (a *RestoreDataAction) restore(ctx context.Context, plan *DataRestorePlan) 
 	return result, errors.Join(err, ctx.Err())
 }
 
-func (a *RestoreDataAction) check(ctx context.Context) error {
+func (a *RestoreDataTask) check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -203,9 +203,9 @@ func (a *RestoreDataAction) check(ctx context.Context) error {
 	return nil
 }
 
-func (a *RestoreDataAction) recheck(ctx context.Context, plan *DataRestorePlan) error {
+func (a *RestoreDataTask) recheck(ctx context.Context, plan *DataRestorePlan) error {
 	for _, expected := range []RecoverySnapshot{plan.backup, plan.safety} {
-		actual, err := a.snapshots.Verify(ctx, expected.ID)
+		actual, err := verifySnapshot(ctx, a.snapshots, expected.ID)
 		if err != nil {
 			return err
 		}

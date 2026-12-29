@@ -22,7 +22,14 @@ type Backend struct {
 	done      <-chan error
 	closeOnce sync.Once
 	closeErr  error
+	// failure returns the error of an owned server that has ended.
+	failure func() error
 }
+
+// backendEnds is how long a failed page waits for the error of its server. A
+// server that fails while it is built closes its listener first and ends right
+// after, so the page would only know that the connection was refused.
+const backendEnds = time.Second
 
 // StartBackend reserves the loopback port or reuses a running garminctl server
 // that reads the same source (see app.WatchSource). When the server at addr
@@ -74,12 +81,25 @@ func ownedBackend(ctx context.Context, listener net.Listener, serve func(context
 
 	runCtx, cancel := context.WithCancel(ctx)
 
-	done := make(chan error, 1)
+	var serveErr error
+
+	done, ended := make(chan error, 1), make(chan struct{})
+
 	go func() {
-		done <- serve(runCtx, listener)
+		serveErr = serve(runCtx, listener)
+		done <- serveErr
+
+		close(ended)
 	}()
 
-	return &Backend{URL: &url.URL{Scheme: "http", Host: listener.Addr().String()}, cancel: cancel, done: done}, nil
+	return &Backend{URL: &url.URL{Scheme: "http", Host: listener.Addr().String()}, cancel: cancel, done: done, failure: func() error {
+		select {
+		case <-ended:
+			return serveErr
+		case <-time.After(backendEnds):
+			return nil
+		}
+	}}, nil
 }
 
 // runningServer is a garminctl server found at the requested address.

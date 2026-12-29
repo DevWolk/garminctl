@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
@@ -17,9 +18,18 @@ func startupTestProcess() int {
 		return 0
 	}
 
-	notify, err := updatetransport.NewStartupNotice(os.Getenv("GARMINCTL_TEST_STARTUP_CACHE"), os.Getenv(updatetransport.StartupEnvironment), os.Getenv("GARMINCTL_TEST_STARTUP_VERSION"))
-	if err == nil && notify != nil {
-		err = notify(context.Background(), os.Getenv("GARMINCTL_TEST_STARTUP_BACKEND"), true)
+	if code := os.Getenv("GARMINCTL_TEST_STARTUP_EXIT"); code != "" {
+		status, err := strconv.Atoi(code)
+		if err != nil {
+			panic(err)
+		}
+
+		return status
+	}
+
+	notice, err := updatetransport.NewStartupNotice(os.Getenv("GARMINCTL_TEST_STARTUP_CACHE"), os.Getenv(updatetransport.StartupEnvironment), os.Getenv("GARMINCTL_TEST_STARTUP_VERSION"))
+	if err == nil {
+		err = notice.Ready(context.Background(), os.Getenv("GARMINCTL_TEST_STARTUP_BACKEND"), true)
 	}
 
 	if err != nil {

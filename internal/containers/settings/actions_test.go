@@ -46,7 +46,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 	sess, d := actionFixture(t)
 	profile := fit.MustProfile()
 
-	read := NewReadAction(profile)
+	read := New(profile, nil).Read
 	for range 2 {
 		if rows, err := read.Run(t.Context(), sess, ""); err != nil || len(rows) == 0 {
 			t.Fatalf("read=%+v error=%v", rows, err)
@@ -57,12 +57,12 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 		t.Fatalf("repeated read missed shared cache: %v", d.reads)
 	}
 
-	fields, err := NewSchemaAction(profile).Run("deviceSettings")
+	fields, err := New(profile, nil).Schema.Run("deviceSettings")
 	if err != nil || len(fields) == 0 {
 		t.Fatalf("schema=%v error=%v", fields, err)
 	}
 
-	result, err := NewApplyAction(profile).Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})
+	result, err := New(profile, &SnapshotStore{Dir: t.TempDir()}).Apply.Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})
 	if err != nil || len(result.Changes) != 1 {
 		t.Fatalf("apply=%+v error=%v", result, err)
 	}
@@ -95,7 +95,7 @@ func TestApplyPreservesRequiredXMLAndExistingNewFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, err := NewApplyAction(fit.MustProfile()).Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})
+			result, err := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Apply.Run(t.Context(), sess, []Change{{Mesg: "2", Field: "58", Value: 1500}})
 			if result != nil || !errors.Is(err, device.ErrNotFound) {
 				t.Fatalf("missing %s changed policy: result=%+v error=%v", test.missing, result, err)
 			}
@@ -116,7 +116,7 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 
 	current := undocumentedScalars(t, view, 1)[0]
 
-	result, err := NewApplyAction(profile).Plan(t.Context(), sess, []Change{
+	result, err := New(profile, &SnapshotStore{Dir: t.TempDir()}).Apply.Preview(t.Context(), sess, []Change{
 		{Mesg: "2", Field: current.field, Value: current.raw},
 		{Mesg: "2", Field: current.field, Value: current.raw + 1},
 	})

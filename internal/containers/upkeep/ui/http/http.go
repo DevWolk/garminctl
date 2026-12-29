@@ -12,9 +12,8 @@ import (
 
 // Handler uses the backend's existing watch Manager.
 type Handler struct {
-	Manager   *watchsession.Manager
-	Satellite func() upkeep.SatelliteConfig
-	CacheDir  func() string
+	Manager *watchsession.Manager
+	Actions upkeep.Actions
 }
 
 // RegisterRoutes adds the crash, storage, free-space and satellite routes.
@@ -28,30 +27,30 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) crashes(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (upkeep.CrashesAction{}).Run(ctx, lease.Session())
+		return h.Actions.Crashes.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) storage(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (upkeep.StorageAction{}).Run(ctx, lease.Session())
+		return h.Actions.Storage.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) freeSpace(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (upkeep.FreeSpaceAction{CacheDir: h.CacheDir()}).Run(ctx, lease.Session())
+		return h.Actions.FreeSpace.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) satellite(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (upkeep.SatelliteStatusAction{Config: h.Satellite()}).Run(ctx, lease.Session())
+		return h.Actions.SatelliteStatus.Run(ctx, lease.Session())
 	})
 }
 
 func (h *Handler) satelliteUpdate(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return (upkeep.SatelliteUpdateAction{Config: h.Satellite()}).Run(ctx, lease.Session())
+		return h.Actions.SatelliteUpdate.Run(ctx, lease.Session())
 	})
 }

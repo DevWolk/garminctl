@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -51,6 +52,10 @@ func TestWatchCLIReadContracts(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 
 			c := &cli{asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+			if err := c.bind(newTestRuntime(t)); err != nil {
+				t.Fatal(err)
+			}
+
 			if err := c.sessionCommands()[test.cmd](t.Context(), sess, test.args); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("command error=%v diagnostics=%s", err, &diagnostics)
 			}
@@ -99,8 +104,12 @@ func TestWatchCLIBackupContracts(t *testing.T) {
 
 			var out, diagnostics bytes.Buffer
 
-			c := &cli{runtime: runtime, epoch: epoch, asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
-			if err := c.runDeviceJob(t.Context(), "backup", c.backup, []string{dest}); err != nil || diagnostics.Len() != 0 {
+			c := &cli{epoch: epoch, asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+			if err := c.bind(runtime); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.runDeviceJob(t.Context(), "backup", c.jobCommands()["backup"], []string{dest}); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("backup error=%v diagnostics=%s", err, &diagnostics)
 			}
 
@@ -138,6 +147,10 @@ func TestWatchCLIMutationsAndExportPreserveBytes(t *testing.T) {
 	var out, diagnostics bytes.Buffer
 
 	c := &cli{out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
+	if err := c.bind(newTestRuntime(t)); err != nil {
+		t.Fatal(err)
+	}
+
 	input, exported := filepath.Join(t.TempDir(), "input"), filepath.Join(t.TempDir(), "exported")
 
 	data := []byte{0, 0xff, 0x7f, 1}
@@ -173,4 +186,19 @@ func TestWatchCLIMutationsAndExportPreserveBytes(t *testing.T) {
 	if out.String() != "wrote 4 bytes to GARMIN/export/file.bin\n" || diagnostics.Len() != 0 {
 		t.Fatalf("mutation output=%q diagnostics=%s", &out, &diagnostics)
 	}
+}
+
+// newTestRuntime has no watch to open.
+func newTestRuntime(t *testing.T) *process.Runtime {
+	t.Helper()
+
+	runtime := app.NewRuntime(t.Context(), nil)
+
+	t.Cleanup(func() {
+		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+
+	return runtime
 }

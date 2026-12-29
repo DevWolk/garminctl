@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const (
@@ -26,6 +27,11 @@ type sentRequest struct {
 	Query  string
 	Header http.Header
 	Body   string
+}
+
+// accountActions are the actions over access, whatever the watch session.
+func accountActions(access AccountAccess) Actions {
+	return New(nil, nil, func(*watchsession.Session) AccountAccess { return access }, false, nil)
 }
 
 // connectAccess returns fixture account access that records every request.
@@ -88,7 +94,7 @@ func TestConnectActivitiesQuery(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	list, err := (ConnectActivitiesAction{Access: access}).Run(t.Context(), ConnectQuery{Limit: 500, From: dayOne, To: dayTwo, Type: runningKey, Search: "Fixture Run"})
+	list, err := accountActions(access).ConnectActivities.Run(t.Context(), nil, ConnectQuery{Limit: 500, From: dayOne, To: dayTwo, Type: runningKey, Search: "Fixture Run"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +110,7 @@ func TestConnectActivitiesQuery(t *testing.T) {
 		}
 	}
 
-	if _, err := (ConnectActivitiesAction{Access: access}).Run(t.Context(), ConnectQuery{From: "01.01.2000"}); err == nil {
+	if _, err := accountActions(access).ConnectActivities.Run(t.Context(), nil, ConnectQuery{From: "01.01.2000"}); err == nil {
 		t.Fatal("a bad date was accepted")
 	}
 }
@@ -114,7 +120,7 @@ func TestConnectActivityDetail(t *testing.T) {
 
 	access, _ := connectAccess(t, "", nil)
 
-	d, err := (ConnectActivityAction{Access: access}).Run(t.Context(), 1001)
+	d, err := accountActions(access).ConnectActivity.Run(t.Context(), nil, 1001)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +162,7 @@ func TestConnectActivityNamesFailedParts(t *testing.T) {
 		return nil
 	})
 
-	d, err := (ConnectActivityAction{Access: access}).Run(t.Context(), 1001)
+	d, err := accountActions(access).ConnectActivity.Run(t.Context(), nil, 1001)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +178,7 @@ func TestUpdateActivitySendsOnlyChangedFields(t *testing.T) {
 	access, sent := connectAccess(t, "", nil)
 	name, rpe := "Renamed", 8
 
-	if _, err := (UpdateActivityAction{Access: access}).Run(t.Context(), 1001, ActivityChange{Name: &name, Type: runningKey, RPE: &rpe, Feel: "Weak"}); err != nil {
+	if _, err := accountActions(access).UpdateActivity.Run(t.Context(), nil, 1001, ActivityChange{Name: &name, Type: runningKey, RPE: &rpe, Feel: "Weak"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,7 +203,7 @@ func TestUpdateActivitySendsOnlyChangedFields(t *testing.T) {
 
 	bad := 11
 	for _, ch := range []ActivityChange{{}, {RPE: &bad}, {Feel: "tired"}, {Type: "no_such_type"}} {
-		if _, err := (UpdateActivityAction{Access: access}).Run(t.Context(), 1001, ch); err == nil {
+		if _, err := accountActions(access).UpdateActivity.Run(t.Context(), nil, 1001, ch); err == nil {
 			t.Errorf("change %+v was accepted", ch)
 		}
 	}
@@ -209,7 +215,7 @@ func TestSetExercisesBody(t *testing.T) {
 	access, sent := connectAccess(t, "", nil)
 
 	sets := []SetSpec{{Category: "bench_press", Exercise: "barbell_bench_press", Reps: 8, WeightKg: 42.5, DurationSec: 30}, {Type: "rest", DurationSec: 90}, {Reps: 12}}
-	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, sets); err != nil {
+	if _, err := accountActions(access).SetExercises.Run(t.Context(), nil, 1001, sets); err != nil {
 		t.Fatal(err)
 	}
 
@@ -240,7 +246,7 @@ func TestSetExercisesBody(t *testing.T) {
 
 	testdump.CheckDigest(t, []byte(body), "1ee1da0065273a898e5e6bac0ecb80993598fd2546e1d9a96ba639ffdaac8895")
 
-	if _, err := (SetExercisesAction{Access: access}).Run(t.Context(), 1001, []SetSpec{{Type: "warmup"}}); err == nil {
+	if _, err := accountActions(access).SetExercises.Run(t.Context(), nil, 1001, []SetSpec{{Type: "warmup"}}); err == nil {
 		t.Fatal("an unknown set type was accepted")
 	}
 }
@@ -250,7 +256,7 @@ func TestDeleteActivityReadsBeforeDeleting(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	act, err := (DeleteActivityAction{Access: access}).Run(t.Context(), 1001)
+	act, err := accountActions(access).DeleteActivity.Run(t.Context(), nil, 1001)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +282,7 @@ func TestImportChecksFormatAndHeaders(t *testing.T) {
 
 	gpx := []byte(`<?xml version="1.0"?><gpx version="1.1"><trk><name>t</name></trk></gpx>`)
 
-	got, err := (ImportAction{Access: access}).Run(t.Context(), `C:\tracks\ride.GPX`, gpx)
+	got, err := accountActions(access).Import.Run(t.Context(), nil, `C:\tracks\ride.GPX`, gpx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,13 +298,13 @@ func TestImportChecksFormatAndHeaders(t *testing.T) {
 
 	duplicate = true
 
-	got, err = (ImportAction{Access: access}).Run(t.Context(), "ride.gpx", gpx)
+	got, err = accountActions(access).Import.Run(t.Context(), nil, "ride.gpx", gpx)
 	if err != nil || !got.Duplicate {
 		t.Fatalf("duplicate = %+v, %v", got, err)
 	}
 
 	for name, data := range map[string][]byte{"ride.fit": gpx, "ride.tcx": gpx, "ride.kml": gpx, "ride.gpx": nil} {
-		if _, err := (ImportAction{Access: access}).Run(t.Context(), name, data); err == nil {
+		if _, err := accountActions(access).Import.Run(t.Context(), nil, name, data); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
@@ -309,7 +315,7 @@ func TestDayAddsWellness(t *testing.T) {
 
 	access, _ := connectAccess(t, "", nil)
 
-	d, err := (DayAction{Access: access}).Run(t.Context(), dayTwo)
+	d, err := accountActions(access).Day.Run(t.Context(), nil, dayTwo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +334,7 @@ func TestDayAddsWellness(t *testing.T) {
 
 	access, _ = connectAccess(t, "empty", nil)
 
-	d, err = (DayAction{Access: access}).Run(t.Context(), dayTwo)
+	d, err = accountActions(access).Day.Run(t.Context(), nil, dayTwo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +350,7 @@ func TestLogHydration(t *testing.T) {
 	access, sent := connectAccess(t, "", nil)
 	now := time.Date(2000, time.January, 2, 9, 30, 0, 0, time.Local)
 
-	h, err := (LogHydrationAction{Access: access}).Run(t.Context(), 250, dayOne, now)
+	h, err := accountActions(access).LogHydration.Run(t.Context(), nil, 250, dayOne, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,13 +362,13 @@ func TestLogHydration(t *testing.T) {
 	testdump.CheckDigest(t, []byte(lastSent(t, sent, http.MethodPut, "/usersummary-service/usersummary/hydration/log").Body), "869c6b4a32c8e13ff3b7b587ddb59cd6b745c603c39f4c675559f98511d021cd")
 
 	for _, ml := range []float64{0, 5001, -6000} {
-		if _, err := (LogHydrationAction{Access: access}).Run(t.Context(), ml, "", now); err == nil {
+		if _, err := accountActions(access).LogHydration.Run(t.Context(), nil, ml, "", now); err == nil {
 			t.Errorf("%g ml was accepted", ml)
 		}
 	}
 
 	noProfile, _ := connectAccess(t, "missing profile", nil)
-	if _, err := (LogHydrationAction{Access: noProfile}).Run(t.Context(), 250, "", now); err == nil {
+	if _, err := accountActions(noProfile).LogHydration.Run(t.Context(), nil, 250, "", now); err == nil {
 		t.Fatal("logged without a profile id")
 	}
 }
@@ -372,7 +378,7 @@ func TestDeleteWeighIn(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	w, err := (DeleteWeighInAction{Access: access}).Run(t.Context(), dayTwo, 0)
+	w, err := accountActions(access).DeleteWeighIn.Run(t.Context(), nil, dayTwo, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,12 +389,12 @@ func TestDeleteWeighIn(t *testing.T) {
 
 	lastSent(t, sent, http.MethodDelete, "/weight-service/weight/2000-01-02/byversion/5001")
 
-	if _, _, err := (DeleteWeighInAction{Access: access}).Preview(t.Context(), dayTwo, 9); err == nil {
+	if _, _, err := accountActions(access).DeleteWeighIn.Preview(t.Context(), nil, dayTwo, 9); err == nil {
 		t.Fatal("an unknown id was accepted")
 	}
 
 	empty, _ := connectAccess(t, "empty", nil)
-	if _, _, err := (DeleteWeighInAction{Access: empty}).Preview(t.Context(), dayTwo, 0); err == nil {
+	if _, _, err := accountActions(empty).DeleteWeighIn.Preview(t.Context(), nil, dayTwo, 0); err == nil {
 		t.Fatal("a day without entries was accepted")
 	}
 }
@@ -398,7 +404,7 @@ func TestGoalsSendHeaderAndDropAccountFields(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	goals, err := (GoalsAction{Access: access}).Run(t.Context(), "")
+	goals, err := accountActions(access).Goals.Run(t.Context(), nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,12 +419,12 @@ func TestGoalsSendHeaderAndDropAccountFields(t *testing.T) {
 		t.Fatalf("goal request %v %q", r.Header, r.Query)
 	}
 
-	if _, err := (GoalsAction{Access: access}).Run(t.Context(), "done"); err == nil {
+	if _, err := accountActions(access).Goals.Run(t.Context(), nil, "done"); err == nil {
 		t.Fatal("an unknown status was accepted")
 	}
 
 	// The header stays on the goal request only.
-	if _, err := (ChallengesAction{Access: access}).Run(t.Context()); err != nil {
+	if _, err := accountActions(access).Challenges.Run(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -432,7 +438,7 @@ func TestChallenges(t *testing.T) {
 
 	access, _ := connectAccess(t, "", nil)
 
-	c, err := (ChallengesAction{Access: access}).Run(t.Context())
+	c, err := accountActions(access).Challenges.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +465,7 @@ func TestGearAndLink(t *testing.T) {
 
 	access, sent := connectAccess(t, "", nil)
 
-	gear, err := (GearAction{Access: access}).Run(t.Context())
+	gear, err := accountActions(access).Gear.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,13 +479,13 @@ func TestGearAndLink(t *testing.T) {
 		t.Fatalf("gear query %q", q)
 	}
 
-	if err := (LinkGearAction{Access: access}).Run(t.Context(), "g1", 1001, false); err != nil {
+	if err := accountActions(access).LinkGear.Run(t.Context(), nil, "g1", 1001, false); err != nil {
 		t.Fatal(err)
 	}
 
 	lastSent(t, sent, http.MethodPut, "/gear-service/gear/link/g1/activity/1001")
 
-	if err := (LinkGearAction{Access: access}).Run(t.Context(), "g1", 1001, true); err != nil {
+	if err := accountActions(access).LinkGear.Run(t.Context(), nil, "g1", 1001, true); err != nil {
 		t.Fatal(err)
 	}
 

@@ -2,6 +2,7 @@ package health
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -360,16 +361,16 @@ func TestDayRange(t *testing.T) {
 	}
 }
 
-func TestAnalystStrengthReadsConnectSets(t *testing.T) {
+func TestStrengthReadsConnectSets(t *testing.T) {
 	t.Parallel()
 
 	access, sent := connectAccess(t, "", nil)
-	a := Analyst{
-		AccessFor: func(*watchsession.Session) AccountAccess { return access },
-		Lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
+	a := StrengthAction{history: historyTask{
+		accessFor: func(*watchsession.Session) AccountAccess { return access },
+		lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
 			return fn(ctx, nil)
 		},
-	}
+	}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
 		{File: "a.fit", Sport: sportTraining, SubSport: "strengthTraining", Start: start, Source: "journal", ConnectID: 1001},
@@ -377,7 +378,7 @@ func TestAnalystStrengthReadsConnectSets(t *testing.T) {
 		{File: "c.fit", Sport: sportRunning, Start: start.AddDate(0, 0, -1), Source: "journal", ConnectID: 1000},
 	}}
 
-	got, err := a.strength(t.Context(), h, "")
+	got, err := a.report(t.Context(), h, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,5 +389,17 @@ func TestAnalystStrengthReadsConnectSets(t *testing.T) {
 
 	if ex := got.Exercises[0]; ex.Exercise != "BENCH_PRESS/BARBELL_BENCH_PRESS" || ex.BestE1RM != 53.33 {
 		t.Fatalf("exercise=%+v", ex)
+	}
+}
+
+// Without a watch there is no file to blame.
+func TestEffortNamesTheFileOnlyWhenItCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	failure := errors.New("no watch connected")
+	a := EffortAction{lease: func(context.Context, func(context.Context, *watchsession.Session) error) error { return failure }}
+
+	if _, err := a.Run(t.Context(), "RIDE.FIT"); err == nil || err.Error() != failure.Error() {
+		t.Fatalf("error=%v", err)
 	}
 }

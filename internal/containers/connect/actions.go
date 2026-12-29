@@ -1,96 +1,126 @@
 package connect
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
-// StatusAction runs the existing Status workflow.
-type StatusAction struct{ Cloud *Cloud }
+// Actions are the operations of the connect feature, ready to call.
+type Actions struct {
+	Account    AccountAction
+	Login      LoginAction
+	VerifyCode VerifyCodeAction
+	Logout     LogoutAction
+	Request    RequestAction
 
-// Run preserves the caller scope and existing result/error policy.
-func (a StatusAction) Run(ctx context.Context) *CloudStatus { return a.Cloud.Status(ctx) }
+	Status        StatusAction
+	Settings      SettingsAction
+	ApplySettings ApplySettingsAction
+	Messages      MessagesAction
 
-// SettingsAction runs the existing Settings workflow.
-type SettingsAction struct{ Cloud *Cloud }
-
-// Run preserves the caller scope and existing result/error policy.
-func (a SettingsAction) Run(ctx context.Context) ([]CloudSetting, error) {
-	return a.Cloud.Settings(ctx)
+	StartSync StartSyncAction
+	JoinSync  JoinSyncAction
+	SyncState SyncStateAction
+	AutoSync  AutoSyncAction
 }
 
-// ApplySettingsAction runs the existing SetSettings workflow.
-type ApplySettingsAction struct{ Cloud *Cloud }
+// ForgetCopies deletes the copies of the saved session that are kept outside
+// the account store, such as application data backups.
+type ForgetCopies func(context.Context) error
 
-// Run preserves the caller scope and existing result/error policy.
-func (a ApplySettingsAction) Run(ctx context.Context, changes map[string]any) (*CloudApplyResult, error) {
-	return a.Cloud.SetSettings(ctx, changes)
+// New builds the actions over one account and the runtime's one sync slot.
+func New(account OpenAccount, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator, forget ForgetCopies) Actions {
+	sync := SyncSubAction{jobs: jobs, jobFor: jobFor}
+
+	return Actions{
+		Account:    AccountAction{account},
+		Login:      LoginAction{account},
+		VerifyCode: VerifyCodeAction{account},
+		Logout:     LogoutAction{account: account, forget: forget},
+		Request:    RequestAction{account},
+
+		Status:        StatusAction{cloudFor},
+		Settings:      SettingsAction{cloudFor},
+		ApplySettings: ApplySettingsAction{cloudFor: cloudFor},
+		Messages:      MessagesAction{cloudFor},
+
+		StartSync: StartSyncAction{sync},
+		JoinSync:  JoinSyncAction{sync},
+		SyncState: SyncStateAction{jobs},
+		AutoSync:  AutoSyncAction{account: account, sync: sync},
+	}
 }
 
-// MessagesAction runs the existing Messages workflow.
-type MessagesAction struct{ Cloud *Cloud }
-
-// Run preserves the caller scope and existing result/error policy.
-func (a MessagesAction) Run(ctx context.Context) ([]DeviceMessage, error) {
-	return a.Cloud.Messages(ctx)
+// Account is the sign-in saved on this computer.
+type Account struct {
+	SignedIn bool
+	Email    string
 }
 
-// PullAction runs the existing Pull workflow.
-type PullAction struct{ Cloud *Cloud }
+// AccountAction reads the saved sign-in.
+type AccountAction struct{ account OpenAccount }
 
-// Run preserves the caller scope and existing result/error policy.
-func (a PullAction) Run(ctx context.Context, match func(DeviceMessage) bool) ([]PulledFile, error) {
-	return a.Cloud.Pull(ctx, match)
+// Run asks Garmin nothing.
+func (a AccountAction) Run() Account {
+	account := a.account()
+
+	return Account{SignedIn: account.LoggedIn(), Email: account.Email()}
 }
 
-// UploadAction runs the existing Upload workflow.
-type UploadAction struct{ Cloud *Cloud }
-
-// Run preserves the caller scope and existing result/error policy.
-func (a UploadAction) Run(ctx context.Context, progress Progress) (*UploadResult, error) {
-	return a.Cloud.Upload(ctx, progress)
-}
-
-// SyncAction runs the existing Sync workflow.
-type SyncAction struct{ Cloud *Cloud }
-
-// Run preserves the caller scope and existing result/error policy.
-func (a SyncAction) Run(ctx context.Context, up, down bool, progress Progress) (*SyncResult, error) {
-	return a.Cloud.Sync(ctx, up, down, progress)
-}
-
-// LoginAction starts the account client's existing SSO/MFA workflow.
-type LoginAction struct{ Client *gc.Client }
+// LoginAction starts the account client's SSO and verification workflow.
+type LoginAction struct{ account OpenAccount }
 
 // Run preserves token/challenge persistence and client error policy.
 func (a LoginAction) Run(ctx context.Context, email, password string) (*gc.LoginResult, error) {
-	return a.Client.Login(ctx, email, password)
+	return a.account().Login(ctx, email, password)
 }
 
-// MFAAction completes the current persisted challenge.
-type MFAAction struct{ Client *gc.Client }
+// VerifyCodeAction completes the current persisted challenge.
+type VerifyCodeAction struct{ account OpenAccount }
 
 // Run leaves code validation and account locking with gc.
-func (a MFAAction) Run(ctx context.Context, code string) error { return a.Client.ResumeMFA(ctx, code) }
+func (a VerifyCodeAction) Run(ctx context.Context, code string) error {
+	return a.account().ResumeMFA(ctx, code)
+}
 
-// LogoutAction clears the account client's owned state.
+// LogoutAction clears the account client's owned state and its copies.
 type LogoutAction struct {
-	Client *gc.Client
-	// ForgetCopies deletes copies of the saved session that the entry point
-	// keeps outside the account store, such as application data backups. Nil
-	// when it keeps none.
-	ForgetCopies func(context.Context) error
+	account OpenAccount
+	forget  ForgetCopies
 }
 
 // Run retains account-store protection and cleanup errors. Copies are deleted
 // even when the store itself could not be cleared, and both failures are reported.
 func (a LogoutAction) Run(ctx context.Context) error {
-	err := a.Client.Logout()
-	if a.ForgetCopies != nil {
-		err = errors.Join(err, a.ForgetCopies(ctx))
+	return errors.Join(a.account().Logout(), a.forget(ctx))
+}
+
+// Request is one call of a Connect API that garminctl has no action for.
+type Request struct {
+	Method      string
+	URL         string
+	ContentType string
+	Body        []byte
+	OAuth1      bool // sign with OAuth1 instead of the bearer token
+}
+
+// RequestAction sends a raw request with the account's credentials.
+type RequestAction struct{ account OpenAccount }
+
+// Run returns the status and body of any answer.
+func (a RequestAction) Run(ctx context.Context, r Request) (int, []byte, error) {
+	if r.OAuth1 {
+		return a.account().DoOAuth1(ctx, r.Method, r.URL, r.ContentType, r.Body)
 	}
 
-	return err
+	var body io.Reader
+	if r.Body != nil {
+		body = bytes.NewReader(r.Body)
+	}
+
+	return a.account().Do(ctx, r.Method, r.URL, r.ContentType, body)
 }

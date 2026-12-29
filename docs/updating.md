@@ -93,6 +93,13 @@ Opening the tab does not contact GitHub or start a download.
 > complete is shown in **Application** on the next start and by
 > `garminctl application status`, with the directory of its logs.
 
+`garminctl application status` also says why a new version did not open: another
+copy of garminctl was open, its window closed early, or its server or web view
+failed. **Application** no longer shows this once both programs have the new
+version. A window that opens slowly is not a failure. The result is recorded when
+the window is ready; if that takes more than 20 minutes from the start of the
+installation, it says that the update was not confirmed.
+
 If an installation did not complete, the programs may already be replaced.
 Check the installed versions in **Application** before you try again. To
 repair the installation, [update by hand](#update-by-hand).
@@ -199,8 +206,9 @@ These numbers cannot be changed.
   from every backup. The backups stay valid for their other files.
 - **Unreadable entries.** A saved package or backup that this build cannot read
   is skipped, not deleted: it may belong to a build with another update key or
-  a later format. The [recovery commands](#recovery-commands) name such entries
-  and can delete them. Downloading a release again replaces a damaged copy of
+  a later format. **Application** and the
+  [recovery commands](#recovery-commands) name such entries; the commands can
+  delete them. Downloading a release again replaces a damaged copy of
   its package.
 
 ## Recovery commands
@@ -221,8 +229,8 @@ application recovery remove-snapshot ID  Delete one data backup.
 
 ### Status
 
-`status` reads the installer's own record: installed, failed with its reason,
-or still running when monitoring ended, plus the directory of its logs. With
+`status` reads the last recorded result: installed, failed with its reason, or
+not confirmed when monitoring ended, plus the directory of its logs. With
 `-json` it returns `lastInstallation`, or `null` when nothing was recorded.
 
 ### Saved packages

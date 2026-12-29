@@ -15,15 +15,39 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// Actions are the operations of the settings feature, ready to call.
+type Actions struct {
+	Read   ReadAction
+	Schema SchemaAction
+	Apply  ApplyAction
+	Verify VerifyAction
+
+	Snapshot      SnapshotAction
+	ListSnapshots ListSnapshotsAction
+	Diff          DiffAction
+}
+
+// New builds the actions. The profile names FIT fields; store keeps snapshots
+// and the applied plans Verify checks.
+func New(profile *fit.Profile, store *SnapshotStore) Actions {
+	return Actions{
+		Read:   ReadAction{profile},
+		Schema: SchemaAction{profile},
+		Apply:  ApplyAction{profile: profile, plans: store},
+		Verify: VerifyAction{profile: profile, store: store},
+
+		Snapshot:      SnapshotAction{store},
+		ListSnapshots: ListSnapshotsAction{store},
+		Diff:          DiffAction{profile: profile, store: store},
+	}
+}
+
 // ReadAction reads the watch settings, all or those that match a query.
 type ReadAction struct{ profile *fit.Profile }
 
-// NewReadAction uses the supplied FIT profile.
-func NewReadAction(profile *fit.Profile) *ReadAction { return &ReadAction{profile: profile} }
-
 // Run reads the cached FIT bytes and returns the rows whose names, value,
 // units, note or options contain query; an empty query returns every row.
-func (a *ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string) ([]Row, error) {
+func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string) ([]Row, error) {
 	view, err := loadSettingsTask(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
@@ -38,34 +62,22 @@ type ApplyAction struct {
 	plans   *SnapshotStore
 }
 
-// NewApplyAction uses the supplied FIT profile for explicit edits.
-func NewApplyAction(profile *fit.Profile) *ApplyAction { return &ApplyAction{profile: profile} }
-
-// RecordPlans makes Run record each applied plan in the store, for
-// VerifyAction to check after the watch applies it. A nil store records none.
-func (a *ApplyAction) RecordPlans(store *SnapshotStore) *ApplyAction {
-	a.plans = store
-	return a
-}
-
 // SchemaAction describes one message through the supplied FIT profile.
 type SchemaAction struct{ profile *fit.Profile }
 
-// NewSchemaAction uses the supplied FIT profile for field descriptions.
-func NewSchemaAction(profile *fit.Profile) *SchemaAction { return &SchemaAction{profile: profile} }
-
-// Run writes a settings-change file to GARMIN/NewFiles.
-func (a *ApplyAction) Run(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
+// Run writes a settings-change file to GARMIN/NewFiles and records the plan for
+// VerifyAction to check after the watch applies it.
+func (a ApplyAction) Run(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
 	return a.run(ctx, sess, changes, false)
 }
 
-// Plan resolves and encodes the changes as Run does and returns the same
+// Preview resolves and encodes the changes as Run does and returns the same
 // result, but writes nothing to the watch.
-func (a *ApplyAction) Plan(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
+func (a ApplyAction) Preview(ctx context.Context, sess *watchsession.Session, changes []Change) (*ApplyResult, error) {
 	return a.run(ctx, sess, changes, true)
 }
 
-func (a *ApplyAction) run(ctx context.Context, sess *watchsession.Session, changes []Change, dryRun bool) (*ApplyResult, error) {
+func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, changes []Change, dryRun bool) (*ApplyResult, error) {
 	if len(changes) == 0 {
 		return nil, errors.New("no changes given")
 	}
@@ -114,10 +126,8 @@ func (a *ApplyAction) run(ctx context.Context, sess *watchsession.Session, chang
 
 	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
 
-	if a.plans != nil {
-		if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
-			note += " The change could not be recorded for a later check: " + err.Error()
-		}
+	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
+		note += " The change could not be recorded for a later check: " + err.Error()
 	}
 
 	return &ApplyResult{Path: name, Bytes: len(data), Changes: resolved, Note: note}, nil
@@ -142,7 +152,7 @@ func managedWarning(resolved []ResolvedChange) string {
 }
 
 // Run lists the documented fields of a message.
-func (a *SchemaAction) Run(mesg string) ([]SchemaField, error) {
+func (a SchemaAction) Run(mesg string) ([]SchemaField, error) {
 	var mp *fit.MesgProfile
 
 	if n, err := strconv.Atoi(mesg); err == nil {

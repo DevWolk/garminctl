@@ -3,121 +3,186 @@ package application
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
-	"strings"
-
-	"golang.org/x/mod/semver"
 )
 
-// ReleaseFeed supplies release metadata on request. The caller owns transport,
-// caching and credentials; the Action opens no watch or background job.
-type ReleaseFeed interface {
-	Releases(context.Context) ([]Release, error)
+// Ports are what the feature needs from the computer, the release feed and the
+// process that offers it. An action whose ports are missing refuses to run, so a
+// process supplies the ports of the actions it offers.
+type Ports struct {
+	// Version is the compiled version of the running program.
+	Version   string
+	Inventory InventoryReader
+	Feed      ReleaseFeed
+	History   ReleaseHistoryStore
+
+	// Disabled says why this build can verify no package, and so neither
+	// downloads nor installs one. It is empty in a release build.
+	Disabled  string
+	Downloads PackageDownloader
+	Packages  PreflightPackages
+
+	// The owned backend: admission for maintenance, its end, and proof of it.
+	Maintenance func(context.Context) (func(), error)
+	StopOwned   func(context.Context) error
+	Stopped     func(context.Context) error
+
+	Snapshots     DataSnapshots
+	Installer     InstallerPreparation
+	Restorations  DataRestorations
+	Compatibility DataCompatibility
+	// Prune removes old data backups after an accepted update.
+	Prune func(context.Context)
+
+	// LastInstallation reads what the installer helper recorded last; nil means
+	// there is no record.
+	LastInstallation func(context.Context) (*InstallationOutcome, error)
+	// Retained and Backups are the saved packages and data backups, which a
+	// person can also list, export and delete without a window.
+	Retained RecoveryPackages
+	Backups  RecoverySnapshots
+	OS, Arch string
 }
 
-// CheckReleasesAction selects candidates without keeping mutable release state.
-type CheckReleasesAction struct{ feed ReleaseFeed }
+// Actions are the operations of the application feature, ready to call.
+type Actions struct {
+	ReadInventory       ReadInventoryAction
+	CheckReleaseHistory CheckReleaseHistoryAction
+	ReadReleaseHistory  ReadReleaseHistoryAction
 
-// NewCheckReleasesAction uses the caller's feed. No default network client exists.
-func NewCheckReleasesAction(feed ReleaseFeed) *CheckReleasesAction {
-	return &CheckReleasesAction{feed: feed}
+	CheckDownloads  CheckDownloadsAction
+	DownloadRelease DownloadReleaseAction
+	ListUpdates     ListUpdatesAction
+	Install         InstallAction
+	ReadLastResult  ReadLastResultAction
+
+	ListRollbacks   ListRollbacksAction
+	PrepareRollback PrepareRollbackAction
+	Rollback        RollbackAction
+
+	ListPackages  ListPackagesAction
+	ExportPackage ExportPackageAction
+	RemovePackage RemovePackageAction
+	ListBackups   ListBackupsAction
+	VerifyBackup  VerifyBackupAction
+	RemoveBackup  RemoveBackupAction
 }
 
-// Run checks one feed snapshot; transport errors never become successful checks.
-func (a *CheckReleasesAction) Run(ctx context.Context, request CheckRequest) (*CheckResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+// New builds the actions. It performs no IO. An update and a rollback share the
+// tasks that verify, back up and hand over, so both follow the same order and
+// refuse for the same reasons.
+func New(ports Ports) Actions {
+	preflight := NewPreflightTask(ports.Inventory, ports.Packages, ports.Maintenance)
+	backup := NewBackupDataTask(ports.Snapshots)
+	handoff := NewInstallHandoffTask(ports.Inventory, ports.Installer, ports.StopOwned)
+	packages := NewPackageRecoveryTask(ports.Retained, ports.OS, ports.Arch)
+	backups := NewSnapshotRecoveryTask(ports.Backups)
+	rollback := &RollbackSubAction{
+		preflight: preflight, backup: backup, snapshots: backups, handoff: handoff,
+		restore:       NewRestoreDataTask(ports.Backups, ports.Restorations, ports.Stopped),
+		compatibility: ports.Compatibility,
 	}
 
-	current := semanticVersion(request.CurrentVersion)
-	if current == "" {
-		return nil, fmt.Errorf("invalid current application version %q", request.CurrentVersion)
-	}
+	return Actions{
+		ReadInventory:       ReadInventoryAction{ports.Inventory},
+		CheckReleaseHistory: CheckReleaseHistoryAction{version: ports.Version, feed: ports.Feed, store: ports.History},
+		ReadReleaseHistory:  ReadReleaseHistoryAction{version: ports.Version, store: ports.History},
 
-	if a.feed == nil {
-		return nil, errors.New("application release feed is not configured")
-	}
+		CheckDownloads:  CheckDownloadsAction{ports.Disabled},
+		DownloadRelease: DownloadReleaseAction{disabled: ports.Disabled, inventory: ports.Inventory, feed: ports.Feed, packages: ports.Downloads},
+		ListUpdates:     ListUpdatesAction{disabled: ports.Disabled, preflight: preflight},
+		Install:         InstallAction{disabled: ports.Disabled, preflight: preflight, backup: backup, handoff: handoff, prune: ports.Prune},
+		ReadLastResult:  ReadLastResultAction{ports.LastInstallation},
 
-	releases, err := a.feed.Releases(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("check application releases: %w", err)
-	}
+		ListRollbacks:   ListRollbacksAction{disabled: ports.Disabled, rollback: rollback},
+		PrepareRollback: PrepareRollbackAction{disabled: ports.Disabled, rollback: rollback},
+		Rollback:        RollbackAction{rollback},
 
-	return selectReleaseSnapshot(ctx, request, current, releases)
+		ListPackages:  ListPackagesAction{packages},
+		ExportPackage: ExportPackageAction{packages},
+		RemovePackage: RemovePackageAction{packages},
+		ListBackups:   ListBackupsAction{backups},
+		VerifyBackup:  VerifyBackupAction{backups},
+		RemoveBackup:  RemoveBackupAction{backups},
+	}
 }
 
-func selectReleaseSnapshot(ctx context.Context, request CheckRequest, current string, releases []Release) (*CheckResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+// ReadInventoryAction reads the versions and the installation on this computer.
+type ReadInventoryAction struct{ inventory InventoryReader }
+
+// Run grants no permission to update or roll back.
+func (a ReadInventoryAction) Run(ctx context.Context) (*InventoryResult, error) {
+	if a.inventory == nil {
+		return nil, errors.New("application inventory source is not configured")
 	}
 
-	history, err := channelHistory(releases, request.IncludePrerelease)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	result := &CheckResult{CurrentVersion: request.CurrentVersion, History: history}
-	if len(history) > 0 && semver.Compare(semanticVersion(history[0].Tag), current) > 0 {
-		candidate := history[0]
-		result.Available = &candidate
-	}
-
-	return result, nil
+	return a.inventory.Info(ctx)
 }
 
-func channelHistory(releases []Release, includePrerelease bool) ([]Release, error) {
-	history := make([]Release, 0, len(releases))
-	seen := make(map[string]bool, len(releases))
+// CheckDownloadsAction says whether this build can download and install.
+type CheckDownloadsAction struct{ disabled string }
 
-	for _, release := range releases {
-		version := semanticVersion(release.Tag)
-		if release.Draft || version == "" {
-			continue
-		}
+// Run returns the reason it cannot, or "".
+func (a CheckDownloadsAction) Run() string { return a.disabled }
 
-		release.Prerelease = release.Prerelease || semver.Prerelease(version) != ""
-		if release.Prerelease && !includePrerelease {
-			continue
-		}
-
-		if seen[release.Tag] {
-			return nil, fmt.Errorf("duplicate application release tag %q", release.Tag)
-		}
-
-		seen[release.Tag] = true
-		history = append(history, release)
-	}
-
-	slices.SortFunc(history, compareReleases)
-
-	return history, nil
+// ReadLastResultAction reads how the last installation ended. The program was
+// closed at that moment, so a failure is first seen here.
+type ReadLastResultAction struct {
+	read func(context.Context) (*InstallationOutcome, error)
 }
 
-func compareReleases(left, right Release) int {
-	if order := semver.Compare(semanticVersion(left.Tag), semanticVersion(right.Tag)); order != 0 {
-		return -order
+// Run returns nil when no installation left a record.
+func (a ReadLastResultAction) Run(ctx context.Context) (*InstallationOutcome, error) {
+	if a.read == nil {
+		return nil, errors.New("the record of installations is not configured")
 	}
 
-	// Equal precedence, including different build metadata, needs a repeatable
-	// display order. This tie-breaker must never decide whether to upgrade.
-	return strings.Compare(left.Tag, right.Tag)
+	return a.read(ctx)
 }
 
-// semanticVersion accepts full SemVer with an optional leading v. Go module
-// shorthands v1/v1.2 are deliberately excluded from application release tags.
-func semanticVersion(tag string) string {
-	version := "v" + strings.TrimPrefix(tag, "v")
-	core, _, _ := strings.Cut(version, "-")
+// ListPackagesAction lists the packages saved for manual recovery.
+type ListPackagesAction struct{ packages *PackageRecoveryTask }
 
-	core, _, _ = strings.Cut(core, "+")
-	if strings.Count(core, ".") != 2 || !semver.IsValid(version) {
-		return ""
-	}
+// Run returns unverified metadata and names the entries this build cannot use.
+func (a ListPackagesAction) Run(ctx context.Context) ([]PackageRecord, []UnusableEntry, error) {
+	return a.packages.Catalog(ctx)
+}
 
-	return version
+// ExportPackageAction copies one saved package out for manual recovery.
+type ExportPackageAction struct{ packages *PackageRecoveryTask }
+
+// Run verifies the package it copies. It asserts nothing about user data.
+func (a ExportPackageAction) Run(ctx context.Context, id string) (*RecoveryExport, error) {
+	return a.packages.Export(ctx, id)
+}
+
+// RemovePackageAction deletes one saved package, readable or not.
+type RemovePackageAction struct{ packages *PackageRecoveryTask }
+
+// Run installs nothing and restores no data.
+func (a RemovePackageAction) Run(ctx context.Context, id string) error {
+	return a.packages.Remove(ctx, id)
+}
+
+// ListBackupsAction lists the backups of the program's own data.
+type ListBackupsAction struct{ backups *SnapshotRecoveryTask }
+
+// Run returns metadata and names the backups this build cannot use.
+func (a ListBackupsAction) Run(ctx context.Context) ([]RecoverySnapshot, []UnusableEntry, error) {
+	return a.backups.Catalog(ctx)
+}
+
+// VerifyBackupAction checks the files of one backup against their hashes.
+type VerifyBackupAction struct{ backups *SnapshotRecoveryTask }
+
+// Run restores nothing.
+func (a VerifyBackupAction) Run(ctx context.Context, id string) (*RecoverySnapshot, error) {
+	return a.backups.Verify(ctx, id)
+}
+
+// RemoveBackupAction deletes one backup, readable or not.
+type RemoveBackupAction struct{ backups *SnapshotRecoveryTask }
+
+// Run restores nothing.
+func (a RemoveBackupAction) Run(ctx context.Context, id string) error {
+	return a.backups.Remove(ctx, id)
 }

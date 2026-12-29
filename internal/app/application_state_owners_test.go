@@ -14,6 +14,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
+	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
@@ -90,7 +91,7 @@ func TestApplicationBackupSelectsStateWrittenByItsOwners(t *testing.T) {
 			return err
 		}
 
-		_, err = ConnectFor(runtime, account)(lease.Session()).Upload(lease.Context(), nil)
+		_, err = (connect.UploadTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, testServices(t, runtime, account))(lease.Session()), func(string) {})
 
 		return errors.Join(err, lease.Release())
 	})

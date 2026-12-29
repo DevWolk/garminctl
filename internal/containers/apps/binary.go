@@ -23,17 +23,6 @@ type RemoveAction struct {
 	cacheFor func(*watchsession.Session) *SchemaCache
 }
 
-// WriteFileAction delivers a named app binary or store queue message.
-type WriteFileAction struct{}
-
-// Run preserves visible-folder then optional hidden-filesystem delivery.
-func (WriteFileAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (string, error) {
-	return writeAppFile(ctx, sess, name, data)
-}
-
-// FilesAction lists visible or hidden app files.
-type FilesAction struct{}
-
 // Run writes a Connect IQ binary to the app folder.
 // The watch registers it after the USB session ends.
 func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
@@ -46,7 +35,7 @@ func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, d
 	_, _ = rand.Read(b[:])
 	name := strings.ToUpper(hex.EncodeToString(b[:])) + ".PRG"
 
-	p, err := writeAppFile(ctx, sess, name, data)
+	p, err := WriteAppFile(ctx, sess, name, data)
 	if err != nil {
 		return "", err
 	}
@@ -57,14 +46,14 @@ func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, d
 }
 
 // AppFolder stores Connect IQ binaries and may be hidden from ordinary MTP
-// listings; see WriteFileAction.
+// listings; see WriteAppFile.
 const AppFolder = "GARMIN/APPS/MEDIA"
 
 // WriteAppFile puts a Connect IQ binary (or STM store message) into the app
 // folder and returns the watch path. When the folder is hidden from the
 // ordinary listing it goes through the device's raw PTP path; the watch
 // registers the app when the USB session ends.
-func writeAppFile(ctx context.Context, sess *watchsession.Session, name string, data []byte) (string, error) {
+func WriteAppFile(ctx context.Context, sess *watchsession.Session, name string, data []byte) (string, error) {
 	target := AppFolder + "/" + name
 	if _, err := sess.Stat(ctx, AppFolder); err == nil {
 		if err := sess.WriteFile(ctx, target, data); err != nil {
@@ -224,18 +213,4 @@ func removeAppSidecars(ctx context.Context, sess *watchsession.Session, fileName
 	}
 
 	return removed, nil
-}
-
-// Run lists the app folder, hidden or not.
-func (FilesAction) Run(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
-	if entries, err := sess.List(ctx, AppFolder); err == nil {
-		return entries, nil
-	}
-
-	entries, err := sess.ListHidden(ctx, AppFolder)
-	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
-		return nil, device.ErrNotFound
-	}
-
-	return entries, err
 }

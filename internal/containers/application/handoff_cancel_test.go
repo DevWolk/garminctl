@@ -58,7 +58,7 @@ func TestInstallHandoffChecksOwnedCancellationBeforeStopAndCommit(t *testing.T) 
 				}
 			}, commit: func() error { commits++; return nil }}
 			stop := func(context.Context) error { stops++; prepared.cancel(); return nil }
-			action := NewInstallHandoffAction(cancelHandoffInventory{prepared.info.Inventory}, installer, stop)
+			action := NewInstallHandoffTask(cancelHandoffInventory{prepared.info.Inventory}, installer, stop)
 			value, err := action.Run(t.Context(), prepared, InstallConsent{Confirmed: true, EditsResolved: true})
 
 			wantStops, wantState := 0, HandoffUncommitted

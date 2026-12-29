@@ -12,7 +12,10 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 func TestVerificationPromptCancellation(t *testing.T) {
@@ -87,11 +90,13 @@ func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
 		var out bytes.Buffer
 
 		calls := 0
-		command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), Client: gc.New(filepath.Join(t.TempDir(), "garmin-connect.json")), ForgetSessionCopies: func(context.Context) error {
+		account := gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
+		actions := connect.New(func() *gc.Client { return account }, nil, nil, nil, func(context.Context) error {
 			calls++
 
 			return failure
-		}}
+		})
+		command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), Actions: actions}
 
 		err := command.Account(t.Context(), []string{"logout"})
 		if !errors.Is(err, failure) || calls != 1 || (failure == nil) != strings.Contains(out.String(), "signed out") {
@@ -100,40 +105,80 @@ func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
 	}
 }
 
+// syncCommand runs syncs of a fixture watch against a Connect that behaves as
+// mode says.
+func syncCommand(t *testing.T, mode string, asJSON bool) (command *Command, epoch watchsession.ConnectionEpoch, out *bytes.Buffer) {
+	t.Helper()
+
+	root := testdump.ConnectRoot(t)
+	manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	jobs := connect.NewSyncCoordinator(t.Context(), manager.Gate())
+
+	t.Cleanup(func() {
+		ctx := context.WithoutCancel(t.Context())
+		if err := errors.Join(jobs.Close(ctx), manager.Close(ctx)); err != nil {
+			t.Error(err)
+		}
+	})
+
+	lease, err := manager.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	epoch = lease.Epoch()
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	account, cache := testdump.ConnectClient(t, mode), t.TempDir()
+	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
+		return connect.NewJobCloud(manager, epoch, account, connect.Config{CacheDir: cache})
+	}
+	out = new(bytes.Buffer)
+
+	return &Command{
+		Out: clix.NewPrinter(out), ErrOut: clix.NewPrinter(io.Discard), JSON: asJSON,
+		Actions: connect.New(func() *gc.Client { return account }, nil, jobFor, jobs, nil),
+	}, epoch, out
+}
+
 func TestCloudSyncFailsWhenSomethingWasNotSynced(t *testing.T) {
 	t.Parallel()
 
+	const uploadedOne = "uploaded 1"
+
 	for _, tt := range []struct {
-		name   string
-		res    connect.SyncResult
-		pulled string
-		fails  bool
+		name, mode string
+		args       []string
+		want       []string
+		fails      bool
 	}{
-		{name: "complete", res: connect.SyncResult{Upload: &connect.UploadResult{Uploaded: 1}, Pulled: []connect.PulledFile{{Name: "course", Path: "GARMIN/NewFiles/a.fit"}}}, pulled: "pulled 1 item(s)"},
-		{name: "failed upload", res: connect.SyncResult{Upload: &connect.UploadResult{Uploaded: 1, Failed: 1}}, pulled: "pulled 0 item(s)", fails: true},
-		{name: "failed delivery", res: connect.SyncResult{Pulled: []connect.PulledFile{{Name: "course", Path: "GARMIN/NewFiles/a.fit"}, {Name: "workout", Error: "watch full"}}}, pulled: "pulled 1 item(s)", fails: true},
-		{name: "download error", res: connect.SyncResult{Errors: []string{"download: queue unavailable"}}, pulled: "pulled 0 item(s)", fails: true},
+		{name: "complete", want: []string{uploadedOne, "pulled 1 item(s)"}},
+		{name: "upload only", args: []string{"-no-download"}, want: []string{uploadedOne, "pulled 0 item(s)"}},
+		{name: "download only", args: []string{"-no-upload"}, want: []string{"pulled 1 item(s)"}},
+		{name: "failed upload", mode: "upload failure", want: []string{"uploaded 0", "pulled 1 item(s)"}, fails: true},
+		{name: "failed delivery", mode: "download failure", want: []string{uploadedOne, "pulled 0 item(s)"}, fails: true},
+		{name: "queue unavailable", mode: "queue failure", want: []string{uploadedOne, "pulled 0 item(s)"}, fails: true},
 	} {
-		for _, asJSON := range []bool{false, true} {
-			var out bytes.Buffer
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), JSON: asJSON, RunSync: func(context.Context, bool, bool, connect.Progress) (*connect.SyncResult, error) {
-				res := tt.res
-				return &res, nil
-			}}
-
-			err := command.Run(t.Context(), []string{"sync"})
-			if (err != nil) != tt.fails {
-				t.Fatalf("%s json=%v: error=%v", tt.name, asJSON, err)
+			command, epoch, out := syncCommand(t, tt.mode, false)
+			if err := command.Sync(t.Context(), epoch, tt.args); (err != nil) != tt.fails {
+				t.Fatalf("error=%v", err)
 			}
 
-			if !asJSON && !strings.Contains(out.String(), tt.pulled) {
-				t.Fatalf("%s: output %q, want %q", tt.name, &out, tt.pulled)
+			for _, want := range tt.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("output %q lacks %q", out, want)
+				}
 			}
 
-			if asJSON && !strings.Contains(out.String(), `"pulled"`) {
-				t.Fatalf("%s: JSON output %q", tt.name, &out)
+			command, epoch, out = syncCommand(t, tt.mode, true)
+			if err := command.Sync(t.Context(), epoch, tt.args); (err != nil) != tt.fails || !strings.Contains(out.String(), `"pulled"`) {
+				t.Fatalf("JSON output %q error=%v", out, err)
 			}
-		}
+		})
 	}
 }

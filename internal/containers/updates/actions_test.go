@@ -44,7 +44,7 @@ func TestInstallValidatesBeforeDeviceMutation(t *testing.T) { //nolint:parallelt
 
 			var invalidation uint64
 
-			result, err := NewInstallSoftwareAction(config, func(gen uint64) { invalidation = gen }).Run(t.Context(), sess, testdump.UpdatePart)
+			result, err := New(config, nil, func(*watchsession.Session) func(uint64) { return func(gen uint64) { invalidation = gen } }).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart)
 
 			generation, _ := sess.CacheGeneration()
 			if mode != "" {
@@ -80,7 +80,7 @@ func TestAppRegistryFailureIsReturned(t *testing.T) {
 
 	want := errors.New("registry unavailable")
 
-	_, err := NewCheckAppsAction(func(context.Context) ([]apps.App, error) { return nil, want }).Run(t.Context())
+	_, err := CheckAppsAction{func(context.Context, *watchsession.Session) ([]apps.App, error) { return nil, want }}.Run(t.Context(), nil)
 	if !errors.Is(err, want) {
 		t.Fatalf("registry error=%v", err)
 	}
@@ -94,7 +94,7 @@ func TestCheckAppsMatchesRegistryIDsWithoutCase(t *testing.T) { //nolint:paralle
 		{ID: strings.ToUpper(testdump.StoreAppID), FileName: "SECOND", Version: 24},
 	}
 
-	out, err := NewCheckAppsAction(func(context.Context) ([]apps.App, error) { return installed, nil }).Run(t.Context())
+	out, err := CheckAppsAction{func(context.Context, *watchsession.Session) ([]apps.App, error) { return installed, nil }}.Run(t.Context(), nil)
 	if err != nil || len(out) != 1 || out[0].App.FileName != "FIRST" || out[0].LatestVersion != 24 || !out[0].UpdateAvailable {
 		t.Fatalf("checked=%+v error=%v", out, err)
 	}
@@ -112,15 +112,15 @@ func TestUpdateFileOnWatchAndRemoval(t *testing.T) { //nolint:paralleltest // re
 
 	sess := watchsession.New(dev)
 
-	if _, err := (RemoveUpdateFileAction{Config: config}).Run(t.Context(), sess, testdump.UpdatePart); err == nil || !strings.Contains(err.Error(), "not on the watch") {
+	if _, err := (RemoveUpdateFileAction{config}).Run(t.Context(), sess, testdump.UpdatePart); err == nil || !strings.Contains(err.Error(), "not on the watch") {
 		t.Fatalf("missing file: %v", err)
 	}
 
-	if _, err := NewInstallSoftwareAction(config, nil).Run(t.Context(), sess, testdump.UpdatePart); err != nil {
+	if _, err := New(config, nil, func(*watchsession.Session) func(uint64) { return func(uint64) {} }).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart); err != nil {
 		t.Fatal(err)
 	}
 
-	offered, err := NewCheckSoftwareAction(config).Run(t.Context(), sess)
+	offered, err := CheckSoftwareAction{config}.Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestUpdateFileOnWatchAndRemoval(t *testing.T) { //nolint:paralleltest // re
 		}
 	}
 
-	r, err := (RemoveUpdateFileAction{Config: config}).Run(t.Context(), sess, testdump.UpdatePart)
+	r, err := (RemoveUpdateFileAction{config}).Run(t.Context(), sess, testdump.UpdatePart)
 	if err != nil || r.Path != "Garmin/RemoteSW/GUPDATE.GCD" || r.Bytes != int64(len(testdump.UpdatePayload)) {
 		t.Fatalf("removed = %+v, %v", r, err)
 	}

@@ -28,20 +28,20 @@ type RecoveryPackages interface {
 	Export(context.Context, string) (*RecoveryExport, error)
 }
 
-// RecoveryAction selects retained packages for the executing CLI's platform.
-type RecoveryAction struct {
+// PackageRecoveryTask selects retained packages for the executing CLI's platform.
+type PackageRecoveryTask struct {
 	packages RecoveryPackages
 	os, arch string
 }
 
-// NewRecoveryAction performs no IO and requires no running backend or watch.
-func NewRecoveryAction(packages RecoveryPackages, os, arch string) *RecoveryAction {
-	return &RecoveryAction{packages: packages, os: os, arch: arch}
+// NewPackageRecoveryTask performs no IO and requires no running backend or watch.
+func NewPackageRecoveryTask(packages RecoveryPackages, os, arch string) *PackageRecoveryTask {
+	return &PackageRecoveryTask{packages: packages, os: os, arch: arch}
 }
 
 // List returns unverified metadata; only Export authenticates package bytes.
 // Records this build cannot use are left out; Catalog names them.
-func (a *RecoveryAction) List(ctx context.Context) ([]PackageRecord, error) {
+func (a *PackageRecoveryTask) List(ctx context.Context) ([]PackageRecord, error) {
 	result, _, err := a.catalog(ctx)
 
 	return result, err
@@ -50,7 +50,7 @@ func (a *RecoveryAction) List(ctx context.Context) ([]PackageRecord, error) {
 // Catalog returns the List metadata together with what List left out: entries
 // the store could not read and records outside this build's package contract.
 // Remove deletes one of them.
-func (a *RecoveryAction) Catalog(ctx context.Context) ([]PackageRecord, []UnusableEntry, error) {
+func (a *PackageRecoveryTask) Catalog(ctx context.Context) ([]PackageRecord, []UnusableEntry, error) {
 	result, invalid, err := a.catalog(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -63,7 +63,7 @@ func (a *RecoveryAction) Catalog(ctx context.Context) ([]PackageRecord, []Unusab
 
 // Remove deletes one retained package, readable or not. It installs nothing
 // and restores no data.
-func (a *RecoveryAction) Remove(ctx context.Context, id string) error {
+func (a *PackageRecoveryTask) Remove(ctx context.Context, id string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (a *RecoveryAction) Remove(ctx context.Context, id string) error {
 	return removeStored(ctx, a.packages, id)
 }
 
-func (a *RecoveryAction) catalog(ctx context.Context) ([]PackageRecord, []UnusableEntry, error) {
+func (a *PackageRecoveryTask) catalog(ctx context.Context) ([]PackageRecord, []UnusableEntry, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -127,7 +127,7 @@ func (a *RecoveryAction) catalog(ctx context.Context) ([]PackageRecord, []Unusab
 }
 
 // Export authenticates one explicit choice without asserting data compatibility.
-func (a *RecoveryAction) Export(ctx context.Context, id string) (*RecoveryExport, error) {
+func (a *PackageRecoveryTask) Export(ctx context.Context, id string) (*RecoveryExport, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

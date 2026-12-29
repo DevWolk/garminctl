@@ -11,12 +11,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command receives output writers and configuration from the entry point.
+// Command receives output writers from the entry point.
 type Command struct {
-	Out       *clix.Printer
-	JSON      bool
-	Satellite upkeep.SatelliteConfig
-	CacheDir  string
+	clix.Output
+
+	Actions upkeep.Actions
 }
 
 const usage = "usage: upkeep crashes | upkeep storage | upkeep free-space [-dry-run] | upkeep satellite [update]"
@@ -42,7 +41,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 }
 
 func (c *Command) crashes(ctx context.Context, sess *watchsession.Session) error {
-	r, err := (upkeep.CrashesAction{}).Run(ctx, sess)
+	r, err := c.Actions.Crashes.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -74,7 +73,7 @@ func (c *Command) crashes(ctx context.Context, sess *watchsession.Session) error
 }
 
 func (c *Command) storage(ctx context.Context, sess *watchsession.Session) error {
-	st, err := (upkeep.StorageAction{}).Run(ctx, sess)
+	st, err := c.Actions.Storage.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -98,7 +97,7 @@ func (c *Command) storage(ctx context.Context, sess *watchsession.Session) error
 }
 
 func (c *Command) dumps(ctx context.Context, sess *watchsession.Session) error {
-	d, err := (upkeep.FreeSpaceAction{}).Preview(ctx, sess)
+	d, err := c.Actions.FreeSpace.Preview(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -133,7 +132,7 @@ func (c *Command) printDumps(dumps []upkeep.Dump, removable int64) {
 }
 
 func (c *Command) freeSpace(ctx context.Context, sess *watchsession.Session) error {
-	freed, err := (upkeep.FreeSpaceAction{CacheDir: c.CacheDir}).Run(ctx, sess)
+	freed, err := c.Actions.FreeSpace.Run(ctx, sess)
 	if freed == nil {
 		return err
 	}
@@ -162,7 +161,7 @@ func (c *Command) freeSpace(ctx context.Context, sess *watchsession.Session) err
 }
 
 func (c *Command) satellite(ctx context.Context, sess *watchsession.Session) error {
-	st, err := (upkeep.SatelliteStatusAction{Config: c.Satellite}).Run(ctx, sess)
+	st, err := c.Actions.SatelliteStatus.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -185,7 +184,7 @@ func (c *Command) satellite(ctx context.Context, sess *watchsession.Session) err
 }
 
 func (c *Command) satelliteUpdate(ctx context.Context, sess *watchsession.Session) error {
-	up, err := (upkeep.SatelliteUpdateAction{Config: c.Satellite}).Run(ctx, sess)
+	up, err := c.Actions.SatelliteUpdate.Run(ctx, sess)
 	if err != nil {
 		return err
 	}

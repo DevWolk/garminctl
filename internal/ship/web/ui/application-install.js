@@ -46,6 +46,19 @@ window.createApplicationInstall = ({downloaded, prerelease, busy, changed}) => {
     }
     rollbackChoices.value = rows.some(row => row.cacheId + ':' + row.snapshotId === previous) ? previous : (rows[0] ? rows[0].cacheId + ':' + rows[0].snapshotId : '');
   }
+  // Entries of another build stay in place; the command line deletes one.
+  function renderUnusable(rows) {
+    const items = rows.map(row => {
+      const item = document.createElement('li');
+      const [name, remove, list] = {package: ['Saved package', 'remove-package', 'saved packages'], backup: ['Data backup', 'remove-snapshot', 'data backups']}[row.kind] || [];
+      item.textContent = row.id
+        ? name + ' ' + row.id + ': ' + row.reason + '. To delete it: garminctl application recovery ' + remove + ' ' + row.id
+        : 'Could not look for ' + (list || 'them') + ': ' + row.reason;
+      return item;
+    });
+    get('unusable-list').replaceChildren(...items);
+    get('unusable').hidden = !items.length;
+  }
   function renderReview() {
     const view = state?.review;
     const key = view ? state.id + ':' + view.reviewId : '';
@@ -163,10 +176,12 @@ window.createApplicationInstall = ({downloaded, prerelease, busy, changed}) => {
     const version = epoch;
     const read = ++observation;
     if (!native?.installationStatus) { known = false; update(); return; }
+    let unusable;
     try {
       const result = await native.installationStatus();
       if (version !== epoch || read !== observation) return;
       render(result);
+      if (!statusOnly && !active() && !leaving() && native.unusableSaved) unusable = readUnusable(version, read);
       if (!statusOnly && !active() && !leaving() && native.savedPackages) {
         const rows = await native.savedPackages(prerelease());
         if (version !== epoch || read !== observation) return;
@@ -193,6 +208,12 @@ window.createApplicationInstall = ({downloaded, prerelease, busy, changed}) => {
       // An unresolved operation keeps its modal/guard; it is never offered replay.
       update(); changed(); poll();
     }
+    await unusable;
+  }
+  // Neither this list nor the installation controls depend on the other one.
+  async function readUnusable(version, read) {
+    const rows = await native.unusableSaved().catch(error => [{kind:'', reason:text(error)}]);
+    if (version === epoch && read === observation) renderUnusable(rows);
   }
   async function beginPreparation(request, confirm, run) {
     confirming = true; update(); changed();

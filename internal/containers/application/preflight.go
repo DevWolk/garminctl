@@ -85,24 +85,24 @@ func (p *PreparedUpdate) Close() error {
 	return p.closeErr
 }
 
-// PreflightAction rechecks one owned installation and its retained package pair.
-type PreflightAction struct {
+// PreflightTask rechecks one owned installation and its retained package pair.
+type PreflightTask struct {
 	inventory   InventoryReader
 	packages    PreflightPackages
 	maintenance func(context.Context) (func(), error)
 }
 
-// NewPreflightAction creates no IO, runtime or device owner.
-func NewPreflightAction(inventory InventoryReader, packages PreflightPackages, maintenance func(context.Context) (func(), error)) *PreflightAction {
-	return &PreflightAction{inventory: inventory, packages: packages, maintenance: maintenance}
+// NewPreflightTask creates no IO, runtime or device owner.
+func NewPreflightTask(inventory InventoryReader, packages PreflightPackages, maintenance func(context.Context) (func(), error)) *PreflightTask {
+	return &PreflightTask{inventory: inventory, packages: packages, maintenance: maintenance}
 }
 
 // Run returns caller-owned verified copies; any failure releases all acquired resources.
-func (a *PreflightAction) Run(ctx context.Context, request PreflightRequest) (result *PreparedUpdate, err error) {
+func (a *PreflightTask) Run(ctx context.Context, request PreflightRequest) (result *PreparedUpdate, err error) {
 	return a.run(ctx, request, false)
 }
 
-func (a *PreflightAction) run(ctx context.Context, request PreflightRequest, rollback bool) (result *PreparedUpdate, err error) {
+func (a *PreflightTask) run(ctx context.Context, request PreflightRequest, rollback bool) (result *PreparedUpdate, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func (a *PreflightAction) run(ctx context.Context, request PreflightRequest, rol
 	return prepared, nil
 }
 
-func (a *PreflightAction) verifyPrepared(ctx context.Context, target DownloadTarget, prepared *PreparedUpdate) error {
+func (a *PreflightTask) verifyPrepared(ctx context.Context, target DownloadTarget, prepared *PreparedUpdate) error {
 	var err error
 
 	prepared.current, err = openPreflightPackage(ctx, a.packages, target, prepared.info.Current)
@@ -185,7 +185,7 @@ func (a *PreflightAction) verifyPrepared(ctx context.Context, target DownloadTar
 	return nil
 }
 
-func (a *PreflightAction) readPreflightInventory(ctx context.Context) (InventoryResult, DownloadTarget, error) {
+func (a *PreflightTask) readPreflightInventory(ctx context.Context) (InventoryResult, DownloadTarget, error) {
 	value, err := a.inventory.Info(ctx)
 	if canceled := ctx.Err(); canceled != nil {
 		return InventoryResult{}, DownloadTarget{}, canceled

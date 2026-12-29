@@ -77,7 +77,7 @@ func TestPullAcknowledgesCheckBackWithoutWriting(t *testing.T) {
 		}
 	})
 
-	files, err := NewCloud(watchsession.New(dev), client, Config{CacheDir: t.TempDir(), Claims: new(MessageClaims)}).Pull(t.Context(), nil)
+	files, err := PullTask{}.Run(t.Context(), NewCloud(watchsession.New(dev), client, Config{CacheDir: t.TempDir(), Claims: new(MessageClaims)}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -33,12 +33,12 @@ func TestApplicationInventoryUsesProductionServerMetadataWithoutOpeningWatch(t *
 		t.Fatal(err)
 	}
 
-	action, err := app.NewApplicationInventory(app.ApplicationInventoryConfig{DesktopVersion: "v1.3.0", BackendURL: endpoint, BackendOwned: false, HTTPClient: server.Client(), LocalSource: inventoryContractSource{}})
+	ports, err := app.ApplicationReadPorts(app.ApplicationReadConfig{Inventory: app.ApplicationInventoryConfig{DesktopVersion: "v1.3.0", BackendURL: endpoint, BackendOwned: false, HTTPClient: server.Client(), LocalSource: inventoryContractSource{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	result, err := action.Run(t.Context())
+	result, err := application.New(ports).ReadInventory.Run(t.Context())
 	if err != nil || result == nil {
 		t.Fatalf("inventory=%+v error=%v", result, err)
 	}

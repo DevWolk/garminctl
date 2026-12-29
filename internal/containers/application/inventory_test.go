@@ -28,7 +28,7 @@ func TestInventoryDoesNotSubstituteBackendForMissingDesktopVersion(t *testing.T)
 	observation := inventoryFixture()
 	observation.CLI.Ownership.Error = "read-only query failed"
 
-	result, err := application.NewReadInventoryAction("", localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Run(t.Context())
+	result, err := application.NewInventoryTask("", localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Info(t.Context())
 	if err != nil || result == nil || result.Desktop.Version != "" || result.VersionAgreement != inventoryTestUnknown || result.Installation.Kind != inventoryTestUnknown || !strings.Contains(result.Installation.Reason, "read-only query failed") {
 		t.Fatalf("missing desktop=%+v error=%v", result, err)
 	}
@@ -37,7 +37,7 @@ func TestInventoryDoesNotSubstituteBackendForMissingDesktopVersion(t *testing.T)
 func TestInventoryRecognizesEqualBuildLabelsWithoutInferringDataCompatibility(t *testing.T) {
 	t.Parallel()
 
-	result, err := application.NewReadInventoryAction("1.0.0", localInventoryFixture{value: inventoryFixture()}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Run(t.Context())
+	result, err := application.NewInventoryTask("1.0.0", localInventoryFixture{value: inventoryFixture()}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Info(t.Context())
 	if err != nil || result == nil || result.VersionAgreement != "same" {
 		t.Fatalf("equal labels=%+v error=%v", result, err)
 	}
@@ -71,7 +71,7 @@ func inventoryFixture() application.LocalInventory {
 func TestInventoryKeepsDesktopCLIAndBackendSeparate(t *testing.T) {
 	t.Parallel()
 
-	result, err := application.NewReadInventoryAction(historyStableTag, localInventoryFixture{value: inventoryFixture()}, backendInventoryFixture{value: application.BackendInfo{Version: historyBetaTag, Owned: false}}).Run(t.Context())
+	result, err := application.NewInventoryTask(historyStableTag, localInventoryFixture{value: inventoryFixture()}, backendInventoryFixture{value: application.BackendInfo{Version: historyBetaTag, Owned: false}}).Info(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestInventoryRequiresConfirmedMatchingOwnership(t *testing.T) {
 			observation := inventoryFixture()
 			tc.edit(&observation)
 
-			result, err := application.NewReadInventoryAction(version100, localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Run(t.Context())
+			result, err := application.NewInventoryTask(version100, localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Version: version100, Owned: true}}).Info(t.Context())
 			if err != nil || result == nil || result.Installation.Kind != tc.kind {
 				t.Fatalf("inventory=%+v error=%v", result, err)
 			}
@@ -139,7 +139,7 @@ func TestInventoryPreservesPartialErrorsAndCallerCancellation(t *testing.T) {
 	observation.CLI.Error = "CLI unavailable"
 	observation.CLI.Version = ""
 
-	result, err := application.NewReadInventoryAction(version100, localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Owned: true}, err: errors.New("backend unavailable")}).Run(t.Context())
+	result, err := application.NewInventoryTask(version100, localInventoryFixture{value: observation}, backendInventoryFixture{value: application.BackendInfo{Owned: true}, err: errors.New("backend unavailable")}).Info(t.Context())
 	if err != nil || result == nil || result.CLI.Error == "" || result.Backend.Error == "" || result.VersionAgreement != inventoryTestUnknown {
 		t.Fatalf("partial inventory=%+v error=%v", result, err)
 	}
@@ -147,7 +147,7 @@ func TestInventoryPreservesPartialErrorsAndCallerCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	result, err = application.NewReadInventoryAction(version100, localInventoryFixture{value: observation, cancel: cancel}, backendInventoryFixture{}).Run(ctx)
+	result, err = application.NewInventoryTask(version100, localInventoryFixture{value: observation, cancel: cancel}, backendInventoryFixture{}).Info(ctx)
 	if result != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled inventory=%+v error=%v", result, err)
 	}

@@ -16,8 +16,8 @@ import (
 
 // Command receives output writers from the entry point.
 type Command struct {
-	Out     *clix.Printer
-	JSON    bool
+	clix.Output
+
 	Actions navigation.Actions
 }
 

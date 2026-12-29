@@ -11,18 +11,15 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Command uses the entry point's output writers and an already leased Session.
 // Run never opens, closes or retains the Session.
 type Command struct {
-	Profile   *fit.Profile
-	Snapshots *settings.SnapshotStore
-	Out       *clix.Printer
-	ErrOut    *clix.Printer
-	JSON      bool
+	clix.Output
+
+	Actions settings.Actions
 }
 
 // Run reads settings or queues one settings-change file for the set subcommand.
@@ -42,7 +39,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		return err
 	}
 
-	rows, err := settings.NewReadAction(c.Profile).Run(ctx, sess, *find)
+	rows, err := c.Actions.Read.Run(ctx, sess, *find)
 	if err != nil {
 		return err
 	}
@@ -113,11 +110,9 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 		changes = append(changes, ch)
 	}
 
-	action := settings.NewApplyAction(c.Profile).RecordPlans(c.Snapshots)
-	run := action.Run
-
+	run := c.Actions.Apply.Run
 	if *dryRun {
-		run = action.Plan
+		run = c.Actions.Apply.Preview
 	}
 
 	res, err := run(ctx, sess, changes)
@@ -160,7 +155,7 @@ func (c *Command) snapshot(ctx context.Context, sess *watchsession.Session, args
 		return err
 	}
 
-	snap, err := settings.NewSnapshotAction(c.Snapshots).Run(ctx, sess)
+	snap, err := c.Actions.Snapshot.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -180,7 +175,7 @@ func (c *Command) snapshots(args []string) error {
 		return err
 	}
 
-	snaps, err := settings.NewListSnapshotsAction(c.Snapshots).Run()
+	snaps, err := c.Actions.ListSnapshots.Run()
 	if err != nil {
 		return err
 	}
@@ -214,7 +209,7 @@ func (c *Command) diff(ctx context.Context, sess *watchsession.Session, args []s
 		to = args[1]
 	}
 
-	diff, err := settings.NewDiffAction(c.Profile, c.Snapshots).Run(ctx, sess, from, to)
+	diff, err := c.Actions.Diff.Run(ctx, sess, from, to)
 	if err != nil {
 		return err
 	}
@@ -256,7 +251,7 @@ func (c *Command) verify(ctx context.Context, sess *watchsession.Session, args [
 		return err
 	}
 
-	res, err := settings.NewVerifyAction(c.Profile, c.Snapshots).Run(ctx, sess)
+	res, err := c.Actions.Verify.Run(ctx, sess)
 	if err != nil {
 		return err
 	}

@@ -11,28 +11,25 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command receives formatting state and caller-scoped account/profile access.
+// Command writes to the entry point's output. Activities and Analyze take their
+// own leases; the rest uses the entry point's leased Session.
 type Command struct {
-	Out     *clix.Printer
-	ErrOut  *clix.Printer
-	JSON    bool
-	Profile *fit.Profile
-	Access  health.AccountAccess
+	clix.Output
+
+	Actions health.Actions
 }
 
 const (
 	defaultActivities = 30
-	defaultHealthDays = 14
 	defaultHistory    = 90
 	maxBadgesShown    = 10
 )
 
-// Activities lists through the caller-provided shared runtime reader.
-func (c *Command) Activities(ctx context.Context, read func(context.Context, bool) (*health.ActivityList, error), args []string) error {
+// Activities lists the activities on the watch.
+func (c *Command) Activities(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("activities", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
 	n := fs.Int("n", defaultActivities, "how many to show")
@@ -42,7 +39,7 @@ func (c *Command) Activities(ctx context.Context, read func(context.Context, boo
 		return err
 	}
 
-	list, err := read(ctx, *wait)
+	list, err := c.Actions.ListActivities.Run(ctx, *wait)
 	if err != nil {
 		return err
 	}
@@ -86,7 +83,7 @@ func (c *Command) Activity(ctx context.Context, sess *watchsession.Session, args
 		return c.exportActivity(ctx, sess, fs.Arg(0), *format, *out)
 	}
 
-	d, err := (health.ReadActivityAction{Profile: c.Profile}).Run(ctx, sess, fs.Arg(0), 0) // default track resolution
+	d, err := c.Actions.ReadActivity.Run(ctx, sess, fs.Arg(0), 0) // default track resolution
 	if err != nil {
 		return err
 	}
@@ -106,7 +103,7 @@ func (c *Command) Activity(ctx context.Context, sess *watchsession.Session, args
 }
 
 func (c *Command) exportActivity(ctx context.Context, sess *watchsession.Session, name, format, out string) error {
-	exp, err := (health.ExportActivityAction{Profile: c.Profile}).Run(ctx, sess, name, format)
+	exp, err := c.Actions.ExportActivity.Run(ctx, sess, name, format)
 	if err != nil {
 		return err
 	}
@@ -126,9 +123,7 @@ func (c *Command) exportActivity(ctx context.Context, sess *watchsession.Session
 }
 
 // Health preserves subcommand dispatch and account error ordering.
-func (c *Command) Health(ctx context.Context, args []string) error {
-	cloud := c.Access
-
+func (c *Command) Health(ctx context.Context, sess *watchsession.Session, args []string) error {
 	sub := ""
 	if len(args) > 0 {
 		sub = args[0]
@@ -136,13 +131,13 @@ func (c *Command) Health(ctx context.Context, args []string) error {
 
 	switch sub {
 	case "extras":
-		return c.healthExtras(ctx, cloud)
+		return c.healthExtras(ctx, sess)
 	case "weight":
 		if len(args) < 2 {
 			return clix.UsageErrorf("usage: health weight KG")
 		}
 
-		return c.healthWeight(ctx, cloud, args[1])
+		return c.healthWeight(ctx, sess, args[1])
 	case "history":
 		n := defaultHistory
 
@@ -155,26 +150,26 @@ func (c *Command) Health(ctx context.Context, args []string) error {
 			}
 		}
 
-		return c.healthHistory(ctx, cloud, n)
+		return c.healthHistory(ctx, sess, n)
 	case "day":
 		if len(args) < 2 {
 			return clix.UsageErrorf("usage: health day YYYY-MM-DD")
 		}
 
-		return c.healthDay(ctx, cloud, args[1])
+		return c.healthDay(ctx, sess, args[1])
 	}
 
 	if sub != "" {
-		if ok, err := c.connect(ctx, sub, args[1:]); ok {
+		if ok, err := c.connect(ctx, sess, sub, args[1:]); ok {
 			return err
 		}
 	}
 
-	return c.healthDaily(ctx, dailyReader{access: cloud}, args)
+	return c.healthDaily(ctx, dailyReader{actions: c.Actions, sess: sess}, args)
 }
 
-func (c *Command) healthExtras(ctx context.Context, cloud health.AccountAccess) error {
-	x, err := (health.ExtrasAction{Access: cloud}).Run(ctx)
+func (c *Command) healthExtras(ctx context.Context, sess *watchsession.Session) error {
+	x, err := c.Actions.Extras.Run(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -219,13 +214,13 @@ func (c *Command) healthExtras(ctx context.Context, cloud health.AccountAccess) 
 	return nil
 }
 
-func (c *Command) healthWeight(ctx context.Context, cloud health.AccountAccess, arg string) error {
+func (c *Command) healthWeight(ctx context.Context, sess *watchsession.Session, arg string) error {
 	kg, err := strconv.ParseFloat(arg, 64)
 	if err != nil {
 		return fmt.Errorf("weight: %w", err)
 	}
 
-	if err := (health.LogWeightAction{Access: cloud}).Run(ctx, kg, time.Time{}); err != nil {
+	if err := c.Actions.LogWeight.Run(ctx, sess, kg, time.Time{}); err != nil {
 		return err
 	}
 
@@ -234,8 +229,8 @@ func (c *Command) healthWeight(ctx context.Context, cloud health.AccountAccess, 
 	return nil
 }
 
-func (c *Command) healthHistory(ctx context.Context, cloud health.AccountAccess, days int) error {
-	rows, err := (health.HistoryAction{Access: cloud}).Run(ctx, days)
+func (c *Command) healthHistory(ctx context.Context, sess *watchsession.Session, days int) error {
+	rows, err := c.Actions.History.Run(ctx, sess, days)
 	if err != nil {
 		return err
 	}
@@ -287,8 +282,8 @@ func healthInt(d health.DailyHealth, field string, value int) string {
 	return healthCell(d, field, strconv.Itoa(value))
 }
 
-func (c *Command) healthDay(ctx context.Context, cloud health.AccountAccess, date string) error {
-	d, err := (health.DayAction{Access: cloud}).Run(ctx, date)
+func (c *Command) healthDay(ctx context.Context, sess *watchsession.Session, date string) error {
+	d, err := c.Actions.Day.Run(ctx, sess, date)
 	if err != nil {
 		return err
 	}
@@ -340,7 +335,7 @@ type dailyHealthReader interface {
 func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args []string) error {
 	fs := flag.NewFlagSet("health", flag.ContinueOnError)
 	fs.SetOutput(c.ErrOut)
-	days := fs.Int("days", defaultHealthDays, "days to show")
+	days := fs.Int("days", health.DefaultDays, "days to show")
 
 	if err := clix.ParseFlags(fs, args); err != nil {
 		return err
@@ -350,7 +345,7 @@ func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args
 		rows []health.DailyHealth
 		err  error
 	)
-	if *days > defaultHealthDays {
+	if *days > health.DefaultDays {
 		rows, err = cloud.History(ctx, *days)
 	} else {
 		rows, err = cloud.Daily(ctx, *days)
@@ -373,12 +368,15 @@ func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args
 	return nil
 }
 
-type dailyReader struct{ access health.AccountAccess }
+type dailyReader struct {
+	actions health.Actions
+	sess    *watchsession.Session
+}
 
 func (r dailyReader) Daily(ctx context.Context, days int) ([]health.DailyHealth, error) {
-	return (health.DailyAction{Access: r.access}).Run(ctx, days)
+	return r.actions.Daily.Run(ctx, r.sess, days)
 }
 
 func (r dailyReader) History(ctx context.Context, days int) ([]health.DailyHealth, error) {
-	return (health.HistoryAction{Access: r.access}).Run(ctx, days)
+	return r.actions.History.Run(ctx, r.sess, days)
 }

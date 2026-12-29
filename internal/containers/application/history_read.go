@@ -4,18 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 )
 
 // ReadReleaseHistoryAction reads saved metadata without contacting a feed.
-type ReadReleaseHistoryAction struct{ store ReleaseHistoryStore }
-
-// NewReadReleaseHistoryAction borrows the same store as the explicit checker.
-func NewReadReleaseHistoryAction(store ReleaseHistoryStore) *ReadReleaseHistoryAction {
-	return &ReadReleaseHistoryAction{store: store}
+type ReadReleaseHistoryAction struct {
+	version string
+	store   ReleaseHistoryStore
 }
 
 // Run reapplies channel policy to saved metadata and never refreshes the feed.
-func (a *ReadReleaseHistoryAction) Run(ctx context.Context, request CheckRequest) (*ReleaseHistoryResult, error) {
+// Before the first check nothing is saved and it returns nil; a record that
+// cannot be read is an error.
+func (a ReadReleaseHistoryAction) Run(ctx context.Context, includePrerelease bool) (*ReleaseHistoryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -24,10 +25,17 @@ func (a *ReadReleaseHistoryAction) Run(ctx context.Context, request CheckRequest
 		return nil, errors.New("application release history is not configured")
 	}
 
-	current := semanticVersion(request.CurrentVersion)
+	check := releaseCheck{version: a.version, prerelease: includePrerelease}
+
+	current := semanticVersion(check.version)
 	if current == "" {
-		return nil, fmt.Errorf("invalid current application version %q", request.CurrentVersion)
+		return nil, fmt.Errorf("invalid current application version %q", check.version)
 	}
 
-	return readReleaseHistory(ctx, a.store, request, current, nil)
+	result, err := readReleaseHistory(ctx, a.store, check, current, nil)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
+	return result, err
 }

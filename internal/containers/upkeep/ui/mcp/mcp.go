@@ -11,13 +11,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Tools uses the runtime's shared Manager; Satellite and CacheDir come from app.
+// Tools uses the runtime's shared Manager and lifecycle context binding.
 type (
 	Tools struct {
 		Manager     *watchsession.Manager
-		BindContext func(context.Context) (context.Context, context.CancelFunc)
-		Satellite   func() upkeep.SatelliteConfig
-		CacheDir    func() string
+		Actions     upkeep.Actions
+		BindContext mcpx.Binder
 	}
 	empty  struct{}
 	freeIn struct {
@@ -38,7 +37,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read the watch's error log (crashes, asserts, abnormal power-downs) with time, cause and software version; repeats within a minute are counted once. Also lists the files in Garmin/Debug. Unit IDs and backtraces are left out.",
 		Annotations: mcpx.ReadOnly("Crash reports", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*upkeep.CrashReport, error) {
-		return (upkeep.CrashesAction{}).Run(ctx, lease.Session())
+		return t.Actions.Crashes.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -46,7 +45,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Show the watch's space by kind (activities, apps, music, courses, maps, updates, logs, system) from the folders its GarminDevice.xml declares, plus capacity, free space and memory dumps that watch_free_space can remove.",
 		Annotations: mcpx.ReadOnly("Storage by kind", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*upkeep.Storage, error) {
-		return (upkeep.StorageAction{}).Run(ctx, lease.Session())
+		return t.Actions.Storage.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -55,7 +54,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Free space", true, false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in freeIn) (freeResult, error) {
 		if !in.Confirm {
-			d, err := (upkeep.FreeSpaceAction{}).Preview(ctx, lease.Session())
+			d, err := t.Actions.FreeSpace.Preview(ctx, lease.Session())
 			if err != nil {
 				return freeResult{}, err
 			}
@@ -72,7 +71,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return out, nil
 		}
 
-		freed, err := (upkeep.FreeSpaceAction{CacheDir: t.CacheDir()}).Run(ctx, lease.Session())
+		freed, err := t.Actions.FreeSpace.Run(ctx, lease.Session())
 		if freed == nil {
 			return freeResult{}, err
 		}
@@ -85,7 +84,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Show which satellite prediction (ephemeris) file the watch holds in GARMIN/RemoteSW, hidden files included, and whether satellite_data_update can refresh it without the phone.",
 		Annotations: mcpx.ReadOnly("Satellite data", false),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*upkeep.Satellite, error) {
-		return (upkeep.SatelliteStatusAction{Config: t.Satellite()}).Run(ctx, lease.Session())
+		return t.Actions.SatelliteStatus.Run(ctx, lease.Session())
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -93,7 +92,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Download fresh satellite prediction data from Garmin (no account, nothing about the watch is sent) and write it over the file the watch already uses, then read it back. The watch reads it after unplug. Honours the server's cache time and rate limit.",
 		Annotations: mcpx.Writes("Update satellite data", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*upkeep.SatelliteUpdate, error) {
-		return (upkeep.SatelliteUpdateAction{Config: t.Satellite()}).Run(ctx, lease.Session())
+		return t.Actions.SatelliteUpdate.Run(ctx, lease.Session())
 	}))
 }
 

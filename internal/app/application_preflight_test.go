@@ -44,7 +44,7 @@ func (f *preflightLocalSource) Inspect(ctx context.Context) (application.LocalIn
 
 type preflightNativeFixture struct {
 	backend         *applicationBackendFixture
-	reader          *applicationNativeReader
+	ports           application.Ports
 	current, update *application.DownloadResult
 	pipeline        applicationPackageDownload
 	local           *preflightLocalSource
@@ -92,12 +92,21 @@ func applicationPreflightFixture(t *testing.T) *preflightNativeFixture {
 		return nil, errors.New("preflight must not fetch release metadata")
 	})}
 
-	f.reader, err = f.backend.control.nativeReader(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: downloadTestBuild, BackendURL: endpoint, BackendOwned: true, LocalSource: f.local}, ReleaseClient: client, HistoryDirectory: filepath.Join(t.TempDir(), "history")}, pipeline.key)
+	f.ports, err = f.backend.control.nativePorts(ApplicationReadConfig{Inventory: ApplicationInventoryConfig{DesktopVersion: downloadTestBuild, BackendURL: endpoint, BackendOwned: true, LocalSource: f.local}, ReleaseClient: client, HistoryDirectory: filepath.Join(t.TempDir(), "history")}, pipeline.key)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return f
+}
+
+// preflight and backup are the first two steps of an installation, run alone.
+func (f *preflightNativeFixture) preflight(ctx context.Context) (*application.PreparedUpdate, error) {
+	return application.NewPreflightTask(f.ports.Inventory, f.ports.Packages, f.ports.Maintenance).Run(ctx, f.request())
+}
+
+func (f *preflightNativeFixture) backup(ctx context.Context, prepared *application.PreparedUpdate) (*application.DataSnapshot, error) {
+	return application.NewBackupDataTask(f.ports.Snapshots).Run(ctx, prepared)
 }
 
 func (f *preflightNativeFixture) request() application.PreflightRequest {
@@ -124,7 +133,7 @@ func (f *preflightNativeFixture) assertClean(t *testing.T) {
 func TestApplicationPreflightUsesOfflineCachedCLIForBothPackages(t *testing.T) { //nolint:paralleltest // production composition uses isolated process account/cache paths.
 	f := applicationPreflightFixture(t)
 
-	prepared, err := f.reader.Preflight(t.Context(), f.request())
+	prepared, err := f.preflight(t.Context())
 	if err != nil || prepared == nil {
 		t.Fatalf("preflight=%v %v", prepared, err)
 	}
@@ -175,7 +184,7 @@ func TestApplicationPreflightRejectsCorruptionInEitherRetainedPackage(t *testing
 
 			corruptPreflightPackage(t, f.pipeline.packageDirectory, id, test.signature)
 
-			result, err := f.reader.Preflight(t.Context(), f.request())
+			result, err := f.preflight(t.Context())
 			if err == nil || result != nil {
 				t.Fatalf("corrupt package accepted: %v %v", result, err)
 			}
@@ -254,7 +263,7 @@ func TestApplicationPreflightBusyJobPreventsAnyInventoryOrPackageWork(t *testing
 
 	awaitApplicationBarrier(t, started)
 
-	if result, err := f.reader.Preflight(t.Context(), f.request()); !errors.Is(err, lifecycle.ErrBusy) || result != nil || f.local.calls.Load() != 0 {
+	if result, err := f.preflight(t.Context()); !errors.Is(err, lifecycle.ErrBusy) || result != nil || f.local.calls.Load() != 0 {
 		t.Fatalf("busy result=%v err=%v inventory=%d", result, err, f.local.calls.Load())
 	}
 
@@ -270,17 +279,17 @@ func TestApplicationPreflightBusyJobPreventsAnyInventoryOrPackageWork(t *testing
 func TestApplicationPreflightReusedAndStoppedBackendRemainUncontrolled(t *testing.T) { //nolint:paralleltest // fixture changes process account/cache paths.
 	f := applicationPreflightFixture(t)
 
-	f.reader.maintenance = f.backend.control.maintenanceFor(f.backend.address, false)
-	if result, err := f.reader.Preflight(t.Context(), f.request()); result != nil || err == nil || f.local.calls.Load() != 0 {
+	f.ports.Maintenance = f.backend.control.maintenanceFor(f.backend.address, false)
+	if result, err := f.preflight(t.Context()); result != nil || err == nil || f.local.calls.Load() != 0 {
 		t.Fatalf("reused=%v %v", result, err)
 	}
 
 	f.assertClean(t)
-	f.reader.maintenance = f.backend.control.maintenanceFor(f.backend.address, true)
+	f.ports.Maintenance = f.backend.control.maintenanceFor(f.backend.address, true)
 	f.backend.cancel()
 	awaitApplicationBarrier(t, f.backend.done)
 
-	if result, err := f.reader.Preflight(t.Context(), f.request()); result != nil || !errors.Is(err, lifecycle.ErrStopped) || f.local.calls.Load() != 0 {
+	if result, err := f.preflight(t.Context()); result != nil || !errors.Is(err, lifecycle.ErrStopped) || f.local.calls.Load() != 0 {
 		t.Fatalf("stale=%v %v", result, err)
 	}
 
@@ -307,8 +316,8 @@ func TestApplicationPreflightCancellationClosesRealVerifiedCopy(t *testing.T) { 
 
 	store := cancellingPreflightStore{key: f.pipeline.key, stageDirectory: f.pipeline.stageDirectory, packageDirectory: f.pipeline.packageDirectory, cancel: cancel}
 
-	action := application.NewPreflightAction(f.reader, store, f.reader.TryMaintenance)
-	if result, err := action.Run(ctx, f.request()); !errors.Is(err, context.Canceled) || result != nil {
+	f.ports.Packages = store
+	if result, err := f.preflight(ctx); !errors.Is(err, context.Canceled) || result != nil {
 		t.Fatalf("canceled=%v %v", result, err)
 	}
 

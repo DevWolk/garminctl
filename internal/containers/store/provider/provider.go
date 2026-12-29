@@ -1,0 +1,30 @@
+// Package provider registers the store feature in the dependency container.
+package provider
+
+import (
+	"github.com/DevWolk/garminctl/internal/containers/store"
+	"github.com/DevWolk/garminctl/internal/containers/store/ui/cli"
+	"github.com/DevWolk/garminctl/internal/containers/store/ui/http"
+	"github.com/DevWolk/garminctl/internal/containers/store/ui/mcp"
+	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/di"
+	"github.com/DevWolk/garminctl/internal/ship/httpx"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
+)
+
+// Module builds the feature's actions once and hands them to its adapters.
+func Module(r *di.Registry) {
+	di.Provide(r, func(r *di.Resolver) (store.Actions, error) {
+		return store.New(di.Need[store.InstalledApps](r)), nil
+	})
+	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
+		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[store.Actions](r)}, nil
+	})
+	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
+		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[store.Actions](r)}, nil
+	})
+	di.Contribute(r, func(r *di.Resolver) (mcpx.ToolRegistrar, error) {
+		return &mcp.Tools{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[store.Actions](r), BindContext: di.Need[mcpx.Binder](r)}, nil
+	})
+}
