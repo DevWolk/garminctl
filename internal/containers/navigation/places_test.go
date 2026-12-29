@@ -88,7 +88,7 @@ func TestListWithOneFolderForLocations(t *testing.T) {
 	head, locations, found := strings.Cut(string(data), "FIT_TYPE_8")
 
 	data = []byte(head + "FIT_TYPE_8" + strings.Replace(locations, "Garmin/NewFiles", "Garmin/Location", 1))
-	if err := os.WriteFile(xml, data, 0o600); err != nil || !found {
+	if err := os.WriteFile(xml, data, 0o600); err != nil || !found { //nolint:gosec // the test's temp dir
 		t.Fatalf("FIT_TYPE_8 in the fixture = %t, error = %v", found, err)
 	}
 
