@@ -46,6 +46,9 @@ type Startup struct {
 	// Trouble receives an error of the native host, which may end the program
 	// right after it returns.
 	Trouble func(error)
+	// AlreadyOpenExit is the exit code when another copy is open and takes the
+	// start over.
+	AlreadyOpenExit int
 }
 
 func (a *App) startup(ctx context.Context) {

@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
 func TestReadyReportsStartupOnceThroughExistingScope(t *testing.T) {
@@ -37,14 +35,6 @@ func TestReadyReportsStartupOnceThroughExistingScope(t *testing.T) {
 
 	if calls != 1 {
 		t.Fatalf("startup notices=%d, want one", calls)
-	}
-}
-
-func TestSecondCopyEndsWithTheCodeTheUpdaterKnows(t *testing.T) {
-	t.Parallel()
-
-	if code := singleInstance(new(v3WindowHost)).ExitCode; code != updatetransport.StartupExitAlreadyOpen {
-		t.Fatalf("exit code=%d", code)
 	}
 }
 

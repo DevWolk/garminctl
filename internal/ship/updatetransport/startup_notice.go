@@ -18,8 +18,8 @@ import (
 // StartupEnvironment carries a one-use readiness ticket, never installer authority.
 const StartupEnvironment = "GARMINCTL_APPLICATION_STARTUP"
 
-// StartupExitAlreadyOpen is the exit code of a window that found another copy
-// of the application open and handed its start over to it.
+// StartupExitAlreadyOpen is the exit code of a restarted window that found
+// another copy of the application open and handed its start over to it.
 const StartupExitAlreadyOpen = 3
 
 const (
@@ -83,6 +83,16 @@ func NewStartupNotice(cache, encoded, version string) (*StartupNotice, error) {
 	}
 
 	return &StartupNotice{cache: cache, version: version, ticket: ticket}, nil
+}
+
+// AlreadyOpenExit is the exit code for a window that finds another copy open. For
+// the user that is a normal start; the updater has to tell it from a failed one.
+func (n *StartupNotice) AlreadyOpenExit() int {
+	if n == nil {
+		return 0
+	}
+
+	return StartupExitAlreadyOpen
 }
 
 // Ready reports a loaded window and the backend it uses.

@@ -340,6 +340,10 @@ func TestStartupNoticeStaysSilentAfterReadyAndWithoutATicket(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if notice.AlreadyOpenExit() != StartupExitAlreadyOpen || byHand.AlreadyOpenExit() != 0 {
+		t.Fatalf("already open: updater=%d user=%d", notice.AlreadyOpenExit(), byHand.AlreadyOpenExit())
+	}
+
 	byHand.Failed(errors.New("ignored"))
 	byHand.Trouble(errors.New("ignored"))
 

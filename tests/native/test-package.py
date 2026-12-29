@@ -115,13 +115,22 @@ def free_port():
 
 
 def check_second_launch(first, desktop, dump, env, work):
-    """A second instance must exit before starting a backend at a different port."""
+    """A second instance must exit before starting a backend at a different port.
+
+    For the user that is a normal start; a window the updater restarted says so.
+    """
+    ticket = {"protocol": 1, "directory": "stage-second-launch", "operation": "a" * 64, "token": "b" * 64}
+    launch_second(first, desktop, dump, env, work, 0)
+    launch_second(first, desktop, dump, {**env, "GARMINCTL_APPLICATION_STARTUP": json.dumps(ticket)}, work, 3)
+
+
+def launch_second(first, desktop, dump, env, work, code):
     port = free_port()
     log_path = work / "second-instance.log"
     with log_path.open("wb") as log:
         second = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env, start_new_session=os.name != "nt")
     try:
-        assert second.wait(timeout=10) == 0, "Second desktop instance failed"
+        assert second.wait(timeout=10) == code, f"Second desktop instance ended with {second.returncode}, want {code}"
         assert first.poll() is None, "Second launch stopped the primary desktop"
         with socket.socket() as connection:
             connection.settimeout(2)

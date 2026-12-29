@@ -74,7 +74,7 @@ func openWindow(startup *updatetransport.StartupNotice) error {
 		return backend.ServeListener(ctx, listener, open, source, *root == "", version)
 	}
 
-	return desktop.Run(func() (*desktop.Backend, error) { return desktop.StartBackend(ctx, *addr, source, serve) }, desktop.Startup{Failed: startup.Failed, Trouble: startup.Trouble, Ready: func(ctx context.Context, scope desktop.Scope) {
+	return desktop.Run(func() (*desktop.Backend, error) { return desktop.StartBackend(ctx, *addr, source, serve) }, desktop.Startup{AlreadyOpenExit: startup.AlreadyOpenExit(), Failed: startup.Failed, Trouble: startup.Trouble, Ready: func(ctx context.Context, scope desktop.Scope) {
 		address, owned, err := scope.Backend()
 		if err == nil {
 			err = startup.Ready(ctx, address, owned)
