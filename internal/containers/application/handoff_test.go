@@ -12,6 +12,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 )
 
+const (
+	handoffEventStop   = "stop"
+	handoffEventCommit = "commit"
+)
+
 type handoffInstaller struct {
 	prepare func(context.Context, application.InstallationInput) (application.PendingInstallation, error)
 }
@@ -113,7 +118,7 @@ func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr
 		}
 
 		return pendingInstallation{commit: func(context.Context) error {
-			f.events = append(f.events, "commit")
+			f.events = append(f.events, handoffEventCommit)
 			if f.gate.Snapshot().State != lifecycle.Closed {
 				t.Fatal("installer committed before owned backend stop")
 			}
@@ -121,7 +126,7 @@ func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr
 			return commitErr
 		}, close: func() error { f.events = append(f.events, "close payload"); return closeErr }}, nil
 	}}
-	stop := func(context.Context) error { f.events = append(f.events, "stop"); f.gate.Stop(); return stopErr }
+	stop := func(context.Context) error { f.events = append(f.events, handoffEventStop); f.gate.Stop(); return stopErr }
 
 	return application.NewInstallHandoffTask(f.inventory, installer, stop)
 }
@@ -137,7 +142,7 @@ func TestInstallHandoffOrdersOwnedPayloadStopAndCommit(t *testing.T) {
 		t.Fatalf("handoff=%+v %v", result, err)
 	}
 
-	if !slices.Equal(f.events, []string{"prepare", "stop", "commit", "close payload"}) {
+	if !slices.Equal(f.events, []string{"prepare", handoffEventStop, handoffEventCommit, "close payload"}) {
 		t.Fatalf("order=%v", f.events)
 	}
 
@@ -346,7 +351,7 @@ func TestInstallHandoffConcurrentRefusalPreservesFirstOwner(t *testing.T) {
 			t.Fatalf("contender=%+v %v", result, err)
 		}
 
-		if !slices.Equal(f.events, []string{"prepare", "stop", "commit", "close payload"}) {
+		if !slices.Equal(f.events, []string{"prepare", handoffEventStop, handoffEventCommit, "close payload"}) {
 			t.Fatalf("duplicate handoff: %v", f.events)
 		}
 

@@ -17,6 +17,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/desktop"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
+	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -33,6 +34,20 @@ func main() {
 }
 
 func run() error {
+	startup, err := app.ApplicationStartupNotice(version)
+	if err != nil {
+		return err
+	}
+
+	err = openWindow(startup)
+	if err != nil {
+		startup.Trouble(err)
+	}
+
+	return err
+}
+
+func openWindow(startup *updatetransport.StartupNotice) error {
 	addr := flag.String("addr", "127.0.0.1:8787", "local server address")
 	root := flag.String("root", "", "watch directory for offline testing")
 	deviceID := flag.String("device", "", "device ID (default: first Garmin device)")
@@ -42,11 +57,6 @@ func run() error {
 	flag.Parse()
 
 	policy, err := app.ParseToolPolicy(*tools, *readOnly)
-	if err != nil {
-		return err
-	}
-
-	startup, err := app.ApplicationStartupNotice(version)
 	if err != nil {
 		return err
 	}
@@ -64,20 +74,16 @@ func run() error {
 		return backend.ServeListener(ctx, listener, open, source, *root == "", version)
 	}
 
-	return desktop.Run(func() (*desktop.Backend, error) { return desktop.StartBackend(ctx, *addr, source, serve) }, func(ctx context.Context, scope desktop.Scope) {
-		if startup == nil {
-			return
-		}
-
+	return desktop.Run(func() (*desktop.Backend, error) { return desktop.StartBackend(ctx, *addr, source, serve) }, desktop.Startup{Failed: startup.Failed, Trouble: startup.Trouble, Ready: func(ctx context.Context, scope desktop.Scope) {
 		address, owned, err := scope.Backend()
 		if err == nil {
-			err = startup(ctx, address, owned)
+			err = startup.Ready(ctx, address, owned)
 		}
 
 		if err != nil {
 			slog.Error("application startup report failed", "error", err)
 		}
-	}, func(scope desktop.Scope) []application.Service {
+	}}, func(scope desktop.Scope) []application.Service {
 		return []application.Service{app.NewApplicationNativeService(version, updatePublicKey, scope, backend, os.Args[1:]...)}
 	})
 }

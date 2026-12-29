@@ -1,6 +1,8 @@
 package updatetransport
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,27 +60,41 @@ func TestLastInstallResultReadsTheNewestRecord(t *testing.T) {
 func TestLastInstallResultReadsWhatTheHelperWrites(t *testing.T) {
 	t.Parallel()
 
-	cache := t.TempDir()
-	directory := filepath.Join(cache, "stage-written")
+	for _, tc := range []struct {
+		name    string
+		outcome error
+		status  string
+	}{
+		{"installer not finished", errInstallerOutcomeUnknown, InstallUnknown},
+		{"window still starting", errors.Join(errStartupUnreported, context.DeadlineExceeded), InstallUnknown},
+		{"window closed", errors.New("the new window closed"), InstallFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	if err := os.Mkdir(directory, 0o700); err != nil {
-		t.Fatal(err)
-	}
+			cache := t.TempDir()
+			directory := filepath.Join(cache, "stage-written")
 
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+			if err := os.Mkdir(directory, 0o700); err != nil {
+				t.Fatal(err)
+			}
 
-	request := installRequest{Operation: strings.Repeat("a", 64), Target: MatchRequest{ReleaseTag: installTestTag}}
-	if err := writeInstallResult(root, directory, request, errInstallerOutcomeUnknown); err != nil {
-		t.Fatal(err)
-	}
+			root, err := os.OpenRoot(directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
 
-	result, err := LastInstallResult(cache)
-	if err != nil || result == nil || result.Tag != installTestTag || result.Status != InstallUnknown || result.Error != errInstallerOutcomeUnknown.Error() {
-		t.Fatalf("result=%+v %v", result, err)
+			request := installRequest{Operation: strings.Repeat("a", 64), Target: MatchRequest{ReleaseTag: installTestTag}}
+			if err := writeInstallResult(root, directory, request, tc.outcome); err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := LastInstallResult(cache)
+			if err != nil || result == nil || result.Tag != installTestTag || result.Status != tc.status || result.Error != tc.outcome.Error() {
+				t.Fatalf("result=%+v %v", result, err)
+			}
+		})
 	}
 }
 

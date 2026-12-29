@@ -179,7 +179,12 @@ func restartInstalledDesktop(ctx context.Context, options InstallOptions, tag, d
 		return errors.New("installed CLI version does not match the selected release; use the retained package to repair")
 	}
 
-	if err := startInstalledDesktop(ctx, options, tag, directory, probe); err != nil {
+	err = startInstalledDesktop(ctx, options, tag, directory, probe)
+	if errors.Is(err, errStartupUnreported) {
+		return err
+	}
+
+	if err != nil {
 		return fmt.Errorf("startup validation failed; use the retained package to repair: %w", err)
 	}
 

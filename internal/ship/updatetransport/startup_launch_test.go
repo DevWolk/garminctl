@@ -6,15 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 )
 
 func TestRestartValidatesRealHeadlessChildAndMCP(t *testing.T) {
-	for _, name := range []string{"ready", "mixed CLI", "mixed desktop", "mixed backend", "MCP failure"} {
+	for _, name := range []string{"ready", "mixed CLI", "mixed desktop", "mixed backend", "MCP failure", "another copy open", "crashed"} {
 		t.Run(name, func(t *testing.T) {
 			cache, _, ticket := startupFixture(t)
 
@@ -49,6 +51,19 @@ func TestRestartValidatesRealHeadlessChildAndMCP(t *testing.T) {
 				t.Setenv("GARMINCTL_TEST_STARTUP_VERSION", "v0.9.0")
 			}
 
+			want := map[string]string{
+				"mixed CLI": "installed CLI version does not match", "mixed desktop": "the restarted window runs v0.9.0",
+				"mixed backend": "restarted backend version", "MCP failure": "restarted MCP server version",
+				"another copy open": "another copy of garminctl was open", "crashed": "closed before it was ready (exit status 2)",
+			}[name]
+
+			switch name {
+			case "another copy open":
+				t.Setenv("GARMINCTL_TEST_STARTUP_EXIT", strconv.Itoa(StartupExitAlreadyOpen))
+			case "crashed":
+				t.Setenv("GARMINCTL_TEST_STARTUP_EXIT", "2")
+			}
+
 			source, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
@@ -71,8 +86,8 @@ func TestRestartValidatesRealHeadlessChildAndMCP(t *testing.T) {
 			}
 
 			err = restartInstalledDesktop(t.Context(), options, startupTestVersion, filepath.Join(cache, ticket.Directory), mcpx.ProbeServer)
-			if (err == nil) != (name == "ready") {
-				t.Fatalf("restart validation=%v", err)
+			if (err == nil) != (name == "ready") || (err != nil && !strings.Contains(err.Error(), want)) {
+				t.Fatalf("restart validation=%v, want %q", err, want)
 			}
 		})
 	}

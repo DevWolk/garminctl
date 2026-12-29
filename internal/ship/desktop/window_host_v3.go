@@ -14,6 +14,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/DevWolk/garminctl/internal/ship/updatetransport"
 )
 
 type v3WindowHost struct {
@@ -23,13 +25,13 @@ type v3WindowHost struct {
 
 // Run initializes single-instance ownership before starting an owned backend.
 // Native shutdown joins that backend even on framework-specific exit paths.
-func Run(start func() (*Backend, error), onReady func(context.Context, Scope), registrars ...ServiceRegistrar) (runErr error) {
+func Run(start func() (*Backend, error), report Startup, registrars ...ServiceRegistrar) (runErr error) {
 	dataDir, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
 
-	service := &App{onReady: onReady}
+	service := &App{report: report}
 	assets := new(nativeAssets)
 	host := newV3WindowHost(service, dataDir, assets, nativeServices(service, registrars))
 
@@ -40,9 +42,10 @@ func Run(start func() (*Backend, error), onReady func(context.Context, Scope), r
 
 	startupErr := err
 	if startupErr != nil {
+		report.Failed(startupErr)
 		assets.set(startupErrorHandler(startupErr))
 	} else {
-		assets.set(proxyWithPageFailure(service.backend.URL, desktopScript, func() { service.ready.Store(false) }))
+		assets.set(proxyWithPageFailure(service.backend.URL, desktopScript, service.pageFailed))
 	}
 
 	window := host.app.Window.NewWithOptions(windowOptions(startupErr))
@@ -67,13 +70,13 @@ func newV3WindowHost(service *App, dataDir string, assets http.Handler, services
 		ShouldQuit: func() bool { return !service.beforeClose(context.Background()) },
 		// The production logger discards output, so a fatal host error (for
 		// example a session bus that refuses the single-instance name) is reported here.
-		ErrorHandler: func(err error) { slog.Error("desktop host error", "error", err) },
+		ErrorHandler: service.hostFailed,
 		OnShutdown: func() {
 			if err := service.shutdown(); err != nil {
 				slog.Error("desktop backend shutdown failed", "error", err)
 			}
 		},
-		SingleInstance: &application.SingleInstanceOptions{UniqueID: "b89eb2b5-b293-455c-b89d-f903a72ae681", OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: "b89eb2b5-b293-455c-b89d-f903a72ae681", ExitCode: updatetransport.StartupExitAlreadyOpen, OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
 			if window := host.window.Load(); window != nil {
 				window.Restore()
 				window.Show()
@@ -86,6 +89,24 @@ func newV3WindowHost(service *App, dataDir string, assets http.Handler, services
 	host.menu(service)
 
 	return host
+}
+
+// hostFailed receives every error of the native host. A fatal one ends the
+// program as soon as this returns; its own text is the cause it wraps.
+func (a *App) hostFailed(err error) {
+	slog.Error("desktop host error", "error", err)
+
+	if fatal, ok := errors.AsType[*application.FatalError](err); ok {
+		err = fatal.Unwrap()
+	}
+
+	a.report.Trouble(err)
+}
+
+// pageFailed also takes the unsaved-edit guard away, which the page answered.
+func (a *App) pageFailed(err error) {
+	a.ready.Store(false)
+	a.report.Failed(err)
 }
 
 func nativeAssetOptions(handler http.Handler) application.AssetOptions {

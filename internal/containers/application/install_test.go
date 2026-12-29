@@ -23,8 +23,8 @@ func TestInstallRemovesOldBackupsOnlyAfterAnAcceptedHandoff(t *testing.T) {
 		commit error
 		want   []string
 	}{
-		{"accepted", nil, []string{"verifying", "backing-up", "backup", "handoff", "stop", "commit", "prune"}},
-		{"refused", refused, []string{"verifying", "backing-up", "backup", "handoff", "stop", "commit"}},
+		{"accepted", nil, []string{"verifying", "backing-up", "backup", "handoff", handoffEventStop, handoffEventCommit, "prune"}},
+		{"refused", refused, []string{"verifying", "backing-up", "backup", "handoff", handoffEventStop, handoffEventCommit}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -41,9 +41,9 @@ func TestInstallRemovesOldBackupsOnlyAfterAnAcceptedHandoff(t *testing.T) {
 					return &application.DataSnapshot{ID: strings.Repeat("e", 64), Directory: "/private/backup", Files: 2, Bytes: 20}, nil
 				}},
 				Installer: handoffInstaller{prepare: func(context.Context, application.InstallationInput) (application.PendingInstallation, error) {
-					return pendingInstallation{commit: func(context.Context) error { record("commit"); return tc.commit }, close: func() error { return nil }}, nil
+					return pendingInstallation{commit: func(context.Context) error { record(handoffEventCommit); return tc.commit }, close: func() error { return nil }}, nil
 				}},
-				StopOwned: func(context.Context) error { record("stop"); return nil },
+				StopOwned: func(context.Context) error { record(handoffEventStop); return nil },
 				Prune:     func(context.Context) { record("prune") },
 			}).Install
 
