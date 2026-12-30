@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,6 +172,12 @@ func newTestBackend(t *testing.T, cloud *gc.Client) (*Server, *httptest.Server, 
 
 	s := newServer(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, cloud)
 
+	return s, serveTest(t, s), root
+}
+
+func serveTest(t *testing.T, s *Server) *httptest.Server {
+	t.Helper()
+
 	ts := httptest.NewUnstartedServer(nil)
 
 	h, err := s.handler(ts.Listener.Addr().String())
@@ -193,7 +201,7 @@ func newTestBackend(t *testing.T, cloud *gc.Client) (*Server, *httptest.Server, 
 		}
 	})
 
-	return s, ts, root
+	return ts
 }
 
 func getJSON(t *testing.T, ts *httptest.Server, path string, v any) int {
@@ -584,4 +592,79 @@ func getUIAsset(t *testing.T, ts *httptest.Server, path, contentType string) []b
 	}
 
 	return body
+}
+
+// unpluggedDevice answers like a watch until gone is set.
+type unpluggedDevice struct {
+	device.Device
+	gone *atomic.Bool
+}
+
+func (d unpluggedDevice) lost() error {
+	if d.gone.Load() {
+		return fmt.Errorf("%w: unplugged", device.ErrDisconnected)
+	}
+
+	return nil
+}
+
+func (d unpluggedDevice) List(ctx context.Context, p string) ([]device.Entry, error) {
+	if err := d.lost(); err != nil {
+		return nil, err
+	}
+
+	return d.Device.List(ctx, p)
+}
+
+func (d unpluggedDevice) Read(ctx context.Context, p string) ([]byte, error) {
+	if err := d.lost(); err != nil {
+		return nil, err
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+// Without automatic sync nothing else looks for the watch, so the status has to
+// notice that it is gone, although the files it reads are in the cache.
+func TestServer_StatusNoticesAnUnpluggedWatch(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.Root(t)
+
+	var opened []*atomic.Bool
+
+	ts := serveTest(t, newServer(t, func(context.Context) (device.Device, error) {
+		d, err := device.NewDirFS(root)
+		gone := new(atomic.Bool)
+		opened = append(opened, gone)
+
+		return unpluggedDevice{Device: d, gone: gone}, err
+	}, nil))
+
+	status := func(path string) statusResponse {
+		t.Helper()
+
+		var st statusResponse
+		if code := getJSON(t, ts, path, &st); code != http.StatusOK {
+			t.Fatalf("GET %s = %d %+v", path, code, st)
+		}
+
+		return st
+	}
+
+	if !status("/api/status?connect=1").Connected || !status("/api/status").Connected {
+		t.Fatal("a connected watch is reported as missing")
+	}
+
+	opened[0].Store(true)
+
+	for range 2 {
+		if st := status("/api/status"); st.Connected || st.Summary != nil || st.Auto == nil || len(opened) != 1 {
+			t.Fatalf("after the unplug: %+v, connections opened: %d", st, len(opened))
+		}
+	}
+
+	if code := getJSON(t, ts, "/api/navigation", nil); code != http.StatusOK || len(opened) != 2 || !status("/api/status").Connected {
+		t.Fatalf("the first request after plugging in again = %d, connections opened: %d", code, len(opened))
+	}
 }

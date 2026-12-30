@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
@@ -274,8 +275,8 @@ func logRequests(h http.Handler) http.Handler {
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	if s.manager.Current() == nil && r.URL.Query().Get("connect") == "" {
-		httpx.WriteJSON(w, http.StatusOK, statusResponse{Auto: s.autoSnapshot()})
+	if r.URL.Query().Get("connect") == "" {
+		s.currentStatus(w, r)
 		return
 	}
 
@@ -287,6 +288,35 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 
 		return statusResponse{Connected: true, Summary: sum, Auto: s.autoSnapshot()}, nil
 	})
+}
+
+// currentStatus never opens the watch. One that is gone is an answer, not an
+// error.
+func (s *Server) currentStatus(w http.ResponseWriter, r *http.Request) {
+	st := statusResponse{Auto: s.autoSnapshot()}
+	if s.manager.Current() == nil {
+		httpx.WriteJSON(w, http.StatusOK, st)
+		return
+	}
+
+	_, err := httpx.WithCurrentWatch(r.Context(), s.manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		if lease == nil {
+			return nil, nil
+		}
+
+		sum, err := s.features.WatchSummary(ctx, lease.Session())
+		if err == nil {
+			st.Connected, st.Summary = true, sum
+		}
+
+		return nil, err
+	})
+	if err != nil && !errors.Is(err, device.ErrDisconnected) {
+		httpx.WriteJSON(w, httpx.ErrorStatus(err, http.StatusInternalServerError), statusResponse{Error: err.Error()})
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {

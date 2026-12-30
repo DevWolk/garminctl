@@ -4,6 +4,7 @@ package watch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -80,6 +81,8 @@ type SummaryAction struct {
 }
 
 // Run gathers the headline facts about the watch without owning its Session.
+// A count or the storage may be missing, but a lost watch is an error: the
+// metadata comes from the cache and does not show it.
 func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
@@ -87,16 +90,24 @@ func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Su
 	}
 
 	sum := &Summary{Device: sess.Info(), Model: dx.Description, PartNumber: dx.PartNumber, UnitID: dx.UnitID, Software: dx.SoftwareVersionString(), ProfileVers: a.profile.Version}
-	if count, err := a.apps(ctx, sess); err == nil {
+
+	count, appsErr := a.apps(ctx, sess)
+	if appsErr == nil {
 		sum.AppCount = count
 	}
 
-	if entries, err := sess.List(ctx, watchsession.PathNewFiles); err == nil {
+	entries, listErr := sess.List(ctx, watchsession.PathNewFiles)
+	if listErr == nil {
 		sum.NewFiles = len(entries)
 	}
 
-	if st, err := sess.StorageInfo(ctx); err == nil && st.CapacityBytes > 0 {
+	st, storageErr := sess.StorageInfo(ctx)
+	if storageErr == nil && st.CapacityBytes > 0 {
 		sum.Storage = st
+	}
+
+	if err := errors.Join(appsErr, listErr, storageErr); errors.Is(err, device.ErrDisconnected) {
+		return nil, err
 	}
 
 	return sum, nil

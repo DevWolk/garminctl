@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -179,5 +180,61 @@ func TestIdleProbeDoesNotConfirmEpochDroppedDuringStat(t *testing.T) {
 
 	if observation := <-result; observation != ProbeDisconnected {
 		t.Fatalf("retired epoch invented connection: %v", observation)
+	}
+}
+
+// A watch that was unplugged and plugged in again leaves a dead connection
+// behind. An operation that comes after a pause opens the watch anew.
+func TestAcquireReplacesOnlyADeadIdleConnection(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name         string
+		answer       error
+		pause        time.Duration
+		admitted     bool // the caller already holds an admission permit, as a mutating HTTP request does
+		stats, opens int32
+	}{
+		{name: "lost while idle", answer: device.ErrDisconnected, pause: idleCheck, stats: 1, opens: 2},
+		{name: "still there", pause: idleCheck, stats: 1, opens: 1},
+		{name: "other failure", answer: errors.New("busy"), pause: idleCheck, stats: 1, opens: 1},
+		{name: "in use a moment ago", answer: device.ErrDisconnected, pause: idleCheck - time.Millisecond, opens: 1},
+		{name: "change already admitted", answer: device.ErrDisconnected, pause: idleCheck, admitted: true, opens: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dev := &idleProbeDevice{stat: func(context.Context) error { return test.answer }}
+
+				var opens atomic.Int32
+
+				manager := NewManager(func(context.Context) (device.Device, error) { opens.Add(1); return dev, nil })
+				defer closeManager(t, manager)
+
+				first := acquireManagerLease(t, manager)
+				if err := first.Release(); err != nil {
+					t.Fatal(err)
+				}
+
+				time.Sleep(test.pause)
+
+				if test.admitted {
+					release, err := manager.Gate().Enter(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer release()
+				}
+
+				second := acquireManagerLease(t, manager)
+				if dev.stats.Load() != test.stats || opens.Load() != test.opens || (second.Epoch() != first.Epoch()) != (test.opens == 2) {
+					t.Fatalf("checks=%d opens=%d epochs=%d, %d", dev.stats.Load(), opens.Load(), first.Epoch(), second.Epoch())
+				}
+
+				if err := second.Release(); err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
 	}
 }
