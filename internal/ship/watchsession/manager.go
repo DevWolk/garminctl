@@ -21,6 +21,10 @@ type ConnectionEpoch uint64
 // ErrSessionChanged means that a job's original connection is no longer current.
 var ErrSessionChanged = errors.New("watch connection changed; restart the operation")
 
+// errEpochEnded is what every use of a retired epoch gets. It is one value, so a
+// job can tell whether its error already names it.
+var errEpochEnded = errors.Join(ErrSessionChanged, device.ErrDisconnected)
+
 // Manager owns one connection and exclusive bounded operation leases. Its state
 // mutex never covers opening, device I/O, close or cancellation callbacks.
 type Manager struct {
@@ -163,7 +167,7 @@ func (l *Manager) connection(ctx context.Context, expected ConnectionEpoch) (*Se
 	l.mu.Lock()
 	if expected != 0 && (l.session == nil || l.epoch != expected) {
 		l.mu.Unlock()
-		return nil, 0, errors.Join(ErrSessionChanged, device.ErrDisconnected)
+		return nil, 0, errEpochEnded
 	}
 
 	if l.session != nil {

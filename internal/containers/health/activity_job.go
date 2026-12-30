@@ -178,12 +178,12 @@ func (c *ActivityCoordinator) decode(ctx context.Context, key activityJobKey, en
 	defer release()
 
 	for _, entry := range entries {
-		if err := c.decodeFile(bound, key, entry); err != nil {
-			return errors.Join(err, context.Cause(bound), c.watch.EpochError(key.epoch))
+		if err = c.decodeFile(bound, key, entry); err != nil {
+			break
 		}
 	}
 
-	return errors.Join(context.Cause(bound), c.watch.EpochError(key.epoch))
+	return errors.Join(err, c.watch.EpochError(bound, key.epoch))
 }
 
 func (c *ActivityCoordinator) decodeFile(ctx context.Context, key activityJobKey, entry device.Entry) error {

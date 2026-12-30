@@ -56,6 +56,38 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 	}
 }
 
+func TestEpochErrorNamesOneReason(t *testing.T) {
+	t.Parallel()
+
+	manager := NewManager(func(context.Context) (device.Device, error) { return &leaseDevice{}, nil })
+
+	t.Cleanup(func() { closeManager(t, manager) })
+	lease := acquireManagerLease(t, manager)
+	epoch := lease.Epoch()
+
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	cause := errors.New("stopped by its owner")
+	stopped, stop := context.WithCancelCause(t.Context())
+	stop(cause)
+
+	if live, ended := manager.EpochError(t.Context(), epoch), manager.EpochError(stopped, epoch); live != nil || !errors.Is(ended, cause) {
+		t.Fatalf("live job = %v, stopped job = %v", live, ended)
+	}
+
+	if err := manager.DropAt(epoch); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, ctx := range []context.Context{t.Context(), stopped} {
+		if err := manager.EpochError(ctx, epoch); !errors.Is(err, errEpochEnded) {
+			t.Fatalf("job on a dropped connection = %v", err)
+		}
+	}
+}
+
 func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
 	t.Parallel()
 

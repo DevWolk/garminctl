@@ -66,7 +66,14 @@ func syncTestClient(t *testing.T, transport syncTransport) *gc.Client {
 func managedTestCloud(t *testing.T, root string, transport syncTransport) (*Cloud, *watchsession.Manager, watchsession.ConnectionEpoch) {
 	t.Helper()
 
-	l := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	return openedTestCloud(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, transport)
+}
+
+// openedTestCloud is a job's Cloud on the connection that open gives.
+func openedTestCloud(t *testing.T, open watchsession.Opener, transport syncTransport) (*Cloud, *watchsession.Manager, watchsession.ConnectionEpoch) {
+	t.Helper()
+
+	l := watchsession.NewManager(open)
 
 	t.Cleanup(func() { closeOwner(t, l) })
 	lease := acquireLease(t, l)
@@ -300,30 +307,19 @@ func TestSyncEndsWhenTheWatchIsUnplugged(t *testing.T) {
 		}
 	}
 
-	l := watchsession.NewManager(func(context.Context) (device.Device, error) {
-		dev, err := device.NewDirFS(root)
-		return &unpluggedDevice{Device: dev, left: 2}, err
-	})
-
-	t.Cleanup(func() { closeOwner(t, l) })
-	lease := acquireLease(t, l)
-	epoch := lease.Epoch()
-
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
-
 	var requests []string
 
-	c := NewJobCloud(l, epoch, syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+	c, _, _ := openedTestCloud(t, func(context.Context) (device.Device, error) {
+		dev, err := device.NewDirFS(root)
+		return &unpluggedDevice{Device: dev, left: 2}, err
+	}, func(req *http.Request) (*http.Response, error) {
 		requests = append(requests, req.URL.Path)
 		return syncResponse(req, []byte("{}")), nil
-	}), Config{})
-	c.cacheDir = t.TempDir()
+	})
 
 	got, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Upload: true, Download: true}, quiet)
-	if !errors.Is(err, watchsession.ErrSessionChanged) {
-		t.Fatalf("error = %v, want the lost connection", err)
+	if err == nil || err.Error() != "watch connection changed; restart the operation\nwatch disconnected" {
+		t.Fatalf("error = %v, want the lost connection once", err)
 	}
 
 	sent := func(name string) UploadedFile {
@@ -340,19 +336,53 @@ func TestSyncEndsWhenTheWatchIsUnplugged(t *testing.T) {
 	}
 }
 
+// unwritableDevice loses the watch at the first write.
+type unwritableDevice struct{ device.Device }
+
+func (unwritableDevice) Write(context.Context, string, []byte) error { return device.ErrDisconnected }
+
+func TestSyncEndsWhenTheWatchIsUnpluggedDuringADelivery(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.Root(t)
+	c, _, _ := openedTestCloud(t, func(context.Context) (device.Device, error) {
+		dev, err := device.NewDirFS(root)
+		return unwritableDevice{Device: dev}, err
+	}, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == deviceMessagesPath {
+			return syncResponse(req, twoMessages()), nil
+		}
+
+		return syncResponse(req, []byte("queued file")), nil
+	})
+
+	got, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Download: true}, quiet)
+	if err == nil || err.Error() != "watch connection changed; restart the operation\nwatch disconnected" {
+		t.Fatalf("error = %v, want the lost connection once", err)
+	}
+
+	want := &SyncResult{Pulled: []PulledFile{{MessageID: 41, Error: device.ErrDisconnected.Error()}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("result = %+v, want %+v", got, want)
+	}
+}
+
+// twoMessages is the queue of syncMessages with message 41 before it.
+func twoMessages() []byte {
+	return bytes.Replace(syncMessages(), []byte(`"messages":[`), []byte(`"messages":[{"messageId":41,"messageStatus":"new","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/first.fit"}},`), 1)
+}
+
 func TestPullLeavesTheRestOfTheQueueWhenTheJobEnds(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	queue := bytes.Replace(syncMessages(), []byte(`"messages":[`), []byte(`"messages":[{"messageId":41,"messageStatus":"new","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/first.fit"}},`), 1)
-
 	var downloads []string
 
 	c, _, _ := managedTestCloud(t, testdump.Root(t), func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == deviceMessagesPath {
-			return syncResponse(req, queue), nil
+			return syncResponse(req, twoMessages()), nil
 		}
 
 		downloads = append(downloads, req.URL.Path)

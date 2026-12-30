@@ -61,14 +61,11 @@ func (s SyncSubAction) run(ctx context.Context, c *Cloud, options SyncOptions, p
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	result, err := s.steps(bound, c, options, progress)
-	cause := errors.Join(context.Cause(bound), c.watch.EpochError(c.epoch))
-
-	release()
-
-	if cause != nil && !errors.Is(err, cause) {
-		err = errors.Join(err, cause)
+	if ended := c.ended(bound); ended != nil && !errors.Is(err, ended) {
+		err = errors.Join(err, ended)
 	}
 
 	return result, err

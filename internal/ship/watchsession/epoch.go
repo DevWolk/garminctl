@@ -2,10 +2,7 @@ package watchsession
 
 import (
 	"context"
-	"errors"
 	"sync"
-
-	"github.com/DevWolk/garminctl/internal/ship/device"
 )
 
 // BindEpoch cancels a job when its original connection is retired. It performs
@@ -19,7 +16,7 @@ func (l *Manager) BindEpoch(ctx context.Context, epoch ConnectionEpoch) (bound c
 	l.mu.Lock()
 	if l.closed || l.session == nil || l.epoch != epoch {
 		l.mu.Unlock()
-		return nil, nil, errors.Join(ErrSessionChanged, device.ErrDisconnected)
+		return nil, nil, errEpochEnded
 	}
 
 	epochDone := l.epochDone
@@ -33,7 +30,7 @@ func (l *Manager) BindEpoch(ctx context.Context, epoch ConnectionEpoch) (bound c
 
 		select {
 		case <-epochDone:
-			cancel(errors.Join(ErrSessionChanged, device.ErrDisconnected))
+			cancel(errEpochEnded)
 		case <-bound.Done():
 		}
 	}()
@@ -45,15 +42,17 @@ func (l *Manager) BindEpoch(ctx context.Context, epoch ConnectionEpoch) (bound c
 	return bound, release, nil
 }
 
-// EpochError also covers an operation unwinding before the epoch cancellation
-// worker is scheduled. Reporting a retired job never depends on that timing.
-func (l *Manager) EpochError(epoch ConnectionEpoch) error {
+// EpochError returns why a job bound to epoch cannot go on: its connection is
+// gone, or ctx has ended. It is nil while the job can. It asks the Manager first,
+// because the worker of BindEpoch may not have cancelled ctx yet.
+func (l *Manager) EpochError(ctx context.Context, epoch ConnectionEpoch) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	ended := l.closed || l.session == nil || l.epoch != epoch
+	l.mu.Unlock()
 
-	if l.closed || l.session == nil || l.epoch != epoch {
-		return errors.Join(ErrSessionChanged, device.ErrDisconnected)
+	if ended {
+		return errEpochEnded
 	}
 
-	return nil
+	return context.Cause(ctx)
 }

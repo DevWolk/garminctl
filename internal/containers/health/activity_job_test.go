@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,8 +186,8 @@ func TestManagedActivitiesStopOnEpochChange(t *testing.T) { //nolint:paralleltes
 	}
 
 	err := activityJobError(t, job)
-	if !errors.Is(err, watchsession.ErrSessionChanged) || !errors.Is(err, device.ErrDisconnected) {
-		t.Fatalf("changed epoch was not reported: %v", err)
+	if !errors.Is(err, device.ErrDisconnected) || strings.Count(err.Error(), watchsession.ErrSessionChanged.Error()) != 1 {
+		t.Fatalf("changed epoch was not reported once: %v", err)
 	}
 
 	if c.watch.Current() != nil {
