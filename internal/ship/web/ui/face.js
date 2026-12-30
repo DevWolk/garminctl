@@ -91,14 +91,18 @@ window.EasyFace = (() => {
     return { icon, value };
   }
 
+  // A colour the user typed into the face's settings; anything else would become
+  // part of the drawing's markup.
+  const custom = (value, fallback) => '#' + (/^[0-9a-f]{6}$/i.test(value) ? value : fallback);
+
   // Resolves a palette value to a CSS colour. base: colour for -2 ("base" choice).
   function color(v, val, base) {
     const n = Number(val);
     if (Number.isNaN(n)) return base || '#fff';
     if (n >= 0) return hex(n);
-    if (n === -11) return '#' + (v.cust_color1 || 'FF0000');
-    if (n === -12) return '#' + (v.cust_color2 || '00FF00');
-    if (n === -13) return '#' + (v.cust_color3 || '0000FF');
+    if (n === -11) return custom(v.cust_color1, 'FF0000');
+    if (n === -12) return custom(v.cust_color2, '00FF00');
+    if (n === -13) return custom(v.cust_color3, '0000FF');
     if (n === -2) return base || '#fff';
     return 'transparent';
   }
