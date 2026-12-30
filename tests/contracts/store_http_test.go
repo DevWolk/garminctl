@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -71,8 +73,12 @@ func TestStoreHTTPIgnoresUnavailableXML(t *testing.T) { //nolint:paralleltest //
 	testdump.StoreEnvironment(t, "")
 	ts, root, opens := newStoreContractServer(t, true)
 
-	// Mutate through the same public endpoint that invalidates Session caches.
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, ts.URL+"/api/file?path=GARMIN/GarminDevice.xml", nil)
+	if err := os.Remove(filepath.Join(root, "GARMIN", "GarminDevice.xml")); err != nil {
+		t.Fatal(err)
+	}
+
+	// The open Session still holds the file until its caches are dropped.
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/refresh", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +93,7 @@ func TestStoreHTTPIgnoresUnavailableXML(t *testing.T) { //nolint:paralleltest //
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("delete XML status=%d root=%s", resp.StatusCode, root)
+		t.Fatalf("refresh status=%d", resp.StatusCode)
 	}
 
 	var view store.View

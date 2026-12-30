@@ -36,7 +36,7 @@ func TestAppsMCPContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "hide missing", tool: "watch_set_app_hidden", args: map[string]any{appArgument: contractMissing, "hidden": true}, hash: "34ff38386cba522b899411c434cba7c4f241605a524a4c44162feaf9fb9f5900"},
 		{name: "arrange nothing", tool: "watch_arrange_apps", args: map[string]any{"kind": "activity"}, hash: "69afbb79ba1fce909dfe46f0c6c35b2dda7dbda7ddcb4c720d7d3dc95f6de52e"},
 		{name: "remove preview", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef}, hash: "8898b9cce188d9623948017e750da40f844ad2e8d7d28e67aeb41c231e09469f"},
-		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef, "confirm": true}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
+		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef, confirmKey: true}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dev, _ := testdump.Apps(t)

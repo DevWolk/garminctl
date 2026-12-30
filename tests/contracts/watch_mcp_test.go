@@ -65,6 +65,7 @@ const (
 	watchDecodeTool = "watch_decode_fit"
 	watchDeleteTool = "watch_delete_file"
 	watchPathKey    = "path"
+	confirmKey      = "confirm"
 )
 
 type watchMCPContractCase struct {
@@ -80,7 +81,7 @@ func watchMCPContractCases() []watchMCPContractCase {
 		{name: "decode", tool: watchDecodeTool, args: map[string]any{watchPathKey: settingsFITPath, settingsMessageKey: settingsMessage}, memoryHash: "6f1278500a8f2a243e533aebd905aaa122b982f192e480769c3e9bb352471aac", httpHash: "0e41383ed3e6dc7c2de07f0b25a18dc88d1d794ab1079f2b0146fad199b3cf15"},
 		{name: "decode too large", tool: watchDecodeTool, args: map[string]any{watchPathKey: settingsFITPath}, memoryHash: "e73a0b225ce3f81ff4b07cf4873e5141506ecc701a894f29b727da69ceb50d69", httpHash: "c545e1cb24a4c012786815bb90a8afb0c996a3130b57b3f0b0bfbec10358a254"},
 		{name: "delete preview", tool: watchDeleteTool, args: map[string]any{watchPathKey: "GARMIN/notes.txt"}, memoryHash: "19c02faffd73bf959012999eb5fffb81cbba99ba6bcbe2adfe45d66bf0eec57d", httpHash: "a8d53d869ce52a965199ef72e603596cc6712697e5a4952a9914b878c06f6cc7"},
-		{name: "delete", tool: watchDeleteTool, args: map[string]any{watchPathKey: "GARMIN/notes.txt", "confirm": true}, memoryHash: "ca5544f6a3d4139b6eaa2efb7382c8c952f4fcb19fe2a1b89e55a8805bb73424", httpHash: "d610c5b2576af8a72b93457af29d9549b76bb14491e383fb54856e55b643e564"},
+		{name: "delete", tool: watchDeleteTool, args: map[string]any{watchPathKey: "GARMIN/notes.txt", confirmKey: true}, memoryHash: "ca5544f6a3d4139b6eaa2efb7382c8c952f4fcb19fe2a1b89e55a8805bb73424", httpHash: "d610c5b2576af8a72b93457af29d9549b76bb14491e383fb54856e55b643e564"},
 		{name: "missing file", tool: watchDecodeTool, args: map[string]any{watchPathKey: "GARMIN/missing"}, memoryHash: "b3c26b29f4b96e21d66b751f35f25a7c3f81e5a93247f7042fe5745bc0ab333a", httpHash: "0a845689ef8475140179d09e209e053f52d896405d214bf35c27cde33de04c4c"},
 	}
 }
