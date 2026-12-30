@@ -33,7 +33,8 @@ send none of these browser headers and are accepted.
 
 ## Requests and responses
 
-- Responses are JSON, except `GET /api/file`, which downloads the file.
+- Responses are JSON, except the two downloads: `GET /api/file` and
+  `GET /api/health/activities/{name}/export`.
 - An error is `{"error": "message"}`. When the watch cannot be opened, most
   routes answer `{"connected": false, "error": "message"}`.
 - A JSON request body holds one JSON value of at most 1 MiB. File uploads take

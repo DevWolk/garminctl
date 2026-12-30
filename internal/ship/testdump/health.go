@@ -52,6 +52,19 @@ func AddHealth(tb testing.TB, root string) {
 func healthActivityPayload(tb testing.TB) []byte {
 	tb.Helper()
 
+	return activityFIT(tb, healthActivityRecords, healthActivityLap, healthActivitySession)
+}
+
+// IndoorActivity is a synthetic activity file without records, so without positions.
+func IndoorActivity(tb testing.TB) []byte {
+	tb.Helper()
+
+	return activityFIT(tb, healthActivitySession)
+}
+
+func activityFIT(tb testing.TB, parts ...func(testing.TB, *fit.Builder, uint32)) []byte {
+	tb.Helper()
+
 	b := fit.NewBuilder(21217, true)
 	start := fit.Timestamp(time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC))
 
@@ -62,9 +75,10 @@ func healthActivityPayload(tb testing.TB) []byte {
 		{Num: 3, Size: 4, BaseType: fit.BaseUint32z},
 		{Num: 4, Size: 4, BaseType: fit.BaseUint32},
 	}, map[uint8]any{0: 4, 1: 1, 2: 1, 3: 4242, 4: start})
-	healthActivityRecords(tb, b, start)
-	healthActivityLap(tb, b, start)
-	healthActivitySession(tb, b, start)
+
+	for _, write := range parts {
+		write(tb, b, start)
+	}
 
 	return b.Bytes()
 }

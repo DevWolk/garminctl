@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,5 +98,33 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
 		})
+	}
+}
+
+func TestHealthHTTPRefusesGPXWithoutPositions(t *testing.T) { //nolint:paralleltest // isolates the process cache directory
+	testdump.HealthEnvironment(t)
+	isolateContractAccount(t)
+
+	root := testdump.Root(t)
+	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Activity", "indoor.fit"), testdump.IndoorActivity(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/health/activities/indoor.fit/export", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(data), "no GPS positions") {
+		t.Fatalf("status=%d body=%s error=%v", resp.StatusCode, data, err)
 	}
 }

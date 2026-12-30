@@ -3,13 +3,10 @@ package http
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
-	"strings"
+	"path"
 
 	"github.com/DevWolk/garminctl/internal/containers/watch"
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -36,34 +33,16 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) fileGet(w http.ResponseWriter, r *http.Request) {
-	lease, err := h.Manager.Acquire(r.Context())
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		p := r.URL.Query().Get("path")
 
-	p := r.URL.Query().Get("path")
+		data, err := h.Actions.ReadFile.Run(ctx, lease.Session(), p)
+		if err != nil {
+			return nil, err
+		}
 
-	data, err := h.Actions.ReadFile.Run(lease.Context(), lease.Session(), p)
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, h.Manager.DropAt(lease.Epoch()))
-	}
-
-	err = errors.Join(err, lease.Release())
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
-
-	name := p
-	if _, after, ok := strings.CutLast(p, "/"); ok {
-		name = after
-	}
-
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-	_, _ = w.Write(data) //nolint:gosec // a download of a watch file: fixed binary content type, nosniff, attachment
+		return httpx.Download{Name: path.Base(p), MediaType: "application/octet-stream", Data: data}, nil
+	})
 }
 
 func (h *Handler) filePut(w http.ResponseWriter, r *http.Request) {
