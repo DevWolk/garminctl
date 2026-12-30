@@ -222,10 +222,10 @@ first.
   Windows or `~/.cache` on Linux. `watch_backup` returns the folder it
   created and `activity_export` the file. An export never replaces a file;
   a second export of the same activity gets `_2`, `_3` and so on.
-- No tool writes a file at a path the assistant chooses. `GARMIN/Settings/Settings.fit`,
-  `GARMIN/GarminDevice.xml`, `GARMIN/Device.fit` and `GARMIN/Apps/OUT.BIN` are
-  never overwritten or deleted by any part of garminctl; settings changes go
-  through `GARMIN/NewFiles`.
+- No tool writes a file at a path the assistant chooses, and none overwrites or
+  deletes `GARMIN/Settings/Settings.fit`, `GARMIN/GarminDevice.xml`,
+  `GARMIN/Device.fit` or `GARMIN/Apps/OUT.BIN`; settings changes go through
+  `GARMIN/NewFiles`.
 
 ### Training analysis
 
