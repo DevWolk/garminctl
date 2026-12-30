@@ -34,6 +34,38 @@ func Detached(ctx context.Context, size int) (context.Context, context.CancelFun
 	return context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
 }
 
+// CancelGrace is how long a transport waits for the answer to a request whose
+// caller has gone. The watch answers most requests within 0.3 seconds, and a
+// stopping process gives its jobs 3.
+const CancelGrace = 2 * time.Second
+
+// Lingering keeps ctx's values and deadline, but a cancellation of ctx ends it
+// only after CancelGrace. A transport runs every request under it: interrupting
+// one request ends the connection for everyone who uses it.
+func Lingering(ctx context.Context) (context.Context, context.CancelFunc) {
+	var cancel context.CancelFunc
+
+	lingering := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		lingering, cancel = context.WithDeadline(lingering, deadline)
+	} else {
+		lingering, cancel = context.WithCancel(lingering)
+	}
+
+	stop := context.AfterFunc(ctx, func() {
+		grace := time.NewTimer(CancelGrace)
+		defer grace.Stop()
+
+		select {
+		case <-grace.C:
+			cancel()
+		case <-lingering.Done():
+		}
+	})
+
+	return lingering, func() { stop(); cancel() }
+}
+
 // Entry describes a file or directory on the device.
 type Entry struct {
 	Name     string `json:"name"`

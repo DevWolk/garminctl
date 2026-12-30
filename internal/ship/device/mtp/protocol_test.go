@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -30,32 +31,66 @@ func TestProtocolPreCancelledRequestKeepsSession(t *testing.T) {
 	}
 }
 
-type cancelWriteWire struct {
+// departingWire ends the caller's context once the transport has the request.
+type departingWire struct {
 	testWire
-	cancel context.CancelFunc
+
+	leave context.CancelFunc
+	stall bool
 }
 
-func (w *cancelWriteWire) WriteContext(ctx context.Context, data []byte) (int, error) {
-	w.cancel()
+func (w *departingWire) WriteContext(ctx context.Context, data []byte) (int, error) {
+	w.leave()
+
+	if w.stall {
+		<-ctx.Done()
+	}
+
 	return w.testWire.WriteContext(ctx, data)
 }
 
-func TestProtocolAdmittedCancellationBreaksSessionEvenWithZeroBytes(t *testing.T) {
+func TestProtocolFinishesARequestWhoseCallerLeft(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	w := &cancelWriteWire{cancel: cancel}
-
+	w := &departingWire{leave: cancel}
+	w.packets = [][]byte{packet(containerResponse, responseOK, 0, nil), packet(containerResponse, responseOK, 1, nil)}
 	p := protocol{wire: w}
-	if _, _, err := p.exchange(ctx, 0x100d, nil, []byte("test")); !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) || !p.broken {
-		t.Fatalf("admitted cancellation = %v, broken=%t", err, p.broken)
+
+	if _, _, err := p.exchange(ctx, 0x1009, nil, nil); err != nil || p.broken {
+		t.Fatalf("request whose caller left = %v, broken=%t", err, p.broken)
 	}
 
-	if len(w.writes) != 0 {
-		t.Fatal("test must exercise zero reported bytes after transport admission")
+	if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); err != nil {
+		t.Fatalf("the next caller's request: %v", err)
 	}
+}
+
+func TestProtocolUnansweredRequestOfADepartedCallerBreaksTheSession(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		w := &departingWire{leave: cancel, stall: true}
+		p := protocol{wire: w}
+		start := time.Now()
+
+		if _, _, err := p.exchange(ctx, 0x100d, nil, []byte("test")); !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) || !p.broken {
+			t.Fatalf("unanswered request = %v, broken=%t", err, p.broken)
+		}
+
+		if waited := time.Since(start); waited != device.CancelGrace {
+			t.Fatalf("waited %v for the answer, want %v", waited, device.CancelGrace)
+		}
+
+		if len(w.writes) != 0 {
+			t.Fatal("test must exercise zero reported bytes after transport admission")
+		}
+	})
 }
 
 func TestProtocolResponseClassification(t *testing.T) {

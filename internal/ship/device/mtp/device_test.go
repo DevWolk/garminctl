@@ -245,30 +245,42 @@ func TestMTPSelection(t *testing.T) {
 	}
 }
 
-func TestReplaceFinishesAfterCancellationAtDelete(t *testing.T) {
+func TestWriteFinishesAfterACancelAtItsFirstChange(t *testing.T) {
 	t.Parallel()
 
-	d, w := modelDevice(t)
+	for _, tc := range []struct {
+		name, file string
+		first      uint16
+	}{
+		{name: "delete of the old file", file: "OLD.PRG", first: 0x100b},
+		{name: "announcement of a new file", file: "NEW.PRG", first: 0x100c},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+			d, w := modelDevice(t)
 
-	w.onCommand = func(code uint16) {
-		if code == 0x100b {
-			cancel()
-		}
-	}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
 
-	data := []byte("new PRG contents")
-	if err := d.WriteHidden(ctx, "GARMIN/Apps/Media", "OLD.PRG", data); err != nil {
-		t.Fatalf("replace interrupted after deleting the old file: %v", err)
-	}
+			w.onCommand = func(code uint16) {
+				if code == tc.first {
+					cancel()
+				}
+			}
 
-	w.onCommand = nil
+			data := []byte("new PRG contents")
+			if err := d.WriteHidden(ctx, "GARMIN/Apps/Media", tc.file, data); err != nil {
+				t.Fatalf("write interrupted after its first change: %v", err)
+			}
 
-	got, err := d.Read(t.Context(), "GARMIN/Apps/Media/OLD.PRG")
-	if err != nil || !bytes.Equal(got, data) || ctx.Err() == nil {
-		t.Fatalf("after cancelled replace: %q %v", got, err)
+			w.onCommand = nil
+
+			got, err := d.Read(t.Context(), "GARMIN/Apps/Media/"+tc.file)
+			if err != nil || !bytes.Equal(got, data) || ctx.Err() == nil {
+				t.Fatalf("after a cancelled write: %q %v", got, err)
+			}
+		})
 	}
 }
 

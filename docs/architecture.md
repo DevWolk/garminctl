@@ -105,7 +105,9 @@ one object owns the watch: the
 
 - **Leases.** A request borrows the connection for one bounded group of
   operations and returns it. Requests wait their turn; none of them holds the
-  watch for the lifetime of the process.
+  watch for the lifetime of the process. When a caller leaves in the middle of
+  a request, the watch still gets two seconds to answer it: interrupting the
+  request would end the connection for everyone.
 - **Epochs.** Each connection has a number. When a connection ends, because
   the watch was unplugged or the connection was dropped, the work that started
   on it is cancelled. A later connection has a new number, and old work never

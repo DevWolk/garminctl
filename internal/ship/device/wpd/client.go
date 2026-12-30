@@ -215,6 +215,10 @@ func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error
 	}
 
 	b.startWorkers()
+
+	ctx, cancel := device.Lingering(ctx)
+	defer cancel()
+
 	// Admission arms cancellation for blocked pipe writes as well as reads.
 	// abort does not take mu, which is held throughout this exchange. Once the
 	// reply has arrived the operation is complete and cancellation no longer

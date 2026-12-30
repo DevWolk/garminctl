@@ -270,14 +270,12 @@ func (d *Device) write(ctx context.Context, path string, data []byte, dir bool) 
 		return err
 	}
 
+	// From the first change on, the caller's cancellation would leave the watch
+	// with neither file or with half of one. Abort still interrupts.
+	ctx, cancel := device.Detached(ctx, len(data))
+	defer cancel()
+
 	if found {
-		// From the delete of the old file on, the caller's cancellation would
-		// leave the watch with neither file. Abort still interrupts.
-		var cancel context.CancelFunc
-
-		ctx, cancel = device.Detached(ctx, len(data))
-		defer cancel()
-
 		if _, _, err := d.protocol.exchange(ctx, 0x100b, []uint32{existing, 0}, nil); err != nil {
 			return err
 		}
