@@ -232,9 +232,12 @@ first.
 The analysis tools work on the activity history. garminctl keeps the summary
 of every activity it has decoded, so an activity stays in the history after
 the watch deletes its file; `connect` adds Connect's list, and an activity
-found in both appears once. Drift, climbs and the watch's own sets need the
-file still on the watch; `strength_progress` with `connect` reads the sets as
-edited in Connect.
+found in both appears once, under the watch's name for the sport. Drift, climbs
+and the watch's own sets need the file still on the watch; `strength_progress`
+with `connect` reads the sets of the 20 newest workouts as edited in Connect and
+counts the older ones in `notRead`. An answer that could not use everything says
+so: `pending` counts watch files not decoded yet, and `errors` names what Garmin
+Connect did not give.
 
 `training_load` is garminctl's estimate: hrTSS = hours × IF² × 100 with
 IF = (average HR − resting HR) / (threshold HR − resting HR); fitness and

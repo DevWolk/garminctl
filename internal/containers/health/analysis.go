@@ -243,34 +243,9 @@ const (
 // one holding to; a range compares from..to with the same number of days
 // before it.
 func Volume(acts []ActivitySummary, period string, from, to time.Time, count int) ([]VolumePeriod, error) {
-	to = day(to)
-	count = max(count, 1)
-
-	var bounds [][2]time.Time
-
-	switch period {
-	case PeriodWeek, "":
-		start := to.AddDate(0, 0, -((int(to.Weekday()) + 6) % 7))
-		for i := range count + 1 {
-			s := start.AddDate(0, 0, -7*i)
-			bounds = append(bounds, [2]time.Time{s, s.AddDate(0, 0, 7)})
-		}
-	case PeriodMonth:
-		start := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, to.Location())
-		for i := range count + 1 {
-			s := start.AddDate(0, -i, 0)
-			bounds = append(bounds, [2]time.Time{s, s.AddDate(0, 1, 0)})
-		}
-	case PeriodRange:
-		if from.IsZero() || day(from).After(to) {
-			return nil, errors.New("a range needs from on or before to")
-		}
-
-		s, e := day(from), to.AddDate(0, 0, 1)
-		n := int(e.Sub(s).Hours()/24 + 0.5)
-		bounds = [][2]time.Time{{s, e}, {s.AddDate(0, 0, -n), s}}
-	default:
-		return nil, errors.New("period is week, month or range")
+	bounds, err := volumeBounds(period, from, to, count)
+	if err != nil {
+		return nil, err
 	}
 
 	periods := make([]VolumePeriod, len(bounds))
@@ -303,14 +278,40 @@ func Volume(acts []ActivitySummary, period string, from, to time.Time, count int
 	return periods[:len(periods)-1], nil
 }
 
-// SportName is the sub-sport when it says more than the sport (yoga, not
-// training), else the sport.
-func SportName(a ActivitySummary) string {
-	if a.SubSport != "" && a.SubSport != "generic" {
-		return a.SubSport
+// volumeBounds returns the start and end of each period Volume sums, newest
+// first, and one more to compare the last with.
+func volumeBounds(period string, from, to time.Time, count int) ([][2]time.Time, error) {
+	to = day(to)
+	count = max(count, 1)
+
+	var bounds [][2]time.Time
+
+	switch period {
+	case PeriodWeek, "":
+		start := to.AddDate(0, 0, -((int(to.Weekday()) + 6) % 7))
+		for i := range count + 1 {
+			s := start.AddDate(0, 0, -7*i)
+			bounds = append(bounds, [2]time.Time{s, s.AddDate(0, 0, 7)})
+		}
+	case PeriodMonth:
+		start := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, to.Location())
+		for i := range count + 1 {
+			s := start.AddDate(0, -i, 0)
+			bounds = append(bounds, [2]time.Time{s, s.AddDate(0, 1, 0)})
+		}
+	case PeriodRange:
+		if from.IsZero() || day(from).After(to) {
+			return nil, errors.New("a range needs from on or before to")
+		}
+
+		s, e := day(from), to.AddDate(0, 0, 1)
+		n := int(e.Sub(s).Hours()/24 + 0.5)
+		bounds = [][2]time.Time{{s, e}, {s.AddDate(0, 0, -n), s}}
+	default:
+		return nil, errors.New("period is week, month or range")
 	}
 
-	return a.Sport
+	return bounds, nil
 }
 
 func periodLabel(period string, start time.Time, p VolumePeriod) string {
@@ -373,6 +374,8 @@ type LoadDay struct {
 
 // LoadModel is the model's days, newest last.
 type LoadModel struct {
+	Coverage
+
 	Scale  string     `json:"scale"`
 	Inputs LoadInputs `json:"inputs"`
 	Days   []LoadDay  `json:"days"`

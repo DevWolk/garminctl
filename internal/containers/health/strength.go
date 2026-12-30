@@ -97,15 +97,18 @@ func exerciseName(p *fit.Profile, category, subtype any) string {
 	return out
 }
 
-// upperSnake turns the profile's benchPress or stretch90_90 into BENCH_PRESS
-// or STRETCH_90_90.
+// upperSnake turns the profile's benchPress, stretch90_90 or 45DegreePlank into
+// Garmin Connect's BENCH_PRESS, STRETCH_90_90 or _45_DEGREE_PLANK.
 func upperSnake(s string) string {
 	var b strings.Builder
 
 	var prev rune
 
 	for i, r := range s {
-		if i > 0 && (unicode.IsUpper(r) || (unicode.IsDigit(r) && unicode.IsLetter(prev))) {
+		capital := i > 0 && unicode.IsUpper(r)
+		number := unicode.IsDigit(r) && (i == 0 || unicode.IsLetter(prev))
+
+		if capital || number {
 			b.WriteByte('_')
 		}
 

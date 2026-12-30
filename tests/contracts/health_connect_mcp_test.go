@@ -14,11 +14,11 @@ const (
 
 func TestHealthConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
-		"connect_activities":      "88a75cfb71f259fe42da369eb67712b4d75dd0dea160d3c77d797a38cf1ea8c0",
-		"connect_activity":        "baf1042f970156173f3915cdd0eecd5c1b179da8504c54f811072e65b767bcc6",
-		"connect_activity_update": "5892305907c94083c41b3e43d04e72047624a9f8bcc603ebe74f93766f2de802",
-		"connect_activity_sets":   "14a4c6e0c5bdb21b26fd079978a549950ce3b2256812248afa756eb8c4d7e193",
-		"connect_activity_delete": "cfb30d3f0a30fbcc6b3e3a4a632d7fd02bf901b357e1181ef0539e3d6c2f1ead",
+		"connect_activities":      "8785f451ac834fb47bd2e21347061cde5a3e15177444a8c6b8f00d58cbe0e1c7",
+		"connect_activity":        "79dcd3009938123d57e2df16a0d1c3c00ad009d038295a651f2d0b17e724a867",
+		"connect_activity_update": "426c3d8c2dec54ca1558622bf64c3bff5bd4e6a419efe7408dc9cc0e65862c07",
+		"connect_activity_sets":   "fdc05e15d97da20b51a488b6975a436928717a791717c023eea0f1cd9fee0c37",
+		"connect_activity_delete": "55ce7a95e3a69b5a6dfd80fc8fa87fb6f34c6274b7ebaa2866cb10bac737c636",
 		"connect_import":          "af1ca8d9fda1f9b78b4d686a2a2cc2415424ada5c648f72c278fc6edfa9703f3",
 		"health_log_hydration":    "b872befeea3e0667c69e61ddda13448276072a72ae47b10d5a6a444237ecc2f1",
 		deleteWeightTool:          "c2e372e684e0407e831694e871a59f18c708619d4d46175e751ce5151c681759",

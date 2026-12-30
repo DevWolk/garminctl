@@ -14,7 +14,7 @@ import (
 // point without a position and one with a value that needs escaping nowhere.
 func exportDetail() *ActivityDetail {
 	return &ActivityDetail{
-		File: "2026-07-03-12-42-32.fit", Sport: "running", Start: time.Date(2026, 7, 3, 12, 42, 32, 0, time.UTC),
+		File: "2026-07-03-12-42-32.fit", Sport: sportRunning, Start: time.Date(2026, 7, 3, 12, 42, 32, 0, time.UTC),
 		Elapsed: 120, Distance: 400, Calories: 30, AvgHR: 140, MaxHR: 160,
 		Points: []TrackPoint{
 			{T: 0, Lat: 40.7812, Lon: -73.9666, HR: 120, Alt: 40, Dist: 0, Spd: 3, Cad: 80},
