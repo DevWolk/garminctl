@@ -211,7 +211,7 @@ func (c *cli) run(args []string) error {
 		return clix.UsageErrorf("command required")
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := untilInterrupted()
 	defer stop()
 
 	cmd, rest := rest[0], rest[1:]
@@ -226,6 +226,16 @@ func (c *cli) run(args []string) error {
 	}
 
 	return c.runFeature(ctx, cmd, rest)
+}
+
+// untilInterrupted returns a context that the first Ctrl-C ends. A file that is
+// being written to the watch is still finished after that; a second Ctrl-C does
+// not wait for it.
+func untilInterrupted() (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, stop)
+
+	return ctx, stop
 }
 
 // bind registers the features over runtime. One is built when its command runs,
