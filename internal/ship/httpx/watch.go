@@ -83,7 +83,7 @@ func writeDownload(w http.ResponseWriter, file Download) {
 	_, _ = w.Write(file.Data)
 }
 
-// WriteNoWatch answers that the watch could not be opened.
+// WriteNoWatch answers that there is no watch to work with.
 func WriteNoWatch(w http.ResponseWriter, err error) {
 	WriteJSON(w, ErrorStatus(err, http.StatusServiceUnavailable), struct {
 		Connected bool   `json:"connected"`

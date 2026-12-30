@@ -64,8 +64,14 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{"error": msg})
 }
 
-// WriteErr returns the common error envelope using the existing status mapping.
+// WriteErr answers with err and its status. An err that comes from a lost watch
+// becomes the same answer as a watch that cannot be opened.
 func WriteErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, device.ErrDisconnected) {
+		WriteNoWatch(w, err)
+		return
+	}
+
 	WriteError(w, ErrorStatus(err, http.StatusInternalServerError), err.Error())
 }
 
