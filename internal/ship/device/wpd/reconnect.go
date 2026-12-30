@@ -60,12 +60,7 @@ func (d *Device) openReplacement(ctx context.Context, previous *Bridge) (*Bridge
 		return nil, err
 	}
 
-	open := d.open
-	if open == nil {
-		open = Open
-	}
-
-	fresh, err := open(ctx, d.info.ID)
+	fresh, err := d.open(ctx, d.info.ID)
 	if err != nil {
 		return nil, err
 	}

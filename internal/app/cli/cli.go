@@ -15,7 +15,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -240,13 +239,14 @@ func (c *cli) bind(runtime *process.Runtime) (err error) {
 
 // runFeature runs a feature's command over a runtime that ends with it.
 func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err error) {
-	runtime := app.NewRuntime(ctx, func(ctx context.Context) (device.Device, error) { return openDevice(ctx, c.root, c.devID) })
+	host := devicehost.New(c.root, c.devID)
+	runtime := app.NewRuntime(ctx, host.Open)
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 
-		err = errors.Join(err, runtime.Close(closeCtx))
+		err = errors.Join(err, runtime.Close(closeCtx), host.Close())
 	}()
 
 	if err := c.bind(runtime); err != nil {
@@ -294,10 +294,6 @@ func (c *cli) plainCommands() map[string]plainCommand {
 func (c *cli) version(_ context.Context, _ []string) error {
 	c.out.Println("garminctl", c.buildVersion)
 	return nil
-}
-
-func openDevice(ctx context.Context, root, devID string) (device.Device, error) {
-	return devicehost.Open(ctx, root, devID)
 }
 
 // flagSet creates a subcommand flag set whose messages go to stderr.

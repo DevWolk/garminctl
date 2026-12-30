@@ -75,7 +75,7 @@ delete, make a directory. Three transports implement it, and
 
 | Transport | Used when | How it works |
 | --- | --- | --- |
-| WPD bridge | Windows, and Linux inside WSL | garminctl starts Windows PowerShell with a small C# helper that calls the Windows Portable Devices API. They exchange one JSON message per line. |
+| WPD bridge | Windows, and Linux inside WSL | garminctl starts Windows PowerShell with a small C# helper that calls the Windows Portable Devices API. They exchange one JSON message per line. While no watch is connected, one helper stays and is asked again. |
 | Native MTP | Linux, in a build with CGO | garminctl speaks MTP over libusb. Experimental: not verified on physical hardware. |
 | Directory | `-root DIR` | `DIR` holds the watch's `GARMIN/` tree: a mounted watch, a copy made with `garminctl backup`, or test fixtures. |
 

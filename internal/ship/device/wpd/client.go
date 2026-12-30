@@ -374,31 +374,6 @@ var (
 	_ device.ReconnectPolicy = (*Device)(nil)
 )
 
-// Open connects to the device with the given ID. An empty ID selects the
-// first Garmin device and nothing else; see pick.
-func Open(ctx context.Context, id string) (*Device, error) {
-	b, err := Start(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := b.devices(ctx)
-	if err != nil {
-		return nil, errors.Join(err, b.Close())
-	}
-
-	info, err := pick(list, id)
-	if err != nil {
-		return nil, errors.Join(err, b.Close())
-	}
-
-	if _, err := b.call(ctx, map[string]any{"op": "open", "device": info.ID}); err != nil {
-		return nil, errors.Join(fmt.Errorf("open %s: %w", info.Name, err), b.Close())
-	}
-
-	return &Device{bridge: b, info: info, open: Open}, nil
-}
-
 // pick chooses the device to open from what Windows lists. An explicit id
 // must match exactly. An empty id takes the first Garmin device, recognised
 // by its manufacturer or by USB vendor 091E in the device path. No other
