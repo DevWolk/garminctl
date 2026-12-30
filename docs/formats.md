@@ -231,9 +231,11 @@ pending `IN.BIN`, and both actions refuse a pending request-layout one.
 `PendingRegistryAction` compares either layout with `OUT.BIN` and lists the
 changed flags and the kinds whose order changes.
 
-[`InstallPRGAction`](../internal/containers/apps/binary.go) performs a minimal header check
-and writes a randomly named `.PRG` through `WriteAppFile`; it does not parse
-or validate every PRG section. A visible app folder uses ordinary writes;
+[`InstallPRGAction`](../internal/containers/apps/binary.go) writes a randomly named
+`.PRG` through `WriteAppFile`. A binary built with the Connect IQ SDK starts with
+`D0 00 D0 00`; one that the store delivered is encrypted and starts with any bytes.
+So the action refuses only a file that is recognisably of another kind, such as an
+archive or text, and does not parse a PRG. A visible app folder uses ordinary writes;
 otherwise the service requires `device.HiddenFS`. Installation does not add
 an `IN.BIN` entry.
 

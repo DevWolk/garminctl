@@ -34,7 +34,7 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 		{name: "missing app", method: http.MethodGet, path: "/api/apps/missing/settings", status: http.StatusInternalServerError, hash: "2ab5a48351d9bfb3f6a58f40d95e77b9457056fe1c194023fe56a0597c38992c"},
 		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusInternalServerError, hash: "71c5d8cf62eb22801a92d9c54b5b9a49f3f5efb3f7086e75ff265f3e33bbc9a6"},
 		{name: "remove", method: http.MethodDelete, path: "/api/apps/" + testdump.AppRef, status: http.StatusOK, hash: "638ef5b9be4d10043c4ba7412c318c701bb22ceeebbd2c2bb42e965ae08aa419"},
-		{name: "invalid PRG", method: http.MethodPost, path: "/api/apps/install", body: "invalid", status: http.StatusInternalServerError, hash: "fa852334449a09207587cb7e1acca1206bdadbed3207689bdaba5cb4e9c47a34"},
+		{name: "invalid PRG", method: http.MethodPost, path: "/api/apps/install", body: "invalid", status: http.StatusInternalServerError, hash: "585e1aff76041f09c227d2a594bbbb92a75b94cb7d3e06ccb47f2457c09d769c"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ts := newAppsContractServer(t)

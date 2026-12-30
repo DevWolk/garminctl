@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -24,10 +25,12 @@ type RemoveAction struct {
 }
 
 // Run writes a Connect IQ binary to the app folder.
-// The watch registers it after the USB session ends.
+// The watch registers it after the USB session ends. Nothing marks every binary:
+// one built with the SDK starts with D0 00 D0 00, one from the store is encrypted.
+// So Run refuses only what is recognisably another kind of file.
 func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
-	if len(data) < 16 || data[0] != 0 || data[1] != 0 || data[2] != 0 {
-		return "", errors.New("this does not look like a Connect IQ .PRG file")
+	if kind := http.DetectContentType(data); len(data) < 16 || kind != "application/octet-stream" {
+		return "", fmt.Errorf("this does not look like a Connect IQ .PRG file (%d bytes, %s)", len(data), kind)
 	}
 
 	var b [4]byte
