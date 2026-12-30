@@ -116,7 +116,7 @@ info                            Show the watch, software, storage and pending fi
 ls [PATH]                       List a directory; the default is the storage root.
 cat [-o FILE] PATH              Print a text file, or save a file with -o.
 put FILE PATH                   Write a local file to the watch.
-rm PATH                         Delete a watch file.
+rm PATH                         Delete a watch file; folders are refused.
 mkdir PATH                      Create a watch directory.
 decode PATH                     Decode a FIT file on the watch.
 backup DIR [-skip FOLDERS]      Copy the watch's storage to a directory.

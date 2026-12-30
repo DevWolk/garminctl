@@ -110,7 +110,7 @@ the store tools.
 | `watch_info` | Model, unit ID, software, app count, pending files and storage. | | |
 | `watch_list_files` | List a directory on the watch. | | |
 | `watch_decode_fit` | Decode a FIT file; `message` picks one kind of message, `offset` and `limit` read up to 400 at a time. | | |
-| `watch_delete_file` | Delete one file. Without `confirm` it only names the file. There is no undo. | Yes | |
+| `watch_delete_file` | Delete one file, never a folder. Without `confirm` it only names the file. There is no undo. | Yes | |
 | `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_data_screens` | The data screens of each activity: fields, order and whether a page is on; `find` picks activities. | | |
@@ -224,8 +224,8 @@ first.
   a second export of the same activity gets `_2`, `_3` and so on.
 - No tool writes a file at a path the assistant chooses. `GARMIN/Settings/Settings.fit`,
   `GARMIN/GarminDevice.xml`, `GARMIN/Device.fit` and `GARMIN/Apps/OUT.BIN` are
-  never overwritten by any part of garminctl; settings changes go through
-  `GARMIN/NewFiles`.
+  never overwritten or deleted by any part of garminctl; settings changes go
+  through `GARMIN/NewFiles`.
 
 ### Training analysis
 

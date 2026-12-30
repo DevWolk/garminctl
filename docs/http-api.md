@@ -79,7 +79,7 @@ app-list changes take effect after you unplug the watch. See
 | `GET /api/files?path=P` | List a directory. |
 | `GET /api/file?path=P` | Download a file. |
 | `POST /api/file?path=P` | Write the request body to a file. |
-| `DELETE /api/file?path=P` | Delete a file. |
+| `DELETE /api/file?path=P` | Delete a file. Folders and the files the watch maintains itself are refused. |
 | `GET /api/decode?path=P` | Decode a FIT file. |
 
 ## Watch settings
