@@ -110,7 +110,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 
 	t.Run("connect", func(t *testing.T) {
 		t.Parallel()
-		testdump.CheckJSON(t, doc, "26cd7b8b2dedfda928a1aa7c4d8bff051b1f3fb689466c1ad5a6ed4140c7d96d")
+		testdump.CheckJSON(t, doc, "7a1a23ca90b69cd4c74f023b9ce63157b761be1619509608ab9e6c753f1f3bdd")
 	})
 	t.Run("normalized spec", func(t *testing.T) {
 		t.Parallel()

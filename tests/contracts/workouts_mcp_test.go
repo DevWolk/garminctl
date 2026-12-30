@@ -107,7 +107,7 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 		name, tool, args, hash string
 	}{
 		{name: "get", tool: "workout_get", args: workoutID, hash: "9fa88dd6b910650c8293274d69334fcf4b31e6d1101ae41509ad6810ca2c2584"},
-		{name: "update", tool: workoutUpdateTool, args: `{"id":42,"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "d8d321a2e8bc640d7dc53de8c81cea3fa211d322c8463e7188475619e8723d60"},
+		{name: "update", tool: workoutUpdateTool, args: `{"id":42,"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "8cc4eaaf6352ec692cac96d6966070c491bf4745b3dba60356dbaf2c1c777456"},
 		{name: "update walking", tool: workoutUpdateTool, args: `{"id":42,"spec":{"name":"Walk","sport":"walking","steps":[{"duration":"30m"}]}}`, hash: "40be7a7d45d303e85d6ab4b3302e770b55429bbc5ef51c162a731d07946b1d5b"},
 		{name: "delete preview", tool: workoutDeleteTool, args: workoutID, hash: "5e1967c649763c41e6c9b3fb9d288814837df742ff55e6c321781582ee1dfadf"},
 		{name: "delete confirmed", tool: workoutDeleteTool, args: `{"id":42,"confirm":true}`, hash: "a6e4735f2b32f5a228b283f1baf7ddc0e29477461629b5fa4e41dbc12f5875bf"},

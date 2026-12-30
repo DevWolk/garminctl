@@ -22,7 +22,7 @@ func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 	}{
 		{name: "workouts list", method: http.MethodGet, path: workoutsAPI, status: 200, hash: "5757e648bb2b44529889d8e3b240b9487db83d3f572ee0bd308a57b9c7118b82"},
 		{name: "empty workouts", method: http.MethodGet, path: workoutsAPI, mode: emptyFixtureMode, status: 200, hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
-		{name: "preview", method: http.MethodPost, path: "/api/workouts/preview", body: `{"spec":` + testdump.WorkoutSpecJSON + `}`, status: 200, hash: "17d2a575c4eddece7fe98974a0d7cd018cd4ed840f18d9a9cc06826b4a510d11"},
+		{name: "preview", method: http.MethodPost, path: "/api/workouts/preview", body: `{"spec":` + testdump.WorkoutSpecJSON + `}`, status: 200, hash: "d292bc31d993f92b56f002da876b19c3f32ed263644ea14022095d1062f5d288"},
 		{name: "invalid preview", method: http.MethodPost, path: "/api/workouts/preview", body: `{"spec":{}}`, status: 400, hash: "af00d8cc85b9a2bc18b49de20d31d98d3dc37d9bdb9f6ad6c511d1656c32d937"},
 		{name: "trailing JSON", method: http.MethodPost, path: "/api/workouts/preview", body: `{} {}`, status: 400, hash: contractTrailingJSONHash},
 		{name: "create", method: http.MethodPost, path: workoutsAPI, body: `{"spec":` + testdump.WorkoutSpecJSON + `}`, status: 200, hash: "955d52395dbd444594f65e836e450971f7c39b376bffd5b2da983c793aeb3aa5"},

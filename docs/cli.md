@@ -374,7 +374,7 @@ A workout is a JSON file with a name, a sport and steps:
 | --- | --- |
 | `sport` | `running`, `cycling`, `swimming`, `walking`, `hiking`, `strength`, `cardio`, `hiit`, `yoga`, `pilates`, `mobility`, `other`. A watch loads a workout only when it has an activity for the sport; one without a mobility activity discards a `mobility` workout. Garmin Connect has no `walking` or `hiking` workouts; create those with `-local`. |
 | Step `type` | `warmup`, `cooldown`, `interval`, `recovery`, `rest`, `main`, `other` |
-| How a step ends | `duration` (`10:00`, `90s`, `1h`), `distance` (`400m`, `2km`, `1mi`), `calories`, `reps`, or `lap: true`; a rest in a swim also `sendOff` |
+| How a step ends | `duration` (`10:00`, `90s`, `1h30`), `distance` (`400m`, `2km`, `1mi`), `calories`, `reps`, or `lap: true`; a rest in a swim also `sendOff` |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km; min/100m in a `swimming` workout, or add `/100m` or `/km`), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | `poolLength` | `swimming` only: `25m`, `50m`, `25yd`, from 10 to 150. The workout becomes a pool swim. |
 | `stroke` | `swimming` only: `any`, `freestyle`, `backstroke`, `breaststroke`, `butterfly`, `drill`, `mixed`, `medley`, `medley by round`, `reverse medley by round`. The watch does not get the stroke of a step with a heart rate target. |
