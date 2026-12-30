@@ -171,3 +171,11 @@ func TestEncodeScalar_KeepsLargeUnsigned(t *testing.T) {
 		t.Fatalf("round trip of %#x through encodeScalar = %#v", v, got)
 	}
 }
+
+func TestProfileNamesTheHealthSnapshotSport(t *testing.T) {
+	t.Parallel()
+
+	if name, ok := MustProfile().EnumName("sport", 60); !ok || name != "healthSnapshot" {
+		t.Fatalf("sport 60 = %q, %t", name, ok)
+	}
+}
