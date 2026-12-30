@@ -90,6 +90,7 @@ type StoreReview struct {
 // StorePage is a page of results.
 type StorePage struct {
 	Total int        `json:"total"`
+	More  bool       `json:"more"` // the store filled the page, so another may follow
 	Apps  []StoreApp `json:"apps"`
 }
 
@@ -314,6 +315,8 @@ func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 		}
 
 		page.Total = r.TotalCount
+		page.More = len(r.Apps) == q.PageSize // before the type, which the search does not take
+
 		for i := range r.Apps {
 			a := r.Apps[i].toApp(q.PartNumber, q.DeviceTypeID)
 			if q.Type != "" && a.Type != q.Type {
@@ -350,6 +353,7 @@ func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	}
 
 	page.Total = -1 // the listing endpoint does not report a total
+	page.More = len(list) == q.PageSize
 
 	return page, nil
 }

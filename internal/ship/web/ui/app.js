@@ -1524,11 +1524,11 @@ $('#music-delete').onclick = async () => {
   state.music.sel.clear(); loadMusic();
 };
 // ---------- Connect IQ store ----------
-state.store = { loaded: false, q: '', type: prefs.get('storeType', 'watchface'), sort: prefs.get('storeSort', 'mostPopular'), page: 0, apps: [], total: -1, selected: null, busy: false, generation: 0 };
+state.store = { loaded: false, q: '', type: prefs.get('storeType', 'watchface'), sort: prefs.get('storeSort', 'mostPopular'), page: 0, apps: [], total: -1, selected: null, turn: 0, generation: 0 };
 function storeConnectionChanged() {
   const st = state.store;
-  st.generation++;
-  st.loaded = false; st.busy = false; st.page = 0; st.apps = []; st.total = -1;
+  st.generation++; st.turn++;
+  st.loaded = false; st.page = 0; st.apps = []; st.total = -1;
   if (state.tab === 'store') loadStore();
   if (st.selected) showStoreApp(st.selected);
 }
@@ -1536,22 +1536,24 @@ function fmtCount(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ?
 function stars(r) { return r ? `★ ${Number(r).toFixed(1)}` : 'no rating'; }
 async function loadStore(more) {
   const st = state.store;
-  if (st.busy) return;
-  const generation = st.generation;
-  st.busy = true;
-  if (!more) { st.page = 0; st.apps = []; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
+  const turn = ++st.turn; // the newest request wins; an earlier answer is dropped
+  const page = more ? st.page + 1 : 0;
+  $('#store-more').disabled = true;
+  if (!more) { st.apps = []; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
   try {
-    const params = new URLSearchParams({ q: st.q, type: st.q ? st.type : (st.type || 'watchface'), sort: st.sort, page: st.page });
+    const params = new URLSearchParams({ q: st.q, type: st.q ? st.type : (st.type || 'watchface'), sort: st.sort, page });
     const view = await api('GET', '/api/store?' + params.toString());
-    if (generation !== st.generation) return;
-    st.loaded = true;
+    if (turn !== st.turn) return;
+    st.loaded = true; st.page = page;
     if (!st.typesRendered) { renderStoreControls(view); st.typesRendered = true; }
     st.apps = st.apps.concat(view.apps); st.total = view.total;
     renderStore();
-    $('#store-more').hidden = view.apps.length < 24;
+    $('#store-more').hidden = !view.more;
     $('#store-count').textContent = st.total >= 0 ? `${st.apps.length} of ${st.total} results` : `${st.apps.length} shown`;
-  } catch (e) { if (generation === st.generation) $('#store-grid').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
-  finally { if (generation === st.generation) st.busy = false; }
+  } catch (e) {
+    if (turn !== st.turn) return;
+    if (more) toast(e.message, 'bad'); else $('#store-grid').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+  } finally { if (turn === st.turn) $('#store-more').disabled = false; }
 }
 function renderStoreControls(view) {
   const types = $('#store-types'); types.replaceChildren();
@@ -1632,7 +1634,7 @@ async function showStoreApp(id) {
 let storeTimer = null;
 $('#store-q').addEventListener('input', () => { clearTimeout(storeTimer); storeTimer = setTimeout(() => { state.store.q = $('#store-q').value.trim(); loadStore(); }, 350); });
 $('#store-sort').addEventListener('change', () => { state.store.sort = $('#store-sort').value; prefs.set('storeSort', state.store.sort); loadStore(); });
-$('#store-more').onclick = () => { state.store.page++; loadStore(true); };
+$('#store-more').onclick = () => loadStore(true);
 
 // ---------- Garmin Connect ----------
 state.cloud = { status: null, settings: [], messages: [] };

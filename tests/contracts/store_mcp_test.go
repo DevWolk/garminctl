@@ -22,8 +22,8 @@ func TestStoreMCPContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 		args             map[string]any
 		hash             string
 	}{
-		{name: "store list", tool: storeSearchTool, args: map[string]any{}, hash: "5770d1aa4a061b9f329ab46d297a835cae74a0e8cf35d637498939ce80767a51"},
-		{name: storeFilteredSearchCase, tool: storeSearchTool, args: map[string]any{"query": "face", "type": "watchface", "page": 2}, hash: "ffe71bb08771c1aabcc736f84b8e04be31f43de449390d55e2f7e835b9841fbd"},
+		{name: "store list", tool: storeSearchTool, args: map[string]any{}, hash: "e79515487be6ae68eabc26923537ff7a960e3340e3c0693b9b5fde683a81db95"},
+		{name: storeFilteredSearchCase, tool: storeSearchTool, args: map[string]any{"query": "face", "type": "watchface", "page": 2}, hash: "6317678d4376ade21bb650721d8032023b3fabfccdde2700708910bcd937f48e"},
 		{name: "detail", tool: "store_app", args: map[string]any{"id": testdump.StoreAppID}, hash: "3beea8eeac47f58044e7d0c05754ea481f81f2ddd6ac802c743c6b44817fa3ca"},
 		{name: "reviews unavailable", tool: "store_app", args: map[string]any{"id": testdump.StoreAppID}, fail: "/apps/" + testdump.StoreAppID + "/reviews", hash: "59e813b0a468fe4f336f2b02d8a9a9366e02fd04b9e6be5b485facdb5acfa4a5"},
 		{name: "browse unavailable", tool: storeSearchTool, args: map[string]any{}, fail: "/apps", hash: "6cf494fd0dd408531010d070fa218f0f8f2cff98073b3b1c9ba902ef4027a843"},
@@ -66,5 +66,5 @@ func TestStoreMCPRequiresDeviceXML(t *testing.T) { //nolint:paralleltest // fixt
 }
 
 func TestStoreMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{storeSearchTool: "3015884807fda13eeb7da04f028b2af02217613a69356a303d88f17d6e9c83ab", "store_app": "9d86aede301630ac4ad4d2e3b5dbfd95bf9a61dbb49b1ff09849d6adeed784e2"})
+	checkToolContracts(t, map[string]string{storeSearchTool: "9a580206d665955ce1a3e9ae25f06518e9d5969ed3f50a9e3857b388f1134675", "store_app": "9d86aede301630ac4ad4d2e3b5dbfd95bf9a61dbb49b1ff09849d6adeed784e2"})
 }

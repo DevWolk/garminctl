@@ -125,6 +125,10 @@ func (c *Command) storeSearch(ctx context.Context, sess *watchsession.Session, p
 		c.Out.Printf("%d results in total\n", view.Total)
 	}
 
+	if view.More {
+		c.Out.Printf("-page %d shows more\n", *page+1)
+	}
+
 	return nil
 }
 

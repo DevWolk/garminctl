@@ -34,7 +34,7 @@ type storeAppIn struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",
-		Description: "Find compatible Connect IQ apps with install and update status. No sign-in needed. Use a result's id with store_app.",
+		Description: "Find compatible Connect IQ apps with install and update status. No sign-in needed. Use a result's id with store_app. When more is true, the next page has more results.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in storeSearchIn) (*store.View, error) {
 		dx, err := lease.Session().DeviceXML(ctx)

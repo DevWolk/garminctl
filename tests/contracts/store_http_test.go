@@ -22,12 +22,12 @@ func TestStoreHTTPContracts(t *testing.T) { //nolint:paralleltest // fixture rep
 		status           int
 		hash             string
 	}{
-		{name: "offline list", path: "/api/store", status: http.StatusOK, hash: "95d681bd35e35d33f804cfd6cb0f88a6f20ac85fe4b54549692562449e79f7a7"},
-		{name: "connected list", path: "/api/store", connected: true, status: http.StatusOK, hash: "662d85149cad48c546428eba3d9663ff3a29cbcd7fc805ec1323e3a330867a52"},
+		{name: "offline list", path: "/api/store", status: http.StatusOK, hash: "d3911056754b5016cb5a6a71f91a4b5cd884660dd8aada17a566828a21399717"},
+		{name: "connected list", path: "/api/store", connected: true, status: http.StatusOK, hash: "b4c8278272d9882f43c6a87bad66530cbc5db62f535039ac2153d629023d2ce8"},
 		{name: "offline detail", path: "/api/store/apps/" + testdump.StoreAppID, status: http.StatusOK, hash: "258f7126c2d524dbc0bfa95590cf780c7125e6a2cb544c256b1bd55d9000681a"},
 		{name: "connected detail", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, status: http.StatusOK, hash: "981dcdd96deeb4f835b483f15c50ca3950f6bfe4e4d4ff12d7c8f0d0cda438fd"},
-		{name: storeFilteredSearchCase, path: "/api/store?q=face&type=watchface&page=2", connected: true, status: http.StatusOK, hash: "2edff596664955fb2ad6c6decf4d9ca8e85517e02bc2968d1601d388596874e9"},
-		{name: "invalid page defaults", path: "/api/store?page=bad", status: http.StatusOK, hash: "95d681bd35e35d33f804cfd6cb0f88a6f20ac85fe4b54549692562449e79f7a7"},
+		{name: storeFilteredSearchCase, path: "/api/store?q=face&type=watchface&page=2", connected: true, status: http.StatusOK, hash: "a9f26601cdbe3799b3fb9213f04ee716dd9bafd830825b6029eeacc6d46cffd4"},
+		{name: "invalid page defaults", path: "/api/store?page=bad", status: http.StatusOK, hash: "d3911056754b5016cb5a6a71f91a4b5cd884660dd8aada17a566828a21399717"},
 		{name: "reviews unavailable", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", status: http.StatusOK, hash: "53f5201cda75bae151292658aa82b70e42c7615c1b3ddf89e0022a5230245a57"},
 		{name: "browse unavailable", path: "/api/store", fail: "/apps", status: http.StatusInternalServerError, hash: "4fe69e6b27cda04068fdc954a0aadae95721dd7bf4aebac4586780ac2794dbf4"},
 	} {

@@ -37,7 +37,7 @@ func (a BrowseAction) Run(ctx context.Context, sess *watchsession.Session, part 
 		return nil, err
 	}
 
-	return &View{Total: page.Total, Apps: decorateStore(installedMap(ctx, sess, a.installed), page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
+	return &View{Total: page.Total, More: page.More, Apps: decorateStore(installedMap(ctx, sess, a.installed), page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
