@@ -1540,7 +1540,7 @@ async function loadStore(more) {
   const turn = ++st.turn; // the newest request wins; an earlier answer is dropped
   const page = more ? st.page + 1 : 0;
   $('#store-more').disabled = true;
-  if (!more) { st.apps = []; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
+  if (!more) { st.apps = []; $('#store-more').hidden = true; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
   try {
     const params = new URLSearchParams({ q: st.q, type: st.q ? st.type : (st.type || 'watchface'), sort: st.sort, page });
     const view = await api('GET', '/api/store?' + params.toString());

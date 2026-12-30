@@ -83,6 +83,17 @@ test('a page that failed to load is asked for again and the list stays', async (
   assert.equal(page.requests[2].query.get('page'), '1');
 });
 
+test('a search that failed has no next page', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.answer(0, ['A'], true);
+  page.search('moon');
+  page.requests[1].reject(new Error('store is busy'));
+  await page.settled();
+  assert.match(page.element('#store-grid').innerHTML, /store is busy/);
+  assert.equal(page.more.hidden, true);
+});
+
 test('an answer for the previous watch does not fill the list', async () => {
   const page = storePage();
   page.search('sun');
