@@ -51,8 +51,9 @@ send none of these browser headers and are accepted.
 | `403` | The request did not pass the [access rules](#access-rules). |
 | `404` | The watch path does not exist. |
 | `408` | The request was cancelled. |
-| `409` | The watch or the application is busy, a sync is already running, or an application update is in progress. |
+| `409` | The watch or the application is busy, a sync is already running, an application update is in progress, or a file on the watch changed since it was listed. |
 | `413` | The body is too large. |
+| `422` | The request is valid, but this watch or activity cannot serve it. |
 | `503` | The watch is not connected, or the server is stopping. |
 | `504` | The operation timed out. |
 

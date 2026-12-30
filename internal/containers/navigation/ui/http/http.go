@@ -3,6 +3,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -27,8 +28,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.List.Run(ctx, lease.Session())
+	h.withWatch(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.List.Run(ctx, sess)
 	})
 }
 
@@ -38,8 +39,8 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SendGPX.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+	h.withWatch(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SendGPX.Run(ctx, sess, r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -49,8 +50,8 @@ func (h *Handler) sendCourse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SendCourse.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+	h.withWatch(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SendCourse.Run(ctx, sess, r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -60,8 +61,8 @@ func (h *Handler) sendPlaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SendPlaces.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+	h.withWatch(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SendPlaces.Run(ctx, sess, r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -72,7 +73,25 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.withWatch(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Remove.Run(ctx, sess, r.URL.Query().Get("path"), size)
+	})
+}
+
+// refusals are the statuses of what navigation refuses.
+var refusals = map[navigation.Reason]int{
+	navigation.BadFile:     http.StatusBadRequest,
+	navigation.Unsupported: http.StatusUnprocessableEntity,
+	navigation.Conflict:    http.StatusConflict,
+}
+
+func (h *Handler) withWatch(w http.ResponseWriter, r *http.Request, body func(context.Context, *watchsession.Session) (any, error)) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Remove.Run(ctx, lease.Session(), r.URL.Query().Get("path"), size)
+		out, err := body(ctx, lease.Session())
+		if refusal, ok := errors.AsType[*navigation.RefusalError](err); ok {
+			err = &httpx.StatusError{Status: refusals[refusal.Reason], Err: err}
+		}
+
+		return out, err
 	})
 }
