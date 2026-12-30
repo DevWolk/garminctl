@@ -65,19 +65,8 @@ func (l *Lease) Release() error {
 	return l.err
 }
 
-// idleCheck is the pause after which a connection is checked before use. It is
-// the pace at which the server looks for the watch when automatic sync is on.
-const idleCheck = 5 * time.Second
-
 // Acquire waits cancellably for one operation group, opening lazily if needed.
-// It drops an idle connection whose watch is gone and opens the watch again. A
-// caller that already holds an admission permit, such as a request that changes
-// the watch, gets the connection unchecked and fails on it instead.
-func (l *Manager) Acquire(ctx context.Context) (*Lease, error) {
-	_, _ = l.ProbeIfIdle(ctx, idleCheck) // AcquireAt reports what still stands in the way.
-
-	return l.AcquireAt(ctx, 0)
-}
+func (l *Manager) Acquire(ctx context.Context) (*Lease, error) { return l.AcquireAt(ctx, 0) }
 
 // AcquireCurrent scopes optional watch access without opening a new connection.
 // A nil lease means no watch was open; a retired epoch is never replaced here.

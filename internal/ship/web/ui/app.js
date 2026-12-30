@@ -169,6 +169,7 @@ async function connect() {
   $('#btn-connect').disabled = true;
   try {
     const st = await api('POST', '/api/connect');
+    followConnection(st.connection);
     state.connected = true; state.summary = st.summary;
     storeConnectionChanged();
     setConn('ok', 'Connected');
@@ -233,7 +234,8 @@ async function pollStatus() {
       toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
       if (ev.kind === 'synced') { loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
     }
-    if (st.connected && !state.connected) {
+    if (st.connected && (!state.connected || st.connection !== state.connection)) {
+      followConnection(st.connection);
       state.connected = true; state.summary = st.summary; setConn('ok', 'Connected');
       storeConnectionChanged();
       $('#devname').textContent = st.summary.model; $('#btn-connect').textContent = 'Reconnect';
@@ -241,9 +243,7 @@ async function pollStatus() {
     } else if (!st.connected && state.connected) {
       state.connected = false; setConn('bad', 'Unplugged');
       storeConnectionChanged();
-      const lost = state.pending.size + state.appPending.size;
-      resetWatchData();
-      if (lost) toast('Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn');
+      dropWatchData();
     }
   } catch (e) {}
 }
@@ -364,6 +364,17 @@ function resetWatchData() {
   if (state.preview.timer) { clearInterval(state.preview.timer); state.preview.timer = null; }
   updateActionBar();
 }
+// Drop them because the watch went away, and say so when edits are lost.
+function dropWatchData() {
+  const lost = state.pending.size + state.appPending.size;
+  resetWatchData();
+  if (lost) toast('Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn');
+}
+// A new connection can be another watch, or this one after it applied changes.
+function followConnection(connection) {
+  if (state.connection && state.connection !== connection) dropWatchData();
+  state.connection = connection;
+}
 // Reload rereads the watch. It asks before dropping unsaved watch and app edits
 // and keeps them when the watch cannot be reread.
 async function refreshFromWatch() {
@@ -371,7 +382,7 @@ async function refreshFromWatch() {
   if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Reload rereads the watch. Unsaved watch and app settings changes will be lost.</p>', ok: 'Discard and reload' })) return;
   try { await api('POST', '/api/refresh'); } catch (e) { toast('Could not reload from the watch: ' + e.message, 'bad'); return; }
   resetWatchData();
-  try { const st = await api('GET', '/api/status?connect=1'); if (st.summary) { state.summary = st.summary; renderOverview(st.summary); } } catch (e) {}
+  try { const st = await api('GET', '/api/status?connect=1'); if (st.summary) { state.connection = st.connection; state.summary = st.summary; renderOverview(st.summary); } } catch (e) {}
   loadNewFiles();
   loadTab(state.tab);
   toast('Reloaded from the watch');
@@ -1766,5 +1777,5 @@ async function pollSync() {
 // ---------- boot ----------
 applyRoute();
 api('GET', '/api/status').then((st) => {
-  if (st.connected) { state.connected = true; state.summary = st.summary; storeConnectionChanged(); setConn('ok', 'Connected'); $('#devname').textContent = st.summary.model; $('#btn-connect').textContent = 'Reconnect'; renderOverview(st.summary); loadNewFiles(); loadTab(state.tab); }
+  if (st.connected) { state.connected = true; state.connection = st.connection; state.summary = st.summary; storeConnectionChanged(); setConn('ok', 'Connected'); $('#devname').textContent = st.summary.model; $('#btn-connect').textContent = 'Reconnect'; renderOverview(st.summary); loadNewFiles(); loadTab(state.tab); }
 }).catch(() => {});

@@ -66,7 +66,7 @@ app-list changes take effect after you unplug the watch. See
 | Route | Purpose |
 | --- | --- |
 | `GET /api/server` | Server identity: `application`, `version`, `source` (the watch or directory it reads, left out for the first USB watch) and `desktopAPI`, which the desktop app checks before it reuses a server. No watch needed. |
-| `GET /api/status` | Connection state, the watch summary and automatic-sync events. Does not open the watch unless it is already open or `?connect=1` is set. |
+| `GET /api/status` | Connection state, the watch summary and automatic-sync events. `connection` changes when the watch was opened anew. Opens the watch only with `?connect=1`; without it a watch that is gone is reported as not connected. |
 | `POST /api/connect` | Open the watch and return its summary. |
 | `POST /api/disconnect` | Close the connection. No watch needed. |
 | `POST /api/refresh` | Drop cached watch data so the next request rereads it. |
