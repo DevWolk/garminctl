@@ -1177,18 +1177,19 @@ $('#weight-form').addEventListener('submit', async (ev) => {
 });
 function fmtDur(sec) { sec = Math.round(sec || 0); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; }
 function pad2(n) { return String(n).padStart(2, '0'); }
-function fmtHM(sec) { const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60); return h ? `${h}h ${pad2(m)}m` : `${m}m`; }
+function fmtHM(sec) { const min = Math.round(sec / 60), h = Math.floor(min / 60), m = min % 60; return h ? `${h}h ${pad2(m)}m` : `${m}m`; }
 async function showDay(date) {
   state.health.selDay = date; renderDaily();
   const box = $('#day-detail'); box.hidden = false; box.innerHTML = `<p class="muted">Loading ${date}…</p>`;
   try {
     const d = await api('GET', '/api/health/day?date=' + date);
+    if (state.health.selDay !== date) return; // another day was chosen meanwhile
     const sl = d.sleep ? `<div class="chart"><h3>Sleep · ${fmtDur(d.sleep.deepSec + d.sleep.lightSec + d.sleep.remSec)} · score ${d.sleep.score} ${esc(d.sleep.quality || '')}</h3><svg viewBox="0 0 800 40" preserveAspectRatio="none">${(() => { const lv = d.sleep.levels || []; if (!lv.length) return ''; const t0 = lv[0][0], t1 = d.sleep.endMs; return lv.map((p, i) => { const e = i + 1 < lv.length ? lv[i + 1][0] : t1; const cls = ['sleep-deep', 'sleep-light', 'sleep-rem', 'sleep-awake'][Math.min(3, Math.max(0, Math.round(p[1])))]; return `<rect class="${cls}" x="${((p[0] - t0) / (t1 - t0) * 800).toFixed(1)}" y="${[10, 6, 2, 0][Math.min(3, Math.round(p[1]))]}" width="${((e - p[0]) / (t1 - t0) * 800).toFixed(1)}" height="${40 - [10, 6, 2, 0][Math.min(3, Math.round(p[1]))]}"/>`; }).join(''); })()}</svg><div class="hint">deep ${fmtDur(d.sleep.deepSec)} · light ${fmtDur(d.sleep.lightSec)} · REM ${fmtDur(d.sleep.remSec)} · awake ${fmtDur(d.sleep.awakeSec)}</div></div>` : '';
     box.innerHTML = `<h2>${date}</h2><div class="charts">
       <div class="chart"><h3>Heart rate</h3>${seriesChart(d.heartRate, { zero: false })}</div>
       <div class="chart"><h3>Stress</h3>${seriesChart(d.stress, { max: 100, zero: true, area: true, teal: true })}</div>
       <div class="chart"><h3>Body battery</h3>${seriesChart(d.bodyBattery, { max: 100, zero: true, teal: true })}</div>${sl}</div>${d.errors && d.errors.length ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
-  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  } catch (e) { if (state.health.selDay === date) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 $('#health-days').value = prefs.get('healthDays', '14');
 $('#health-days').addEventListener('change', () => { prefs.set('healthDays', $('#health-days').value); state.health.daily = null; loadHealth(); });
@@ -1204,7 +1205,7 @@ async function loadActivities() {
     else $('#acts-status').textContent = `${list.total} activities`;
   } catch (e) { $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`; }
 }
-function pace(spd) { if (!spd) return ''; const s = 1000 / spd; return `${Math.floor(s / 60)}:${pad2(Math.round(s % 60))} /km`; }
+function pace(spd) { return spd ? `${fmtDur(1000 / spd)} /km` : ''; }
 state.health.actsShown = 40;
 state.health.sport = 'all'; state.health.actsSort = prefs.get('actsSort', 'date'); $('#acts-sort').value = state.health.actsSort;
 function renderActivities() {
@@ -1242,12 +1243,12 @@ async function showActivity(file) {
   const box = $('#act-detail'); box.hidden = false; box.innerHTML = '<p class="muted">Reading the activity from the watch…</p>';
   try {
     const d = await api('GET', '/api/health/activities/' + encodeURIComponent(file));
+    if (state.health.selAct !== file) return; // another activity was chosen meanwhile
     const gps = d.points.filter((p) => p.lat && p.lon);
     const hr = d.points.filter((p) => p.hr).map((p) => [p.t * 1000, p.hr]);
     const alt = d.points.filter((p) => p.alt !== undefined).map((p) => [p.t * 1000, Math.round(p.alt)]);
     const spd = d.points.filter((p) => p.spd > 0).map((p) => [p.t * 1000, Math.round(p.spd * 36) / 10]);
     const cad = d.points.filter((p) => p.cad > 0).map((p) => [p.t * 1000, p.cad]);
-    const pace = (ms) => ms > 0 ? `${Math.floor(1000 / ms / 60)}:${pad2(Math.round(1000 / ms % 60))} /km` : '';
     const avgSpd = spd.length ? spd.reduce((a, p) => a + p[1], 0) / spd.length : 0;
     const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
     const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download>Download ${f.toUpperCase()}</a>`).join('');
@@ -1261,7 +1262,7 @@ async function showActivity(file) {
       ${cad.length > 5 ? `<div class="chart"><h3>Cadence</h3>${seriesChartT(cad)}</div>` : ''}
       ${d.laps && d.laps.length > 1 ? `<table class="files"><thead><tr><th>Lap</th><th class="num">Time</th><th class="num">Distance</th><th class="num">HR</th></tr></thead><tbody>${d.laps.map((l, i) => `<tr><td>${i + 1}</td><td class="num">${fmtDur(l.elapsedSec)}</td><td class="num">${(l.distanceM / 1000).toFixed(2)} km</td><td class="num">${l.avgHr || ''}</td></tr>`).join('')}</tbody></table>` : ''}`;
     if (gps.length) drawMap(gps);
-  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  } catch (e) { if (state.health.selAct === file) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 function seriesChartT(series, area) {
   const W = 800, H = 110, pad = 18, t1 = series[series.length - 1][0] || 1;
