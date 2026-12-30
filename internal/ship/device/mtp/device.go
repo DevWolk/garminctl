@@ -270,9 +270,11 @@ func (d *Device) write(ctx context.Context, path string, data []byte, dir bool) 
 		return err
 	}
 
-	// From the first change on, the caller's cancellation would leave the watch
-	// with neither file or with half of one. Abort still interrupts.
-	ctx, cancel := device.Detached(ctx, len(data))
+	// Abort still interrupts what follows.
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
+		return err
+	}
 	defer cancel()
 
 	if found {

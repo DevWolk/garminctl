@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -325,6 +326,39 @@ func TestSatelliteUpdateFinishesAReplaceItStarted(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
 	if err != nil || len(got) != up.Files[0].Bytes {
 		t.Fatalf("%s holds %d bytes, want %d: %v", gpesName, len(got), up.Files[0].Bytes, err)
+	}
+}
+
+// cancelOnRead ends the caller's context while a file is read.
+type cancelOnRead struct {
+	device.Device
+
+	cancel context.CancelFunc
+}
+
+func (d *cancelOnRead) Read(ctx context.Context, p string) ([]byte, error) {
+	if path.Base(p) == gpesName {
+		d.cancel()
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+func TestSatelliteUpdateChangesNothingWhenTheCallerLeftBefore(t *testing.T) {
+	t.Parallel()
+
+	root := gpeRoot(t, gpesName, []byte("old"))
+	ctx, cancel := context.WithCancel(t.Context())
+	sess := session(t, &cancelOnRead{Device: dirFS(t, root), cancel: cancel})
+
+	_, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v", err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
+	if err != nil || string(got) != "old" {
+		t.Fatalf("%s holds %q, %v", gpesName, got, err)
 	}
 }
 

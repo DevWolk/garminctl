@@ -284,6 +284,55 @@ func TestWriteFinishesAfterACancelAtItsFirstChange(t *testing.T) {
 	}
 }
 
+func TestWriteChangesNothingWhenTheCallerLeftDuringTheLookup(t *testing.T) {
+	t.Parallel()
+
+	const lookup, announce = 0x1008, 0x100c
+
+	write := func(ctx context.Context, d *Device) error {
+		return d.WriteHidden(ctx, "GARMIN/Apps/Media", "NEW.PRG", []byte("new PRG contents"))
+	}
+
+	d, w := modelDevice(t)
+	lookups := 0
+	w.onCommand = func(code uint16) {
+		if code == lookup {
+			lookups++
+		}
+
+		if code == announce {
+			w.onCommand = nil
+		}
+	}
+
+	if err := write(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+
+	d, w = modelDevice(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	w.onCommand = func(code uint16) {
+		if code == lookup {
+			lookups--
+		}
+
+		if lookups == 0 {
+			cancel() // during the last lookup before the write
+		}
+
+		if code == announce {
+			t.Error("the write started although the caller had left")
+		}
+	}
+
+	if err := write(ctx, d); !errors.Is(err, context.Canceled) {
+		t.Fatalf("write = %v", err)
+	}
+}
+
 func TestReadRefusesFileLargerThanOneContainer(t *testing.T) {
 	t.Parallel()
 

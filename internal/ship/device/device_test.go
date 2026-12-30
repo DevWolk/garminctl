@@ -15,7 +15,11 @@ func TestDetachedOutlivesCallerButStaysBounded(t *testing.T) {
 	t.Parallel()
 
 	caller, cancel := context.WithCancel(context.WithValue(t.Context(), ctxKey{}, "kept"))
-	ctx, stop := Detached(caller, 300<<20)
+
+	ctx, stop, err := Detached(caller, 300<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	defer stop()
 
@@ -32,6 +36,10 @@ func TestDetachedOutlivesCallerButStaysBounded(t *testing.T) {
 	deadline, ok := ctx.Deadline()
 	if want := TransferTimeout(300 << 20); !ok || time.Until(deadline) > want || time.Until(deadline) < want-time.Minute {
 		t.Fatalf("deadline in %v, want about %v", time.Until(deadline), want)
+	}
+
+	if _, _, err := Detached(caller, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a caller who has left = %v", err)
 	}
 }
 

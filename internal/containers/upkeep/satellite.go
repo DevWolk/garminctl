@@ -302,9 +302,12 @@ func writeSatellite(ctx context.Context, sess *watchsession.Session, name string
 		}
 	}
 
-	// From the first delete on, a cancelled caller would leave the watch without
-	// the file, and an update refreshes only a file the watch holds.
-	ctx, cancel := device.Detached(ctx, len(data))
+	// An update refreshes only a file the watch holds, so the deletes and the write
+	// after them are one change.
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
+		return nil, err
+	}
 	defer cancel()
 
 	for _, m := range matches {

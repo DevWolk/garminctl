@@ -466,38 +466,54 @@ func handleList(handles ...uint32) []byte {
 	return b
 }
 
-func TestWriteHiddenReplaceFinishesAfterCancellationAtDelete(t *testing.T) {
+func TestWriteHiddenIsCancelledOnlyBeforeItsFirstChange(t *testing.T) {
 	t.Parallel()
 
-	oldInfo, err := objectInfoDataset(0x10001, 1, "OLD.PRG", 7)
+	const name = "APP.PRG"
+
+	oldInfo, err := objectInfoDataset(0x10001, 1, name, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	newInfo, err := objectInfoDataset(0x10001, 1, "OLD.PRG", 8)
+	newInfo, err := objectInfoDataset(0x10001, 1, name, 8)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	replies := "{\"id\":1,\"ok\":true,\"objectId\":\"o1\",\"storage\":\"s10001\"}\n" +
-		mtpReply(2, handleList(5)) + mtpReply(3, oldInfo) + mtpReply(4, handleList(5)) +
-		mtpReply(5, nil) + // DeleteObject of the old file
-		mtpReply(6, nil, 0x10001, 1, 6) + mtpReply(7, nil) +
-		mtpReply(8, handleList(6)) + mtpReply(9, newInfo) + mtpReply(10, handleList(6))
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	input := &cancelOnWrite{at: 5, cancel: cancel}
-	b := &Bridge{cmd: &exec.Cmd{}, stdin: input, out: bufio.NewReader(strings.NewReader(replies)), stderr: &bridgeDiagnostics{}}
-	d := &Device{bridge: b}
-
-	if err := d.WriteHidden(ctx, "GARMIN", "OLD.PRG", []byte("new app!")); err != nil {
-		t.Fatalf("replace interrupted after deleting the old file: %v", err)
+	// SendObjectInfo and SendObject, then the lookup of what the watch lists.
+	written := func(id int) string {
+		return mtpReply(id, nil, 0x10001, 1, 6) + mtpReply(id+1, nil) + mtpReply(id+2, handleList(6)) + mtpReply(id+3, newInfo) + mtpReply(id+4, handleList(6))
 	}
 
-	if input.writes != 10 || ctx.Err() == nil {
-		t.Fatalf("requests=%d, caller cancelled=%v", input.writes, ctx.Err())
+	const folder = `{"id":1,"ok":true,"objectId":"o1","storage":"s10001"}` + "\n"
+
+	replace := folder + mtpReply(2, handleList(5)) + mtpReply(3, oldInfo) + mtpReply(4, handleList(5)) + mtpReply(5, nil) + written(6)
+	create := folder + mtpReply(2, handleList()) + mtpReply(3, handleList()) + written(4)
+
+	for _, tc := range []struct {
+		name, replies      string
+		cancelAt, requests int
+		err                error
+	}{
+		{name: "replace, at the delete", replies: replace, cancelAt: 5, requests: 10},
+		{name: "replace, at the last lookup", replies: replace, cancelAt: 4, requests: 4, err: context.Canceled},
+		{name: "new file, at its announcement", replies: create, cancelAt: 4, requests: 8},
+		{name: "new file, at the last lookup", replies: create, cancelAt: 3, requests: 3, err: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			input := &cancelOnWrite{at: tc.cancelAt, cancel: cancel}
+			d := &Device{bridge: &Bridge{cmd: &exec.Cmd{}, stdin: input, out: bufio.NewReader(strings.NewReader(tc.replies)), stderr: &bridgeDiagnostics{}}}
+
+			if err := d.WriteHidden(ctx, "GARMIN", name, []byte("new app!")); !errors.Is(err, tc.err) || input.writes != tc.requests {
+				t.Fatalf("%d requests, want %d: %v", input.writes, tc.requests, err)
+			}
+		})
 	}
 }
 

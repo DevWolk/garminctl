@@ -585,17 +585,16 @@ func (d *Device) Read(ctx context.Context, path string) ([]byte, error) {
 // request runs without the caller's cancellation, bounded by its own timeout.
 // Abort still interrupts it.
 func (d *Device) Write(ctx context.Context, path string, data []byte) error {
-	if err := ctx.Err(); err != nil {
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
 		return err
 	}
+	defer cancel()
 
 	req := pathReq("write", path)
 	req["b64"] = base64.StdEncoding.EncodeToString(data)
 
-	ctx, cancel := device.Detached(ctx, len(data))
-	defer cancel()
-
-	_, err := d.call(ctx, req)
+	_, err = d.call(ctx, req)
 
 	return err
 }

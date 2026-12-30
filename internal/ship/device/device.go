@@ -40,10 +40,17 @@ func TransferTimeout(size int) time.Duration {
 }
 
 // Detached keeps ctx's values but not its cancellation, bounded by
-// TransferTimeout(size). A replace switches to it once the old object is being
-// deleted, so a cancelled caller cannot leave the watch without either file.
-func Detached(ctx context.Context, size int) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
+// TransferTimeout(size). A write switches to it right before its first change, so
+// that a cancelled caller cannot leave the watch with neither file or with half
+// of one. A caller who has left before that gets the error and changes nothing.
+func Detached(ctx context.Context, size int) (context.Context, context.CancelFunc, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
+
+	return detached, cancel, nil
 }
 
 // CancelGrace is how long a transport waits for the answer to a request whose
