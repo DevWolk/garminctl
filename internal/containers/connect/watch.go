@@ -44,6 +44,16 @@ func (c *Cloud) withWatch(ctx context.Context, body func(context.Context, *watch
 	return errors.Join(err, lease.Release())
 }
 
+// ended returns why a sync cannot go on: its job was cancelled, or the watch
+// connection it runs on is gone. It is nil while the sync can.
+func (c *Cloud) ended(ctx context.Context) error {
+	if err := ctx.Err(); err != nil || c.watch == nil {
+		return err
+	}
+
+	return c.watch.EpochError(c.epoch)
+}
+
 func (c *Cloud) deviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
 	var dx *deviceinfo.DeviceXML
 

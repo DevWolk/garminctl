@@ -83,29 +83,31 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 
 	if options.Upload {
 		up, err := s.upload.Run(ctx, c, progress)
-		if err != nil {
-			if errors.Is(err, gc.ErrNotLoggedIn) {
-				return nil, err
-			}
+		res.Upload = up
 
+		switch {
+		case errors.Is(err, gc.ErrNotLoggedIn):
+			return nil, err
+		case c.ended(ctx) != nil:
+			return res, err // run names the reason
+		case err != nil:
 			res.Errors = append(res.Errors, "upload: "+err.Error())
 		}
-
-		res.Upload = up
 	}
 
 	if options.Download {
 		pulled, err := s.pull.Run(ctx, c)
-		if err != nil {
-			if errors.Is(err, gc.ErrNotLoggedIn) {
-				return nil, err
-			}
-
-			res.Errors = append(res.Errors, "download: "+err.Error())
-		}
-
 		res.Pulled = pulled
 		reportPulled(progress, pulled)
+
+		switch {
+		case errors.Is(err, gc.ErrNotLoggedIn):
+			return nil, err
+		case c.ended(ctx) != nil:
+			return res, err // run names the reason
+		case err != nil:
+			res.Errors = append(res.Errors, "download: "+err.Error())
+		}
 	}
 
 	return res, nil

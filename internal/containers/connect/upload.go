@@ -129,18 +129,19 @@ func (UploadTask) Run(ctx context.Context, c *Cloud, progress Progress) (*Upload
 	return run.res, nil
 }
 
-// folder uploads the new files of one data-type location. It returns an
-// error only when the Connect session is gone; other failures are recorded.
+// folder uploads the new files of one data-type location. It returns an error
+// only when nothing more can be uploaded, because the Connect session, the watch
+// or the job is gone; other failures are recorded.
 func (r *uploadRun) folder(ctx context.Context, dtName string, t uploadTarget, f deviceinfo.DataTypeFile) error {
 	dir := strings.TrimRight(f.Path, "/")
 
 	entries, err := r.c.list(ctx, dir)
-	if err != nil {
-		if !errors.Is(err, device.ErrNotFound) {
-			r.fail(UploadedFile{Path: dir, Kind: t.What}, err.Error())
-		}
 
+	switch {
+	case errors.Is(err, device.ErrNotFound):
 		return nil
+	case err != nil:
+		return r.fail(ctx, UploadedFile{Path: dir, Kind: t.What}, err)
 	}
 
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
@@ -166,7 +167,8 @@ func (r *uploadRun) folder(ctx context.Context, dtName string, t uploadTarget, f
 	return nil
 }
 
-// file uploads one file and records the outcome.
+// file uploads one file and records the outcome. It returns an error only when
+// nothing more can be uploaded.
 func (r *uploadRun) file(ctx context.Context, dtName string, t uploadTarget, p, name, stamp string) error {
 	uf := UploadedFile{Path: p, Kind: t.What}
 	if r.consentDenied[dtName] {
@@ -179,20 +181,15 @@ func (r *uploadRun) file(ctx context.Context, dtName string, t uploadTarget, p, 
 
 	data, err := r.c.read(ctx, p)
 	if err != nil {
-		r.fail(uf, err.Error())
-
-		return nil
+		return r.fail(ctx, uf, err)
 	}
 
 	st, body, err := r.c.gc.Upload(ctx, t.URL, name, data)
 	switch {
+	case errors.Is(err, gc.ErrNotLoggedIn):
+		return err
 	case err != nil:
-		if errors.Is(err, gc.ErrNotLoggedIn) {
-			return err
-		}
-
-		uf.Status, uf.Detail = uploadStatusFailed, err.Error()
-		r.res.Failed++
+		return r.fail(ctx, uf, err)
 	case st == http.StatusOK || st == http.StatusCreated || st == http.StatusAccepted:
 		uf.Status = uploadStatusUploaded
 		if msg := importMessage(body); msg != "" {
@@ -214,17 +211,28 @@ func (r *uploadRun) file(ctx context.Context, dtName string, t uploadTarget, p, 
 		r.res.Failed++
 	}
 
-	r.res.Files = append(r.res.Files, uf)
-	r.progress(fmt.Sprintf("%s: %s%s", p, uf.Status, ifs(uf.Detail != "", " ("+uf.Detail+")", "")))
+	r.record(uf)
 
 	return nil
 }
 
-// fail records a file that could not be uploaded.
-func (r *uploadRun) fail(uf UploadedFile, detail string) {
-	uf.Status, uf.Detail = uploadStatusFailed, detail
+func (r *uploadRun) record(uf UploadedFile) {
 	r.res.Files = append(r.res.Files, uf)
+	r.progress(fmt.Sprintf("%s: %s%s", uf.Path, uf.Status, ifs(uf.Detail != "", " ("+uf.Detail+")", "")))
+}
+
+// fail records a file that could not be uploaded. When the failure means that no
+// other file can be either, it records nothing and returns the reason.
+func (r *uploadRun) fail(ctx context.Context, uf UploadedFile, cause error) error {
+	if err := r.c.ended(ctx); err != nil {
+		return err
+	}
+
+	uf.Status, uf.Detail = uploadStatusFailed, cause.Error()
 	r.res.Failed++
+	r.record(uf)
+
+	return nil
 }
 
 func ifs(cond bool, a, b string) string {

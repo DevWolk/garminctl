@@ -131,6 +131,10 @@ func (PullTask) pass(ctx context.Context, c *Cloud, match func(DeviceMessage) bo
 			continue
 		}
 
+		if err := c.ended(ctx); err != nil {
+			return pass, err
+		}
+
 		pullClaimed(ctx, c, dx, m, &pass)
 	}
 
