@@ -21,6 +21,18 @@ var ErrBusy = errors.New("watch is busy")
 // ErrInvalidArgument identifies rejected device paths or operation parameters.
 var ErrInvalidArgument = errors.New("invalid device argument")
 
+// Lost returns the error of a read after which nothing else can be read either,
+// because the watch is gone or the work was cancelled. It is nil for every other
+// failure, so a caller may leave out a part it can do without.
+func Lost(ctx context.Context, err error) error {
+	cancelled := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	if errors.Is(err, ErrDisconnected) || cancelled || ctx.Err() != nil {
+		return errors.Join(err, ctx.Err())
+	}
+
+	return nil
+}
+
 // TransferTimeout bounds a transfer of size bytes that runs without the
 // caller's cancellation: two minutes plus one second per 256 KiB.
 func TransferTimeout(size int) time.Duration {

@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -89,5 +90,36 @@ func TestTransferTimeoutScalesWithSize(t *testing.T) {
 
 	if got := TransferTimeout(300 << 20); got != 2*time.Minute+1200*time.Second {
 		t.Fatalf("300 MiB = %v", got)
+	}
+}
+
+func TestLostTellsAGoneWatchFromAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+
+	unreadable := errors.New("unreadable")
+	unplugged := fmt.Errorf("%w: unplugged", ErrDisconnected)
+
+	if err := errors.Join(Lost(t.Context(), nil), Lost(t.Context(), unreadable), Lost(t.Context(), ErrNotFound)); err != nil {
+		t.Fatalf("a failure of one file = %v", err)
+	}
+
+	if err := Lost(t.Context(), unplugged); !errors.Is(err, ErrDisconnected) {
+		t.Fatalf("unplugged = %v", err)
+	}
+
+	// A lease can end while the job that took it goes on.
+	if err := Lost(t.Context(), context.Canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled read = %v", err)
+	}
+
+	if err := Lost(gone, unreadable); !errors.Is(err, context.Canceled) || !errors.Is(err, unreadable) {
+		t.Fatalf("the caller left = %v", err)
+	}
+
+	if err := Lost(gone, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the caller left after a read = %v", err)
 	}
 }

@@ -2,7 +2,6 @@ package watch
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,8 +156,8 @@ func (b *backupRun) walk(ctx context.Context, dir string) error {
 func (b *backupRun) copyFile(ctx context.Context, p string) error {
 	data, err := b.source.ReadFile(ctx, p)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, device.ErrDisconnected) {
-			return err
+		if lost := device.Lost(ctx, err); lost != nil {
+			return lost
 		}
 
 		if b.observer.Skipped != nil {

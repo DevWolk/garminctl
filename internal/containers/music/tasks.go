@@ -109,12 +109,7 @@ func readPlaylist(ctx context.Context, sess *watchsession.Session, pf string) (P
 }
 
 // audioProviders lists the streaming apps the device XML declares.
-func audioProviders(ctx context.Context, sess *watchsession.Session) []AudioProvider {
-	d, err := sess.DeviceXML(ctx)
-	if err != nil {
-		return nil
-	}
-
+func audioProviders(d *deviceinfo.DeviceXML) []AudioProvider {
 	var out []AudioProvider
 
 	for _, a := range d.Apps {

@@ -200,8 +200,8 @@ func describeSatellite(ctx context.Context, sess *watchsession.Session, e device
 	}
 
 	data, err := readRemote(ctx, sess, e.Name)
-	if errors.Is(err, device.ErrDisconnected) || ctx.Err() != nil {
-		return file, errors.Join(err, ctx.Err())
+	if lost := device.Lost(ctx, err); lost != nil {
+		return file, lost
 	}
 
 	if err != nil {

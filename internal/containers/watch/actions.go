@@ -106,8 +106,8 @@ func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Su
 		sum.Storage = st
 	}
 
-	if err := errors.Join(appsErr, listErr, storageErr); errors.Is(err, device.ErrDisconnected) {
-		return nil, err
+	if lost := device.Lost(ctx, errors.Join(appsErr, listErr, storageErr)); lost != nil {
+		return nil, lost
 	}
 
 	return sum, nil
