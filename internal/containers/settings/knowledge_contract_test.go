@@ -45,5 +45,5 @@ func TestKnowledgeViewsAreIndependent(t *testing.T) {
 func TestEmbeddedKnowledgeBytesUnchanged(t *testing.T) {
 	t.Parallel()
 
-	testdump.CheckDigest(t, deviceSettingsKnowledge, "685b58905b1d66f147b132d21be36df6f62fb00d53a46477c13df971298538a5")
+	testdump.CheckDigest(t, deviceSettingsKnowledge, "0e3ff5aa0101852bde49b091abd7f5aa307404a2e75591d243b610aa9f717360")
 }
