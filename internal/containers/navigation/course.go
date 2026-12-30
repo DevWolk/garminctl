@@ -142,7 +142,15 @@ func parseCourse(ctx context.Context, data []byte, fallback string) (*course, er
 		return nil, fmt.Errorf("the path is %.0f km long; a course holds at most %d km", c.length()/1000, maxCourse/1000)
 	}
 
-	return c, c.addStops(ctx, doc.Waypoints)
+	if err := c.addStops(ctx, doc.Waypoints); err != nil {
+		return nil, err
+	}
+
+	if len(c.stops) > math.MaxUint16 { // the largest index means "no value"
+		return nil, fmt.Errorf("the path has %d waypoints; a course file numbers at most %d", len(c.stops), math.MaxUint16)
+	}
+
+	return c, nil
 }
 
 // path returns the only track, or else the only route, with its name and points.

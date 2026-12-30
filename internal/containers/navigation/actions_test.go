@@ -2,6 +2,8 @@ package navigation
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,5 +153,27 @@ func TestRemoveAction(t *testing.T) {
 	loc, err := New().Remove.Preview(t.Context(), sess, "Garmin/Location/"+testdump.NavigationLocations)
 	if err != nil || !strings.Contains(loc.What, "2 locations") {
 		t.Fatalf("locations preview = %+v, %v", loc, err)
+	}
+}
+
+func TestSendGPXRefusesAFullFolder(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.NavigationRoot(t)
+
+	for i := range maxCopies {
+		name := "a.gpx"
+		if i > 0 {
+			name = fmt.Sprintf("a_%d.gpx", i+1)
+		}
+
+		if err := os.WriteFile(filepath.Join(root, "GARMIN", "NewFiles", name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err := New().SendGPX.Run(t.Context(), session(t, root), "a.gpx", []byte(testdump.NavigationGPX))
+	if refusal, ok := errors.AsType[*RefusalError](err); !ok || refusal.Reason != Conflict {
+		t.Fatalf("error = %v", err)
 	}
 }

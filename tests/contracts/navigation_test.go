@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -74,6 +76,7 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
 		name, method, path, body string
 		noCourses                bool
+		undeclared               string // the data type the watch does not declare
 		status                   int
 		hash                     string
 	}{
@@ -84,6 +87,8 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 		{name: "send course", method: http.MethodPost, path: "/api/navigation/course?name=Park%20loop.gpx", body: testdump.NavigationGPX, status: 200, hash: "7a9e40ccfde0429b9428d3c910a1d4d520438fb9d10c98a13593d207f35e85dc"},
 		{name: "send places", method: http.MethodPost, path: "/api/navigation/places?name=Park%20loop.gpx", body: testdump.NavigationGPX, status: 200, hash: "289f5eda0c3decd934fc771a759e3c14fae5090fbfb6dd591960767af4db9170"},
 		{name: "send course without an input", method: http.MethodPost, path: "/api/navigation/course?name=x.gpx", body: testdump.NavigationGPX, noCourses: true, status: 422, hash: "df50cc49631c9a7ff19bc3d4aa74dec7270ec19c68fb704469ab968787e571f8"},
+		{name: "send GPX without an input", method: http.MethodPost, path: "/api/navigation/gpx?name=x.gpx", body: testdump.NavigationGPX, undeclared: "GPSData", status: 422, hash: "6e108c31b86d647a391c3c86f67120aef076b7aaa3a705303feaecd7b28058ae"},
+		{name: "send places without an input", method: http.MethodPost, path: "/api/navigation/places?name=x.gpx", body: testdump.NavigationGPX, undeclared: "FIT_TYPE_8", status: 422, hash: "9f623a729c563b30ab921920caac01bdae5c78e3430db90a9fa11f70ea542b15"},
 		{name: "send course without a path", method: http.MethodPost, path: "/api/navigation/course?name=x.gpx", body: `<gpx><wpt lat="1" lon="2"/></gpx>`, status: 400, hash: "648212812b2dcafa2b6c351a241aa455eccb864e0548f52a310c5d45190f39f2"},
 		{name: "send places without waypoints", method: http.MethodPost, path: "/api/navigation/places?name=x.gpx", body: `<gpx><rte><rtept lat="1" lon="2"/><rtept lat="1" lon="3"/></rte></gpx>`, status: 400, hash: "a959d90ac5da8df3ac5d40bee0bb05dcf16684f8a444273e0239ae74711105f7"},
 		{name: "remove changed", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath + "&size=1", status: 409, hash: "3997530baaf15b4b14abc83ac0380c9e88e18ad995bdd95f4d5fdb863edeb739"},
@@ -95,6 +100,10 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 			root := testdump.NavigationRoot(t)
 			if !test.noCourses {
 				testdump.NavigationCourseInput(t, root)
+			}
+
+			if test.undeclared != "" {
+				undeclareDataType(t, root, test.undeclared)
 			}
 
 			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
@@ -117,6 +126,21 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 
 			testdump.CheckDigest(t, data, test.hash)
 		})
+	}
+}
+
+func undeclareDataType(t *testing.T, root, name string) {
+	t.Helper()
+
+	file := filepath.Join(root, "GARMIN", "GarminDevice.xml")
+
+	data, err := os.ReadFile(file) //nolint:gosec // fixture under the test's temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(file, bytes.ReplaceAll(data, []byte("<Name>"+name+"</Name>"), []byte("<Name>other</Name>")), 0o600); err != nil { //nolint:gosec // fixture under the test's temp dir
+		t.Fatal(err)
 	}
 }
 

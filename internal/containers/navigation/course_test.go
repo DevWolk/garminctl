@@ -342,3 +342,19 @@ func TestSendCourseNeedsDeclaredInput(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestCourseFileHoldsTheWaypointsItCanNumber(t *testing.T) {
+	t.Parallel()
+
+	gpx := func(waypoints int) []byte {
+		return []byte("<gpx>" + strings.Repeat(`<wpt lat="1" lon="1"/>`, waypoints) + `<trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="2"/></trkseg></trk></gpx>`)
+	}
+
+	if c, err := parseCourse(t.Context(), gpx(math.MaxUint16), ""); err != nil || len(c.stops) != math.MaxUint16 {
+		t.Fatalf("error = %v", err)
+	}
+
+	if _, err := parseCourse(t.Context(), gpx(math.MaxUint16+1), ""); err == nil || !strings.Contains(err.Error(), "65536 waypoints") {
+		t.Fatalf("error = %v", err)
+	}
+}
