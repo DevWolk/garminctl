@@ -242,7 +242,7 @@ func sleepSummary(sl map[string]any) *SleepSummary {
 	}
 
 	ss := &SleepSummary{
-		StartMs: int64(num(dto["sleepStartTimestampGMT"])), EndMs: int64(num(dto["sleepEndTimestampGMT"])),
+		StartMs: int64(jsonNum(dto["sleepStartTimestampGMT"])), EndMs: int64(jsonNum(dto["sleepEndTimestampGMT"])),
 		DeepSec: asInt(dto, "deepSleepSeconds"), LightSec: asInt(dto, "lightSleepSeconds"),
 		RemSec: asInt(dto, "remSleepSeconds"), AwakeSec: asInt(dto, "awakeSleepSeconds"),
 	}

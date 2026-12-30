@@ -41,17 +41,29 @@ type Hydration struct {
 
 // wellness adds SpO2, respiration, 15-minute steps and hydration to a day.
 func (c *accountReader) wellness(ctx context.Context, d *DayDetail, dn string) {
-	var sp map[string]any
-	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/spo2/"+d.Date, &sp); err != nil {
+	var oxygen struct {
+		Average float64 `json:"averageSpO2"`
+		Lowest  float64 `json:"lowestSpO2"`
+		Latest  float64 `json:"latestSpO2"`
+		Sleep   float64 `json:"avgSleepSpO2"`
+		Hourly  []any   `json:"spO2HourlyAverages"`
+	}
+	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/spo2/"+d.Date, &oxygen); err != nil {
 		d.Errors = append(d.Errors, "SpO2: "+err.Error())
-	} else if s := (SpO2{Average: num(sp["averageSpO2"]), Lowest: num(sp["lowestSpO2"]), Latest: num(sp["latestSpO2"]), Sleep: num(sp["avgSleepSpO2"]), Hourly: pairs(sp["spO2HourlyAverages"], 0, 1)}); s.Average > 0 || len(s.Hourly) > 0 {
+	} else if s := (SpO2{Average: oxygen.Average, Lowest: oxygen.Lowest, Latest: oxygen.Latest, Sleep: oxygen.Sleep, Hourly: pairs(oxygen.Hourly, 0, 1)}); s.Average > 0 || len(s.Hourly) > 0 {
 		d.SpO2 = &s
 	}
 
-	var rs map[string]any
-	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/respiration/"+d.Date, &rs); err != nil {
+	var breaths struct {
+		Lowest  float64 `json:"lowestRespirationValue"`
+		Highest float64 `json:"highestRespirationValue"`
+		Waking  float64 `json:"avgWakingRespirationValue"`
+		Sleep   float64 `json:"avgSleepRespirationValue"`
+		Values  []any   `json:"respirationValuesArray"`
+	}
+	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/respiration/"+d.Date, &breaths); err != nil {
 		d.Errors = append(d.Errors, "respiration: "+err.Error())
-	} else if r := (Respiration{Lowest: num(rs["lowestRespirationValue"]), Highest: num(rs["highestRespirationValue"]), Waking: num(rs["avgWakingRespirationValue"]), Sleep: num(rs["avgSleepRespirationValue"]), Values: positiveSeries(pairs(rs["respirationValuesArray"], 0, 1))}); r.Highest > 0 || len(r.Values) > 0 {
+	} else if r := (Respiration{Lowest: breaths.Lowest, Highest: breaths.Highest, Waking: breaths.Waking, Sleep: breaths.Sleep, Values: positiveSeries(pairs(breaths.Values, 0, 1))}); r.Highest > 0 || len(r.Values) > 0 {
 		d.Respiration = &r
 	}
 

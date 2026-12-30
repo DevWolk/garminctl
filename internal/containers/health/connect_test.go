@@ -21,6 +21,7 @@ const (
 	dayOne     = "2000-01-01"
 	dayTwo     = "2000-01-02"
 	runningKey = "running"
+	gymKey     = "strength_training" // Garmin Connect's type key
 )
 
 type sentRequest struct {
@@ -101,7 +102,7 @@ func TestConnectActivitiesQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(list) != 2 || list[0].ID != 1001 || list[0].Type != "strength_training" || list[1].DistanceM != 5000 {
+	if len(list) != 2 || list[0].ID != 1001 || list[0].Type != gymKey || list[1].DistanceM != 5000 {
 		t.Fatalf("list = %+v", list)
 	}
 
@@ -349,6 +350,34 @@ func TestDayAddsWellness(t *testing.T) {
 
 	if d.SpO2 != nil || d.Respiration != nil || d.Steps != nil || d.Hydration != nil {
 		t.Fatalf("empty day = %+v", d)
+	}
+}
+
+// A day with readings but no sleep yet has null for the averages of the sleep.
+func TestDayWithoutSleepAveragesHasAJSONForm(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
+		for path, body := range map[string]string{
+			"/daily/spo2/":        `{"averageSpO2":95,"lowestSpO2":89,"latestSpO2":96,"avgSleepSpO2":null,"spO2HourlyAverages":null}`,
+			"/daily/respiration/": `{"lowestRespirationValue":11,"highestRespirationValue":19,"avgWakingRespirationValue":15,"avgSleepRespirationValue":null}`,
+		} {
+			if strings.Contains(req.URL.Path, path) {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+			}
+		}
+
+		return nil
+	})
+
+	d, err := accountActions(access).Day.Run(t.Context(), nil, dayTwo)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := json.Marshal([]any{d.SpO2, d.Respiration})
+	if want := `[{"average":95,"lowest":89,"latest":96},{"lowest":11,"highest":19,"wakingAverage":15}]`; err != nil || string(got) != want {
+		t.Fatalf("wellness = %s, %v, want %s", got, err, want)
 	}
 }
 
