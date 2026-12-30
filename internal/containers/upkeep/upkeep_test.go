@@ -454,7 +454,7 @@ func TestSatelliteStatusReportsALostWatch(t *testing.T) {
 		name string
 		err  error
 		lost bool
-	}{{"unplugged", device.ErrDisconnected, true}, {"busy", device.ErrBusy, false}} {
+	}{{"unplugged", device.ErrDisconnected, true}, {"cancelled", context.Canceled, true}, {"busy", device.ErrBusy, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
