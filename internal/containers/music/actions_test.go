@@ -132,3 +132,39 @@ func TestAddTrackRefusesToReplaceAnExistingFile(t *testing.T) {
 		t.Fatalf("existing track = %q (%v), want it unchanged", written, err)
 	}
 }
+
+func TestRemoveTrackTakesAnyNameInsideTheMediaFolders(t *testing.T) {
+	t.Parallel()
+
+	dev, err := device.NewDirFS(testdump.MusicRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	sess := watchsession.New(dev)
+
+	track, err := (AddTrackAction{}).Run(t.Context(), sess, "Music", "And... Go.mp3", []byte("audio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (RemoveTrackAction{}).Run(t.Context(), sess, track.Path); err != nil {
+		t.Fatalf("remove %s: %v", track.Path, err)
+	}
+
+	if err := sess.WriteFile(t.Context(), "GARMIN/keep.txt", []byte("not music")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{"GARMIN/keep.txt", "Music/../GARMIN/keep.txt"} {
+		if err := (RemoveTrackAction{}).Run(t.Context(), sess, p); err == nil {
+			t.Errorf("%s was deleted", p)
+		}
+
+		if pl, err := (WritePlaylistAction{}).Run(t.Context(), sess, "Outside", []string{p}); err == nil {
+			t.Errorf("a playlist with %s was written: %+v", p, pl)
+		}
+	}
+}
