@@ -27,11 +27,12 @@ const (
 func watchCommand(t *testing.T, dev device.Device, asJSON bool, args ...string) string {
 	t.Helper()
 
-	runtime := app.NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return dev, nil })
+	host := app.ThisComputer()
+	runtime := app.NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return dev, nil }, host)
 
 	var out, diagnostics bytes.Buffer
 
-	services, err := app.NewCommandContainer(runtime, app.ThisComputer(), clix.Output{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON}, "dev", "")
+	services, err := app.NewCommandContainer(runtime, host, clix.Output{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON}, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}

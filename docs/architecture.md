@@ -248,13 +248,17 @@ asks for its own port type; [`ports.go`](../internal/app/container/ports.go)
 says which feature supplies it. That file is the place to read how the features
 are connected.
 
+What a process needs from the computer stands in `container.Host`: the account, the
+cache folder and the transport to the store and the other services without a sign-in.
+`app.ThisComputer` fills it for the programs, a test with values of its own.
+
 [`ship/di`](../internal/ship/di/di.go) turns the registrations into a graph:
 
 - A **server** builds everything it offers at the start; it leaves out the `CLI`
   part of the features. A dependency that is missing, registered twice, nil or
   circular stops it with an error that names every service that could not be
-  built. Whether the right value is bound is for tests: `ports_test.go` checks
-  the folders.
+  built. Whether the right value is bound is for tests: `ports_test.go` and
+  `cache_test.go` check the folders.
 - A **command** builds only what it asks for, and the account is opened with its
   first use, so a command that needs none leaves the account file alone. Tests
   build the whole graph of a command line and ask every command for its help,
@@ -304,7 +308,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 
 | To add | Do this |
 | --- | --- |
-| An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller, unless it needs none or borrows the watch itself for a part of its work, and imports no interface code. It refuses a wrong request with [`refusal.Invalidf`](../internal/ship/refusal/refusal.go) or one of its siblings, from which HTTP takes the status and the command line its exit status; a failure of the work stays a plain error. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
+| An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller, unless it needs none or borrows the watch itself for a part of its work, and imports no interface code. It refuses a wrong request with [`refusal.Invalidf`](../internal/ship/refusal/refusal.go) or one of its siblings, from which HTTP takes the status and the command line its exit status; a failure of the work stays a plain error. What it needs from another feature is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). A folder of its own is a named string type, bound there too. |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, or answer with `httpx.WithAccount` when the route needs only Garmin Connect, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.AddWatchTool` when it is lent the watch, else with `mcpx.AddTool`, and with the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add a method and its line to `Table` in the feature's `ui/cli` package. The method declares its flags and reads the [line](../internal/ship/clix/line.go) first. If the action takes a session, the method then borrows the watch with `Manager.Use`, or with `Manager.Job` when it works on many files. Help and dispatch follow from the table. The commands of the program itself, such as `serve`, stand in [`commands.go`](../internal/app/cli/commands.go). |

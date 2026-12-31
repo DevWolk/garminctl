@@ -6,19 +6,33 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
+
+// testHost is a computer without a sign-in, where no service answers.
+func testHost(t *testing.T) container.Host {
+	t.Helper()
+
+	return container.Host{
+		Account:   func() *gc.Client { return gc.New(filepath.Join(t.TempDir(), "account.json")) },
+		Cache:     t.TempDir(),
+		Transport: testdump.Offline{},
+	}
+}
 
 func TestStartBackend(t *testing.T) {
 	t.Parallel()
 	root := testdump.Root(t)
 	open := func(_ context.Context) (device.Device, error) { return device.NewDirFS(root) }
-	serve := app.Server{Version: "test-version", Host: app.ThisComputer(), Open: open}.Serve
+	serve := app.Server{Version: "test-version", Host: testHost(t), Open: open}.Serve
 
 	backend, err := StartBackend(t.Context(), "127.0.0.1:0", "", serve)
 	if err != nil {
@@ -101,7 +115,7 @@ func TestStartBackendReusesOnlyAServerForTheSameSource(t *testing.T) {
 	root := testdump.Root(t)
 	open := func(_ context.Context) (device.Device, error) { return device.NewDirFS(root) }
 	serveAs := func(source, version string) func(context.Context, net.Listener) error {
-		return app.Server{Source: source, Version: version, Host: app.ThisComputer(), Open: open}.Serve
+		return app.Server{Source: source, Version: version, Host: testHost(t), Open: open}.Serve
 	}
 
 	running, err := StartBackend(t.Context(), "127.0.0.1:0", "", serveAs("", "autostart"))

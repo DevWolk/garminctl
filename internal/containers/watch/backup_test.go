@@ -51,7 +51,7 @@ func backupManager(t *testing.T, dev device.Device) *watchsession.Manager {
 }
 
 func backupAction(manager *watchsession.Manager) watch.BackupAction {
-	return watch.New(manager, nil, nil, nil, nil).Backup
+	return watch.New(manager, nil, nil, "", nil).Backup
 }
 
 func TestBackupRetainsReadFailurePolicy(t *testing.T) {
@@ -138,7 +138,7 @@ func TestBackupToCacheChoosesANewFolderAndLeavesOutMedia(t *testing.T) {
 
 	root := filepath.Join(t.TempDir(), "backups")
 	manager := backupManager(t, backupWatch{entries: []device.Entry{{Name: backupMissingPath}, {Name: "good"}, {Name: "Music"}, {Name: "Podcasts"}, {Name: "Audiobooks"}}, err: device.ErrNotFound})
-	action := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache
+	action := watch.New(manager, nil, nil, watch.BackupRoot(root), nil).BackupToCache
 
 	first, err := action.Run(t.Context(), nil)
 	if err != nil {
@@ -166,7 +166,7 @@ func TestAFailedBackupToCacheLeavesNoFolder(t *testing.T) {
 	root := t.TempDir()
 	manager := backupManager(t, backupWatch{entries: []device.Entry{{Name: "first"}, {Name: backupMissingPath}}, err: device.ErrDisconnected})
 
-	backup, err := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache.Run(t.Context(), nil)
+	backup, err := watch.New(manager, nil, nil, watch.BackupRoot(root), nil).BackupToCache.Run(t.Context(), nil)
 	if !errors.Is(err, device.ErrDisconnected) || backup != nil {
 		t.Fatalf("backup=%+v error=%v", backup, err)
 	}
@@ -242,7 +242,7 @@ func TestAStoppingApplicationEndsABackup(t *testing.T) {
 		}
 	}})
 
-	backup, err := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache.Run(t.Context(), nil)
+	backup, err := watch.New(manager, nil, nil, watch.BackupRoot(root), nil).BackupToCache.Run(t.Context(), nil)
 	if left, readErr := os.ReadDir(root); !errors.Is(err, lifecycle.ErrStopped) || readErr != nil || len(left) != 0 {
 		t.Fatalf("backup=%+v error=%v, left %v, %v", backup, err, left, readErr)
 	}
@@ -261,7 +261,7 @@ func TestBackupToCacheRunsAsAJob(t *testing.T) {
 		}
 	}})
 
-	backup, err := watch.New(manager, nil, nil, t.TempDir, nil).BackupToCache.Run(t.Context(), nil)
+	backup, err := watch.New(manager, nil, nil, watch.BackupRoot(t.TempDir()), nil).BackupToCache.Run(t.Context(), nil)
 	if err != nil || backup.Files == 0 {
 		t.Fatalf("backup=%+v error=%v", backup, err)
 	}

@@ -12,8 +12,10 @@ import (
 
 const infoCommand = "info"
 
-func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	for _, test := range []struct { //nolint:paralleltest // cases replace the process store client
+func TestStoreCLIContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name string
 		args []string
 		json bool
@@ -29,7 +31,11 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 		{name: "reviews unavailable", args: []string{infoCommand, testdump.StoreAppID}, json: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", hash: "748938747c5a7d3be4ee3a036646b699b3027a7e26840957084d2cdda0ffad10"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := testdump.StoreEnvironment(t, test.fail)
+			t.Parallel()
+
+			fixture := &testdump.StoreRequests{FailPath: test.fail}
+			host := testHost(t)
+			host.Transport = fixture
 			root := testdump.Root(t)
 
 			argv := []string{rootFlag, root}
@@ -41,7 +47,7 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 
 			var out, diagnostics bytes.Buffer
 
-			if err := run(argv, &out, &diagnostics); err != nil || diagnostics.Len() != 0 {
+			if err := run(host, argv, &out, &diagnostics); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 			}
 
@@ -60,8 +66,11 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 }
 
 // The answers say why they are not matched with the watch.
-func TestStoreCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	testdump.StoreEnvironment(t, "")
+func TestStoreCLIWithoutAWatch(t *testing.T) {
+	t.Parallel()
+
+	host := testHost(t)
+	host.Transport = new(testdump.StoreRequests)
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
 	line := "matching with the watch failed: " + missingFolder(missing)
@@ -75,7 +84,7 @@ func TestStoreCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture 
 	} {
 		var out bytes.Buffer
 
-		if err := run(append([]string{rootFlag, missing}, strings.Fields(command)...), &out, io.Discard); err != nil || !strings.Contains(out.String(), want) {
+		if err := run(host, append([]string{rootFlag, missing}, strings.Fields(command)...), &out, io.Discard); err != nil || !strings.Contains(out.String(), want) {
 			t.Errorf("%s: %v, output %s", command, err, &out)
 		}
 	}

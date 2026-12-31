@@ -18,10 +18,10 @@ type Releases struct {
 }
 
 // GitHub is where they really are. A request that has not ended after ten minutes
-// is given up.
-func GitHub() Releases {
+// is given up. transport reaches the network.
+func GitHub(transport http.RoundTripper) Releases {
 	return Releases{
-		Client: &http.Client{Timeout: 10 * time.Minute},
+		Client: &http.Client{Timeout: 10 * time.Minute, Transport: transport},
 		Newest: "https://api.github.com/repos/DevWolk/garminctl/releases/latest",
 		Files:  page + "/download",
 	}

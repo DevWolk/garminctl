@@ -13,18 +13,20 @@ import (
 
 func newWatchContractServer(t *testing.T) *contractServer {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
 
 	dev, root := testdump.Watch(t)
 	if err := dev.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	return serveContractRoot(t, func(context.Context) (device.Device, error) { return testdump.OpenWatch(root) })
+	return serveContractRoot(t, host, func(context.Context) (device.Device, error) { return testdump.OpenWatch(root) })
 }
 
-func TestWatchHTTPContracts(t *testing.T) { //nolint:paralleltest // the real entry point reads isolated process account paths.
-	for _, test := range []struct { //nolint:paralleltest // each case isolates process account paths.
+func TestWatchHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body string
 		status                   int
 		hash                     string
@@ -42,6 +44,8 @@ func TestWatchHTTPContracts(t *testing.T) { //nolint:paralleltest // the real en
 		{name: "decode no FIT", method: http.MethodGet, path: "/api/decode?path=GARMIN/notes.txt", status: http.StatusUnprocessableEntity, hash: "6ca6b211b489bcfecc458313c145b5d3a7ebfb9ff890f785933f69236e9a6830"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ts := newWatchContractServer(t)
 
 			checkHTTPContract(t, ts, test.method, test.path, test.body, test.status, test.hash)
@@ -49,7 +53,9 @@ func TestWatchHTTPContracts(t *testing.T) { //nolint:paralleltest // the real en
 	}
 }
 
-func TestWatchHTTPDownloadBytesAndHeaders(t *testing.T) { //nolint:paralleltest // the real entry point reads isolated process account paths.
+func TestWatchHTTPDownloadBytesAndHeaders(t *testing.T) {
+	t.Parallel()
+
 	ts := newWatchContractServer(t)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/file?path=garmin/sample.bin", nil)

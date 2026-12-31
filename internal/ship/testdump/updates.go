@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 )
 
 // UpdatePayload is synthetic data written only to a temporary directory watch.
@@ -21,21 +19,10 @@ const UpdatePayload = "synthetic firmware"
 // UpdatePart is the primary firmware item in the synthetic manifest.
 const UpdatePart = "006-FIXTURE-FW"
 
-// UpdateEnvironment returns an offline update client and temporarily replaces
-// the store client. Modes software, app and checksum fail one independent step;
-// protected offers the firmware for a folder of files that are never deleted.
-// The caller supplies this client to its update owner; tests must be sequential.
-func UpdateEnvironment(tb testing.TB, mode string) *http.Client {
-	tb.Helper()
-
-	client := &http.Client{Transport: updateTransport{mode: mode}}
-	previous := ciqstore.HTTPClient
-	ciqstore.HTTPClient = client
-
-	tb.Cleanup(func() { ciqstore.HTTPClient = previous })
-
-	return client
-}
+// UpdateTransport serves the update service and the store. Modes software, app and
+// checksum fail one independent step; protected offers the firmware for a folder of
+// files that are never deleted, installed as installed.
+func UpdateTransport(mode string) http.RoundTripper { return updateTransport{mode: mode} }
 
 // UpdateRoot adds the existing binary software-inventory fixture to a dump.
 func UpdateRoot(tb testing.TB) string {

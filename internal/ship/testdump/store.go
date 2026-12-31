@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 )
 
 // StoreAppID matches the synthetic watch face in the registry fixture, case-insensitively.
@@ -23,26 +21,13 @@ const ForeignStoreAppID = "new-app"
 
 const storeOtherRecord = `{"id":"` + ForeignStoreAppID + `","typeId":"2","appLocalizations":[{"locale":"en","name":"New app"}],"latestInternalVersion":1,"compatibleDevicePartNumbers":["other-device"],"pricing":{"salePrice":{"formattedPrice":"$1.99"}}}`
 
-// StoreRequests serves only synthetic public-store data and records requests.
+// StoreRequests is a transport that serves only synthetic public-store data and
+// records the requests.
 type StoreRequests struct {
+	FailPath string // the path of the API that answers with an HTTP error, if any
+
 	mu       sync.Mutex
 	requests []string
-	failPath string
-}
-
-// StoreEnvironment replaces the process store client until cleanup. A matching
-// API suffix in failPath returns an HTTP error; an empty value serves all data.
-// Call from sequential tests only; no request reaches a network transport.
-func StoreEnvironment(tb testing.TB, failPath string) *StoreRequests {
-	tb.Helper()
-
-	fixture := &StoreRequests{failPath: failPath}
-	previous := ciqstore.HTTPClient
-	ciqstore.HTTPClient = &http.Client{Transport: fixture}
-
-	tb.Cleanup(func() { ciqstore.HTTPClient = previous })
-
-	return fixture
 }
 
 // Count reports requests sent to the synthetic transport.
@@ -86,7 +71,7 @@ func (f *StoreRequests) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("unexpected store fixture path: %s", p)
 	}
 
-	if p == f.failPath {
+	if p == f.FailPath {
 		status, body = http.StatusConflict, `{"message":"fixture unavailable"}`
 	}
 

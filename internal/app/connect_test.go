@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +21,7 @@ func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 	t.Parallel()
 
 	root := testdump.ConnectRoot(t)
-	watch := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	watch := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, testHost(t))
 
 	t.Cleanup(func() {
 		if err := watch.Close(context.WithoutCancel(t.Context())); err != nil {
@@ -56,7 +58,7 @@ func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 func testServices(t *testing.T, runtime *process.Runtime, account *gc.Client) *di.Container {
 	t.Helper()
 
-	host := ThisComputer()
+	host := testHost(t)
 	host.Account = func() *gc.Client { return account }
 
 	services, err := container.NewServer(runtime, host)
@@ -76,4 +78,56 @@ func resolve[T any](t *testing.T, services *di.Container) T {
 	}
 
 	return service
+}
+
+// Everything a program keeps lies in the folders of its user.
+func TestThisComputerUsesTheFoldersOfTheUser(t *testing.T) { //nolint:paralleltest // names the folders of the user
+	cache, config := t.TempDir(), t.TempDir()
+	for name, folder := range map[string]string{"XDG_CACHE_HOME": cache, "LOCALAPPDATA": cache, "XDG_CONFIG_HOME": config, "APPDATA": config} {
+		t.Setenv(name, folder)
+	}
+
+	host := ThisComputer()
+	if want := filepath.Join(cache, "garminctl"); host.Cache != want || host.Transport != http.DefaultTransport {
+		t.Fatalf("host=%+v, want the cache %s", host, want)
+	}
+
+	account := filepath.Join(config, "garminctl", "garmin-connect.json")
+	if err := os.MkdirAll(filepath.Dir(account), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	testdump.SaveAccount(t, account)
+
+	if !host.Account().LoggedIn() {
+		t.Fatalf("the account saved in %s is not used", account)
+	}
+}
+
+func TestARuntimeKeepsActivitiesInTheCacheOfItsHost(t *testing.T) {
+	t.Parallel()
+
+	root, host := testdump.HealthRoot(t), testHost(t)
+	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, host)
+
+	_, err := runtime.Activities.Activities(t.Context(), true)
+	if err := errors.Join(err, runtime.Close(context.WithoutCancel(t.Context()))); err != nil {
+		t.Fatal(err)
+	}
+
+	if files, err := filepath.Glob(filepath.Join(host.Cache, "activities-*.json")); err != nil || len(files) != 1 {
+		t.Fatalf("activities kept in the cache: %q, %v", files, err)
+	}
+}
+
+// testHost is a computer of its own for one test: nobody is signed in and no service
+// answers.
+func testHost(t *testing.T) container.Host {
+	t.Helper()
+
+	return container.Host{
+		Account:   func() *gc.Client { return gc.New(filepath.Join(t.TempDir(), "account.json")) },
+		Cache:     t.TempDir(),
+		Transport: testdump.Offline{},
+	}
 }

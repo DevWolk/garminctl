@@ -6,6 +6,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
 	"github.com/DevWolk/garminctl/internal/containers/apps/ui/http"
 	"github.com/DevWolk/garminctl/internal/containers/apps/ui/mcp"
+	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
@@ -15,8 +16,8 @@ import (
 
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
-	di.Provide(r, func(*di.Resolver) (apps.Actions, error) {
-		return apps.New(), nil
+	di.Provide(r, func(r *di.Resolver) (apps.Actions, error) {
+		return apps.New(di.Need[*ciqstore.Client](r), di.Need[apps.BackupDir](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[apps.Actions](r)}, nil

@@ -38,7 +38,7 @@ func TestDevicesUsesInjectedDiscoveryWithoutSession(t *testing.T) {
 
 			var out bytes.Buffer
 
-			command := &Commands{Out: clix.NewPrinter(&out), JSON: test.json, Actions: watch.New(nil, nil, nil, nil, func(ctx context.Context) ([]device.Info, error) {
+			command := &Commands{Out: clix.NewPrinter(&out), JSON: test.json, Actions: watch.New(nil, nil, nil, "", func(ctx context.Context) ([]device.Info, error) {
 				calls++
 
 				if ctx != t.Context() {
@@ -61,7 +61,7 @@ func TestDevicesRetainsDiscoveryError(t *testing.T) {
 
 	var out bytes.Buffer
 
-	command := &Commands{Out: clix.NewPrinter(&out), Actions: watch.New(nil, nil, nil, nil, func(context.Context) ([]device.Info, error) { return nil, failure })}
+	command := &Commands{Out: clix.NewPrinter(&out), Actions: watch.New(nil, nil, nil, "", func(context.Context) ([]device.Info, error) { return nil, failure })}
 	if err := dispatch(t, command, "devices"); !errors.Is(err, failure) || out.Len() != 0 {
 		t.Fatalf("discovery error=%v output=%q", err, &out)
 	}

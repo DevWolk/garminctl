@@ -1,9 +1,14 @@
 package upkeep
 
-import "time"
+import (
+	"net/http"
+	"path/filepath"
+	"time"
+)
 
-// CacheDir is the folder on the computer that takes copies of removed dumps.
-type CacheDir func() string
+// CacheDir is the folder on this computer for copies of removed dumps and for
+// satellite data.
+type CacheDir string
 
 // Actions are the operations of the upkeep feature, ready to call.
 type Actions struct {
@@ -15,8 +20,15 @@ type Actions struct {
 	SatelliteUpdate SatelliteUpdateAction
 }
 
-// New builds the actions over the satellite data service in satellite.
-func New(satellite SatelliteConfig, cache CacheDir) Actions {
+// New builds the actions. transport reaches the satellite data service, nil is the
+// network; it never carries the Connect account.
+func New(transport http.RoundTripper, cache CacheDir) Actions {
+	satellite := satelliteService{
+		client:   &http.Client{Timeout: 2 * time.Minute, Transport: transport},
+		stateDir: filepath.Join(string(cache), "satellite"),
+		now:      time.Now,
+	}
+
 	return Actions{
 		Crashes:   CrashesAction{},
 		Storage:   StorageAction{},

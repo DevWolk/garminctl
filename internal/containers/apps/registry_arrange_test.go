@@ -49,7 +49,7 @@ func parseFixture(t *testing.T, out []byte) []App {
 func arrangeIn(t *testing.T, sess *watchsession.Session, a Arrangement) (*ArrangeResult, []byte) {
 	t.Helper()
 
-	res, err := (ArrangeAction{}).Run(t.Context(), sess, a)
+	res, err := (ArrangeAction{backups(t)}).Run(t.Context(), sess, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +109,8 @@ func checkRequestEntries(t *testing.T, before []App, req []requestEntry, favouri
 	return activities
 }
 
-func TestArrangeRegistryLayoutReordersOneKind(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestArrangeRegistryLayoutReordersOneKind(t *testing.T) {
+	t.Parallel()
 
 	d, out, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -130,22 +130,22 @@ func TestArrangeRegistryLayoutReordersOneKind(t *testing.T) { //nolint:parallelt
 		t.Fatalf("activities=%v", got)
 	}
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Layout: LayoutRequest, Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "cannot be added") || d.writes != 1 {
+	if _, err := (ArrangeAction{backups(t)}).Run(t.Context(), sess, Arrangement{Layout: LayoutRequest, Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), "cannot be added") || d.writes != 1 {
 		t.Fatalf("request layout over a pending IN.BIN: %v, writes=%d", err, d.writes)
 	}
 }
 
 // TestChangesOfOneUnplugAddUp queues an order, a hidden entry and favourites
 // one after the other and wants all of them in the last IN.BIN.
-func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestChangesOfOneUnplugAddUp(t *testing.T) {
+	t.Parallel()
 
 	d, out, _ := registryFixture(t)
 	sess := watchsession.New(d)
 
 	arrangeIn(t, sess, Arrangement{Kind: kindActivity, Order: []string{fixtureBike}, Favourite: []string{fixtureYoga, fixtureWalk}})
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err != nil {
+	if _, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,8 +198,8 @@ func TestChangesOfOneUnplugAddUp(t *testing.T) { //nolint:paralleltest // regist
 
 // TestAMoveBuildsOnTheQueuedOrder moves entries next to others after another
 // order was queued, as the web page does.
-func TestAMoveBuildsOnTheQueuedOrder(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestAMoveBuildsOnTheQueuedOrder(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -211,14 +211,14 @@ func TestAMoveBuildsOnTheQueuedOrder(t *testing.T) { //nolint:paralleltest // re
 		t.Fatalf("order = %q, want %q", res.Order, want)
 	}
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{"Swim"}}); err == nil || !strings.Contains(err.Error(), "waiting in GARMIN/Apps/IN.BIN") {
+	if _, err := (ArrangeAction{backups(t)}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{"Swim"}}); err == nil || !strings.Contains(err.Error(), "waiting in GARMIN/Apps/IN.BIN") {
 		t.Fatalf("a missing entry of the queue: %v", err)
 	}
 }
 
 // TestEntriesWithOneID keeps every slot filled when two entries share kind and id.
-func TestEntriesWithOneID(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestEntriesWithOneID(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 
@@ -241,8 +241,8 @@ func TestEntriesWithOneID(t *testing.T) { //nolint:paralleltest // registryCache
 
 // TestAnUndoneChangeLeavesNoQueue treats an IN.BIN equal to OUT.BIN, and an
 // empty one, as nothing waiting.
-func TestAnUndoneChangeLeavesNoQueue(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestAnUndoneChangeLeavesNoQueue(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -282,8 +282,8 @@ func orderApps(apps []App, kind string) []OrderApp {
 	return out
 }
 
-func TestArrangeRefusesAnEntryWithoutAFavouriteField(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestArrangeRefusesAnEntryWithoutAFavouriteField(t *testing.T) {
+	t.Parallel()
 
 	d, out, _ := registryFixture(t)
 
@@ -298,14 +298,14 @@ func TestArrangeRefusesAnEntryWithoutAFavouriteField(t *testing.T) { //nolint:pa
 		t.Fatal(err)
 	}
 
-	_, err = (ArrangeAction{}).Run(t.Context(), watchsession.New(d), Arrangement{Kind: kindActivity, Favourite: []string{fixtureWalk}})
+	_, err = (ArrangeAction{backups(t)}).Run(t.Context(), watchsession.New(d), Arrangement{Kind: kindActivity, Favourite: []string{fixtureWalk}})
 	if err == nil || !strings.Contains(err.Error(), "no favourite field") || d.writes != 0 {
 		t.Fatalf("error=%v writes=%d", err, d.writes)
 	}
 }
 
-func TestArrangeRequestLayoutListsEveryEntry(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestArrangeRequestLayoutListsEveryEntry(t *testing.T) {
+	t.Parallel()
 
 	d, out, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -329,8 +329,8 @@ func TestArrangeRequestLayoutListsEveryEntry(t *testing.T) { //nolint:parallelte
 
 // TestARequestLayoutTakesNoMoreChanges keeps a pending request-layout IN.BIN
 // whole and lists what it will do.
-func TestARequestLayoutTakesNoMoreChanges(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestARequestLayoutTakesNoMoreChanges(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -355,11 +355,11 @@ func TestARequestLayoutTakesNoMoreChanges(t *testing.T) { //nolint:paralleltest 
 
 	const refusal = "request-layout arrangement"
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), refusal) {
+	if _, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, "activity:"+fixtureWalk, true); err == nil || !strings.Contains(err.Error(), refusal) {
 		t.Fatalf("visibility: %v", err)
 	}
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), refusal) {
+	if _, err := (ArrangeAction{backups(t)}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}}); err == nil || !strings.Contains(err.Error(), refusal) {
 		t.Fatalf("registry layout: %v", err)
 	}
 
@@ -368,8 +368,8 @@ func TestARequestLayoutTakesNoMoreChanges(t *testing.T) { //nolint:paralleltest 
 	}
 }
 
-func TestArrangeRefusals(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestArrangeRefusals(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 	sess := watchsession.New(d)
@@ -389,7 +389,7 @@ func TestArrangeRefusals(t *testing.T) { //nolint:paralleltest // registryCache 
 		{Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}, Before: "Swim"}, `no activity entry "Swim"`},
 		{Arrangement{Layout: LayoutRequest, Kind: kindActivity, Favourite: []string{fixtureWalk}, Unfavourite: []string{fixtureWalk}}, "named twice"},
 	} {
-		if _, err := (ArrangeAction{}).Run(t.Context(), sess, test.a); err == nil || !strings.Contains(err.Error(), test.want) {
+		if _, err := (ArrangeAction{backups(t)}).Run(t.Context(), sess, test.a); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Fatalf("%+v: %v, want %q", test.a, err, test.want)
 		}
 	}

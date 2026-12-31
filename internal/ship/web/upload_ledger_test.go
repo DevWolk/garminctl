@@ -16,7 +16,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 type ledgerFaultTransport struct {
@@ -40,18 +41,13 @@ func (tr *ledgerFaultTransport) RoundTrip(req *http.Request) (*http.Response, er
 }
 
 func TestLedgerSaveFailureVisibleThroughMCPAndHTTPState(t *testing.T) {
-	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	t.Setenv("LOCALAPPDATA", cache)
+	t.Parallel()
 
-	if err := os.MkdirAll(paths.Cache(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
+	cache, root := t.TempDir(), testdump.Root(t)
 	client, _ := signedInSyncClient(t)
-	transport := &ledgerFaultTransport{path: filepath.Join(paths.Cache(), "uploaded-42.json")}
+	transport := &ledgerFaultTransport{path: filepath.Join(cache, "uploaded-42.json")}
 	client.HTTP = &http.Client{Transport: transport}
-	_, ts, root := newTestBackend(t, client)
+	ts := serveTest(t, newServerWithCache(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, client, cache))
 
 	const xml = `<Device><Id>42</Id><MassStorageMode><DataType><Name>FIT_TYPE_4</Name><File><Location><Path>GARMIN/LedgerTest</Path><FileExtension>fit</FileExtension></Location><TransferDirection>OutputFromUnit</TransferDirection></File></DataType></MassStorageMode></Device>`
 	if err := os.WriteFile(filepath.Join(root, "GARMIN", "GarminDevice.xml"), []byte(xml), 0o600); err != nil {

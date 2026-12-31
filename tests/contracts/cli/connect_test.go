@@ -12,8 +12,10 @@ import (
 
 const setSubcommand = "set"
 
-func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates process account/cache/transport state
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestConnectCLIContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, mode      string
 		args            []string
 		json, normalize bool
@@ -39,7 +41,9 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "logout account", args: []string{"logout"}, hash: "872651e5cf8ba1c07b1cf0106d089b4b48a479674646bcfec0ff2e5d33885f06"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.ConnectCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.ConnectClient(t, test.mode))
 			root := testdump.ConnectRoot(t)
 
 			argv := []string{rootFlag, root}
@@ -51,7 +55,7 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 
 			var out, diagnostics bytes.Buffer
 
-			err := run(argv, &out, &diagnostics)
+			err := run(host, argv, &out, &diagnostics)
 			if exitCode(err) != test.code || diagnostics.Len() != 0 {
 				t.Fatalf("code=%d error=%v diagnostics=%s", exitCode(err), err, &diagnostics)
 			}
@@ -71,7 +75,9 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 }
 
 // The account answers without the watch, and without a guess about it.
-func TestCloudStatusCLINamesWhatIsUnknown(t *testing.T) { //nolint:paralleltest // isolates process account/cache/transport state
+func TestCloudStatusCLINamesWhatIsUnknown(t *testing.T) {
+	t.Parallel()
+
 	const (
 		account = "signed in as Fixture Person <workout@example.invalid>\n"
 		unknown = "watch registration unknown: "
@@ -79,16 +85,18 @@ func TestCloudStatusCLINamesWhatIsUnknown(t *testing.T) { //nolint:paralleltest 
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
 
-	for _, tt := range []struct{ name, mode, root, want string }{ //nolint:paralleltest // isolates process account/cache/transport state
+	for _, tt := range []struct{ name, mode, root, want string }{
 		{name: "no watch", root: missing, want: account + unknown + missingFolder(missing)},
 		{name: "Garmin does not say", mode: "registration failure", root: testdump.ConnectRoot(t), want: account + unknown + "Garmin answered HTTP 503"},
 		{name: "registered", root: testdump.ConnectRoot(t), want: account + "watch registered on the account as \"Fixture watch\"\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			testdump.ConnectCLIEnvironment(t, tt.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.ConnectClient(t, tt.mode))
 
 			var out bytes.Buffer
-			if err := run([]string{rootFlag, tt.root, "cloud", "status"}, &out, io.Discard); err != nil || !strings.HasPrefix(out.String(), tt.want) {
+			if err := run(host, []string{rootFlag, tt.root, "cloud", "status"}, &out, io.Discard); err != nil || !strings.HasPrefix(out.String(), tt.want) {
 				t.Errorf("%q, %v, want %q", &out, err, tt.want)
 			}
 		})

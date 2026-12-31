@@ -14,7 +14,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -24,12 +23,16 @@ const (
 	activityExportTool = "activity_export"
 )
 
-func TestHealthMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestHealthMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{activitiesTool: "bde215e7a8995914b9307993fe95ae330ad929dc7607a5ace702f8f5d1be5cec", activityDetailTool: "e1e8bcb361758395178c2753d8c03ccfbc1e7acabb10087a3e466dae000205e6", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "73fb4be962877f14659a18b7d7932e0901f8a64aa83190ecaf172da09512382a", "health_history": "fc0c3e97cfb5188d81da87c7c9f5152f44dcace07f6613a798e134a5444091d3", "health_extras": "6051de8e4f41296342a3efd0794988a7fc02858862eb67a9020b6bfb8efc3ee8", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "ca7e69a8f6e2402470e6c852a0dae2f28e3bcc2c42b83ca9341ffa7ef27cebe7"})
 }
 
-func TestActivityMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestActivityMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, hash string
 	}{
 		{name: "activity list", tool: activitiesTool, args: `{"limit":1}`, hash: "c174ebd1d485e3cee1f0dc4fe3b67ef4e11c80a23931fb4aa284d195eeb915d7"},
@@ -40,13 +43,17 @@ func TestActivityMCPContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "invalid activity", tool: activityDetailTool, args: `{"file":"bad..fit"}`, hash: "aa0e78cdd24b1dc6ad3997cfe24f18a21b376610eeca7d30c83b79ca8bd63018"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			testdump.CheckDigest(t, callHealthTool(t, healthContractClient(t, ""), test.tool, test.args), test.hash)
 		})
 	}
 }
 
-func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestHealthMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, mode string
 		hash                   string
 	}{
@@ -61,6 +68,8 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 		{name: "bad weight", tool: "health_log_weight", args: `{"kg":401}`, hash: "3a024f00a7c2282d51b1c23a0c15cf4f1f26e393922a5b0f45372a03a8698622"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			testdump.CheckDigest(t, callHealthTool(t, accountContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}
@@ -68,8 +77,10 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 
 // TestHealthExportContracts pins activity_export results and the files it
 // writes. The cache folder is replaced so the digest does not depend on it.
-func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestHealthExportContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, args, hash string
 	}{
 		{name: "gpx", args: `{"file":"fixture.fit"}`, hash: "39e5c7f7ce4bbaf9f13f9b365433f8c5b3e4fc59ef6350606b9e1d65ccd2287e"},
@@ -79,7 +90,9 @@ func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates
 		{name: "unknown format", args: `{"file":"fixture.fit","format":"kml"}`, hash: "f5f46dc95d5fd2e4e3fac532d48b81d727030f7edf398487bcfb3a9022f26e32"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			client := healthContractClient(t, "")
+			t.Parallel()
+
+			client, cache := healthContractClientAndCache(t, "")
 
 			calls := 1
 			if test.name == "second copy" {
@@ -98,10 +111,10 @@ func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates
 					t.Fatal(err)
 				}
 
-				data = append(data, exportedFile(t, result)...)
+				data = append(data, exportedFile(t, cache, result)...)
 			}
 
-			testdump.CheckDigest(t, maskCache(t, data), test.hash)
+			testdump.CheckDigest(t, maskCache(t, cache, data), test.hash)
 		})
 	}
 }
@@ -109,10 +122,10 @@ func TestHealthExportContracts(t *testing.T) { //nolint:paralleltest // isolates
 // maskCache replaces the cache folder with <cache> at both JSON escape levels
 // (structured content and the text copy) and writes the export folder with
 // forward slashes, so the digest is the same on Windows.
-func maskCache(t *testing.T, data []byte) []byte {
+func maskCache(t *testing.T, cache string, data []byte) []byte {
 	t.Helper()
 
-	once, err := json.Marshal(paths.Cache())
+	once, err := json.Marshal(cache)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +148,7 @@ func maskCache(t *testing.T, data []byte) []byte {
 
 // exportedFile returns the file an activity_export result names, or nothing
 // for an error result.
-func exportedFile(t *testing.T, result *mcp.CallToolResult) []byte {
+func exportedFile(t *testing.T, cache string, result *mcp.CallToolResult) []byte {
 	t.Helper()
 
 	if result.IsError {
@@ -155,7 +168,7 @@ func exportedFile(t *testing.T, result *mcp.CallToolResult) []byte {
 		t.Fatal(err)
 	}
 
-	if !strings.HasPrefix(out.Path, filepath.Join(paths.Cache(), "exports")) {
+	if !strings.HasPrefix(out.Path, filepath.Join(cache, "exports")) {
 		t.Fatalf("export path %q is outside the exports folder", out.Path)
 	}
 
@@ -190,10 +203,9 @@ func callHealthTool(t *testing.T, client *mcp.ClientSession, tool, args string) 
 func accountContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	t.Helper()
 
-	testdump.HealthEnvironment(t)
-	testdump.HealthCLIEnvironment(t, mode)
+	host := signedInHost(t, testdump.HealthClient(t, mode))
 
-	return newMCPContractClientWithOpener(t, noWatch)
+	return newMCPContractClientWithOpener(t, host, noWatch)
 }
 
 // healthContractClient serves the health fixture root with the activity index
@@ -201,24 +213,33 @@ func accountContractClient(t *testing.T, mode string) *mcp.ClientSession {
 func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	t.Helper()
 
-	testdump.HealthEnvironment(t)
-	testdump.HealthCLIEnvironment(t, mode)
+	client, _ := healthContractClientAndCache(t, mode)
+
+	return client
+}
+
+func healthContractClientAndCache(t *testing.T, mode string) (client *mcp.ClientSession, cache string) {
+	t.Helper()
+
+	host := signedInHost(t, testdump.HealthClient(t, mode))
 	root := testdump.HealthRoot(t)
 
 	open := func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
 
 	// Decode the activities first, so the tools answer from the cache.
-	runtime := app.NewRuntime(t.Context(), open)
+	runtime := app.NewRuntime(t.Context(), open, host)
 	_, err := runtime.Activities.Activities(t.Context(), true)
 
 	if err := errors.Join(err, runtime.Close(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 
-	return newMCPContractClientWithOpener(t, open)
+	return newMCPContractClientWithOpener(t, host, open), host.Cache
 }
 
-func TestTodaysHealthResourceNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+func TestTodaysHealthResourceNeedsNoWatch(t *testing.T) {
+	t.Parallel()
+
 	result, err := accountContractClient(t, "").ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "garminctl://health/today"})
 	if err != nil {
 		t.Fatal(err)

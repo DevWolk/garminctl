@@ -32,7 +32,9 @@ func (g garminAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // The status comes from the kind that the client of Garmin or the feature gives its
 // refusal; the servers of Garmin stand behind the real client here.
-func TestAnAnswerOfGarminDecidesTheStatus(t *testing.T) { //nolint:paralleltest // replaces the default transport and isolates the account
+func TestAnAnswerOfGarminDecidesTheStatus(t *testing.T) {
+	t.Parallel()
+
 	const (
 		signInPage, login = "GET /mobile/sso/en/sign-in", "POST /mobile/api/login"
 		credentials       = `{"email":"person@example.com","password":"synthetic"}`
@@ -42,7 +44,7 @@ func TestAnAnswerOfGarminDecidesTheStatus(t *testing.T) { //nolint:paralleltest 
 
 	signIn := call{http.MethodPost, "/api/cloud/login", credentials}
 
-	for _, tt := range []struct { //nolint:paralleltest // cases replace the default transport
+	for _, tt := range []struct {
 		name   string
 		garmin garminAnswers
 		before []call
@@ -76,20 +78,18 @@ func TestAnAnswerOfGarminDecidesTheStatus(t *testing.T) { //nolint:paralleltest 
 		},
 		{
 			name: "watch without satellite data",
-			call: call{method: http.MethodPost, path: "/api/upkeep/satellite"}, status: http.StatusUnprocessableEntity,
+			call: call{method: http.MethodPost, path: satellitePath}, status: http.StatusUnprocessableEntity,
 			text: "the watch holds no CPE.BIN, GPE.bin or GPES.bin in GARMIN/RemoteSW; garminctl refreshes only a file the watch already uses",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			testdump.ConnectCLIEnvironment(t, "")
+			t.Parallel()
 
-			before := http.DefaultTransport
-			http.DefaultTransport = tt.garmin
-
-			t.Cleanup(func() { http.DefaultTransport = before })
+			client := testdump.ConnectClient(t, "")
+			client.HTTP.Transport = tt.garmin
 
 			root := testdump.Root(t)
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, signedInHost(t, client), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			send := func(c call) (status int, body []byte) {
 				t.Helper()

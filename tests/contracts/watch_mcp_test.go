@@ -14,7 +14,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestWatchMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestWatchMCPDecodeRetains400MessageLimit(t *testing.T) {
+	t.Parallel()
+
 	dev, root := testdump.Watch(t)
 
 	builder := fit.NewBuilder(217, true)
@@ -34,8 +36,8 @@ func TestWatchMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:parallelt
 		t.Fatal(err)
 	}
 
-	isolateContractAccount(t)
-	client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return dev, nil })
+	host := contractHost(t)
+	client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return dev, nil })
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchDecodeTool, Arguments: map[string]any{watchPathKey: "GARMIN/Activity/many.fit"}})
 	if err != nil || result.IsError {
@@ -63,14 +65,14 @@ func TestWatchMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:parallelt
 // The tool borrows the watch for every file. Inside a lease of its own it would
 // wait for itself.
 func TestWatchBackupNamesItsFolder(t *testing.T) {
-	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	t.Setenv("LOCALAPPDATA", cache)
+	t.Parallel()
+
+	host := contractHost(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
 	defer cancel()
 
-	result, err := newMCPContractClient(t).CallTool(ctx, &mcp.CallToolParams{Name: watchBackupTool, Arguments: map[string]any{}})
+	result, err := newMCPContractClientForRoot(t, host, testdump.Root(t)).CallTool(ctx, &mcp.CallToolParams{Name: watchBackupTool, Arguments: map[string]any{}})
 	if err != nil || result.IsError {
 		t.Fatalf("backup result=%+v error=%v", result, err)
 	}
@@ -85,7 +87,7 @@ func TestWatchBackupNamesItsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	folder, err := filepath.Rel(cache, output.Destination)
+	folder, err := filepath.Rel(host.Cache, output.Destination)
 	if err != nil || !filepath.IsLocal(folder) {
 		t.Fatalf("backup folder = %q, %v", output.Destination, err)
 	}
@@ -124,18 +126,24 @@ func watchMCPContractCases() []watchMCPContractCase {
 	}
 }
 
-func TestWatchMCPContracts(t *testing.T) { //nolint:paralleltest // cases use isolated process account paths.
-	for _, test := range watchMCPContractCases() { //nolint:paralleltest // each case configures its account path.
+func TestWatchMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range watchMCPContractCases() {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			dev, _ := testdump.Watch(t)
-			isolateContractAccount(t)
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return dev, nil })
+			host := contractHost(t)
+			client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return dev, nil })
 			checkMCPResultContract(t, client, test.tool, test.args, test.memoryHash)
 		})
 	}
 }
 
-func TestWatchMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestWatchMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkClientToolContracts(t, newMCPContractClient(t), watchMCPMetadata())
 }
 

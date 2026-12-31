@@ -202,7 +202,7 @@ func (r *rawApp) forDeviceType(deviceTypeID string) (sizeBytes int, hasSettings 
 	return sizeBytes, hasSettings
 }
 
-func storeGet(ctx context.Context, p string, q url.Values, out any) error {
+func (c *Client) get(ctx context.Context, p string, q url.Values, out any) error {
 	u := storeAPI + p
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -216,13 +216,13 @@ func storeGet(ctx context.Context, p string, q url.Values, out any) error {
 	req.Header.Set("User-Agent", "Mozilla/5.0 garminctl")
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := HTTPClient.Do(req)
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
 	defer resp.Body.Close()
 
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	b, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if resp.StatusCode != http.StatusOK {
 		var e struct{ Message string }
 
@@ -240,30 +240,48 @@ func storeGet(ctx context.Context, p string, q url.Values, out any) error {
 		return errors.New(answer)
 	}
 
+	if readErr != nil {
+		return fmt.Errorf("store: %w", readErr)
+	}
+
 	return json.Unmarshal(b, out)
 }
 
-// DeviceTypeID resolves the store's numeric device id for a part number.
-func DeviceTypeID(ctx context.Context, partNumber string) (string, error) {
+// DeviceTypeID resolves the store's numeric device id for a part number. It is empty
+// for a watch the store does not know. The answer is kept.
+func (c *Client) DeviceTypeID(ctx context.Context, partNumber string) (string, error) {
 	if err := checkPartNumber(partNumber); err != nil {
 		return "", err
+	}
+
+	c.mu.Lock()
+	id, known := c.deviceTypes[partNumber]
+	c.mu.Unlock()
+
+	if known {
+		return id, nil
 	}
 
 	var list []struct {
 		ID         string `json:"id"`
 		PartNumber string `json:"partNumber"`
 	}
-	if err := storeGet(ctx, "/deviceTypes", nil, &list); err != nil {
+	if err := c.get(ctx, "/deviceTypes", nil, &list); err != nil {
 		return "", err
 	}
 
 	for _, d := range list {
 		if strings.EqualFold(d.PartNumber, partNumber) {
-			return d.ID, nil
+			id = d.ID
+			break
 		}
 	}
 
-	return "", nil
+	c.mu.Lock()
+	c.deviceTypes[partNumber] = id
+	c.mu.Unlock()
+
+	return id, nil
 }
 
 // StoreQuery selects a page of the store.
@@ -306,7 +324,7 @@ func (q StoreQuery) Check() error {
 }
 
 // Browse lists or searches the store for a query that Check accepts.
-func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
+func (c *Client) Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	if q.PartNumber != "" {
 		if err := checkPartNumber(q.PartNumber); err != nil {
 			return nil, err
@@ -328,7 +346,7 @@ func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 			TotalCount int      `json:"totalCount"`
 			Apps       []rawApp `json:"apps"`
 		}
-		if err := storeGet(ctx, "/apps/keywords", vals, &r); err != nil {
+		if err := c.get(ctx, "/apps/keywords", vals, &r); err != nil {
 			return nil, err
 		}
 
@@ -362,7 +380,7 @@ func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	}
 
 	var list []rawApp
-	if err := storeGet(ctx, "/apps", vals, &list); err != nil {
+	if err := c.get(ctx, "/apps", vals, &list); err != nil {
 		return nil, err
 	}
 
@@ -376,8 +394,33 @@ func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	return page, nil
 }
 
+// Release is the newest version of an app in the store.
+type Release struct {
+	Name   string // as people read it, such as 2.4
+	Number int    // as a watch and the address of a settings form count it
+}
+
+// Latest asks for the newest version of an app.
+func (c *Client) Latest(ctx context.Context, appID string) (Release, error) {
+	if err := checkAppID(appID); err != nil {
+		return Release{}, err
+	}
+
+	var app rawApp
+
+	if err := c.get(ctx, "/apps/"+url.PathEscape(appID), nil, &app); err != nil {
+		return Release{}, err
+	}
+
+	if app.LatestInternalVersion == 0 {
+		return Release{}, errors.New("the store names no version of the app")
+	}
+
+	return Release{Name: app.LatestExternalVersion, Number: app.LatestInternalVersion}, nil
+}
+
 // Detail fetches one app with its description.
-func Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*StoreApp, error) {
+func (c *Client) Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*StoreApp, error) {
 	if err := checkAppID(appID); err != nil {
 		return nil, err
 	}
@@ -389,7 +432,7 @@ func Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*Store
 	}
 
 	var r rawApp
-	if err := storeGet(ctx, "/apps/"+url.PathEscape(appID), url.Values{"countryCode": {"US"}}, &r); err != nil {
+	if err := c.get(ctx, "/apps/"+url.PathEscape(appID), url.Values{"countryCode": {"US"}}, &r); err != nil {
 		return nil, err
 	}
 
@@ -399,7 +442,7 @@ func Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*Store
 }
 
 // Reviews fetches the newest reviews of an app.
-func Reviews(ctx context.Context, appID string, n int) ([]StoreReview, error) {
+func (c *Client) Reviews(ctx context.Context, appID string, n int) ([]StoreReview, error) {
 	if err := checkAppID(appID); err != nil {
 		return nil, err
 	}
@@ -415,7 +458,7 @@ func Reviews(ctx context.Context, appID string, n int) ([]StoreReview, error) {
 		CreatedDate      int64  `json:"createdDate"`
 		AppVersion       string `json:"appVersionName"`
 	}
-	if err := storeGet(ctx, "/apps/"+url.PathEscape(appID)+"/reviews", url.Values{"pageSize": {strconv.Itoa(n)}, "startPageIndex": {"0"}}, &list); err != nil {
+	if err := c.get(ctx, "/apps/"+url.PathEscape(appID)+"/reviews", url.Values{"pageSize": {strconv.Itoa(n)}, "startPageIndex": {"0"}}, &list); err != nil {
 		return nil, err
 	}
 

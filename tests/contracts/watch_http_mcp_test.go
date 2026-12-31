@@ -13,7 +13,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestWatchHTTPMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:paralleltest // the real entry point reads isolated process account paths.
+func TestWatchHTTPMCPDecodeRetains400MessageLimit(t *testing.T) {
+	t.Parallel()
+
 	dev, root := testdump.Watch(t)
 
 	builder := fit.NewBuilder(217, true)
@@ -61,9 +63,13 @@ func TestWatchHTTPMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:paral
 // These whole-result digests describe the production stateful HTTP transport
 // (protocol 2025-11-25). The original in-memory protocol 2026-07-28 digests
 // use the stdio composition; the SDK adds serverInfo/resultType for that protocol.
-func TestWatchHTTPMCPContracts(t *testing.T) { //nolint:paralleltest // cases use isolated process account paths.
-	for _, test := range watchMCPContractCases() { //nolint:paralleltest // each case configures its account path.
+func TestWatchHTTPMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range watchMCPContractCases() {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			dev, _ := testdump.Watch(t)
 			client := newContractClientWithOpener(t, func(context.Context) (device.Device, error) { return dev, nil })
 			checkMCPResultContract(t, client, test.tool, test.args, test.httpHash)
@@ -71,6 +77,8 @@ func TestWatchHTTPMCPContracts(t *testing.T) { //nolint:paralleltest // cases us
 	}
 }
 
-func TestWatchHTTPMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestWatchHTTPMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkClientToolContracts(t, newContractClient(t), watchMCPMetadata())
 }

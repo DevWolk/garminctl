@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
+	"testing/iotest"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
@@ -23,29 +23,15 @@ type storeTransport func(*http.Request) (*http.Response, error)
 
 func (f storeTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-func replaceHTTPClient(t *testing.T, transport storeTransport) {
+// refusing is a store that must not be asked.
+func refusing(t *testing.T) *Client {
 	t.Helper()
 
-	previous := HTTPClient
-	HTTPClient = &http.Client{Transport: transport}
+	return New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		t.Errorf("invalid input asked for %s", req.URL)
 
-	t.Cleanup(func() { HTTPClient = previous })
-}
-
-func rejectHTTPRequests(t *testing.T) {
-	t.Helper()
-
-	var calls atomic.Int32
-
-	replaceHTTPClient(t, func(*http.Request) (*http.Response, error) {
-		calls.Add(1)
 		return nil, errors.New("unexpected HTTP request")
-	})
-	t.Cleanup(func() {
-		if count := calls.Load(); count != 0 {
-			t.Errorf("invalid input made %d HTTP requests", count)
-		}
-	})
+	}), t.TempDir())
 }
 
 type storeAPICall struct {
@@ -53,16 +39,16 @@ type storeAPICall struct {
 	call func(context.Context, string) error
 }
 
-func TestStoreRejectsInvalidAppIDsBeforeHTTP(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	rejectHTTPRequests(t)
+func TestStoreRejectsInvalidAppIDsBeforeHTTP(t *testing.T) {
+	t.Parallel()
+
+	c := refusing(t)
 
 	endpoints := []storeAPICall{
-		{name: "LatestVersion", call: func(ctx context.Context, id string) error { _, err := LatestVersion(ctx, id); return err }},
-		{name: "AppInfo", call: func(ctx context.Context, id string) error { _, err := AppInfo(ctx, id); return err }},
-		{name: "Detail", call: func(ctx context.Context, id string) error { _, err := Detail(ctx, id, "", ""); return err }},
-		{name: "Reviews", call: func(ctx context.Context, id string) error { _, err := Reviews(ctx, id, 10); return err }},
-		{name: "Fetch", call: func(ctx context.Context, id string) error { _, err := Fetch(ctx, id, 1, testPartNumber); return err }},
-		{name: "Load", call: func(ctx context.Context, id string) error { _, err := Load(ctx, id, 1, testPartNumber); return err }},
+		{name: "Latest", call: func(ctx context.Context, id string) error { _, err := c.Latest(ctx, id); return err }},
+		{name: "Detail", call: func(ctx context.Context, id string) error { _, err := c.Detail(ctx, id, "", ""); return err }},
+		{name: "Reviews", call: func(ctx context.Context, id string) error { _, err := c.Reviews(ctx, id, 10); return err }},
+		{name: "Load", call: func(ctx context.Context, id string) error { _, err := c.Load(ctx, id, 1, testPartNumber); return err }},
 	}
 	for _, endpoint := range endpoints {
 		for _, id := range []string{"", "../evil", "id?query=value", "id#fragment", "id/path", "id%2Fpath", "with space", "under_score", "кириллица"} {
@@ -77,16 +63,17 @@ func TestStoreRejectsInvalidAppIDsBeforeHTTP(t *testing.T) { //nolint:parallelte
 	}
 }
 
-func TestStoreRejectsInvalidPartNumbersBeforeHTTP(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	rejectHTTPRequests(t)
+func TestStoreRejectsInvalidPartNumbersBeforeHTTP(t *testing.T) {
+	t.Parallel()
+
+	c := refusing(t)
 
 	endpoints := []storeAPICall{
-		{name: "Fetch", call: func(ctx context.Context, part string) error { _, err := Fetch(ctx, testAppID, 1, part); return err }},
-		{name: "Load", call: func(ctx context.Context, part string) error { _, err := Load(ctx, testAppID, 1, part); return err }},
-		{name: "DeviceTypeID", call: func(ctx context.Context, part string) error { _, err := DeviceTypeID(ctx, part); return err }},
-		{name: "Detail", call: func(ctx context.Context, part string) error { _, err := Detail(ctx, testAppID, part, ""); return err }},
+		{name: "Load", call: func(ctx context.Context, part string) error { _, err := c.Load(ctx, testAppID, 1, part); return err }},
+		{name: "DeviceTypeID", call: func(ctx context.Context, part string) error { _, err := c.DeviceTypeID(ctx, part); return err }},
+		{name: "Detail", call: func(ctx context.Context, part string) error { _, err := c.Detail(ctx, testAppID, part, ""); return err }},
 		{name: "Browse", call: func(ctx context.Context, part string) error {
-			_, err := Browse(ctx, StoreQuery{PartNumber: part})
+			_, err := c.Browse(ctx, StoreQuery{PartNumber: part})
 			return err
 		}},
 	}
@@ -103,7 +90,7 @@ func TestStoreRejectsInvalidPartNumbersBeforeHTTP(t *testing.T) { //nolint:paral
 		}
 	}
 
-	for _, endpoint := range endpoints[:3] {
+	for _, endpoint := range endpoints[:2] {
 		t.Run(endpoint.name+"/missing required part", func(t *testing.T) {
 			t.Parallel()
 
@@ -118,48 +105,42 @@ func storeResponse(req *http.Request, status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Status: strconv.Itoa(status) + " " + http.StatusText(status), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: req}
 }
 
-func assertStoreRequest(t *testing.T, req *http.Request, path, query, agent, accept string) {
+func assertStoreRequest(t *testing.T, req *http.Request, path, query string) {
 	t.Helper()
 
 	if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "apps.garmin.com" ||
 		req.URL.Path != "/api/appsLibraryExternalServices/api/asw"+path || req.URL.RawQuery != query ||
-		req.Header.Get("User-Agent") != agent || req.Header.Get("Accept") != accept {
+		req.Header.Get("User-Agent") != "Mozilla/5.0 garminctl" || req.Header.Get("Accept") != "application/json" {
 		t.Fatalf("unexpected store request: %s %s, headers %v", req.Method, req.URL, req.Header)
 	}
 }
 
-func TestLatestVersionRequest(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		assertStoreRequest(t, req, "/apps/"+testAppID, "", "", "")
-		return storeResponse(req, http.StatusOK, testAppRecord), nil
-	})
+func TestLatestRequest(t *testing.T) {
+	t.Parallel()
 
-	if version, err := LatestVersion(t.Context(), testAppID); err != nil || version != 12 {
-		t.Fatalf("LatestVersion = %d, %v", version, err)
+	c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		assertStoreRequest(t, req, "/apps/"+testAppID, "")
+		return storeResponse(req, http.StatusOK, testAppRecord), nil
+	}), t.TempDir())
+
+	if release, err := c.Latest(t.Context(), testAppID); err != nil || release != (Release{Name: "1.2.3", Number: 12}) {
+		t.Fatalf("Latest = %+v, %v", release, err)
 	}
 }
 
-func TestAppInfoRequestKeepsFirstLocalization(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		assertStoreRequest(t, req, "/apps/"+testAppID, "", "", "")
-		return storeResponse(req, http.StatusOK, testAppRecord), nil
-	})
+func TestDetailOptionalDeviceContext(t *testing.T) {
+	t.Parallel()
 
-	info, err := AppInfo(t.Context(), testAppID)
-	if err != nil || info.Name != "French" || info.DeveloperName != "Test developer" || info.LatestInternalVersion != 12 {
-		t.Fatalf("AppInfo = %+v, %v", info, err)
-	}
-}
-
-func TestDetailOptionalDeviceContext(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	for _, part := range []string{"", testPartNumber} { //nolint:paralleltest // cases replace the shared client and run sequentially
+	for _, part := range []string{"", testPartNumber} {
 		t.Run("part/"+part, func(t *testing.T) {
-			replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-				assertStoreRequest(t, req, "/apps/"+testAppID, "countryCode=US", "Mozilla/5.0 garminctl", "application/json")
-				return storeResponse(req, http.StatusOK, testAppRecord), nil
-			})
+			t.Parallel()
 
-			detail, err := Detail(t.Context(), testAppID, part, "42")
+			c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+				assertStoreRequest(t, req, "/apps/"+testAppID, "countryCode=US")
+				return storeResponse(req, http.StatusOK, testAppRecord), nil
+			}), t.TempDir())
+
+			detail, err := c.Detail(t.Context(), testAppID, part, "42")
 			if err != nil || detail.Name != "English" || detail.SizeBytes != 1234 || detail.HasSettings == nil || !*detail.HasSettings {
 				t.Fatalf("Detail = %+v, %v", detail, err)
 			}
@@ -167,19 +148,23 @@ func TestDetailOptionalDeviceContext(t *testing.T) { //nolint:paralleltest // re
 	}
 }
 
-func TestBrowseWithoutDevice(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		assertStoreRequest(t, req, "/apps", "appType=watchface&countryCode=US&pageSize=24&startPageIndex=0", "Mozilla/5.0 garminctl", "application/json")
-		return storeResponse(req, http.StatusOK, "[]"), nil
-	})
+func TestBrowseWithoutDevice(t *testing.T) {
+	t.Parallel()
 
-	page, err := Browse(t.Context(), StoreQuery{})
+	c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		assertStoreRequest(t, req, "/apps", "appType=watchface&countryCode=US&pageSize=24&startPageIndex=0")
+		return storeResponse(req, http.StatusOK, "[]"), nil
+	}), t.TempDir())
+
+	page, err := c.Browse(t.Context(), StoreQuery{})
 	if err != nil || page.Apps == nil || page.Total != -1 {
 		t.Fatalf("Browse = %+v, %v", page, err)
 	}
 }
 
-func TestBrowseSaysWhetherTheStoreFilledThePage(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
+func TestBrowseSaysWhetherTheStoreFilledThePage(t *testing.T) {
+	t.Parallel()
+
 	const two = `{"id":"a","typeId":"1"},{"id":"b","typeId":"3"}`
 
 	for _, tc := range []struct {
@@ -193,118 +178,122 @@ func TestBrowseSaysWhetherTheStoreFilledThePage(t *testing.T) { //nolint:paralle
 		{"full listing page", "[" + two + "]", StoreQuery{PageSize: 2}, true, 2},
 		{"last listing page", "[" + two + "]", StoreQuery{PageSize: 3}, false, 2},
 	} {
-		replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
+		c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
 			return storeResponse(req, http.StatusOK, tc.answer), nil
-		})
+		}), t.TempDir())
 
-		page, err := Browse(t.Context(), tc.query)
+		page, err := c.Browse(t.Context(), tc.query)
 		if err != nil || page.More != tc.more || len(page.Apps) != tc.apps {
 			t.Errorf("%s: %+v, %v", tc.name, page, err)
 		}
 	}
 }
 
-func TestReviewsDefaults(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		assertStoreRequest(t, req, "/apps/"+testAppID+"/reviews", "pageSize=10&startPageIndex=0", "Mozilla/5.0 garminctl", "application/json")
-		return storeResponse(req, http.StatusOK, "[]"), nil
-	})
+func TestReviewsDefaults(t *testing.T) {
+	t.Parallel()
 
-	reviews, err := Reviews(t.Context(), testAppID, 0)
+	c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		assertStoreRequest(t, req, "/apps/"+testAppID+"/reviews", "pageSize=10&startPageIndex=0")
+		return storeResponse(req, http.StatusOK, "[]"), nil
+	}), t.TempDir())
+
+	reviews, err := c.Reviews(t.Context(), testAppID, 0)
 	if err != nil || reviews == nil || len(reviews) != 0 {
 		t.Fatalf("Reviews = %+v, %v", reviews, err)
 	}
 }
 
-func TestDeviceTypeRequest(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		assertStoreRequest(t, req, "/deviceTypes", "", "Mozilla/5.0 garminctl", "application/json")
-		return storeResponse(req, http.StatusOK, `[{"id":"42","partNumber":"006-b0425-00"}]`), nil
-	})
+func TestDeviceTypeIDIsAskedForUntilTheStoreAnswers(t *testing.T) {
+	t.Parallel()
 
-	if id, err := DeviceTypeID(t.Context(), testPartNumber); err != nil || id != "42" {
-		t.Fatalf("DeviceTypeID = %q, %v", id, err)
+	calls := 0
+	c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		assertStoreRequest(t, req, "/deviceTypes", "")
+
+		calls++
+		if calls == 1 {
+			return nil, errors.New("store unavailable")
+		}
+
+		return storeResponse(req, http.StatusOK, `[{"id":"41","partNumber":"006-B0424-00"},{"id":"42","partNumber":"006-b0425-00"},{"id":"43","partNumber":"006-B0425-00"}]`), nil
+	}), t.TempDir())
+
+	if id, err := c.DeviceTypeID(t.Context(), testPartNumber); err == nil {
+		t.Fatalf("DeviceTypeID while the store is down = %q", id)
+	}
+
+	for range 2 {
+		if id, err := c.DeviceTypeID(t.Context(), testPartNumber); err != nil || id != "42" || calls != 2 {
+			t.Fatalf("DeviceTypeID = %q, %v after %d requests", id, err, calls)
+		}
 	}
 }
 
-func TestStoreHTTPErrorContracts(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
+func TestStoreHTTPErrorContracts(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
-		call func(context.Context) error
+		call func(context.Context, *Client) error
 		want string
 	}{
-		{name: "LatestVersion", call: func(ctx context.Context) error { _, err := LatestVersion(ctx, testAppID); return err }, want: "GET " + storeAPI + "/apps/" + testAppID + ": 409 Conflict"},
-		{name: "AppInfo", call: func(ctx context.Context) error { _, err := AppInfo(ctx, testAppID); return err }, want: "store answered 409 Conflict"},
-		{name: "Detail", call: func(ctx context.Context) error { _, err := Detail(ctx, testAppID, "", ""); return err }, want: "store answered 409 Conflict: store busy"},
-		{name: "Reviews", call: func(ctx context.Context) error { _, err := Reviews(ctx, testAppID, 10); return err }, want: "store answered 409 Conflict: store busy"},
+		{name: "Latest", call: func(ctx context.Context, c *Client) error { _, err := c.Latest(ctx, testAppID); return err }, want: "store answered 409 Conflict: store busy"},
+		{name: "Detail", call: func(ctx context.Context, c *Client) error { _, err := c.Detail(ctx, testAppID, "", ""); return err }, want: "store answered 409 Conflict: store busy"},
+		{name: "Reviews", call: func(ctx context.Context, c *Client) error { _, err := c.Reviews(ctx, testAppID, 10); return err }, want: "store answered 409 Conflict: store busy"},
 	}
-	for _, tt := range tests { //nolint:paralleltest // each case installs its own shared HTTP client
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-				return storeResponse(req, http.StatusConflict, `{"message":"store busy"}`), nil
-			})
+			t.Parallel()
 
-			if err := tt.call(t.Context()); err == nil || err.Error() != tt.want {
+			c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+				return storeResponse(req, http.StatusConflict, `{"message":"store busy"}`), nil
+			}), t.TempDir())
+
+			if err := tt.call(t.Context(), c); err == nil || err.Error() != tt.want {
 				t.Fatalf("HTTP error = %v, want %s", err, tt.want)
 			}
 		})
 	}
 }
 
-func TestAnAppThatTheStoreDoesNotHaveIsMissing(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		return storeResponse(req, http.StatusNotFound, `{}`), nil
-	})
+// A record without a version says nothing about the newest one, and an answer that
+// breaks off says why.
+func TestTheNewestVersionStaysUnknown(t *testing.T) {
+	t.Parallel()
 
-	if _, err := Detail(t.Context(), testAppID, "", ""); refusal.KindOf(err) != refusal.Missing {
-		t.Errorf("detail: %v", err)
-	}
+	for want, body := range map[string]io.Reader{
+		"the store names no version of the app": strings.NewReader(`{"id":"` + testAppID + `"}`),
+		"store: connection lost":                io.MultiReader(strings.NewReader(`{"id":`), iotest.ErrReader(errors.New("connection lost"))),
+	} {
+		c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+			answer := storeResponse(req, http.StatusOK, "")
+			answer.Body = io.NopCloser(body)
 
-	if _, err := LatestVersion(t.Context(), testAppID); refusal.KindOf(err) != refusal.Missing {
-		t.Errorf("latest version: %v", err)
-	}
+			return answer, nil
+		}), t.TempDir())
 
-	if _, err := Fetch(t.Context(), testAppID, 1, testPartNumber); !errors.Is(err, ErrNoForm) {
-		t.Errorf("form: %v", err)
+		if release, err := c.Latest(t.Context(), testAppID); err == nil || err.Error() != want || refusal.KindOf(err) != 0 {
+			t.Errorf("Latest = %+v, %v, want %s", release, err, want)
+		}
 	}
 }
 
-func TestAppRecordDecoderContracts(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
-	response := "{}"
+func TestAnAppThatTheStoreDoesNotHaveIsMissing(t *testing.T) {
+	t.Parallel()
 
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
-		return storeResponse(req, http.StatusOK, response), nil
-	})
+	c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
+		return storeResponse(req, http.StatusNotFound, `{}`), nil
+	}), t.TempDir())
 
-	if _, err := LatestVersion(t.Context(), testAppID); err == nil || err.Error() != "store returned no version" {
-		t.Fatalf("missing version = %v", err)
+	if _, err := c.Detail(t.Context(), testAppID, "", ""); refusal.KindOf(err) != refusal.Missing {
+		t.Errorf("detail: %v", err)
 	}
 
-	if info, err := AppInfo(t.Context(), testAppID); err != nil || info.LatestInternalVersion != 0 {
-		t.Fatalf("AppInfo without version = %+v, %v", info, err)
+	if _, err := c.Latest(t.Context(), testAppID); refusal.KindOf(err) != refusal.Missing {
+		t.Errorf("latest version: %v", err)
 	}
 
-	response = testAppRecord + "{}"
-
-	if _, err := LatestVersion(t.Context(), testAppID); err != nil {
-		t.Fatalf("LatestVersion no longer accepts its first JSON value: %v", err)
-	}
-
-	if _, err := AppInfo(t.Context(), testAppID); err != nil {
-		t.Fatalf("AppInfo no longer accepts its first JSON value: %v", err)
-	}
-
-	if _, err := Detail(t.Context(), testAppID, "", ""); err == nil {
-		t.Fatal("Detail must retain its whole-body JSON decoding")
-	}
-
-	response = `{"latestInternalVersion":12,"padding":"` + strings.Repeat("x", 1<<20) + `"}`
-
-	if _, err := LatestVersion(t.Context(), testAppID); err == nil {
-		t.Fatal("LatestVersion no longer enforces its 1 MiB response limit")
-	}
-
-	if info, err := AppInfo(t.Context(), testAppID); err != nil || info.LatestInternalVersion != 12 {
-		t.Fatalf("AppInfo lost its separate 4 MiB limit: %+v, %v", info, err)
+	if _, err := c.Load(t.Context(), testAppID, 1, testPartNumber); !errors.Is(err, ErrNoForm) {
+		t.Errorf("form: %v", err)
 	}
 }

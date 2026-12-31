@@ -2,6 +2,8 @@
 package provider
 
 import (
+	nethttp "net/http"
+
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
 	"github.com/DevWolk/garminctl/internal/containers/upkeep/ui/cli"
 	"github.com/DevWolk/garminctl/internal/containers/upkeep/ui/http"
@@ -16,7 +18,7 @@ import (
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (upkeep.Actions, error) {
-		return upkeep.New(di.Need[upkeep.SatelliteConfig](r), di.Need[upkeep.CacheDir](r)), nil
+		return upkeep.New(di.Need[nethttp.RoundTripper](r), di.Need[upkeep.CacheDir](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[upkeep.Actions](r)}, nil

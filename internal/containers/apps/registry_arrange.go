@@ -45,7 +45,7 @@ type ArrangeResult struct {
 // a pending IN.BIN as VisibilityAction does; the request layout refuses one,
 // since the two layouts cannot be combined. The registry and the pending file
 // are backed up first.
-type ArrangeAction struct{}
+type ArrangeAction struct{ backups BackupDir }
 
 type registryEntry struct {
 	app    App
@@ -54,7 +54,7 @@ type registryEntry struct {
 }
 
 // Run stages the arrangement using the caller's leased Session.
-func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arrangement) (*ArrangeResult, error) {
+func (act ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arrangement) (*ArrangeResult, error) {
 	if a.Layout == "" {
 		a.Layout = LayoutRegistry
 	}
@@ -77,7 +77,7 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 		return nil, inQueue(err, pending)
 	}
 
-	backup, err := stageRegistry(ctx, sess, out, pending, in)
+	backup, err := stageRegistry(ctx, act.backups, sess, out, pending, in)
 	if err != nil {
 		return nil, err
 	}

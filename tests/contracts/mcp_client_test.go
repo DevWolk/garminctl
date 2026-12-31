@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -15,7 +16,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestMCPTransportToolCatalogsMatch(t *testing.T) { //nolint:paralleltest // both backends read isolated process account paths.
+func TestMCPTransportToolCatalogsMatch(t *testing.T) {
+	t.Parallel()
+
 	httpClient := newContractClient(t)
 	stdioClient := newMCPContractClient(t)
 
@@ -50,25 +53,25 @@ func TestMCPTransportToolCatalogsMatch(t *testing.T) { //nolint:paralleltest // 
 
 func newMCPContractClient(t *testing.T) *mcp.ClientSession {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
 
-	return newMCPContractClientForRoot(t, testdump.Root(t))
+	return newMCPContractClientForRoot(t, host, testdump.Root(t))
 }
 
-func newMCPContractClientForRoot(t *testing.T, root string) *mcp.ClientSession {
+func newMCPContractClientForRoot(t *testing.T, host container.Host, root string) *mcp.ClientSession {
 	t.Helper()
-	return newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	return newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 }
 
-func newMCPContractClientWithOpener(t *testing.T, open watchsession.Opener) *mcp.ClientSession {
+func newMCPContractClientWithOpener(t *testing.T, host container.Host, open watchsession.Opener) *mcp.ClientSession {
 	t.Helper()
 
-	return newMCPPolicyClient(t, open, mcpx.Policy{})
+	return newMCPPolicyClient(t, host, open, mcpx.Policy{})
 }
 
 // Only the I/O transport differs from ServeMCP. Account loading, runtime owners,
 // feature registration and shutdown all use the production composition.
-func newMCPPolicyClient(t *testing.T, open watchsession.Opener, policy mcpx.Policy) *mcp.ClientSession {
+func newMCPPolicyClient(t *testing.T, host container.Host, open watchsession.Opener, policy mcpx.Policy) *mcp.ClientSession {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), contractLimit)
 	ct, st := mcp.NewInMemoryTransports()
@@ -79,7 +82,7 @@ func newMCPPolicyClient(t *testing.T, open watchsession.Opener, policy mcpx.Poli
 	go func() {
 		defer close(done)
 
-		serveErr = app.Server{Version: contractVersion, Policy: policy, Host: app.ThisComputer(), Open: open}.ServeMCP(ctx, st)
+		serveErr = app.Server{Version: contractVersion, Policy: policy, Host: host, Open: open}.ServeMCP(ctx, st)
 	}()
 
 	var client *mcp.ClientSession

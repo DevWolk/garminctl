@@ -171,10 +171,10 @@ func setFlag(f []pbField, num uint64, on bool) bool {
 // ref matches the entry's name, file id or store id, optionally prefixed with
 // its kind ("glance:", "activity:"); a ref that matches several entries is
 // refused.
-type VisibilityAction struct{}
+type VisibilityAction struct{ backups BackupDir }
 
 // Run stages one visibility change using the caller's leased Session.
-func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref string, hidden bool) (backup string, err error) {
+func (a VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref string, hidden bool) (backup string, err error) {
 	out, pending, err := readRegistryQueue(ctx, sess)
 	if err != nil {
 		return "", err
@@ -208,7 +208,7 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 		return "", err
 	}
 
-	return stageRegistry(ctx, sess, out, pending, in)
+	return stageRegistry(ctx, a.backups, sess, out, pending, in)
 }
 
 // severalEntries refuses a ref and lists the refs that name one entry each.
@@ -234,8 +234,8 @@ func inQueue(err error, pending []byte) error {
 // stageRegistry saves a private copy of the registry and of the queue, then
 // replaces IN.BIN. A transport deletes the old IN.BIN before it writes the new
 // one, so a failed write names the copy.
-func stageRegistry(ctx context.Context, sess *watchsession.Session, out, pending, in []byte) (backup string, err error) {
-	backup, err = backupRegistry(out, pending)
+func stageRegistry(ctx context.Context, backups BackupDir, sess *watchsession.Session, out, pending, in []byte) (backup string, err error) {
+	backup, err = backups.registry(out, pending)
 	if err != nil {
 		return "", fmt.Errorf("back up app registry before staging changes: %w", err)
 	}

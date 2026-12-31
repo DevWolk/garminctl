@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -15,7 +16,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -24,6 +24,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
@@ -68,7 +69,7 @@ func (s Server) Listen(ctx context.Context, addr string) error {
 
 // Serve is Listen on a port that is bound already. It closes the listener.
 func (s Server) Serve(ctx context.Context, listener net.Listener) error {
-	return s.serve(listener, NewRuntime(ctx, s.Open))
+	return s.serve(listener, NewRuntime(ctx, s.Open, s.Host))
 }
 
 func (s Server) serve(listener net.Listener, runtime *process.Runtime) error {
@@ -83,7 +84,7 @@ func (s Server) serve(listener net.Listener, runtime *process.Runtime) error {
 // ServeMCP offers the MCP tools alone over transport, for a client that started
 // garminctl itself. Of the options it reads the version and the policy.
 func (s Server) ServeMCP(ctx context.Context, transport mcp.Transport) error {
-	return s.serveMCP(NewRuntime(ctx, s.Open), transport)
+	return s.serveMCP(NewRuntime(ctx, s.Open, s.Host), transport)
 }
 
 func (s Server) serveMCP(runtime *process.Runtime, transport mcp.Transport) error {
@@ -127,12 +128,13 @@ func NewCommandContainer(runtime *process.Runtime, host container.Host, output c
 	})
 }
 
-// ThisComputer is the host of a program: the saved account and the settings snapshots
-// of the user who runs it.
+// ThisComputer is the host of a program: the folders of the user who runs it and the
+// network.
 func ThisComputer() container.Host {
 	return container.Host{
 		Account:   func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
-		Snapshots: settings.DefaultSnapshotStore(),
+		Cache:     paths.Cache(),
+		Transport: http.DefaultTransport,
 	}
 }
 

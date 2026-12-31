@@ -11,7 +11,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestNewServer_ToolContract(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestNewServer_ToolContract(t *testing.T) {
+	t.Parallel()
+
 	cs := newMCPContractClient(t)
 
 	res, err := cs.ListTools(context.Background(), nil)
@@ -56,7 +58,9 @@ func TestNewServer_ToolContract(t *testing.T) { //nolint:paralleltest // the pro
 	}
 }
 
-func TestTools_OverDump(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestTools_OverDump(t *testing.T) {
+	t.Parallel()
+
 	cs := newMCPContractClient(t)
 
 	tests := []struct {

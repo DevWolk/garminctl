@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -27,6 +30,8 @@ const (
 	connectActivityPath      = "/api/connect/activities/1001"
 	updateInstallPath        = "/api/updates/software/install"
 	appsArrangePath          = "/api/apps/arrangement"
+	satellitePath            = "/api/upkeep/satellite"
+	snapshotsPath            = "/api/settings/snapshots"
 )
 
 // contractServer drives the production composition over a real listener.
@@ -79,19 +84,26 @@ func connectContractWatch(t *testing.T, s *contractServer) {
 	}
 }
 
-func isolateContractAccount(t *testing.T) {
+// contractHost is a computer of its own for one test: nobody is signed in, the cache
+// is empty and no service answers.
+func contractHost(t *testing.T) container.Host {
 	t.Helper()
 
-	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("APPDATA", config)
+	return signedInHost(t, gc.New(filepath.Join(t.TempDir(), "account.json")))
+}
+
+// signedInHost is a contractHost with the account of client.
+func signedInHost(t *testing.T, client *gc.Client) container.Host {
+	t.Helper()
+
+	return container.Host{Account: func() *gc.Client { return client }, Cache: t.TempDir(), Transport: testdump.Offline{}}
 }
 
 // contractLimit ends a test that hangs. A disk that is busy with something else
 // can hold one write for many seconds.
 const contractLimit = time.Minute
 
-func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
+func serveContractRoot(t *testing.T, host container.Host, open watchsession.Opener) *contractServer {
 	t.Helper()
 
 	// Protocol clients close before the backend cleanup. Their test context is
@@ -113,7 +125,7 @@ func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
 	go func() {
 		defer close(done)
 
-		serveErr = app.Server{Version: contractVersion, Host: app.ThisComputer(), Open: open}.Serve(ctx, listener)
+		serveErr = app.Server{Version: contractVersion, Host: host, Open: open}.Serve(ctx, listener)
 	}()
 
 	client := &http.Client{Transport: new(http.Transport), Timeout: contractLimit}
@@ -145,9 +157,9 @@ func newContractClient(t *testing.T) *mcp.ClientSession {
 
 func newContractClientWithOpener(t *testing.T, open watchsession.Opener) *mcp.ClientSession {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
 
-	server := serveContractRoot(t, open)
+	server := serveContractRoot(t, host, open)
 
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 

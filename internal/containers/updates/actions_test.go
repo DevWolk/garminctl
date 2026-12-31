@@ -59,14 +59,18 @@ func updateDirectory(t *testing.T) device.Device {
 	return dev
 }
 
-func TestInstallValidatesBeforeDeviceMutation(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
-	for _, mode := range []string{"checksum", "size", "software", ""} { //nolint:paralleltest // cases replace the process store client
+func TestInstallValidatesBeforeDeviceMutation(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"checksum", "size", "software", ""} {
 		t.Run("mode="+mode, func(t *testing.T) {
-			config := Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, mode)}
+			t.Parallel()
+
+			transport := testdump.UpdateTransport(mode)
 
 			tracked := &updateDevice{Device: updateDirectory(t)}
 
-			result, err := New(config, updateWatch(t, tracked), nil).InstallSoftware.Run(t.Context(), testdump.UpdatePart)
+			result, err := New(transport, nil, updateWatch(t, tracked), nil).InstallSoftware.Run(t.Context(), testdump.UpdatePart)
 			if mode != "" {
 				if err == nil || tracked.writes != 0 || tracked.mkdirs != 0 {
 					t.Fatalf("verification failure mutated device: err=%v writes=%d mkdirs=%d", err, tracked.writes, tracked.mkdirs)
@@ -102,14 +106,14 @@ func TestAppRegistryFailureIsReturned(t *testing.T) {
 
 	installed := func(context.Context, *watchsession.Session) ([]apps.App, error) { return nil, want }
 
-	_, err := New(Config{}, updateWatch(t, updateDirectory(t)), installed).CheckApps.Run(t.Context())
+	_, err := New(nil, nil, updateWatch(t, updateDirectory(t)), installed).CheckApps.Run(t.Context())
 	if !errors.Is(err, want) {
 		t.Fatalf("registry error=%v", err)
 	}
 }
 
-func TestCheckAppsMatchesRegistryIDsWithoutCase(t *testing.T) { //nolint:paralleltest // replaces the process store client
-	testdump.UpdateEnvironment(t, "")
+func TestCheckAppsMatchesRegistryIDsWithoutCase(t *testing.T) {
+	t.Parallel()
 
 	installed := []apps.App{
 		{ID: testdump.StoreAppID, FileName: "FIRST", Version: 23},
@@ -118,17 +122,17 @@ func TestCheckAppsMatchesRegistryIDsWithoutCase(t *testing.T) { //nolint:paralle
 
 	registry := func(context.Context, *watchsession.Session) ([]apps.App, error) { return installed, nil }
 
-	out, err := New(Config{}, updateWatch(t, updateDirectory(t)), registry).CheckApps.Run(t.Context())
+	out, err := New(nil, ciqstore.New(testdump.UpdateTransport(""), t.TempDir()), updateWatch(t, updateDirectory(t)), registry).CheckApps.Run(t.Context())
 	if err != nil || len(out) != 1 || out[0].App.FileName != "FIRST" || out[0].LatestVersion != 24 || !out[0].UpdateAvailable {
 		t.Fatalf("checked=%+v error=%v", out, err)
 	}
 }
 
-func TestUpdateFileOnWatchAndRemoval(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
-	config := Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, "")}
+func TestUpdateFileOnWatchAndRemoval(t *testing.T) {
+	t.Parallel()
 
 	watch := updateWatch(t, updateDirectory(t))
-	actions := New(config, watch, nil)
+	actions := New(testdump.UpdateTransport(""), nil, watch, nil)
 
 	if _, err := actions.RemoveUpdateFile.Run(t.Context(), testdump.UpdatePart); err == nil || !strings.Contains(err.Error(), "not on the watch") {
 		t.Fatalf("missing file: %v", err)
@@ -176,11 +180,20 @@ func TestRemovableRefusesProtectedFiles(t *testing.T) {
 	}
 }
 
-func TestAProtectedFileIsNotRemoved(t *testing.T) { //nolint:paralleltest // replaces the process store client
-	fixture := testdump.UpdateEnvironment(t, "protected")
+// offered are the actions on watch while garmin answers for the update service and the
+// store.
+func offered(t *testing.T, garmin http.RoundTripper, watch *watchsession.Manager) Actions {
+	t.Helper()
+
+	return New(garmin, ciqstore.New(garmin, t.TempDir()), watch, nil)
+}
+
+func TestAProtectedFileIsNotRemoved(t *testing.T) {
+	t.Parallel()
+
 	dev := updateDirectory(t)
 	watch := updateWatch(t, dev)
-	actions := New(Config{URL: DefaultURL, Client: fixture}, watch, nil)
+	actions := offered(t, testdump.UpdateTransport("protected"), watch)
 	file := "Garmin/GPS/GUPDATE.GCD"
 
 	if err := errors.Join(dev.Mkdir(t.Context(), "Garmin/GPS"), dev.Write(t.Context(), file, []byte("kept"))); err != nil {
@@ -233,13 +246,12 @@ func (s borrowingStore) RoundTrip(req *http.Request) (*http.Response, error) {
 	return s.next.RoundTrip(req)
 }
 
-func TestTheWatchIsFreeWhileGarminAnswers(t *testing.T) { //nolint:paralleltest // replaces the process store client
-	fixture := testdump.UpdateEnvironment(t, "app")
-	watch := updateWatch(t, updateDirectory(t))
-	client := &http.Client{Transport: borrowingStore{watch: watch, next: fixture.Transport, apps: make(chan struct{}, 9), want: storeRequests}}
-	ciqstore.HTTPClient = client // UpdateEnvironment puts the old one back
+func TestTheWatchIsFreeWhileGarminAnswers(t *testing.T) {
+	t.Parallel()
 
-	actions := New(Config{URL: DefaultURL, Client: client}, watch, apps.ReadRegistryAction{}.Run)
+	watch := updateWatch(t, updateDirectory(t))
+	transport := borrowingStore{watch: watch, next: testdump.UpdateTransport("app"), apps: make(chan struct{}, 9), want: storeRequests}
+	actions := New(transport, ciqstore.New(transport, t.TempDir()), watch, apps.ReadRegistryAction{}.Run)
 
 	if offered, err := actions.CheckSoftware.Run(t.Context(), 0); err != nil || len(offered) != 2 {
 		t.Fatalf("software = %+v, %v", offered, err)
@@ -259,7 +271,7 @@ func TestTheWatchIsFreeWhileGarminAnswers(t *testing.T) { //nolint:paralleltest 
 		got = append(got, fmt.Sprintf("%s %d %s", u.App.FileName, u.LatestVersion, u.Error))
 	}
 
-	if want := []string{"Toystore 24 ", "Tracker 24 ", "ROUTE001 24 ", "FACE0001 0 store answered 409 Conflict", "AUDIO001 24 "}; !slices.Equal(got, want) {
+	if want := []string{"Toystore 24 ", "Tracker 24 ", "ROUTE001 24 ", "FACE0001 0 store answered 409 Conflict: fixture app unavailable", "AUDIO001 24 "}; !slices.Equal(got, want) {
 		t.Fatalf("apps = %q, want %q", got, want)
 	}
 }
@@ -299,8 +311,10 @@ func (d lostWatch) Stat(ctx context.Context, path string) (device.Entry, error) 
 }
 
 // Of a language, the version that is installed lies where Garmin wants the new one.
-func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
-	for _, tt := range []struct { //nolint:paralleltest // cases replace the process store client
+func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
 		name, mode, file, content string
 		waits                     bool
 		refused                   refusal.Kind
@@ -311,6 +325,8 @@ func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) { //nolint:paralleltest
 		{name: "another file", file: "OTHER.GCD", content: testdump.UpdatePayload, refused: refusal.Missing},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			dev := updateDirectory(t)
 			if err := errors.Join(dev.Mkdir(t.Context(), "Garmin/RemoteSW"), dev.Write(t.Context(), "Garmin/RemoteSW/"+tt.file, []byte(tt.content))); err != nil {
 				t.Fatal(err)
@@ -320,7 +336,7 @@ func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) { //nolint:paralleltest
 
 			t.Cleanup(func() { _ = watch.Close(context.WithoutCancel(t.Context())) })
 
-			actions := New(Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, tt.mode)}, watch, nil)
+			actions := offered(t, testdump.UpdateTransport(tt.mode), watch)
 
 			offered, err := actions.CheckSoftware.Run(t.Context(), 0)
 			if err != nil {
@@ -339,7 +355,9 @@ func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
+func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) {
+	t.Parallel()
+
 	check := func(a Actions) error { _, err := a.CheckSoftware.Run(t.Context(), 0); return err }
 	preview := func(a Actions) error {
 		_, err := a.RemoveUpdateFile.Preview(t.Context(), testdump.UpdatePart)
@@ -353,13 +371,15 @@ func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) { //nolint:paralleltest //
 
 	const file = "Garmin/RemoteSW/GUPDATE.GCD"
 
-	for _, tt := range []struct { //nolint:paralleltest // cases replace the process store client
+	for _, tt := range []struct {
 		name    string
 		act     func(Actions) error
 		between bool // the watch is gone between its two steps, not while Garmin answers
 	}{{name: "check", act: check}, {name: "preview", act: preview}, {name: "remove", act: remove}, {name: "remove the found file", act: remove, between: true}, {name: "install", act: install}} {
 		t.Run(tt.name, func(t *testing.T) {
-			config := Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, "")}
+			t.Parallel()
+
+			garmin := testdump.UpdateTransport("")
 			second := &updateDevice{Device: updateDirectory(t)}
 
 			var watch *watchsession.Manager
@@ -384,10 +404,10 @@ func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) { //nolint:paralleltest //
 			t.Cleanup(func() { _ = watch.Close(context.WithoutCancel(t.Context())) })
 
 			if !tt.between {
-				config.Client = &http.Client{Transport: exchange{watch: watch, next: config.Client.Transport, once: new(sync.Once)}}
+				garmin = exchange{watch: watch, next: garmin, once: new(sync.Once)}
 			}
 
-			if err := tt.act(New(config, watch, nil)); !errors.Is(err, watchsession.ErrSessionChanged) {
+			if err := tt.act(offered(t, garmin, watch)); !errors.Is(err, watchsession.ErrSessionChanged) {
 				t.Errorf("error = %v", err)
 			}
 

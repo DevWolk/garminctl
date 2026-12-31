@@ -25,25 +25,14 @@ func storeAnswer(req *http.Request, status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader([]byte(body))), Request: req}
 }
 
-// storeHTTP replaces the store and gives the test an empty cache folder.
-func storeHTTP(t *testing.T, fetch storeTransport) {
-	t.Helper()
-	root := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", root)
-	t.Setenv("LOCALAPPDATA", root)
-
-	before := ciqstore.HTTPClient
-	ciqstore.HTTPClient = &http.Client{Transport: fetch}
-
-	t.Cleanup(func() { ciqstore.HTTPClient = before })
-}
-
 // The form of a version is read from the store once. Only when the installed
 // version has none is the store asked for the latest.
-func TestSettingsFormRequests(t *testing.T) { //nolint:paralleltest // replaces the shared store client and cache environment
+func TestSettingsFormRequests(t *testing.T) {
+	t.Parallel()
+
 	const form, record = "form", "record"
 
-	for _, tt := range []struct { //nolint:paralleltest // cases replace the shared store client and cache environment
+	for _, tt := range []struct {
 		name          string
 		answer        func(*http.Request, string) (*http.Response, error)
 		first, second []string
@@ -93,9 +82,11 @@ func TestSettingsFormRequests(t *testing.T) { //nolint:paralleltest // replaces 
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			var asked []string
 
-			storeHTTP(t, func(req *http.Request) (*http.Response, error) {
+			store := ciqstore.New(storeTransport(func(req *http.Request) (*http.Response, error) {
 				what := record
 				if _, version, ok := strings.Cut(req.URL.Path, "/versions/"); ok {
 					what = form + " " + path.Dir(path.Dir(path.Dir(version)))
@@ -104,12 +95,13 @@ func TestSettingsFormRequests(t *testing.T) { //nolint:paralleltest // replaces 
 				asked = append(asked, what)
 
 				return tt.answer(req, what)
-			})
+			}), t.TempDir())
+			actions := New(store, backups(t))
 
 			dev, _ := testdump.Apps(t)
 			sess := appTestSession(t, dev)
 
-			as, err := New().ApplySettings.Run(t.Context(), sess, testdump.AppRef, map[string]any{"Title": "New"})
+			as, err := actions.ApplySettings.Run(t.Context(), sess, testdump.AppRef, map[string]any{"Title": "New"})
 			if err != nil || (as.SchemaError != "") != tt.failed {
 				t.Fatalf("settings=%+v error=%v", as, err)
 			}
@@ -120,7 +112,7 @@ func TestSettingsFormRequests(t *testing.T) { //nolint:paralleltest // replaces 
 
 			asked = nil
 
-			if _, err := New().ReadSettings.Run(t.Context(), sess, testdump.AppRef); err != nil {
+			if _, err := actions.ReadSettings.Run(t.Context(), sess, testdump.AppRef); err != nil {
 				t.Fatal(err)
 			}
 
@@ -132,10 +124,12 @@ func TestSettingsFormRequests(t *testing.T) { //nolint:paralleltest // replaces 
 }
 
 // The page then shows the settings of the app without its labels, for reading only.
-func TestOnlyTheStoreSaysThatAnAppHasNoSettingsPage(t *testing.T) { //nolint:paralleltest // replaces the shared store client and cache environment
+func TestOnlyTheStoreSaysThatAnAppHasNoSettingsPage(t *testing.T) {
+	t.Parallel()
+
 	const down = http.StatusBadGateway
 
-	for _, tt := range []struct { //nolint:paralleltest // replaces the shared store client
+	for _, tt := range []struct {
 		name                      string
 		installed, record, latest int // what the store answers for each
 		latestVersion             int
@@ -146,12 +140,15 @@ func TestOnlyTheStoreSaysThatAnAppHasNoSettingsPage(t *testing.T) { //nolint:par
 		{name: "for the only version", installed: http.StatusNotFound, record: http.StatusOK, latestVersion: 23, missing: true},
 		{name: "an app it does not have", installed: http.StatusNotFound, record: http.StatusNotFound, missing: true},
 		{name: "latest version unknown", installed: http.StatusNotFound, record: down},
+		{name: "latest version not named", installed: http.StatusNotFound, record: http.StatusOK, latestVersion: 0},
 		{name: "latest form not answered", installed: http.StatusNotFound, record: http.StatusOK, latestVersion: 24, latest: down},
 		{name: "store down", installed: down, record: down},
 		{name: "unknown watch", withoutXML: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			storeHTTP(t, func(req *http.Request) (*http.Response, error) {
+			t.Parallel()
+
+			store := ciqstore.New(storeTransport(func(req *http.Request) (*http.Response, error) {
 				status := tt.record
 
 				switch {
@@ -162,7 +159,7 @@ func TestOnlyTheStoreSaysThatAnAppHasNoSettingsPage(t *testing.T) { //nolint:par
 				}
 
 				return storeAnswer(req, status, fmt.Sprintf(`{"latestInternalVersion":%d}`, tt.latestVersion)), nil
-			})
+			}), t.TempDir())
 
 			dev, root := testdump.Apps(t)
 
@@ -172,7 +169,7 @@ func TestOnlyTheStoreSaysThatAnAppHasNoSettingsPage(t *testing.T) { //nolint:par
 				}
 			}
 
-			as, err := New().ReadSettings.Run(t.Context(), appTestSession(t, dev), testdump.AppRef)
+			as, err := New(store, backups(t)).ReadSettings.Run(t.Context(), appTestSession(t, dev), testdump.AppRef)
 			if err != nil || as.SchemaError == "" || as.SchemaMissing != tt.missing {
 				t.Fatalf("missing=%t schema error=%q error=%v", as.SchemaMissing, as.SchemaError, err)
 			}

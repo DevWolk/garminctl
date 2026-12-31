@@ -25,8 +25,9 @@ type Runtime struct {
 	cancel     context.CancelFunc
 }
 
-// New constructs one admission gate for all watch operations and jobs.
-func New(parent context.Context, open watchsession.Opener) *Runtime {
+// New builds the owners of one process, which share the gate of the watch. cache is
+// the folder for what can be read again.
+func New(parent context.Context, open watchsession.Opener, cache string) *Runtime {
 	ctx, cancel := context.WithCancel(parent)
 	manager := watchsession.NewManager(open)
 
@@ -34,7 +35,7 @@ func New(parent context.Context, open watchsession.Opener) *Runtime {
 		manager:    manager,
 		deliveries: connect.NewDeliveries(),
 		Sync:       connect.NewSyncCoordinator(ctx, manager.Gate()),
-		Activities: health.NewActivityCoordinator(ctx, manager, fit.MustProfile()),
+		Activities: health.NewActivityCoordinator(ctx, manager, fit.MustProfile(), cache),
 		ctx:        ctx,
 		cancel:     cancel,
 	}

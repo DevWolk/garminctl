@@ -12,7 +12,9 @@ const (
 	connectActivityArgs = `{"id":1001}`
 )
 
-func TestHealthConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestHealthConnectMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{
 		"connect_activities":      "8785f451ac834fb47bd2e21347061cde5a3e15177444a8c6b8f00d58cbe0e1c7",
 		"connect_activity":        "79dcd3009938123d57e2df16a0d1c3c00ad009d038295a651f2d0b17e724a867",
@@ -29,10 +31,12 @@ func TestHealthConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // 
 	})
 }
 
-func TestHealthConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+func TestHealthConnectMCPContracts(t *testing.T) {
+	t.Parallel()
+
 	gpx := base64.StdEncoding.EncodeToString([]byte(`<?xml version="1.0"?><gpx version="1.1"><trk><name>t</name></trk></gpx>`))
 
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+	for _, test := range []struct {
 		name, tool, args, mode string
 		hash                   string
 	}{
@@ -58,6 +62,8 @@ func TestHealthConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isol
 		{name: "gear link", tool: "gear_link", args: `{"gear":"g1","activity":1001}`, hash: "3d8c04551d8175e4fee967dcbfec57dc4dd4b81322105315c1e2ffdf0a3e7cfa"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			testdump.CheckDigest(t, callHealthTool(t, accountContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}

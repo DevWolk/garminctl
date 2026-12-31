@@ -17,9 +17,9 @@ func TestRestoreRegistryPreservesBytesAndRejectsInvalidInput(t *testing.T) {
 
 	d, original, _ := registryFixture(t)
 	sess := watchsession.New(d)
-	action := RestoreRegistryAction{}
+	action := RestoreRegistryAction{backups(t)}
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalkID, true); err != nil {
+	if _, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, "activity:"+fixtureWalkID, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,9 +64,9 @@ func TestARestoreReplacesARequestLayout(t *testing.T) {
 	t.Parallel()
 
 	d, original, _ := registryFixture(t)
-	sess := watchsession.New(d)
+	sess, copies := watchsession.New(d), backups(t)
 
-	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: "activity", Favourite: []string{fixtureWalkID}, Layout: LayoutRequest}); err != nil {
+	if _, err := (ArrangeAction{copies}).Run(t.Context(), sess, Arrangement{Kind: "activity", Favourite: []string{fixtureWalkID}, Layout: LayoutRequest}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +75,7 @@ func TestARestoreReplacesARequestLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	backup, err := (RestoreRegistryAction{}).Run(t.Context(), sess, "saved.bin", original)
+	backup, err := (RestoreRegistryAction{copies}).Run(t.Context(), sess, "saved.bin", original)
 	if err != nil {
 		t.Fatal(err)
 	}

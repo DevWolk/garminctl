@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net"
-	"net/http"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -19,23 +18,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-type rootConnectTransport struct{ local, account http.RoundTripper }
-
-func (tr rootConnectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Hostname() == "127.0.0.1" {
-		return tr.local.RoundTrip(req)
-	}
-
-	return tr.account.RoundTrip(req)
-}
-
-//nolint:paralleltest // ConnectCLIEnvironment isolates process-global account paths and HTTP transport.
 func TestServeConnectSharesAccountWatchAndSync(t *testing.T) {
-	local := http.DefaultTransport
+	t.Parallel()
 
-	testdump.ConnectCLIEnvironment(t, "")
-
-	http.DefaultTransport = rootConnectTransport{local: local, account: http.DefaultTransport}
 	root := testdump.ConnectRoot(t)
 
 	var opens, closes atomic.Int32
@@ -147,6 +132,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 		t.Fatal(err)
 	}
 
+	host := signedInHost(t, testdump.ConnectClient(t, ""))
 	open := func(context.Context) (device.Device, error) {
 		opens.Add(1)
 
@@ -154,6 +140,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 
 		return trackedRootDevice{Device: dev, closes: closes, settingsReads: new(atomic.Int32)}, err
 	}
+
 	done := make(chan struct{})
 
 	var serveErr error
@@ -161,7 +148,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 	go func() {
 		defer close(done)
 
-		serveErr = app.Server{Version: "connect-root-test", Host: app.ThisComputer(), Open: open}.Serve(ctx, listener)
+		serveErr = app.Server{Version: "connect-root-test", Host: host, Open: open}.Serve(ctx, listener)
 	}()
 
 	stop := sync.OnceFunc(func() {

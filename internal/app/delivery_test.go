@@ -53,7 +53,7 @@ func TestHealthAccessNeedsNoWatchAndKeepsIdentityPerCaller(t *testing.T) {
 	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) {
 		t.Error("the account asked for a watch")
 		return nil, device.ErrDisconnected
-	})
+	}, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
 	client := testdump.HealthClient(t, "")
@@ -100,7 +100,7 @@ func TestWorkoutDeliveryUsesTheOpenWatchAndTheSharedAccount(t *testing.T) {
 	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) {
 		opens.Add(1)
 		return device.NewDirFS(root)
-	})
+	}, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -200,7 +200,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 		fs, err := device.NewDirFS(root)
 
 		return deliveryWriteDevice{Device: fs, fail: fail}, err
-	})
+	}, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
 	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), 42, "Fixture workout")

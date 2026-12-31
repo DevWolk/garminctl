@@ -13,10 +13,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/DevWolk/garminctl/internal/containers/updates"
-	"github.com/DevWolk/garminctl/internal/containers/upkeep"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const (
@@ -40,25 +40,13 @@ func maskCopies(data []byte) []byte {
 	})
 }
 
-// upkeepEnvironment gives each case its own cache and offline services, and
+// upkeepWatch gives each case a cache of its own and offline services, and
 // stages the fixture update file on the watch.
-func upkeepEnvironment(t *testing.T) string {
+func upkeepWatch(t *testing.T) (host container.Host, open watchsession.Opener) {
 	t.Helper()
 
-	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	t.Setenv("LOCALAPPDATA", cache)
-
-	previous := upkeep.SatelliteHTTPClient
-	upkeep.SatelliteHTTPClient = &http.Client{Transport: testdump.SatelliteTransport{TB: t}}
-
-	previousUpdates := updates.HTTPClient
-	updates.HTTPClient = testdump.UpdateEnvironment(t, "")
-
-	t.Cleanup(func() {
-		upkeep.SatelliteHTTPClient = previous
-		updates.HTTPClient = previousUpdates
-	})
+	host = contractHost(t)
+	host.Transport = testdump.ByHost{"api.gcs.garmin.com": testdump.SatelliteTransport{TB: t}, "omt.garmin.com": testdump.UpdateTransport("")}
 
 	root := testdump.UpkeepRoot(t)
 
@@ -66,10 +54,12 @@ func upkeepEnvironment(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	return root
+	return host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
 }
 
-func TestUpkeepMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestUpkeepMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{
 		"watch_crash_reports": "6bb40b1c679bc9bbf8cf7896477bccb037618e1e646166de979601cedcd3a92d",
 		"watch_storage":       "a6e596e7be023f09c6440d22ff2c6021b8c93d236a331e901de2d33abda1ac15",
@@ -80,8 +70,10 @@ func TestUpkeepMCPToolContracts(t *testing.T) { //nolint:paralleltest // the pro
 	})
 }
 
-func TestUpkeepMCPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process state
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestUpkeepMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, hash string
 	}{
 		{name: "crashes", tool: "watch_crash_reports", args: `{}`, hash: "11634375292bc9489c3ec5f7cbe4c58836035f1e4d8c61f72abd9ccdd4e22711"},
@@ -95,8 +87,10 @@ func TestUpkeepMCPContracts(t *testing.T) { //nolint:paralleltest // cases isola
 		{name: "update file not offered", tool: removeUpdateFile, args: `{"partNumber":"006-NONE","confirm":true}`, hash: "71541ae5341f7b41a3a16a052d52d6962caa828ad000b21aac38a0eb0cbcdbb0"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := upkeepEnvironment(t)
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			t.Parallel()
+
+			host, open := upkeepWatch(t)
+			client := newMCPContractClientWithOpener(t, host, open)
 
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
@@ -113,8 +107,10 @@ func TestUpkeepMCPContracts(t *testing.T) { //nolint:paralleltest // cases isola
 	}
 }
 
-func TestUpkeepHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process state
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestUpkeepHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path string
 		status             int
 		hash               string
@@ -122,14 +118,16 @@ func TestUpkeepHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 		{name: "crashes", method: http.MethodGet, path: upkeepCrashesRoute, status: 200, hash: "240bda162dcc075aa45c30573bd6fb2263d525b82a984d980f43eee22dad374a"},
 		{name: "storage", method: http.MethodGet, path: "/api/upkeep/storage", status: 200, hash: "9688001d822ea715e16d5c0f677491394972c5c7c6596203a1f071458e025d47"},
 		{name: "free space", method: http.MethodPost, path: "/api/upkeep/free-space", status: 200, hash: "6aa627d2bb1da139131b9dba30cd7bff7cdb28ba3b1c51787ed2dd550b0325a4"},
-		{name: "satellite", method: http.MethodGet, path: "/api/upkeep/satellite", status: 200, hash: "14aef4ee869f11c03cc40cfddd708d3cbb02847017770ab38a97863162827e32"},
-		{name: "satellite update", method: http.MethodPost, path: "/api/upkeep/satellite", status: 200, hash: "a4b91d867f2acab79639ccc20dc728f53d59e48e1b907d1fbd6817d5133cd1c4"},
+		{name: "satellite", method: http.MethodGet, path: satellitePath, status: 200, hash: "14aef4ee869f11c03cc40cfddd708d3cbb02847017770ab38a97863162827e32"},
+		{name: "satellite update", method: http.MethodPost, path: satellitePath, status: 200, hash: "a4b91d867f2acab79639ccc20dc728f53d59e48e1b907d1fbd6817d5133cd1c4"},
 		{name: "update file without part", method: http.MethodDelete, path: "/api/updates/software", status: 400, hash: "51a2dd31e3f53604ee75f00f6fc95b77794e67691fe383f9d1c3e799d4d94c4e"},
 		{name: "update file", method: http.MethodDelete, path: "/api/updates/software?part=" + testdump.UpdatePart, status: 200, hash: "374a20c2ebdf16f1f92298404099313ec1858ac295f5889be5eeaa718d08d1dd"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := upkeepEnvironment(t)
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			t.Parallel()
+
+			host, open := upkeepWatch(t)
+			ts := serveContractRoot(t, host, open)
 
 			req, err := http.NewRequestWithContext(t.Context(), test.method, ts.URL+test.path, http.NoBody)
 			if err != nil {

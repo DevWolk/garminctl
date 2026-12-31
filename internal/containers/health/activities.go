@@ -18,7 +18,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -123,10 +122,6 @@ func fieldStr(m *fit.NamedMessage, name string) string {
 }
 
 func semicircles(v float64) float64 { return v * 180 / 2147483648 }
-
-func (s *activityReader) activityCachePath(unit uint64) string {
-	return filepath.Join(paths.Cache(), fmt.Sprintf("activities-%d.json", unit))
-}
 
 // summarize reads the session of one activity file.
 func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
@@ -277,7 +272,7 @@ type activityScan struct {
 	todo      []device.Entry
 }
 
-func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, error) {
+func (s *activityReader) scanActivities(ctx context.Context, folder string) (*activityScan, error) {
 	dx, err := s.session.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -288,7 +283,7 @@ func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, err
 		return nil, err
 	}
 
-	cp := s.activityCachePath(dx.UnitID)
+	cp := filepath.Join(folder, fmt.Sprintf("activities-%d.json", dx.UnitID))
 
 	activityCacheMu.Lock()
 	cache := loadActivityCache(cp)

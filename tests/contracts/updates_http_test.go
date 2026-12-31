@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestUpdatesHTTPContracts(t *testing.T) { //nolint:paralleltest // replaces process HTTP clients
-	for _, test := range []struct { //nolint:paralleltest // cases replace process HTTP clients
+func TestUpdatesHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body, mode string
 		status                         int
 		hash                           string
@@ -28,15 +29,15 @@ func TestUpdatesHTTPContracts(t *testing.T) { //nolint:paralleltest // replaces 
 		{name: "remove what is not there", method: http.MethodDelete, path: "/api/updates/software?part=" + testdump.UpdatePart, status: http.StatusNotFound, hash: "1d177b0a31df4302dffd019b59084595414d8eb8988dc717517329903e11ee6b"},
 		{name: updateChecksumMode, method: http.MethodPost, path: updateInstallPath, body: `{"partNumber":"` + testdump.UpdatePart + `"}`, mode: updateChecksumMode, status: http.StatusInternalServerError, hash: "411fcc8047caec1e2040b422448692b554e0e7768968bb97a7a2f76f66adf2fc"},
 		{name: "software failure", method: http.MethodGet, path: "/api/updates/software", mode: "software", status: http.StatusInternalServerError, hash: "3dcd8896c34045c6daa139b5111586c5347f051f57a741eef40a61907b41ba1e"},
-		{name: "app failure", method: http.MethodGet, path: "/api/updates/apps", mode: "app", status: http.StatusOK, hash: "2566cc93cf1f4ca6c58fde553e624ce64533682be0f51fabce48faf72dada108"},
+		{name: "app failure", method: http.MethodGet, path: "/api/updates/apps", mode: "app", status: http.StatusOK, hash: "96c2f7ef5e633009767c37da55634fede50bc80a52d2c58309e660e776db00c9"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			previous := updates.HTTPClient
-			updates.HTTPClient = testdump.UpdateEnvironment(t, test.mode)
-			t.Cleanup(func() { updates.HTTPClient = previous })
-			isolateContractAccount(t)
+			t.Parallel()
+
+			host := contractHost(t)
+			host.Transport = testdump.UpdateTransport(test.mode)
 			root := testdump.UpdateRoot(t)
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			req, err := http.NewRequestWithContext(t.Context(), test.method, ts.URL+test.path, strings.NewReader(test.body))
 			if err != nil {

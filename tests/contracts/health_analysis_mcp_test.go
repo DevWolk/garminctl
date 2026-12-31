@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -21,7 +20,9 @@ const (
 	volumeTool  = "training_volume"
 )
 
-func TestHealthAnalysisMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestHealthAnalysisMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{
 		historyTool:         "31c862c44aa1afb2b0df55b4f65af9e4649c1ffd5f68e5d7c19fea9cd4ea9931",
 		"activity_compare":  "95a7e765d5e396021cc953762191bcc48a467025ec4e7877a12571621808b80d",
@@ -33,8 +34,10 @@ func TestHealthAnalysisMCPToolContracts(t *testing.T) { //nolint:paralleltest //
 	})
 }
 
-func TestHealthAnalysisMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestHealthAnalysisMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, mode string
 		hash                   string
 	}{
@@ -58,6 +61,8 @@ func TestHealthAnalysisMCPContracts(t *testing.T) { //nolint:paralleltest // iso
 		{name: "load with failed requests", tool: loadTool, args: `{}`, mode: "daily error", hash: "f3e7ba9c5d629f3625a551ce1036b4fedf9cdf921ceaed59feb3427837d63776"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			testdump.CheckDigest(t, callHealthTool(t, healthContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}
@@ -65,10 +70,12 @@ func TestHealthAnalysisMCPContracts(t *testing.T) { //nolint:paralleltest // iso
 
 // Two activities are on the watch. 31 more are in the cache, since the watch deleted
 // their files.
-func TestAnAssistantGetsTheNewestThirtyActivities(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	client := healthContractClient(t, "") // decodes the two and saves the cache
+func TestAnAssistantGetsTheNewestThirtyActivities(t *testing.T) {
+	t.Parallel()
 
-	files, err := filepath.Glob(filepath.Join(paths.Cache(), "activities-*.json"))
+	client, folder := healthContractClientAndCache(t, "") // decodes the two and saves the cache
+
+	files, err := filepath.Glob(filepath.Join(folder, "activities-*.json"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("caches = %q, %v", files, err)
 	}
@@ -108,7 +115,9 @@ func TestAnAssistantGetsTheNewestThirtyActivities(t *testing.T) { //nolint:paral
 }
 
 // The load model ends today, so its days are checked by shape.
-func TestHealthAnalysisMCPLoad(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+func TestHealthAnalysisMCPLoad(t *testing.T) {
+	t.Parallel()
+
 	var result struct {
 		StructuredContent struct {
 			Scale  string `json:"scale"`
@@ -140,7 +149,9 @@ func TestHealthAnalysisMCPLoad(t *testing.T) { //nolint:paralleltest // isolates
 	}
 }
 
-func TestHealthAnalysisMCPPrompts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestHealthAnalysisMCPPrompts(t *testing.T) {
+	t.Parallel()
+
 	client := newMCPContractClient(t)
 
 	res, err := client.ListPrompts(t.Context(), nil)

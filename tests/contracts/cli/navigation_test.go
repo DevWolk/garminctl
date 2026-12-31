@@ -18,7 +18,9 @@ const (
 	navigationPlaces = "places"
 )
 
-func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolates account/cache paths
+func TestNavigationCLIContracts(t *testing.T) {
+	t.Parallel()
+
 	gpxFile := filepath.Join(t.TempDir(), "Park loop.gpx")
 	if err := os.WriteFile(gpxFile, []byte(testdump.NavigationGPX), 0o600); err != nil {
 		t.Fatal(err)
@@ -31,7 +33,7 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 
 	waiting := "Garmin/NewFiles/" + testdump.NavigationWaiting
 
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+	for _, test := range []struct {
 		name string
 		args []string
 		json bool
@@ -57,7 +59,9 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 		{name: "unknown", args: []string{"push"}, code: 2, hash: "5d1fa7f0fa76a187b6de7b839e997eb5271bda3d1357cf971d97fbe153a75997"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
+			t.Parallel()
+
+			host := testHost(t)
 
 			root := testdump.NavigationRoot(t)
 			if !test.noCourses {
@@ -73,9 +77,9 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 
 			var output, diagnostics bytes.Buffer
 
-			err := run(append(slices.Clone(argv), test.args...), &output, &diagnostics)
+			err := run(host, append(slices.Clone(argv), test.args...), &output, &diagnostics)
 			if err == nil && test.then != nil {
-				err = run(append(argv, test.then...), &output, &diagnostics)
+				err = run(host, append(argv, test.then...), &output, &diagnostics)
 			}
 
 			if exitCode(err) != test.code || diagnostics.Len() != 0 {
@@ -104,7 +108,7 @@ func TestAGPXFileThatIsTooLargeIsAWrongArgument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := run([]string{rootFlag, testdump.NavigationRoot(t), "gpx", "send", large}, io.Discard, io.Discard)
+	err := run(testHost(t), []string{rootFlag, testdump.NavigationRoot(t), "gpx", "send", large}, io.Discard, io.Discard)
 	if exitCode(err) != 2 {
 		t.Fatalf("exit=%d error=%v", exitCode(err), err)
 	}

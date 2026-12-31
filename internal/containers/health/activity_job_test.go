@@ -14,11 +14,9 @@ import (
 
 func managedActivityTest(t *testing.T, count int) (*ActivityCoordinator, *activityBarrierDevice, []device.Entry) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
 	dev, entries := activityTestDevice(t, count)
 	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return dev, nil })
-	decoder := NewActivityCoordinator(t.Context(), watch, fit.MustProfile())
+	decoder := NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir())
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
@@ -75,7 +73,9 @@ func activityJobError(t *testing.T, job *activityDecodeJob) error {
 	return nil
 }
 
-func TestManagedActivitiesYieldBetweenFiles(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestManagedActivitiesYieldBetweenFiles(t *testing.T) {
+	t.Parallel()
+
 	c, dev, entries := managedActivityTest(t, 2)
 
 	gate := make(chan struct{})
@@ -131,7 +131,9 @@ func waitActivityOperations(t *testing.T, watch *watchsession.Manager, want int)
 	}
 }
 
-func TestManagedActivitiesWaiterCancellationKeepsJob(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestManagedActivitiesWaiterCancellationKeepsJob(t *testing.T) {
+	t.Parallel()
+
 	c, dev, entries := managedActivityTest(t, 1)
 
 	gate := make(chan struct{})
@@ -162,9 +164,13 @@ func TestManagedActivitiesWaiterCancellationKeepsJob(t *testing.T) { //nolint:pa
 	}
 }
 
-func TestManagedActivitiesStopOnEpochChange(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
-	for name, named := range map[string]bool{"the read names no reason": false, "the read names it already": true} { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestManagedActivitiesStopOnEpochChange(t *testing.T) {
+	t.Parallel()
+
+	for name, named := range map[string]bool{"the read names no reason": false, "the read names it already": true} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			c, dev, entries := managedActivityTest(t, 1)
 			if named {
 				dev.reason = c.watch.EpochError(t.Context(), 0) // of a connection that never was
@@ -189,7 +195,9 @@ func TestManagedActivitiesStopOnEpochChange(t *testing.T) { //nolint:paralleltes
 	}
 }
 
-func TestManagedActivitiesShutdownRetainsUnfinishedJob(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestManagedActivitiesShutdownRetainsUnfinishedJob(t *testing.T) {
+	t.Parallel()
+
 	c, dev, entries := managedActivityTest(t, 1)
 
 	gate := make(chan struct{})
@@ -224,7 +232,9 @@ func TestManagedActivitiesShutdownRetainsUnfinishedJob(t *testing.T) { //nolint:
 	}
 }
 
-func TestAnInterruptedJobKeepsTheFilesItFinished(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestAnInterruptedJobKeepsTheFilesItFinished(t *testing.T) {
+	t.Parallel()
+
 	c, dev, entries := managedActivityTest(t, 3)
 
 	gate := make(chan struct{})
@@ -239,7 +249,7 @@ func TestAnInterruptedJobKeepsTheFilesItFinished(t *testing.T) { //nolint:parall
 		t.Fatalf("interrupted job: %v", err)
 	}
 
-	scan, err := newActivityReader(c.profile, watchsession.New(dev)).scanActivities(t.Context())
+	scan, err := newActivityReader(c.profile, watchsession.New(dev)).scanActivities(t.Context(), c.cache)
 	if err != nil {
 		t.Fatal(err)
 	}

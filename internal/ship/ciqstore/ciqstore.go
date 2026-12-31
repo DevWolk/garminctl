@@ -11,19 +11,18 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/html"
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
@@ -176,14 +175,27 @@ func PageURL(appID string, version int, partNumber string) string {
 	return fmt.Sprintf("https://apps.garmin.com/en-US/appSettings2/%s/versions/%d/devices/%s/edit?singlePage=true", appID, version, partNumber)
 }
 
-// HTTPClient is used for fetching; tests may replace it.
-var HTTPClient = &http.Client{Timeout: 30 * time.Second}
+// Client reads the store and keeps the settings forms it has read, since the form of
+// a version of an app does not change.
+type Client struct {
+	http  *http.Client
+	forms string // folder of the settings forms
+
+	mu          sync.Mutex
+	deviceTypes map[string]string // part number -> id in the store
+}
+
+// New returns a client that asks through transport, nil for the network, and keeps
+// the settings forms in a folder.
+func New(transport http.RoundTripper, forms string) *Client {
+	return &Client{http: &http.Client{Timeout: 30 * time.Second, Transport: transport}, forms: forms, deviceTypes: map[string]string{}}
+}
 
 // ErrNoForm says that the store has no settings form for a version of an app.
 var ErrNoForm = refusal.Missingf("no settings form in the store")
 
-// Fetch downloads and parses the settings form.
-func Fetch(ctx context.Context, appID string, version int, partNumber string) (*Schema, error) {
+// fetch downloads and parses the settings form.
+func (c *Client) fetch(ctx context.Context, appID string, version int, partNumber string) (*Schema, error) {
 	if err := checkIDs(appID, partNumber); err != nil {
 		return nil, err
 	}
@@ -197,7 +209,7 @@ func Fetch(ctx context.Context, appID string, version int, partNumber string) (*
 
 	req.Header.Set("User-Agent", "garminctl/0.1 (+https://github.com)")
 
-	resp, err := HTTPClient.Do(req)
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -228,18 +240,15 @@ func Fetch(ctx context.Context, appID string, version int, partNumber string) (*
 	return schema, nil
 }
 
-// CacheDir returns where schemas are cached.
-func CacheDir() string { return filepath.Join(paths.Cache(), "appsettings") }
-
 // Load returns the schema from the cache, fetching it when missing. Cache
 // persistence is best effort: failure logs a warning without discarding fetched
 // settings. A successful return does not guarantee a durable cache entry.
-func Load(ctx context.Context, appID string, version int, partNumber string) (*Schema, error) {
+func (c *Client) Load(ctx context.Context, appID string, version int, partNumber string) (*Schema, error) {
 	if err := checkIDs(appID, partNumber); err != nil {
 		return nil, err
 	}
 
-	path := filepath.Join(CacheDir(), fmt.Sprintf("%s-v%d-%s.json", strings.ToLower(appID), version, partNumber))
+	path := filepath.Join(c.forms, fmt.Sprintf("%s-v%d-%s.json", strings.ToLower(appID), version, partNumber))
 	if b, err := os.ReadFile(path); err == nil { //nolint:gosec // path is inside garminctl's cache directory
 		var s Schema
 		if json.Unmarshal(b, &s) == nil && len(s.Settings) > 0 {
@@ -247,7 +256,7 @@ func Load(ctx context.Context, appID string, version int, partNumber string) (*S
 		}
 	}
 
-	s, err := Fetch(ctx, appID, version, partNumber)
+	s, err := c.fetch(ctx, appID, version, partNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -412,96 +421,4 @@ func text(n *html.Node) string {
 	f(n)
 
 	return sb.String()
-}
-
-// LatestVersion asks the public store API for the latest internal version
-// number of an app (the number used in settings page URLs).
-func LatestVersion(ctx context.Context, appID string) (int, error) {
-	resp, err := appRecordResponse(ctx, appID)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound:
-		return 0, refusal.Missingf("the store has no app %s", appID)
-	default:
-		return 0, fmt.Errorf("GET %s/apps/%s: %s", storeAPI, url.PathEscape(appID), resp.Status)
-	}
-
-	var info struct {
-		LatestInternalVersion int `json:"latestInternalVersion"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info); err != nil {
-		return 0, err
-	}
-
-	if info.LatestInternalVersion == 0 {
-		return 0, errors.New("store returned no version")
-	}
-
-	return info.LatestInternalVersion, nil
-}
-
-// AppInfoResult is the public store record of an app.
-type AppInfoResult struct {
-	ID                    string `json:"id"`
-	Name                  string `json:"name"`
-	LatestExternalVersion string `json:"latestExternalVersion"`
-	LatestInternalVersion int    `json:"latestInternalVersion"`
-	DeveloperName         string `json:"developer"`
-}
-
-// AppInfo fetches the public store record of an app.
-func AppInfo(ctx context.Context, appID string) (*AppInfoResult, error) {
-	resp, err := appRecordResponse(ctx, appID)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("store answered %s", resp.Status)
-	}
-
-	var raw struct {
-		ID                    string `json:"id"`
-		LatestExternalVersion string `json:"latestExternalVersion"`
-		LatestInternalVersion int    `json:"latestInternalVersion"`
-		AppLocalizations      []struct {
-			Name string `json:"name"`
-		} `json:"appLocalizations"`
-		Developer struct {
-			DeveloperDisplayName string `json:"developerDisplayName"`
-		} `json:"developer"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&raw); err != nil {
-		return nil, err
-	}
-
-	r := &AppInfoResult{ID: raw.ID, LatestExternalVersion: raw.LatestExternalVersion, LatestInternalVersion: raw.LatestInternalVersion, DeveloperName: raw.Developer.DeveloperDisplayName}
-	if len(raw.AppLocalizations) > 0 {
-		r.Name = raw.AppLocalizations[0].Name
-	}
-
-	return r, nil
-}
-
-// appRecordResponse shares request creation only. Callers close the body and
-// retain their own status errors, response limits and decoding contracts.
-func appRecordResponse(ctx context.Context, appID string) (*http.Response, error) {
-	if err := checkAppID(appID); err != nil {
-		return nil, err
-	}
-
-	endpoint := storeAPI + "/apps/" + url.PathEscape(appID)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return HTTPClient.Do(req)
 }

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -79,14 +78,10 @@ func registryFixture(t *testing.T) (*registryWriteDevice, []byte, []App) {
 	return &registryWriteDevice{Device: d}, out, targets[:2]
 }
 
-func registryCache(t *testing.T) string {
+func backups(t *testing.T) BackupDir {
 	t.Helper()
 
-	root := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", root)
-	t.Setenv("LOCALAPPDATA", root)
-
-	return paths.Cache()
+	return BackupDir(t.TempDir())
 }
 
 func assertRegistryBytes(t *testing.T, path string, want []byte) {
@@ -98,8 +93,10 @@ func assertRegistryBytes(t *testing.T, path string, want []byte) {
 	}
 }
 
-func TestSetAppHiddenBacksUpBeforeEachQueuedChange(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	cache := registryCache(t)
+func TestSetAppHiddenBacksUpBeforeEachQueuedChange(t *testing.T) {
+	t.Parallel()
+
+	cache := t.TempDir()
 	d, out, targets := registryFixture(t)
 	sess := watchsession.New(d)
 
@@ -119,7 +116,7 @@ func TestSetAppHiddenBacksUpBeforeEachQueuedChange(t *testing.T) { //nolint:para
 	var previous string
 
 	for _, app := range targets {
-		backup, err := (VisibilityAction{}).Run(t.Context(), sess, app.Name, !app.Hidden)
+		backup, err := (VisibilityAction{BackupDir(cache)}).Run(t.Context(), sess, app.Name, !app.Hidden)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,8 +169,10 @@ func assertQueuedRegistryChanges(t *testing.T, d device.Device, out []byte, targ
 	}
 }
 
-func TestSetAppHiddenBackupFailureDoesNotWrite(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	cache := registryCache(t)
+func TestSetAppHiddenBackupFailureDoesNotWrite(t *testing.T) {
+	t.Parallel()
+
+	cache := filepath.Join(t.TempDir(), "cache")
 
 	d, out, targets := registryFixture(t)
 	if err := d.Device.Write(t.Context(), PathAppsIn, out); err != nil {
@@ -184,7 +183,7 @@ func TestSetAppHiddenBackupFailureDoesNotWrite(t *testing.T) { //nolint:parallel
 		t.Fatal(err)
 	}
 
-	backup, err := (VisibilityAction{}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
+	backup, err := (VisibilityAction{BackupDir(cache)}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
 	if err == nil || backup != "" || d.writes != 0 {
 		t.Fatalf("backup failure: path=%q err=%v writes=%d", backup, err, d.writes)
 	}
@@ -197,12 +196,13 @@ func TestSetAppHiddenBackupFailureDoesNotWrite(t *testing.T) { //nolint:parallel
 	}
 }
 
-func TestSetAppHiddenWriteFailureRetainsBackup(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestSetAppHiddenWriteFailureRetainsBackup(t *testing.T) {
+	t.Parallel()
+
 	d, out, targets := registryFixture(t)
 	d.fail = errors.New("synthetic device write failure")
 
-	backup, err := (VisibilityAction{}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
+	backup, err := (VisibilityAction{backups(t)}).Run(t.Context(), watchsession.New(d), targets[0].Name, !targets[0].Hidden)
 	if !errors.Is(err, d.fail) || backup == "" || !strings.Contains(err.Error(), filepath.Dir(backup)) {
 		t.Fatalf("write failure lost its backup: %q, %v", backup, err)
 	}
@@ -241,13 +241,15 @@ func (d *registryReadDevice) Read(ctx context.Context, path string) ([]byte, err
 	return d.Device.Read(ctx, path)
 }
 
-func TestSetAppHiddenPendingReadErrorAborts(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	cache := registryCache(t)
+func TestSetAppHiddenPendingReadErrorAborts(t *testing.T) {
+	t.Parallel()
+
+	cache := t.TempDir()
 	d, out, targets := registryFixture(t)
 	busy := errors.New("synthetic transport failure")
 	sess := watchsession.New(&registryReadDevice{Device: d, path: PathAppsIn, fail: busy})
 
-	backup, err := (VisibilityAction{}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden)
+	backup, err := (VisibilityAction{BackupDir(cache)}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden)
 	if !errors.Is(err, busy) || backup != "" || d.writes != 0 {
 		t.Fatalf("pending read failure: path=%q err=%v writes=%d", backup, err, d.writes)
 	}
@@ -258,19 +260,20 @@ func TestSetAppHiddenPendingReadErrorAborts(t *testing.T) { //nolint:paralleltes
 
 	// A missing IN.BIN still means an empty queue.
 	sess = watchsession.New(&registryReadDevice{Device: d, path: PathAppsIn, fail: device.ErrNotFound})
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden); err != nil || d.writes != 1 {
+	if _, err := (VisibilityAction{BackupDir(cache)}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden); err != nil || d.writes != 1 {
 		t.Fatalf("missing pending registry: err=%v writes=%d", err, d.writes)
 	}
 
 	assertQueuedRegistryChanges(t, d, out, targets[:1])
 }
 
-func TestSetAppHiddenSnapshotsPendingRegistry(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestSetAppHiddenSnapshotsPendingRegistry(t *testing.T) {
+	t.Parallel()
+
 	d, out, targets := registryFixture(t)
 	sess := watchsession.New(d)
 
-	first, err := (VisibilityAction{}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden)
+	first, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +287,7 @@ func TestSetAppHiddenSnapshotsPendingRegistry(t *testing.T) { //nolint:parallelt
 		t.Fatal(err)
 	}
 
-	second, err := (VisibilityAction{}).Run(t.Context(), sess, targets[1].Name, !targets[1].Hidden)
+	second, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, targets[1].Name, !targets[1].Hidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,8 +297,9 @@ func TestSetAppHiddenSnapshotsPendingRegistry(t *testing.T) { //nolint:parallelt
 	assertRegistryBackupProtection(t, filepath.Join(filepath.Dir(second), "IN.BIN"))
 }
 
-func TestPendingRegistryTransportErrorIsNotAbsence(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestPendingRegistryTransportErrorIsNotAbsence(t *testing.T) {
+	t.Parallel()
+
 	d, _, targets := registryFixture(t)
 
 	// A broken USB transfer whose text happens to contain "not found".
@@ -306,7 +310,7 @@ func TestPendingRegistryTransportErrorIsNotAbsence(t *testing.T) { //nolint:para
 		t.Fatalf("pending changes = %v, error = %v; want the transport error", changes, err)
 	}
 
-	if _, err := (VisibilityAction{}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden); !errors.Is(err, device.ErrDisconnected) || d.writes != 0 {
+	if _, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, targets[0].Name, !targets[0].Hidden); !errors.Is(err, device.ErrDisconnected) || d.writes != 0 {
 		t.Fatalf("visibility change over a broken read: err=%v writes=%d", err, d.writes)
 	}
 }

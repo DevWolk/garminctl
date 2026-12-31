@@ -13,22 +13,25 @@ import (
 )
 
 // ReadSettingsAction reads the settings of one app.
-type ReadSettingsAction struct{}
+type ReadSettingsAction struct{ store *ciqstore.Client }
 
 // Run reads the app's settings with the labels of the store's form.
-func (ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
+func (a ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
 	as, err := readSettings(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	as.describe(loadSchema(ctx, sess, &as.App))
+	as.describe(loadSchema(ctx, a.store, sess, &as.App))
 
 	return as, nil
 }
 
 // ApplySettingsAction changes settings of one app.
-type ApplySettingsAction struct{}
+type ApplySettingsAction struct {
+	store   *ciqstore.Client
+	backups BackupDir
+}
 
 // readSettings reads the .SET file of an app.
 func readSettings(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
@@ -59,7 +62,7 @@ func readSettings(ctx context.Context, sess *watchsession.Session, ref string) (
 
 // Run updates keys of an app's .SET file, writes it back and returns these keys
 // as the watch now has them. Values are coerced to the type of the existing value.
-func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
+func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
 	if len(updates) == 0 {
 		return nil, refusal.Invalidf("no values given")
 	}
@@ -69,7 +72,7 @@ func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, 
 		return nil, err
 	}
 
-	sc, schemaErr := loadSchema(ctx, sess, &as.App)
+	sc, schemaErr := loadSchema(ctx, a.store, sess, &as.App)
 	for k, v := range updates {
 		cur, ok := as.values.Get(k)
 		if !ok {
@@ -100,7 +103,7 @@ func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, 
 
 	// The watch replaces the file in place, so a failed transfer can leave
 	// the app without settings; the private copy is the only recovery path.
-	backup, err := backupSettings(path.Base(as.Path), as.raw)
+	backup, err := a.backups.settings(path.Base(as.Path), as.raw)
 	if err != nil {
 		return nil, fmt.Errorf("back up %s before writing: %w", as.Path, err)
 	}

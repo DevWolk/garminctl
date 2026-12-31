@@ -17,7 +17,7 @@ import (
 
 func policyClient(t *testing.T, tools string, readOnly bool) *mcp.ClientSession {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
 
 	policy, err := app.ParseToolPolicy(tools, readOnly)
 	if err != nil {
@@ -26,7 +26,7 @@ func policyClient(t *testing.T, tools string, readOnly bool) *mcp.ClientSession 
 
 	root := testdump.Root(t)
 
-	return newMCPPolicyClient(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, policy)
+	return newMCPPolicyClient(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, policy)
 }
 
 func toolNames(t *testing.T, client *mcp.ClientSession) []string {
@@ -83,7 +83,9 @@ func resourceURIs(t *testing.T, client *mcp.ClientSession) []string {
 	return uris
 }
 
-func TestMCPToolProfilesLimitTools(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestMCPToolProfilesLimitTools(t *testing.T) {
+	t.Parallel()
+
 	client := policyClient(t, "workouts, settings", false)
 
 	want := []string{
@@ -112,7 +114,9 @@ func TestMCPToolProfilesLimitTools(t *testing.T) { //nolint:paralleltest // the 
 	}
 }
 
-func TestMCPReadOnlyDropsWrites(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestMCPReadOnlyDropsWrites(t *testing.T) {
+	t.Parallel()
+
 	client := policyClient(t, "", true)
 
 	res, err := client.ListTools(t.Context(), nil)
@@ -168,7 +172,9 @@ func TestMCPToolProfileUnknown(t *testing.T) {
 	}
 }
 
-func TestMCPPromptsAndResources(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestMCPPromptsAndResources(t *testing.T) {
+	t.Parallel()
+
 	client := newMCPContractClient(t)
 
 	got, err := client.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "change_watch_setting", Arguments: map[string]string{"request": "turn the backlight down"}})
@@ -223,7 +229,9 @@ func mustJSON(t *testing.T, v any) []byte {
 	return data
 }
 
-func TestMCPFileInputs(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestMCPFileInputs(t *testing.T) {
+	t.Parallel()
+
 	client := newMCPContractClient(t)
 
 	for _, tc := range []struct {

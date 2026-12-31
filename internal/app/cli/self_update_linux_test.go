@@ -32,7 +32,9 @@ func (g *github) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // The program of this test gets a version and the key of the real releases, as a
 // build does.
-func TestSelfUpdateLooksOnGitHubForItsNextVersion(t *testing.T) { //nolint:paralleltest // it replaces the transport of the process
+func TestSelfUpdateLooksOnGitHubForItsNextVersion(t *testing.T) {
+	t.Parallel()
+
 	key, err := os.ReadFile("../../../build/update-public-key.b64")
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +44,7 @@ func TestSelfUpdateLooksOnGitHubForItsNextVersion(t *testing.T) { //nolint:paral
 
 	archive := "https://github.com/DevWolk/garminctl/releases/download/v1.3.0/garminctl_1.3.0_linux_" + runtime.GOARCH + ".tar.gz"
 
-	for _, tt := range []struct { //nolint:paralleltest // they replace the transport of the process
+	for _, tt := range []struct {
 		newest, out, err string
 		exit             int
 		asked            []string
@@ -51,15 +53,15 @@ func TestSelfUpdateLooksOnGitHubForItsNextVersion(t *testing.T) { //nolint:paral
 		{newest: "v1.3.0", err: "the signature of v1.3.0 is wrong, nothing was changed", exit: 1, asked: []string{latest, archive, archive + ".sig"}},
 	} {
 		t.Run(tt.newest, func(t *testing.T) {
-			server := &github{newest: tt.newest}
-			previous := http.DefaultTransport
-			http.DefaultTransport = server
+			t.Parallel()
 
-			t.Cleanup(func() { http.DefaultTransport = previous })
+			server := &github{newest: tt.newest}
+			host := app.ThisComputer()
+			host.Transport = server
 
 			var out strings.Builder
 
-			err := Run(app.ThisComputer(), "v1.2.0", strings.TrimSpace(string(key)), []string{"self-update"}, &out, io.Discard)
+			err := Run(host, "v1.2.0", strings.TrimSpace(string(key)), []string{"self-update"}, &out, io.Discard)
 			if clix.ExitCode(err) != tt.exit || (tt.err == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tt.err) {
 				t.Errorf("error = %v", err)
 			}

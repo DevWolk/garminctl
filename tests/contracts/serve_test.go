@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,7 +23,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/music"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
-	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -35,14 +35,25 @@ type trackedRootDevice struct {
 	settingsReads *atomic.Int32
 }
 
+// rootStoreTransport counts what the store is asked for. The record of one app comes
+// from the fixture of the updates, everything else from the catalog.
 type rootStoreTransport struct {
-	delegate http.RoundTripper
-	requests *atomic.Int32
+	catalog, updates http.RoundTripper
+	requests         *atomic.Int32
 }
 
 func (t rootStoreTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host != "apps.garmin.com" {
+		return t.updates.RoundTrip(req)
+	}
+
 	t.requests.Add(1)
-	return t.delegate.RoundTrip(req)
+
+	if strings.Contains(req.URL.Path, "/asw/apps/") {
+		return t.updates.RoundTrip(req)
+	}
+
+	return t.catalog.RoundTrip(req)
 }
 
 func (d trackedRootDevice) Close() error {
@@ -82,17 +93,7 @@ func rootGetJSON(ctx context.Context, t *testing.T, base, path string, output an
 }
 
 func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
-	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	t.Setenv("APPDATA", config)
-
-	// The server takes this client when it is built, and the one of the store with
-	// every request.
-	updateClient, previousUpdates := testdump.UpdateEnvironment(t, ""), updates.HTTPClient
-	updates.HTTPClient = updateClient
-
-	t.Cleanup(func() { updates.HTTPClient = previousUpdates })
-	testdump.AppEnvironment(t)
+	t.Parallel()
 
 	fixture, root := testdump.Apps(t)
 	if err := fixture.Close(); err != nil {
@@ -104,10 +105,9 @@ func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 
 	var opens, closes, settingsReads, storeRequests atomic.Int32
 
-	previous := ciqstore.HTTPClient
-	ciqstore.HTTPClient = &http.Client{Transport: rootStoreTransport{delegate: previous.Transport, requests: &storeRequests}}
-
-	t.Cleanup(func() { ciqstore.HTTPClient = previous })
+	catalog := new(testdump.StoreRequests)
+	host := appsHost(t)
+	host.Transport = rootStoreTransport{catalog: catalog, updates: testdump.UpdateTransport(""), requests: &storeRequests}
 
 	open := func(context.Context) (device.Device, error) {
 		opens.Add(1)
@@ -136,7 +136,7 @@ func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		serveErr = app.Server{Version: "root-test", Host: app.ThisComputer(), Open: open}.Serve(ctx, listener)
+		serveErr = app.Server{Version: "root-test", Host: host, Open: open}.Serve(ctx, listener)
 	}()
 
 	stop := sync.OnceFunc(func() {
@@ -185,8 +185,8 @@ func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 		t.Fatalf("a settings form on the disk still asked the store: requests=%d", storeRequests.Load())
 	}
 
-	checkRootStore(ctx, t, base)
-	checkRootUpdates(ctx, t, base, updateClient, stop)
+	checkRootStore(ctx, t, base, catalog)
+	checkRootUpdates(ctx, t, base)
 	checkRootMusic(ctx, t, base)
 
 	if settingsReads.Load() != 1 {
@@ -246,16 +246,8 @@ func checkRootMusic(ctx context.Context, t *testing.T, base string) {
 	}
 }
 
-func checkRootUpdates(ctx context.Context, t *testing.T, base string, client *http.Client, stop func()) {
+func checkRootUpdates(ctx context.Context, t *testing.T, base string) {
 	t.Helper()
-
-	previous := ciqstore.HTTPClient
-	ciqstore.HTTPClient = client
-
-	t.Cleanup(func() { ciqstore.HTTPClient = previous })
-	// Cleanups run last to first: a server still busy with a call would read the
-	// clients while they are restored.
-	t.Cleanup(stop)
 
 	var expected struct {
 		Software []updates.SoftwareUpdate `json:"software"`
@@ -412,7 +404,7 @@ func TestServeClosesRuntimeOnListenerFailure(t *testing.T) {
 	}
 	// Supply an explicit in-memory runtime to test the shell's transfer of
 	// ownership without consulting any default account store.
-	runtime := app.NewRuntime(ctx, nil)
+	runtime := app.NewRuntime(ctx, nil, contractHost(t))
 
 	if err := web.ServeRuntime(listener, runtime, web.Options{Version: contractVersion}, web.Features{}); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("closed listener error=%v", err)
@@ -423,9 +415,8 @@ func TestServeClosesRuntimeOnListenerFailure(t *testing.T) {
 	}
 }
 
-func checkRootStore(ctx context.Context, t *testing.T, base string) {
+func checkRootStore(ctx context.Context, t *testing.T, base string, fixture *testdump.StoreRequests) {
 	t.Helper()
-	fixture := testdump.StoreEnvironment(t, "")
 
 	var expected map[string]any
 	rootGetJSON(ctx, t, base, "/api/store", &expected)

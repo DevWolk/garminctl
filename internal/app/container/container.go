@@ -5,6 +5,7 @@
 package container
 
 import (
+	"net/http"
 	"sync"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -17,7 +18,6 @@ import (
 	healthprovider "github.com/DevWolk/garminctl/internal/containers/health/provider"
 	musicprovider "github.com/DevWolk/garminctl/internal/containers/music/provider"
 	navigationprovider "github.com/DevWolk/garminctl/internal/containers/navigation/provider"
-	"github.com/DevWolk/garminctl/internal/containers/settings"
 	settingsprovider "github.com/DevWolk/garminctl/internal/containers/settings/provider"
 	storeprovider "github.com/DevWolk/garminctl/internal/containers/store/provider"
 	updatesprovider "github.com/DevWolk/garminctl/internal/containers/updates/provider"
@@ -50,8 +50,11 @@ var features = []struct{ feature, cli di.Module }{
 type Host struct {
 	// Account opens the one Garmin Connect client of the process; it is called once.
 	Account func() *gc.Client
-	// Snapshots keeps the watch settings saved before a change.
-	Snapshots *settings.SnapshotStore
+	// Cache is the folder for copies, ledgers and what can be read again.
+	Cache string
+	// Transport reaches the services that need no sign-in: the store, watch updates,
+	// satellite data and the releases of garminctl.
+	Transport http.RoundTripper
 }
 
 // Command is what one command line supplies beside its Host.
@@ -93,7 +96,7 @@ func commandModules(runtime *process.Runtime, host Host, command Command) []di.M
 	return append(modules, func(r *di.Registry) {
 		di.Value(r, command.Output)
 		di.Value(r, health.DecodeFirst(true)) // the process ends with its answer
-		di.Value(r, application.GitHub())
+		di.Value(r, application.GitHub(host.Transport))
 		di.Value(r, command.Build)
 	})
 }
@@ -108,6 +111,6 @@ func shared(runtime *process.Runtime, host Host) []di.Module {
 	return append(modules, ports, func(r *di.Registry) {
 		di.Value(r, runtime)
 		di.Value(r, connect.OpenAccount(sync.OnceValue(host.Account)))
-		di.Value(r, host.Snapshots)
+		di.Value(r, host)
 	})
 }

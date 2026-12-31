@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // answersWithoutWatch lists the API routes that do not reach for the watch when
@@ -65,13 +64,14 @@ func noWatch(context.Context) (device.Device, error) { return nil, errNoWatch }
 var errNoWatch = errors.New("no watch connected")
 
 // The page and other clients tell a missing watch from a failure by this answer.
-func TestEveryWatchRouteSaysThatThereIsNoWatch(t *testing.T) { //nolint:paralleltest // the server reads isolated process account paths.
-	isolateContractAccount(t)
-	testdump.HealthEnvironment(t)
+func TestEveryWatchRouteSaysThatThereIsNoWatch(t *testing.T) {
+	t.Parallel()
+
+	host := contractHost(t)
 
 	var opens atomic.Int32
 
-	server := serveContractRoot(t, func(ctx context.Context) (device.Device, error) {
+	server := serveContractRoot(t, host, func(ctx context.Context) (device.Device, error) {
 		opens.Add(1)
 		return noWatch(ctx)
 	})

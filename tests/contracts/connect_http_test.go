@@ -13,8 +13,10 @@ import (
 
 const connectSettingsPath = "/api/cloud/settings"
 
-func TestConnectHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process cache paths
+func TestConnectHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body, mode string
 		current, normalize             bool
 		status                         int
@@ -39,11 +41,12 @@ func TestConnectHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "logout", method: http.MethodPost, path: "/api/cloud/logout", status: 200, hash: contractOKHash},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.ConnectCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.ConnectClient(t, test.mode))
 			root := testdump.ConnectRoot(t)
 
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 			if test.current {
 				connectContractWatch(t, ts)
 			}

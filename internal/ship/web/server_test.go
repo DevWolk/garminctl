@@ -20,7 +20,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/di"
@@ -124,16 +123,20 @@ func newTestServer(t *testing.T) (*httptest.Server, string) {
 func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Server {
 	t.Helper()
 
+	return newServerWithCache(t, open, account, t.TempDir())
+}
+
+func newServerWithCache(t *testing.T, open watchsession.Opener, account *gc.Client, cache string) *Server {
+	t.Helper()
+
 	if account == nil {
 		account = gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
 	}
 
-	runtime := process.New(t.Context(), open)
+	runtime := process.New(t.Context(), open, cache)
 
 	services, err := container.NewServer(runtime, container.Host{
-		Account: func() *gc.Client { return account },
-		// The settings adapters record what they apply; keep that out of the user's cache.
-		Snapshots: &settings.SnapshotStore{Dir: t.TempDir()},
+		Account: func() *gc.Client { return account }, Cache: cache, Transport: testdump.Offline{},
 	})
 	if err != nil {
 		t.Fatal(err)
