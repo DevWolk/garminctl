@@ -96,7 +96,12 @@ func TestConnectStatusNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isol
 					return dev, err
 				}
 
-				return test.open(dev)
+				watch, err := test.open(dev)
+				if err != nil {
+					return nil, errors.Join(err, dev.Close()) // an open folder cannot be deleted on Windows
+				}
+
+				return watch, nil
 			})
 
 			for i, registered := range test.registered {
