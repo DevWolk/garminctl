@@ -37,7 +37,7 @@ type historyTask struct {
 
 // HistoryQuery narrows the activity history; an empty field does not narrow.
 type HistoryQuery struct {
-	Sport    string    // sport or sub-sport
+	Sport    string    // sport or sub-sport of the watch, or Garmin Connect activity type
 	From, To time.Time // local days, To exclusive, as DayRange returns them
 	Limit    int       // how many of the newest
 	Connect  bool      // add Garmin Connect's activities

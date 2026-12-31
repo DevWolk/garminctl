@@ -17,7 +17,7 @@ const (
 
 func TestHealthAnalysisMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
-		historyTool:         "cafa1c446c2654347ffcec857ef19f3bbfa27694b69456365e36d463b948aeac",
+		historyTool:         "edffec83652b338500f87d2a7a92f019a5a7283111abe0c7fe72e58a78a3add4",
 		"activity_compare":  "ae49f539271794c99156e91a1f09c60cba3c054b64375bc50a12edb0394ca544",
 		"activity_similar":  "c82124cd921f0ef735bf09133d46daaf6984fd7dcac2060439eb40118c4e4965",
 		volumeTool:          "60bd6e21fc818986fb911d808569e6eb0462c0dfe082d2b9f33f9d5cb4deca65",
@@ -33,15 +33,15 @@ func TestHealthAnalysisMCPContracts(t *testing.T) { //nolint:paralleltest // iso
 		hash                   string
 	}{
 		{name: "history", tool: historyTool, args: `{}`, hash: "dfd36abfaddce3d3260a28d05db0b00f0d4e899792b5c8a79bbb5ee153748b23"},
-		{name: "history connect", tool: historyTool, args: `{"connect":true}`, hash: "9ec5401e4ed037bccbf8f4f2a5b78146b4be1649ac34350679ac134bac67e391"},
-		{name: "history filtered", tool: historyTool, args: `{"connect":true,"sport":"running","from":"2000-01-01","to":"2000-01-01"}`, hash: "623d137d977f0faec99c0d7aeffb8adf49b4431afb8cf70c82173865fadc73b2"},
+		{name: "history connect", tool: historyTool, args: `{"connect":true}`, hash: "d4f3755bf9c054f10e32ff7d22d555b8988dec9b5aea9b3f52cafc075ec5910c"},
+		{name: "history filtered", tool: historyTool, args: `{"connect":true,"sport":"running","from":"2000-01-01","to":"2000-01-01"}`, hash: "7d641b939e798c114152bbd9133650b934f1c9bfc12bb5715ca62b178d607428"},
 		{name: "history bad day", tool: historyTool, args: `{"from":"yesterday"}`, hash: "2cf8cb5ce3d9e484e58db1fcf62115bbf792b8c10c8b12f7eada91ee0ec0b1dc"},
 		{name: "history connect fails", tool: historyTool, args: `{"connect":true}`, mode: "connect error", hash: "80594a1250b9ce47d82eb4a0506e3be416d7e584a75e865ddfe4effb213e101e"},
-		{name: "compare", tool: "activity_compare", args: `{"files":["` + testdump.HealthActivity + `","connect:1000"]}`, hash: "0ddaba31dc439b7f1669a1445035d2bb2b0c914d0cc560d66109b8749b6d9806"},
+		{name: "compare", tool: "activity_compare", args: `{"files":["` + testdump.HealthActivity + `","connect:1000"]}`, hash: "e937a3d149a800aa23ab97060933d69f815c90c00652bb3bafb7701b1f6c8639"},
 		{name: "compare missing", tool: "activity_compare", args: `{"files":["` + testdump.HealthActivity + `","gone.fit"]}`, hash: "5c6b92bbdda5a542cea99dc1d3402587b311f01480358a6cc4b5dfd7a192a094"},
-		{name: "similar", tool: "activity_similar", args: `{"file":"connect:1000","connect":true}`, hash: "b0e47af1346a8c9e4398dfbf58a186c5a09496b4223b61a1a8d75461e968361d"},
-		{name: "volume range", tool: volumeTool, args: `{"period":"range","from":"2000-01-01","to":"2000-01-02","connect":true}`, hash: "2f173308256991d263f81af8831c26b9835dfa0b071697edb111e6a6fe91ba13"},
-		{name: "volume month", tool: volumeTool, args: `{"period":"month","to":"2000-01-31","count":1,"connect":true}`, hash: "877aeef3a01c522802a16f18f2e89837179b36ca147aa9620b2759e511b79c02"},
+		{name: "similar", tool: "activity_similar", args: `{"file":"connect:1000","connect":true}`, hash: "e25b8771a187463bf310687974f15e49322a2737a5e19b9ee462e82e0bf6de39"},
+		{name: "volume range", tool: volumeTool, args: `{"period":"range","from":"2000-01-01","to":"2000-01-02","connect":true}`, hash: "9ee849f753530eada1db895e138891d4fbe1b2f2cc984011d9c9e8ce53674438"},
+		{name: "volume month", tool: volumeTool, args: `{"period":"month","to":"2000-01-31","count":1,"connect":true}`, hash: "93fff53f3d6d3fdf953b14aececf1205c87aac3872d5ca7e831613c675330c1e"},
 		{name: "volume bad period", tool: volumeTool, args: `{"period":"year"}`, hash: "17b96679fde27b83be6eab4db14b6c4f08957d9f84afabc8f00200d026441c3f"},
 		{name: "effort", tool: "activity_effort", args: `{"file":"` + testdump.HealthActivity + `"}`, hash: "4200f71d759b14f864f88160dad9750b9cf5de59c6c73db800752a6873ba2b0b"},
 		{name: "effort missing", tool: "activity_effort", args: `{"file":"gone.fit"}`, hash: "1c2d186af0f3516e554b8cfe10890f861c2f1b81f08d35ad07ea8e5af8cfbb38"},

@@ -56,7 +56,7 @@ type innerGroupIn struct {
 type leafStepIn struct {
 	Type      string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
 	Name      string  `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
-	Duration  string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h'"`
+	Duration  string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h30'"`
 	Distance  string  `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
 	Calories  int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
 	Reps      int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`

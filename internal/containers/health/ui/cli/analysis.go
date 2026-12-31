@@ -48,7 +48,7 @@ func (c *Command) analyzeHistory(ctx context.Context, args []string) error {
 	fs := c.flags("history")
 	from := fs.String("from", "", "first day, YYYY-MM-DD")
 	to := fs.String("to", "", "last day, YYYY-MM-DD")
-	sport := fs.String("sport", "", "sport or sub-sport")
+	sport := fs.String("sport", "", "sport, sub-sport or Garmin Connect activity type")
 	n := fs.Int("n", 0, "how many of the newest to show (default all)")
 	connect := fs.Bool("connect", false, "add activities from Garmin Connect")
 
