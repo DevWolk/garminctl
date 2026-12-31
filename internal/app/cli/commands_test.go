@@ -119,7 +119,7 @@ func TestSomeCommandsNeedNoWatch(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-watch")
 
 	for line, want := range map[string]string{
-		"cat a":              "no such file or directory", // the control: this one needs it
+		"cat a":              missing, // the control: this one needs it
 		"settings snapshots": "",
 		"cloud get /a":       signedOut,
 		"cloud post /a":      signedOut,
