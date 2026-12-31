@@ -89,12 +89,7 @@ func (s *SnapshotStore) Save(now time.Time, files map[string][]byte) (snap *Snap
 			return nil, err
 		}
 
-		dst := filepath.Join(dir, snapshotFilesDir, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return nil, err
-		}
-
-		if err := os.WriteFile(dst, files[p], 0o600); err != nil {
+		if err := hostfile.WriteFile(filepath.Join(dir, snapshotFilesDir, filepath.FromSlash(p)), files[p]); err != nil {
 			return nil, err
 		}
 
@@ -266,16 +261,7 @@ func writeJSONFile(name string, value any) error {
 		return err
 	}
 
-	temp := name + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
-		return err
-	}
-
-	if err := hostfile.Protect(temp, false); err != nil {
-		return errors.Join(err, os.Remove(temp))
-	}
-
-	return hostfile.Replace(temp, name)
+	return hostfile.WriteFile(name, data)
 }
 
 func readJSONFile(name string, value any) error {

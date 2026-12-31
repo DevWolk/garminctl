@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,12 +11,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
-
-// BackupSource reads the files of the watch: a session, or stepwise.
-type BackupSource interface {
-	List(context.Context, string) ([]device.Entry, error)
-	ReadFile(context.Context, string) ([]byte, error)
-}
 
 // BackupRequest names the destination and top-level folders to skip.
 type BackupRequest struct {
@@ -56,12 +51,9 @@ type BackupObserver struct {
 // BackupAction copies the storage of the watch into a folder the caller names.
 type BackupAction struct{ watch *watchsession.Manager }
 
-// Run borrows the watch for one file at a time: a full copy may take longer than
-// one lease lasts.
+// Run tells the observer of every file.
 func (a BackupAction) Run(ctx context.Context, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
-	return a.watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*BackupResult, error) {
-		return copyStorage(ctx, stepwise{a.watch, epoch}, request, observer)
-	})
+	return copyStorage(ctx, a.watch, request, observer)
 }
 
 // CacheBackup is a backup in a folder garminctl chose.
@@ -74,10 +66,14 @@ type CacheBackup struct {
 
 // BackupToCacheAction copies the storage of the watch into a new folder of the
 // cache. The caller cannot choose the folder, so it cannot write elsewhere.
-type BackupToCacheAction struct{ root BackupRoot }
+type BackupToCacheAction struct {
+	watch *watchsession.Manager
+	root  BackupRoot
+}
 
-// Run leaves out the top-level folders in skip; nil leaves out the media.
-func (a BackupToCacheAction) Run(ctx context.Context, source BackupSource, skip []string) (*CacheBackup, error) {
+// Run leaves out the top-level folders in skip; nil leaves out the media. A copy
+// that fails is deleted: nobody would learn where it is.
+func (a BackupToCacheAction) Run(ctx context.Context, skip []string) (*CacheBackup, error) {
 	if skip == nil {
 		skip = []string{"Music", "Podcasts", "Audiobooks"}
 	}
@@ -94,9 +90,9 @@ func (a BackupToCacheAction) Run(ctx context.Context, source BackupSource, skip 
 
 	out := &CacheBackup{Destination: dir}
 
-	result, err := copyStorage(ctx, source, BackupRequest{Destination: dir, Skip: skip}, BackupObserver{Skipped: func(string, error) { out.Skipped++ }})
+	result, err := copyStorage(ctx, a.watch, BackupRequest{Destination: dir, Skip: skip}, BackupObserver{Skipped: func(string, error) { out.Skipped++ }})
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
 
 	out.BackupResult = *result
@@ -105,37 +101,38 @@ func (a BackupToCacheAction) Run(ctx context.Context, source BackupSource, skip 
 }
 
 // copyStorage copies files beneath an os.Root, preserving the existing
-// best-effort read policy. It starts no goroutines and never opens or closes a
-// device.
-func copyStorage(ctx context.Context, source BackupSource, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
-	b := &backupRun{source: source, observer: observer, skip: map[string]bool{}}
-
-	for _, s := range request.Skip {
-		if s = strings.TrimSpace(s); s != "" {
-			b.skip[strings.ToLower(s)] = true
+// best-effort read policy. It borrows the watch for one file at a time: a full copy
+// may take longer than one lease lasts.
+func copyStorage(ctx context.Context, watch *watchsession.Manager, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
+	return watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*BackupResult, error) {
+		if err := os.MkdirAll(request.Destination, 0o750); err != nil {
+			return nil, err
 		}
-	}
 
-	if err := os.MkdirAll(request.Destination, 0o750); err != nil {
-		return nil, err
-	}
+		root, err := os.OpenRoot(request.Destination)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
 
-	root, err := os.OpenRoot(request.Destination)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
+		b := &backupRun{source: stepwise{watch, epoch}, observer: observer, root: root, skip: map[string]bool{}}
 
-	b.root = root
-	if err := b.walk(ctx, ""); err != nil {
-		return nil, err
-	}
+		for _, s := range request.Skip {
+			if s = strings.TrimSpace(s); s != "" {
+				b.skip[strings.ToLower(s)] = true
+			}
+		}
 
-	return &b.result, nil
+		if err := b.walk(ctx, ""); err != nil {
+			return nil, err
+		}
+
+		return &b.result, nil
+	})
 }
 
 type backupRun struct {
-	source   BackupSource
+	source   stepwise
 	observer BackupObserver
 	root     *os.Root
 	skip     map[string]bool
@@ -176,6 +173,10 @@ func (b *backupRun) walk(ctx context.Context, dir string) error {
 
 func (b *backupRun) copyFile(ctx context.Context, p string) error {
 	data, err := b.source.ReadFile(ctx, p)
+	if _, refused := errors.AsType[*watchsession.OpenError](err); refused {
+		return err // the watch is not lent any more: that is no fault of this file
+	}
+
 	if err != nil {
 		if lost := device.Lost(ctx, err); lost != nil {
 			return lost

@@ -76,11 +76,12 @@ func backupSnapshot(prefix string, files map[string][]byte) (dir string, err err
 	}
 
 	for name, data := range files {
-		if err := writeSnapshotFile(dir, name, data); err != nil {
+		path := filepath.Join(dir, name)
+		if err := hostfile.WriteFile(path, data); err != nil {
 			return "", err
 		}
 
-		if err := verifyRegistryBackup(filepath.Join(dir, name), data); err != nil {
+		if err := verifyRegistryBackup(path, data); err != nil {
 			return "", err
 		}
 	}
@@ -88,40 +89,7 @@ func backupSnapshot(prefix string, files map[string][]byte) (dir string, err err
 	return dir, nil
 }
 
-func writeSnapshotFile(dir, name string, data []byte) error {
-	temp := filepath.Join(dir, "."+name+".tmp")
-
-	f, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // validated basename in our unique protected snapshot directory
-	if err != nil {
-		return err
-	}
-
-	defer func() { _ = f.Close() }()
-
-	if err := hostfile.Protect(temp, false); err != nil {
-		return err
-	}
-
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-
-	if err := f.Sync(); err != nil {
-		return err
-	}
-
-	if err := f.Close(); err != nil {
-		return err
-	}
-
-	return hostfile.Replace(temp, filepath.Join(dir, name))
-}
-
 func verifyRegistryBackup(path string, data []byte) error {
-	if err := hostfile.Protect(path, false); err != nil {
-		return fmt.Errorf("protect backup: %w", err)
-	}
-
 	got, err := os.ReadFile(path) //nolint:gosec // locally generated protected backup path, never a device or request path
 	if err != nil {
 		return fmt.Errorf("read backup: %w", err)

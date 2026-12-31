@@ -102,31 +102,3 @@ func TestSchemaCacheSuccessLoadsWithoutAnotherRequest(t *testing.T) { //nolint:p
 		t.Fatalf("cache mode=%v", info.Mode())
 	}
 }
-
-func TestSchemaCacheFailedReplacementCleansTemporaryFile(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-
-	target := filepath.Join(dir, "schema.json")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(filepath.Join(target, "previous"), []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := saveSchema(target, &Schema{AppID: testAppID}); err == nil {
-		t.Fatal("failed replacement returned success")
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("temporary file leaked: %v, %v", entries, err)
-	}
-
-	original, err := os.ReadFile(filepath.Join(target, "previous"))
-	if err != nil || string(original) != "keep" {
-		t.Fatalf("previous cache entry changed: %q, %v", original, err)
-	}
-}

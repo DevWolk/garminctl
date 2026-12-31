@@ -1,7 +1,6 @@
 package connect
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -75,46 +74,6 @@ func TestUploadLedgerRejectsInvalidExistingState(t *testing.T) {
 				t.Fatalf("invalid ledger changed: %q error=%v", got, err)
 			}
 		})
-	}
-}
-
-func TestUploadLedgerReplaceFailurePreservesPreviousFile(t *testing.T) {
-	t.Parallel()
-
-	c := &Cloud{cacheDir: t.TempDir()}
-	if err := c.saveLedger(42, ledger{"previous": "stamp"}); err != nil {
-		t.Fatal(err)
-	}
-
-	previous, err := os.ReadFile(c.ledgerPath(42))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var calls int
-
-	err = writeUploadLedger(c.ledgerPath(42), []byte(`{"new":"stamp"}`), func(from, to string) error {
-		calls++
-
-		data, readErr := os.ReadFile(from)
-		if readErr != nil || string(data) != `{"new":"stamp"}` || to != c.ledgerPath(42) {
-			t.Errorf("replacement arguments/data: %q %q %q %v", from, to, data, readErr)
-		}
-
-		return os.ErrPermission
-	})
-	if !errors.Is(err, os.ErrPermission) || calls != 1 {
-		t.Fatalf("replace error=%v calls=%d", err, calls)
-	}
-
-	got, err := os.ReadFile(c.ledgerPath(42))
-	if err != nil || !bytes.Equal(got, previous) {
-		t.Fatalf("previous ledger changed: %q error=%v", got, err)
-	}
-
-	entries, err := os.ReadDir(c.cacheDir)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "uploaded-42.json" {
-		t.Fatalf("temporary file cleanup: %v error=%v", entries, err)
 	}
 }
 

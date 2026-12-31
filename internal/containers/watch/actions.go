@@ -60,7 +60,7 @@ func New(manager *watchsession.Manager, profile *fit.Profile, apps AppCount, bac
 		MakeDirectory: MakeDirectoryAction{},
 
 		Backup:        BackupAction{manager},
-		BackupToCache: BackupToCacheAction{backups},
+		BackupToCache: BackupToCacheAction{watch: manager, root: backups},
 
 		ListHidden:      ListHiddenAction{},
 		TestHiddenWrite: HiddenWriteTestAction{},

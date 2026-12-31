@@ -267,6 +267,20 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 	}
 }
 
+func TestSatelliteDataThatCouldNotBeKeptDoNotCountAsFresh(t *testing.T) {
+	t.Parallel()
+
+	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())
+	if err := os.MkdirAll(filepath.Join(cfg.StateDir, cpeName, "in the way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
+	if state := loadState(cfg.StateDir); err == nil || len(state.Expires) != 0 {
+		t.Fatalf("error=%v state=%+v", err, state)
+	}
+}
+
 func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 	t.Parallel()
 

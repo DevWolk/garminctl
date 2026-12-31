@@ -3,11 +3,11 @@ package upkeep
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -88,23 +88,5 @@ func copyDump(ctx context.Context, sess *watchsession.Session, d Dump, dir strin
 		return fmt.Errorf("%s: read %d bytes, the watch listed %d; nothing was removed", d.Path, len(data), d.Size)
 	}
 
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-
-	target := filepath.Join(dir, strings.ReplaceAll(strings.TrimPrefix(d.Path, debugDir+"/"), "/", "_"))
-	if err := os.WriteFile(target, data, 0o600); err != nil {
-		return err
-	}
-
-	st, err := os.Stat(target)
-	if err != nil {
-		return err
-	}
-
-	if st.Size() != d.Size {
-		return fmt.Errorf("copy of %s has %d bytes, expected %d; nothing was removed", d.Path, st.Size(), d.Size)
-	}
-
-	return nil
+	return hostfile.WriteFile(filepath.Join(dir, strings.ReplaceAll(strings.TrimPrefix(d.Path, debugDir+"/"), "/", "_")), data)
 }

@@ -227,28 +227,6 @@ func TestRegistryBackupReadbackRejectsMissingAndDifferentBytes(t *testing.T) {
 	}
 }
 
-func TestRegistrySnapshotFailedReplacementDoesNotTouchExistingCopy(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-
-	target := filepath.Join(dir, "OUT.BIN")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	marker := filepath.Join(target, "keep")
-	if err := os.WriteFile(marker, []byte("previous"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := writeSnapshotFile(dir, "OUT.BIN", []byte("new")); err == nil {
-		t.Fatal("replaced a directory with a registry file")
-	}
-
-	assertRegistryBytes(t, marker, []byte("previous"))
-}
-
 type registryReadDevice struct {
 	device.Device
 	path string

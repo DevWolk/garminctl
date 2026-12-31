@@ -108,6 +108,9 @@ Module map:
   through `DecodeFile` (32 MB).
   `internal/ship/mcpserver` supplies protocol instructions and registered-tool
   construction; app binds feature bodies to the shared runtime.
+- `internal/ship/hostfile`: `WriteFile` is the way to write a private file of
+  garminctl (the account, ledgers, copies, caches): only for its owner, synced, and
+  replaced as a whole.
 - `internal/ship/watchsession` owns cached/raw filesystem access, optional
   capabilities, watch paths and metadata reads.
   `Session.WriteFile` and `DeleteFile` refuse the files the watch maintains
@@ -148,9 +151,8 @@ Module map:
   routes and `ui/mcp` registers eight typed app tools with that same Manager and
   Actions. App supplies both registrars and watch's count from apps.
 - `internal/containers/watch` owns device listing, Summary/FIT Decode, file and
-  hidden-folder Actions over Session and the two backup Actions: `BackupAction`
-  borrows the watch once per file, `BackupToCacheAction` works in the caller's
-  lease.
+  hidden-folder Actions over Session and the two backup Actions, which borrow the
+  watch once per file and are called without a lease.
   Summary receives an AppCount capability from its caller; registry parsing
   stays with its existing owner. `ui/cli` owns the output of devices, file
   commands, summary/decode and the diagnostics. App supplies the
