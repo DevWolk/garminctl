@@ -181,14 +181,16 @@ func TestParseTarget(t *testing.T) {
 		t.Fatalf("speed target: %+v %v", tg, err)
 	}
 
-	for _, spec := range []string{"hr zone 3", "zone 3", "Heart rate zone 3"} {
+	for _, spec := range []string{"hr zone 3", "zone 3", "Heart rate zone 3", "heartrate zone 3", "heart  zone 3"} {
 		if tg, err := parseTarget(spec); err != nil || tg.kind != targetHRZone || tg.zone != 3 {
 			t.Errorf("%s: %+v %v", spec, tg, err)
 		}
 	}
 
-	if tg, err := parseTarget("heart rate 140-160"); err != nil || tg != (target{kind: targetHR, low: 140, hi: 160}) {
-		t.Fatalf("heart rate target: %+v %v", tg, err)
+	for _, spec := range []string{"hr 140-160", "Heart rate 140-160", "heartrate 140-160", "heart 140-160", "bpm 140-160"} {
+		if tg, err := parseTarget(spec); err != nil || tg != (target{kind: targetHR, low: 140, hi: 160}) {
+			t.Errorf("%s: %+v %v", spec, tg, err)
+		}
 	}
 
 	for _, spec := range []string{"hr zone 6", "zone x", "hr zone"} {

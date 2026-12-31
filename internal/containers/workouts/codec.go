@@ -34,7 +34,7 @@ type WorkoutSpec struct {
 type StepSpec struct {
 	Type      string     `json:"type,omitempty"`     // warmup, cooldown, interval, recovery, rest, other
 	Name      string     `json:"name,omitempty"`     // a note the watch shows with the step, at most 254 bytes
-	Duration  string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
+	Duration  string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h30"
 	Distance  string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
 	Calories  int        `json:"calories,omitempty"`
 	Reps      int        `json:"reps,omitempty"`      // end after this many repetitions; gym sports only
@@ -108,10 +108,12 @@ var (
 		sportRunning: {1, 0}, sportCycling: {2, 0}, kindOther: {0, 0}, sportSwimming: {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
 		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0}, sportMobility: {86, 0},
 	}
-	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, stepRest: 1, kindOther: 6, "main": 0}
-	reRange    = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
-	reDuration = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
-	reDistance = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(km|k|m|mi|miles?|yd)?$`)
+	fitIntens = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, stepRest: 1, kindOther: 6, "main": 0}
+	reRange   = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
+	// Every other way to write hr at the start of a target.
+	reHeartRate = regexp.MustCompile(`^(heart ?rate|heart|bpm)\b`)
+	reDuration  = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
+	reDistance  = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(km|k|m|mi|miles?|yd)?$`)
 )
 
 func parseDurationSec(s string) (float64, error) {
@@ -214,42 +216,32 @@ func parsePaceSec(s string) (float64, error) {
 	return v * 60, nil
 }
 
-// rangeTargets maps the words a target may start with to its kind.
-var rangeTargets = map[string]string{
-	"hr": targetHR, "heart": targetHR, "heartrate": targetHR, "bpm": targetHR,
-	targetPace: targetPace, targetSpeed: targetSpeed, targetCadence: targetCadence, targetPower: targetPower,
-}
+// rangeTargets are the kinds of a target that take a range.
+var rangeTargets = []string{targetHR, targetPace, targetSpeed, targetCadence, targetPower}
 
-func parseTarget(s string) (target, error) {
-	s = strings.TrimSpace(strings.ToLower(s))
+func parseTarget(spec string) (target, error) {
+	s := strings.Join(strings.Fields(strings.ToLower(spec)), " ")
 	if s == "" || s == targetNone || s == "no target" {
 		return target{kind: targetNone}, nil
 	}
 
-	if rest, ok := strings.CutPrefix(s, "heart rate"); ok {
-		s = "hr" + rest
-	}
-
-	kind := strings.Fields(s)[0]
-
-	rest := strings.TrimSpace(strings.TrimPrefix(s, kind))
+	kind, rest, _ := strings.Cut(reHeartRate.ReplaceAllString(s, targetHR), " ")
 	if isZoneTarget(kind, rest) {
-		return parseZoneTarget(s, rest)
+		return parseZoneTarget(spec, rest)
 	}
 
 	rest, per := paceUnit(rest)
 
 	m := reRange.FindStringSubmatch(rest)
 	if m == nil {
-		return target{}, fmt.Errorf("target %q needs a range like 140-160", s)
+		return target{}, fmt.Errorf("target %q needs a range like 140-160", spec)
 	}
 
-	tk, ok := rangeTargets[kind]
-	if !ok {
-		return target{}, fmt.Errorf("unknown target %q (hr, hr zone, pace, speed, cadence, power)", s)
+	if !slices.Contains(rangeTargets, kind) {
+		return target{}, fmt.Errorf("unknown target %q (hr, hr zone, pace, speed, cadence, power)", spec)
 	}
 
-	t, err := rangeTarget(tk, m[1], m[2], s, per)
+	t, err := rangeTarget(kind, m[1], m[2], spec, per)
 	if err != nil {
 		return target{}, err
 	}
@@ -263,7 +255,7 @@ func parseTarget(s string) (target, error) {
 
 // isZoneTarget recognises "zone 3" and "hr zone 3".
 func isZoneTarget(kind, rest string) bool {
-	return kind == "zone" || (kind == "hr" || kind == "heart") && strings.HasPrefix(rest, "zone")
+	return kind == "zone" || kind == targetHR && strings.HasPrefix(rest, "zone")
 }
 
 func parseZoneTarget(spec, rest string) (target, error) {
