@@ -58,13 +58,15 @@ function setConn(kind, text) {
 }
 
 // ---------- tabs ----------
+// These have something to show without the watch too.
+const tabsWithoutWatch = new Set(['cloud', 'store', 'health', 'training']);
 document.querySelectorAll('.nav-item[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(tab, fromRoute) {
   state.tab = tab;
   document.querySelectorAll('.nav-item').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + tab));
   if (!fromRoute) { const [item, params] = tabRoute(tab); setRoute(tab, item, params); }
-  if (state.connected) loadTab(tab); else if (tab === 'cloud') loadCloud(); else if (tab === 'store' && !state.store.loaded) loadStore();
+  if (state.connected || tabsWithoutWatch.has(tab)) loadTab(tab);
   if (tab === 'application') window.applicationPage.activate();
   if (tab === 'ai' && window.loadMCP) window.loadMCP();
   updateActionBar();
@@ -232,7 +234,7 @@ async function pollStatus() {
       if (t <= autoSeen) continue;
       autoSeen = t;
       toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
-      if (ev.kind === 'synced') { loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+      if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
     }
     if (st.connected && (!state.connected || st.connection !== state.connection)) {
       followConnection(st.connection);
@@ -1059,7 +1061,7 @@ $('#prg-file').addEventListener('change', async () => {
 });
 
 // ---------- health & activities ----------
-state.health = { days: 14, daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0 };
+state.health = { days: 14, daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, askedDays: 0 };
 function svgChart(w, h, inner) { return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`; }
 // Fields the source could not provide read zero; they are not measurements.
 const lacks = (row, key) => (row.unavailable || []).includes(key);
@@ -1105,11 +1107,15 @@ function seriesChart(series, opts) {
   return svgChart(W, H, g);
 }
 const healthDays = () => Number($('#health-days').value) || 14;
+// The activities come from the watch and everything else from Garmin Connect.
 async function loadHealth() {
-  if (!state.connected) return;
+  if (!state.health.acts) $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${state.connected ? 'Loading…' : 'Connect the watch to see its activities.'}</td></tr>`;
+  if (state.connected) loadActivities();
   const days = healthDays();
+  if (state.health.askedDays === days) return; // the answer is on its way
   if (!state.health.daily || state.health.loadedDays !== days) {
     $('#health-status').textContent = 'Loading from Garmin Connect…';
+    state.health.askedDays = days;
     try {
       const daily = await api('GET', '/api/health/daily?days=' + days);
       if (days !== healthDays()) return; // another range was chosen meanwhile
@@ -1117,9 +1123,14 @@ async function loadHealth() {
       $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '';
       loadExtras();
     } catch (e) { if (days !== healthDays()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    finally { if (state.health.askedDays === days) state.health.askedDays = 0; }
   }
   if (state.health.daily) renderDaily();
-  loadActivities();
+}
+// A sync brings what the watch has recorded, so what the tab read before is old.
+function healthChanged() {
+  state.health.daily = state.health.extras = null;
+  if (state.tab === 'health') loadHealth();
 }
 function renderDaily() {
   const rows = state.health.daily.filter((r) => !r.error);
@@ -1300,7 +1311,6 @@ function drawMap(gps) {
 
 // ---------- workouts ----------
 async function loadWorkouts() {
-  if (!state.connected) return;
   previewWorkout();
   const ul = $('#wk-list');
   try {
@@ -1328,12 +1338,19 @@ function describeSteps(steps, depth) {
 }
 async function createWorkout(local) {
   const spec = wkSpec(); if (!spec) return;
+  const buttons = [$('#wk-create'), $('#wk-local')];
+  for (const b of buttons) b.disabled = true; // a second click would save a second workout
   $('#wk-status').textContent = local ? 'Writing to the watch…' : 'Saving in Garmin Connect…';
   try {
-    const r = await api('POST', '/api/workouts', { spec, send: !local, local });
-    $('#wk-status').textContent = ''; toast(r.note, /failed|queued/.test(r.note) ? 'warn' : '');
+    if (!local && !state.connected) await connect(); // a watch may be plugged in that nobody opened
+    const send = !local && state.connected;
+    const r = await api('POST', '/api/workouts', { spec, send, local });
+    $('#wk-status').textContent = '';
+    if (send || local) toast(r.note, /failed|queued/.test(r.note) ? 'warn' : '');
+    else toast(r.note + ' Connect the watch and use “Send to watch” to put it there.', 'warn');
     loadWorkouts(); loadNewFiles();
   } catch (e) { $('#wk-status').textContent = ''; toast(e.message, 'bad'); }
+  finally { for (const b of buttons) b.disabled = false; }
 }
 $('#wk-create').onclick = () => createWorkout(false);
 $('#wk-local').onclick = () => createWorkout(true);
@@ -1656,8 +1673,8 @@ async function loadCloud() {
   $('#cloud-main').hidden = !st.loggedIn;
   if (!st.loggedIn) { $('#mfa-form').hidden = true; $('#login-form').hidden = false; return; }
   const name = st.profile && st.profile.name ? `${st.profile.name} · ${st.email}` : st.email;
-  const reg = st.deviceRegistered ? `watch registered as “${st.deviceName}”` : 'this watch is not on the account';
-  $('#cloud-who').innerHTML = `Signed in as <b>${esc(name)}</b> <span class="hint">· ${esc(reg)}${st.error ? ' · ' + esc(st.error) : ''}</span>`;
+  const reg = st.deviceRegistered ? `watch registered as “${st.deviceName}”` : st.deviceRegistered === false ? 'this watch is not on the account' : '';
+  $('#cloud-who').innerHTML = `Signed in as <b>${esc(name)}</b> <span class="hint">${[reg, st.error].filter(Boolean).map((text) => '· ' + esc(text)).join(' ')}</span>`;
   if (!state.connected) { $('#cloud-messages').innerHTML = '<li class="muted">Connect the watch to see its queue.</li>'; $('#cloud-settings').innerHTML = '<p class="muted">Connect the watch to load its settings.</p>'; return; }
   loadCloudMessages();
   loadCloudSettings();
@@ -1780,7 +1797,7 @@ async function pollSync() {
     const pulled = writtenCount(j.result.pulled);
     parts.push(`${pulled} item${pulled === 1 ? '' : 's'} written to the watch`);
     $('#sync-status').textContent = `Done ${new Date(j.endedAt).toLocaleTimeString()}: ${parts.join('; ')}`;
-    if (!state.cloud.syncSeen || state.cloud.syncSeen !== j.endedAt) { state.cloud.syncSeen = j.endedAt; loadCloudMessages(); loadNewFiles(); if ((j.result.pulled || []).length) { state.apps = []; } }
+    if (!state.cloud.syncSeen || state.cloud.syncSeen !== j.endedAt) { state.cloud.syncSeen = j.endedAt; healthChanged(); loadCloudMessages(); loadNewFiles(); if ((j.result.pulled || []).length) { state.apps = []; } }
   } else $('#sync-status').textContent = '';
 }
 

@@ -29,7 +29,7 @@ function storePage() {
     state: {tab: 'store'}, window: {}, updateActionBar() {}, parseRoute: () => context.route,
   };
   vm.runInNewContext([
-    between('function showTab(tab, fromRoute)', '// ---------- routes ----------'),
+    between('const tabsWithoutWatch = ', '// ---------- routes ----------'),
     between('let routeTurn = 0;', "window.addEventListener('popstate'"),
     between('// ---------- Connect IQ store ----------', '// ---------- Garmin Connect ----------'),
     'Object.assign(this, {loadTab, loadStore, storeConnectionChanged, applyRoute});',
