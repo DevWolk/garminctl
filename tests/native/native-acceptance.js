@@ -144,7 +144,7 @@ await until(() => window.runtime?.ClipboardSetText);
 await fetch('/__native/ready', { method: 'POST', body: JSON.stringify({ boot }) });
 for (;;) {
   try {
-    const response = await fetch('/__native/next', { cache: 'no-store' });
+    const response = await fetch('/__native/next?boot=' + boot, { cache: 'no-store' });
     if (response.status === 204) { await pause(100); continue; }
     const command = await response.json();
     let result;

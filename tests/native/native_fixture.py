@@ -53,6 +53,16 @@ class Commands:
         self.events.append({'event': 'command', 'action': action, 'id': identifier})
         return identifier
 
+    def next(self, boot):
+        """Wait briefly for a command, which only the page that loaded last may take.
+
+        The page it replaced can still have a request open and would never answer."""
+        command = self.pending.get(timeout=0.1)
+        if boot != self.boots[-1]:
+            self.pending.put(command)
+            raise queue.Empty
+        return command
+
     def wait(self, read, timeout=20):
         deadline = time.monotonic() + timeout
         with self.changed:
@@ -91,9 +101,9 @@ def fixture_proxy(upstream, commands):
             if self.path == '/__native/probe.js':
                 commands.events.append({'event': 'probe-script-request'})
                 self.reply(200, Path(__file__).with_name('native-acceptance.js').read_bytes(), 'text/javascript')
-            elif self.path == '/__native/next':
+            elif self.path.startswith('/__native/next?boot='):
                 try:
-                    self.reply(200, commands.pending.get(timeout=0.1))
+                    self.reply(200, commands.next(self.path.partition('=')[2]))
                 except queue.Empty:
                     self.reply(204)
             else:
