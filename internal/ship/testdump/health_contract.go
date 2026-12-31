@@ -3,17 +3,8 @@ package testdump
 import (
 	"fmt"
 	"regexp"
-	"testing"
 	"time"
 )
-
-// HealthEnvironment isolates caches shared by the runtime and compatibility API.
-// Callers must run sequentially because cache paths depend on process variables.
-func HealthEnvironment(t *testing.T) {
-	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
-}
 
 // NormalizeHealthDates retains daily order and offsets while removing today's
 // calendar value. Fixed historical dates and all metric values remain unchanged.

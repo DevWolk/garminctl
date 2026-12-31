@@ -25,14 +25,18 @@ const (
 	navigationPlaces   = "navigation_send_places"
 )
 
-func TestNavigationMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestNavigationMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{navigationPlaces: "456c6031f9414fcc91810f42bfea37ede1e466e7a211f682f67aad3a04634e46", "navigation_list": "5eb55d44719b5f8809ec0b4686828132d876ed6cba6a95a6eecc94e3b0705d61", navigationSendTool: "785f6069a4c56a30b83ddf135b866b5ea60a60d895faa7e0f4e0ee201bf608a3", navigationRemove: "d695bf754db2fa15a08ed3aec5380b36fba2d15fd6c9ae451c567d809c7516ee", navigationCourse: "658d0ba04167c0cfe6b5beb1a5f0157cbe44b9313b0c71ac65e0a3109c499d15"})
 }
 
-func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process state
+func TestNavigationMCPContracts(t *testing.T) {
+	t.Parallel()
+
 	gpx := base64.StdEncoding.EncodeToString([]byte(testdump.NavigationGPX))
 
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+	for _, test := range []struct {
 		name, tool, args string
 		courses          bool
 		hash             string
@@ -50,12 +54,14 @@ func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases i
 		{name: "remove listed", tool: navigationRemove, args: `{"path":"` + waitingGPXPath + `","size":` + jsonInt(len(testdump.NavigationGPX)) + `,"confirm":true}`, hash: "6049585b90b5499b08c41dd2dbeb3b00939f7248270a725c03df3467bda4186b"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := testdump.NavigationRoot(t)
 			if test.courses {
 				testdump.NavigationCourseInput(t, root)
 			}
 
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			client := newMCPContractClientWithOpener(t, contractHost(t), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
@@ -72,8 +78,10 @@ func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases i
 	}
 }
 
-func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process state
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestNavigationHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body string
 		noCourses                bool
 		undeclared               string // the data type the watch does not declare
@@ -97,6 +105,8 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 		{name: "remove listed", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath + "&size=" + jsonInt(len(testdump.NavigationGPX)), status: 200, hash: "bfda63806a7da7195c7d43cff99c6212e7a789940d447603e6a3ddb77922daea"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := testdump.NavigationRoot(t)
 			if !test.noCourses {
 				testdump.NavigationCourseInput(t, root)
@@ -106,7 +116,7 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 				undeclareDataType(t, root, test.undeclared)
 			}
 
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, contractHost(t), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			req, err := http.NewRequestWithContext(t.Context(), test.method, ts.URL+test.path, bytes.NewBufferString(test.body))
 			if err != nil {

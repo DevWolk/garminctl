@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
@@ -55,11 +54,6 @@ type AppliedPlan struct {
 // SnapshotStore keeps settings snapshots and the applied plans in one private
 // directory on the computer. It keeps the newest 50 snapshots and 20 plans.
 type SnapshotStore struct{ Dir string }
-
-// DefaultSnapshotStore uses the "settings" directory of garminctl's cache.
-func DefaultSnapshotStore() *SnapshotStore {
-	return &SnapshotStore{Dir: filepath.Join(paths.Cache(), "settings")}
-}
 
 // Save writes the files, keyed by watch path, as a new snapshot.
 func (s *SnapshotStore) Save(now time.Time, files map[string][]byte) (snap *Snapshot, err error) {

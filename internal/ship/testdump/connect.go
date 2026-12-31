@@ -81,33 +81,6 @@ func ConnectClient(tb testing.TB, mode string) *gc.Client {
 	return client
 }
 
-// ConnectCLIEnvironment isolates CLI account/cache paths and default transport.
-// Tests using this helper must not run in parallel.
-func ConnectCLIEnvironment(t *testing.T, mode string) {
-	t.Helper()
-	accountCLIEnvironment(t, &connectTransport{mode: mode})
-}
-
-func accountCLIEnvironment(t *testing.T, transport http.RoundTripper) {
-	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
-
-	store := gc.DefaultStorePath()
-	if err := os.MkdirAll(filepath.Dir(store), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	client := workoutClient(t, store, "")
-	client.HTTP.Transport = transport
-	previous := http.DefaultTransport
-	http.DefaultTransport = client.HTTP.Transport
-
-	t.Cleanup(func() { http.DefaultTransport = previous })
-}
-
 type connectTransport struct {
 	mode string
 

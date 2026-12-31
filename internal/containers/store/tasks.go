@@ -3,43 +3,11 @@ package store
 import (
 	"cmp"
 	"context"
-	"sync"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
-
-var (
-	deviceTypeMu    sync.Mutex
-	deviceTypeCache = map[string]string{}
-)
-
-func storeDeviceType(ctx context.Context, part string) string {
-	if part == "" {
-		return ""
-	}
-
-	deviceTypeMu.Lock()
-	id, ok := deviceTypeCache[part]
-	deviceTypeMu.Unlock()
-
-	if ok {
-		return id
-	}
-
-	id, err := ciqstore.DeviceTypeID(ctx, part)
-	if err != nil {
-		// A failed lookup is asked again next time; only answers are cached.
-		return ""
-	}
-
-	deviceTypeMu.Lock()
-	deviceTypeCache[part] = id
-	deviceTypeMu.Unlock()
-
-	return id
-}
 
 // owned is what the watch adds to the catalog. All of it is empty without a watch.
 type owned struct {

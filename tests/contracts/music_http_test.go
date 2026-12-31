@@ -11,8 +11,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestMusicHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process account paths and transports.
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process account paths and transports.
+func TestMusicHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path string
 		body               []byte
 		status             int
@@ -29,9 +31,11 @@ func TestMusicHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isola
 		{name: "trailing JSON", method: http.MethodPut, path: "/api/music/playlists/Mix", body: []byte(`{"tracks":[]} {}`), status: http.StatusBadRequest, hash: contractTrailingJSONHash},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			isolateContractAccount(t)
+			t.Parallel()
+
+			host := contractHost(t)
 			root := testdump.MusicRoot(t)
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			req, err := http.NewRequestWithContext(t.Context(), test.method, ts.URL+test.path, bytes.NewReader(test.body))
 			if err != nil {

@@ -17,26 +17,26 @@ const (
 	fixtureTrackerFile = "Tracker"
 )
 
-func TestVisibilityAddressesOneEntryByKind(t *testing.T) { //nolint:paralleltest // registryCache changes process cache-directory environment
-	registryCache(t)
+func TestVisibilityAddressesOneEntryByKind(t *testing.T) {
+	t.Parallel()
 
 	d, _, _ := registryFixture(t)
 	sess := watchsession.New(d)
 
 	for _, ref := range []string{"Weather", fixtureWeatherID, fixtureTrackerName, fixtureTrackerFile, registryFixtureTracker} {
-		_, err := (VisibilityAction{}).Run(t.Context(), sess, ref, true)
+		_, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, ref, true)
 		if err == nil || !strings.Contains(err.Error(), "name one as kind:id") || d.writes != 0 {
 			t.Fatalf("ambiguous %q: %v, writes=%d", ref, err, d.writes)
 		}
 	}
 
-	_, err := (VisibilityAction{}).Run(t.Context(), sess, "Weather", true)
+	_, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, "Weather", true)
 	if err == nil || !strings.Contains(err.Error(), "app:"+fixtureWeatherID) || !strings.Contains(err.Error(), "glance:"+fixtureWeatherID) {
 		t.Fatalf("ambiguity error does not list the entry refs: %v", err)
 	}
 
 	for _, ref := range []string{"glance:" + fixtureWeatherID, "Activity:Run", "glance:" + fixtureTrackerFile} {
-		if _, err := (VisibilityAction{}).Run(t.Context(), sess, ref, true); err != nil {
+		if _, err := (VisibilityAction{backups(t)}).Run(t.Context(), sess, ref, true); err != nil {
 			t.Fatalf("%q: %v", ref, err)
 		}
 	}
@@ -129,7 +129,7 @@ func TestRemoveFailsWhenAFileCannotBeLookedUp(t *testing.T) {
 			base, _ := testdump.Apps(t)
 			sess := appTestSession(t, &statFailDevice{Device: base, path: path})
 
-			removed, err := New().Remove.Run(t.Context(), sess, testdump.AppRef)
+			removed, err := RemoveAction{}.Run(t.Context(), sess, testdump.AppRef)
 			if !errors.Is(err, errSyntheticStat) {
 				t.Fatalf("stat failure ignored: removed=%v, %v", removed, err)
 			}

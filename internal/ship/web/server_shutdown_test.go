@@ -29,7 +29,7 @@ func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
 	watch := process.New(ctx, func(context.Context) (device.Device, error) {
 		t.Error("unread HTTP connection opened a watch")
 		return nil, errors.New("unexpected watch open")
-	})
+	}, t.TempDir())
 	done := make(chan struct{})
 
 	var serveErr error

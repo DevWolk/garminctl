@@ -17,15 +17,30 @@ type Actions struct {
 	Detail DetailAction
 }
 
-// New builds the actions over the watch and the registry of its apps.
-func New(watch *watchsession.Manager, installed InstalledApps) Actions {
+// New builds the actions over the catalog, the watch and the registry of its apps.
+func New(catalog *ciqstore.Client, watch *watchsession.Manager, installed InstalledApps) Actions {
 	owned := ownedTask{watch: watch, installed: installed}
 
-	return Actions{Browse: BrowseAction{owned}, Detail: DetailAction{owned}}
+	return Actions{Browse: BrowseAction{catalog, owned}, Detail: DetailAction{catalog, owned}}
+}
+
+// deviceType names a watch as the store does, empty when it cannot: then the store
+// lists the apps for any watch.
+func deviceType(ctx context.Context, catalog *ciqstore.Client, part string) string {
+	if part == "" {
+		return ""
+	}
+
+	id, _ := catalog.DeviceTypeID(ctx, part)
+
+	return id
 }
 
 // BrowseAction reads a catalog page and annotates installed versions.
-type BrowseAction struct{ owned ownedTask }
+type BrowseAction struct {
+	catalog *ciqstore.Client
+	owned   ownedTask
+}
 
 // Run searches or lists the store: the apps for the watch, or for any watch when
 // there is none. open is as in ownedTask.
@@ -36,9 +51,9 @@ func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery)
 
 	mine := a.owned.read(ctx, open)
 	q.PartNumber = mine.part
-	q.DeviceTypeID = storeDeviceType(ctx, mine.part)
+	q.DeviceTypeID = deviceType(ctx, a.catalog, mine.part)
 
-	page, err := ciqstore.Browse(ctx, q)
+	page, err := a.catalog.Browse(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -47,19 +62,22 @@ func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery)
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
-type DetailAction struct{ owned ownedTask }
+type DetailAction struct {
+	catalog *ciqstore.Client
+	owned   ownedTask
+}
 
 // Run retains an app's details when its separate review request fails. open is as in
 // ownedTask.
 func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, error) {
 	mine := a.owned.read(ctx, open)
 
-	d, err := ciqstore.Detail(ctx, id, mine.part, storeDeviceType(ctx, mine.part))
+	d, err := a.catalog.Detail(ctx, id, mine.part, deviceType(ctx, a.catalog, mine.part))
 	if err != nil {
 		return nil, err
 	}
 
-	rv, _ := ciqstore.Reviews(ctx, id, 8)
+	rv, _ := a.catalog.Reviews(ctx, id, 8)
 	v := decorateStore(mine.apps, []ciqstore.StoreApp{*d})[0]
 
 	return &Detail{App: v, Reviews: rv, WatchError: mine.failure}, nil

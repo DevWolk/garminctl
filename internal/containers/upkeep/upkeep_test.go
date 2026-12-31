@@ -200,7 +200,7 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 	cache := t.TempDir()
 	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 
-	freed, err := (FreeSpaceAction{cache: func() string { return cache }, now: func() time.Time { return at }}).Run(t.Context(), session(t, dirFS(t, root)))
+	freed, err := (FreeSpaceAction{cache: CacheDir(cache), now: func() time.Time { return at }}).Run(t.Context(), session(t, dirFS(t, root)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,10 +223,10 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 	}
 }
 
-func satelliteConfig(t *testing.T, tr testdump.SatelliteTransport, now time.Time) SatelliteConfig {
+func satelliteTest(t *testing.T, tr testdump.SatelliteTransport, now time.Time) satelliteService {
 	t.Helper()
 
-	return SatelliteConfig{BaseURL: DefaultSatelliteURL, Client: &http.Client{Transport: tr}, StateDir: t.TempDir(), Now: func() time.Time { return now }}
+	return satelliteService{client: &http.Client{Transport: tr}, stateDir: t.TempDir(), now: func() time.Time { return now }}
 }
 
 func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
@@ -236,14 +236,14 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 	dev := &hiddenFS{Device: dirFS(t, root)}
 	sess := session(t, dev)
 	requests := 0
-	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Requests: &requests}, time.Now())
+	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t, Requests: &requests}, time.Now())
 
-	st, err := (SatelliteStatusAction{config: cfg}).Run(t.Context(), sess)
+	st, err := (SatelliteStatusAction{service: cfg}).Run(t.Context(), sess)
 	if err != nil || st.Kind != SatelliteCPE || strings.Join(st.Updatable, ",") != cpeName {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
 
-	up, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 		t.Fatalf("calls = %q", dev.calls)
 	}
 
-	again, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess)
+	again, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess)
 	if err != nil || again.Files[0].Changed || again.Files[0].Source != fromCache || requests != 1 {
 		t.Fatalf("second update = %+v, %v after %d requests", again, err, requests)
 	}
@@ -270,13 +270,13 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 func TestSatelliteDataThatCouldNotBeKeptDoNotCountAsFresh(t *testing.T) {
 	t.Parallel()
 
-	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())
-	if err := os.MkdirAll(filepath.Join(cfg.StateDir, cpeName, "in the way"), 0o700); err != nil {
+	satellites := satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())
+	if err := os.MkdirAll(filepath.Join(satellites.stateDir, cpeName, "in the way"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
-	if state := loadState(cfg.StateDir); err == nil || len(state.Expires) != 0 {
+	_, err := (SatelliteUpdateAction{service: satellites}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
+	if state := loadState(satellites.stateDir); err == nil || len(state.Expires) != 0 {
 		t.Fatalf("error=%v state=%+v", err, state)
 	}
 }
@@ -297,7 +297,7 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 
 	sess := session(t, dirFS(t, root))
 
-	up, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestSatelliteUpdateFinishesAReplaceItStarted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	sess := session(t, &cancelOnDelete{Device: dirFS(t, root), cancel: cancel})
 
-	up, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
 	if err != nil || len(up.Files) != 1 || !up.Files[0].Changed {
 		t.Fatalf("update = %+v, %v", up, err)
 	}
@@ -365,7 +365,7 @@ func TestSatelliteUpdateChangesNothingWhenTheCallerLeftBefore(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	sess := session(t, &cancelOnRead{Device: dirFS(t, root), cancel: cancel})
 
-	_, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	_, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v", err)
 	}
@@ -437,7 +437,7 @@ func TestSatelliteStatusDatesTheFile(t *testing.T) {
 
 			dev := &hiddenFS{Device: dirFS(t, gpeRoot(t, tc.want.Name, tc.data))}
 
-			st, err := (SatelliteStatusAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, tc.now)}).Run(t.Context(), session(t, dev))
+			st, err := (SatelliteStatusAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, tc.now)}).Run(t.Context(), session(t, dev))
 
 			tc.want.Size = int64(len(tc.data))
 			if err != nil || len(st.Files) != 1 || st.Files[0] != tc.want {
@@ -474,7 +474,7 @@ func TestSatelliteStatusReportsALostWatch(t *testing.T) {
 
 			dev := failingRead{&hiddenFS{Device: dirFS(t, gpeRoot(t, gpeName, testdump.UpkeepGPE(t, 64<<10)))}, tc.err}
 
-			st, err := (SatelliteStatusAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), session(t, dev))
+			st, err := (SatelliteStatusAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), session(t, dev))
 			if errors.Is(err, tc.err) != tc.lost || (st == nil) != tc.lost {
 				t.Fatalf("status=%+v error=%v", st, err)
 			}
@@ -501,17 +501,17 @@ func TestSatelliteHonoursRetryAfter(t *testing.T) {
 	sess := session(t, dirFS(t, testdump.UpkeepRoot(t)))
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	requests := 0
-	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
+	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
 
-	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
+	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
 		t.Fatalf("limited: %v", err)
 	}
 
-	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
+	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
 		t.Fatalf("second call: %v after %d requests", err, requests)
 	}
 
-	st, err := (SatelliteStatusAction{config: cfg}).Run(t.Context(), sess)
+	st, err := (SatelliteStatusAction{service: cfg}).Run(t.Context(), sess)
 	if err != nil || st.BlockedUntil != "2026-12-02T10:02:00Z" {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
@@ -525,8 +525,8 @@ func TestSatelliteRefusedCPE(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())
-	if _, err := (SatelliteUpdateAction{config: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
+	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())
+	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
 		t.Fatalf("refused CPE: %v", err)
 	}
 }

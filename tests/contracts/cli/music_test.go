@@ -49,7 +49,7 @@ func TestMusicCLIContracts(t *testing.T) {
 			argv = append(append(argv, "music"), args...)
 
 			var output, diagnostics bytes.Buffer
-			if err := run(argv, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
+			if err := run(testHost(t), argv, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 			}
 

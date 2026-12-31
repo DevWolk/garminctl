@@ -43,7 +43,8 @@ func WorkoutClient(tb testing.TB, mode string) *gc.Client {
 	return workoutClient(tb, filepath.Join(tb.TempDir(), "account.json"), mode)
 }
 
-func workoutClient(tb testing.TB, store, mode string) *gc.Client {
+// SaveAccount writes the sign-in of the synthetic account to a file.
+func SaveAccount(tb testing.TB, store string) {
 	tb.Helper()
 
 	session := gc.Session{Email: "workout@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic"}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic", ExpiresAt: time.Now().Add(time.Hour).Unix()}}
@@ -56,6 +57,11 @@ func workoutClient(tb testing.TB, store, mode string) *gc.Client {
 	if err := os.WriteFile(store, data, 0o600); err != nil {
 		tb.Fatal(err)
 	}
+}
+
+func workoutClient(tb testing.TB, store, mode string) *gc.Client {
+	tb.Helper()
+	SaveAccount(tb, store)
 
 	client := gc.New(store)
 	if err := client.StoreError(); err != nil {
@@ -244,31 +250,18 @@ func queueMessagesNamed(req *http.Request) bool {
 	return true
 }
 
-// WorkoutCLIEnvironment isolates CLI account paths and its default transport.
-// Tests using this helper must not run in parallel. The returned function lists
-// the requests that changed something, as "METHOD path body".
-func WorkoutCLIEnvironment(t *testing.T, mode string) (writes func() []string) {
-	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
+// WorkoutWrites lists the requests of a WorkoutClient that changed something, as
+// "METHOD path body".
+func WorkoutWrites(tb testing.TB, client *gc.Client) []string {
+	tb.Helper()
 
-	store := gc.DefaultStorePath()
-	if err := os.MkdirAll(filepath.Dir(store), 0o700); err != nil {
-		t.Fatal(err)
+	transport, ok := client.HTTP.Transport.(*workoutTransport)
+	if !ok {
+		tb.Fatalf("the transport is a %T", client.HTTP.Transport)
 	}
 
-	transport := &workoutTransport{mode: mode}
-	workoutClient(t, store, mode)
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
 
-	previous := http.DefaultTransport
-	http.DefaultTransport = transport
-
-	t.Cleanup(func() { http.DefaultTransport = previous })
-
-	return func() []string {
-		transport.mu.Lock()
-		defer transport.mu.Unlock()
-
-		return slices.Clone(transport.writes)
-	}
+	return slices.Clone(transport.writes)
 }

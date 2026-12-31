@@ -19,12 +19,16 @@ const (
 	connectSyncTool   = "cloud_sync"
 )
 
-func TestConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestConnectMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{connectStatusTool: "7eabc2f39bd12b1e3eba3d3604eab2cd226f3e1ae79f412560065b1f404ad5fd", connectSyncTool: "453230edef9d0e0714479d86ee9b611a2eceb1584f01de30e68cf8bffe10dd2c", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "0120308b0e0393dc5f7b5a821b7a1064c22baf5bd993fd653f5882eb1e45dcdb", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "e2d0c379019cd4751b8f9ee5852f8ef6b1f2eebc473bf6e795d8c47ac4cff28f"})
 }
 
-func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process cache paths
+func TestConnectMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, mode string
 		normalize              bool
 		hash                   string
@@ -42,10 +46,11 @@ func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "upload duplicate", tool: connectSyncTool, args: `{"download":false}`, mode: "duplicate upload", hash: "ad6e3143e6938695b291a7e8f91d1f4982f353e88e27133fcbe5b881173846e0"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.ConnectCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.ConnectClient(t, test.mode))
 			root := testdump.ConnectRoot(t)
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
@@ -72,8 +77,10 @@ type lostWatch struct{ device.Device }
 func (lostWatch) Read(context.Context, string) ([]byte, error) { return nil, device.ErrDisconnected }
 
 // The status describes a watch it cannot read and fails for none of that.
-func TestConnectStatusNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates process account paths
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process account paths
+func TestConnectStatusNeedsNoWatch(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name       string
 		open       func(device.Device) (device.Device, error) // the first time; later the watch is there
 		registered []bool                                     // in the answers one after the other
@@ -84,11 +91,12 @@ func TestConnectStatusNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isol
 		{name: "watch", open: func(dev device.Device) (device.Device, error) { return dev, nil }, registered: []bool{true, true}, opens: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.ConnectCLIEnvironment(t, "")
+			t.Parallel()
+
+			host := signedInHost(t, testdump.ConnectClient(t, ""))
 
 			root, opens := testdump.ConnectRoot(t), 0
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) {
+			client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) {
 				opens++
 
 				dev, err := device.NewDirFS(root)

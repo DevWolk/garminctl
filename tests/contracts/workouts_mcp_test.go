@@ -39,19 +39,25 @@ const (
 
 const exerciseWorkoutJSON = `{"name":"Flow","sport":"yoga","steps":[{"exercise":"pose/downward facing dog","duration":"30s"},{"repeat":2,"steps":[{"exercise":"HIP_RAISE/CLAMS","duration":"20s"},{"type":"rest","duration":"10s"}]}]}`
 
-func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestWorkoutsMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "04bf8b16f952d3afde7719ed029a621b4693f3f62c5d96ddfd6673b084e22c38", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "cfb80ac3072e587499acf14534c25310c20bdef4fac832011c395ad92c811343", workoutPreviewTool: "92762573158f0102d830803a3ec10b4c399279c6a98228c937e0d404e280aa2c", workoutDeleteTool: "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
 }
 
-func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestWorkoutsCalendarMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{
 		"workout_get": "1fc491cd75526b4a3dcb24564cd9f3cc51a8450a293fd89aeaa00acdf7a89d33", workoutUpdateTool: "26c788c111490701b69491ada43e958f10e2e16e9929103d2f20c6e9610f666b", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
 		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
 	})
 }
 
-func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
+func TestWorkoutsMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, mode string
 		normalize              bool
 		watch                  bool // the others need none
@@ -88,7 +94,9 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		{name: "send failure", tool: workoutSendTool, args: workoutID, mode: contractQueueFailure, watch: true, hash: "2576d86064c53f6c54fcdae41dc6ca4713506f81252174ede7d3723ca7e9da75"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.WorkoutCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.WorkoutClient(t, test.mode))
 
 			open := noWatch
 
@@ -97,7 +105,7 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 				open = func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
 			}
 
-			result, err := newMCPContractClientWithOpener(t, open).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
+			result, err := newMCPContractClientWithOpener(t, host, open).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,8 +124,10 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 }
 
-func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
+func TestWorkoutsCalendarMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool, args, hash string
 	}{
 		{name: "get", tool: "workout_get", args: workoutID, hash: "9fa88dd6b910650c8293274d69334fcf4b31e6d1101ae41509ad6810ca2c2584"},
@@ -143,9 +153,11 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 		{name: "plan remove", tool: trainingPlanRemoveTool, args: `{"planId":70,"confirm":true}`, hash: "c073e95a066a4eb0395bbd271870ca317f7762133fe5485648670020687ed552"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.WorkoutCLIEnvironment(t, "")
+			t.Parallel()
 
-			result, err := newMCPContractClientWithOpener(t, noWatch).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
+			host := signedInHost(t, testdump.WorkoutClient(t, ""))
+
+			result, err := newMCPContractClientWithOpener(t, host, noWatch).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,9 +174,12 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 
 // TestWorkoutMCPWrites follows a record from workout_get back through
 // workout_update, and a delete through its preview.
-func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	writes := testdump.WorkoutCLIEnvironment(t, "")
-	client := newMCPContractClientWithOpener(t, noWatch)
+func TestWorkoutMCPWrites(t *testing.T) {
+	t.Parallel()
+
+	account := testdump.WorkoutClient(t, "")
+	host := signedInHost(t, account)
+	client := newMCPContractClientWithOpener(t, host, noWatch)
 
 	call := func(tool string, args any) map[string]any {
 		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
@@ -189,13 +204,16 @@ func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the 
 	call(workoutDeleteTool, json.RawMessage(workoutID))
 	call(workoutDeleteTool, json.RawMessage(`{"id":42,"confirm":true}`))
 
-	testdump.CheckDigest(t, []byte(strings.Join(writes(), "\n")), "cab6c2f01ae8a6ff4852cc298bcf8113a8343fdbd60999a72f159b8a58e039cd")
+	testdump.CheckDigest(t, []byte(strings.Join(testdump.WorkoutWrites(t, account), "\n")), "cab6c2f01ae8a6ff4852cc298bcf8113a8343fdbd60999a72f159b8a58e039cd")
 }
 
 // The assistant can prepare a workout while the watch is on the wrist.
-func TestAWorkoutIsSavedWithoutTheWatch(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	writes := testdump.WorkoutCLIEnvironment(t, "")
-	client := newMCPContractClientWithOpener(t, noWatch)
+func TestAWorkoutIsSavedWithoutTheWatch(t *testing.T) {
+	t.Parallel()
+
+	account := testdump.WorkoutClient(t, "")
+	host := signedInHost(t, account)
+	client := newMCPContractClientWithOpener(t, host, noWatch)
 
 	var saved struct {
 		Workout   struct{ ID int64 } `json:"workout"`
@@ -208,12 +226,12 @@ func TestAWorkoutIsSavedWithoutTheWatch(t *testing.T) { //nolint:paralleltest //
 		t.Fatalf("answer=%+v", saved)
 	}
 
-	if sent := writes(); len(sent) != 1 || !strings.HasPrefix(sent[0], "POST /workout-service/workout ") {
+	if sent := testdump.WorkoutWrites(t, account); len(sent) != 1 || !strings.HasPrefix(sent[0], "POST /workout-service/workout ") {
 		t.Fatalf("sent to Garmin Connect: %q", sent)
 	}
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: workoutCreateTool, Arguments: map[string]any{specArg: json.RawMessage(testdump.WorkoutSpecJSON), "local": true}})
-	if err != nil || !result.IsError || len(writes()) != 1 {
-		t.Fatalf("only for the watch: %+v, %v, sent to Garmin Connect: %q", result, err, writes())
+	if err != nil || !result.IsError || len(testdump.WorkoutWrites(t, account)) != 1 {
+		t.Fatalf("only for the watch: %+v, %v, sent to Garmin Connect: %q", result, err, testdump.WorkoutWrites(t, account))
 	}
 }

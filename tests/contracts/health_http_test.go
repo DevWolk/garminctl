@@ -21,8 +21,10 @@ const (
 	emptyFixtureMode         = "empty"
 )
 
-func TestActivityHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate the process cache directory
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestActivityHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, path string
 		empty      bool
 		status     int
@@ -38,15 +40,16 @@ func TestActivityHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 		{name: "no FIT file", path: "/api/health/activities/invalid.FIT", status: 422, hash: "d0b6e975f8eda57d61465f8a6a2879c91b9d1b99015c76cf39fc095356b44d9e"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.HealthCLIEnvironment(t, "")
+			t.Parallel()
+
+			host := signedInHost(t, testdump.HealthClient(t, ""))
 
 			root := testdump.HealthRoot(t)
 			if test.empty {
 				root = testdump.Root(t)
 			}
 
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 			header, data := contractAnswer(t, ts, http.MethodGet, test.path, "", test.status)
 
 			if strings.Contains(test.path, "/export") {
@@ -59,8 +62,10 @@ func TestActivityHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 }
 
 // Nothing here comes from the watch, so all of it works without one.
-func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate the process cache directory
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+func TestHealthHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body, mode string
 		status                         int
 		hash                           string
@@ -106,24 +111,26 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 		{name: "gear unlink", method: http.MethodDelete, path: "/api/gear/g1/activities/1001", status: 200, hash: "0c888033ce93feb54fe9f23e7c42c2a50801ac40382f505b32e89440fc9bb2b3"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.HealthCLIEnvironment(t, test.mode)
+			t.Parallel()
 
-			_, data := contractAnswer(t, serveContractRoot(t, noWatch), test.method, test.path, test.body, test.status)
+			host := signedInHost(t, testdump.HealthClient(t, test.mode))
+
+			_, data := contractAnswer(t, serveContractRoot(t, host, noWatch), test.method, test.path, test.body, test.status)
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
 		})
 	}
 }
 
 // The tests of the page draw these answers.
-func TestThePageTestsHaveRealAnswers(t *testing.T) { //nolint:paralleltest // cases isolate the process cache directory
-	for name, path := range map[string]string{"day": healthFixtureDayURL, "activity": healthFixtureActivityURL} { //nolint:paralleltest // cases isolate process state
+func TestThePageTestsHaveRealAnswers(t *testing.T) {
+	t.Parallel()
+
+	for name, path := range map[string]string{"day": healthFixtureDayURL, "activity": healthFixtureActivityURL} {
 		t.Run(name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.HealthCLIEnvironment(t, "")
+			t.Parallel()
 
 			root := testdump.HealthRoot(t)
-			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			ts := serveContractRoot(t, signedInHost(t, testdump.HealthClient(t, "")), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 			_, data := contractAnswer(t, ts, http.MethodGet, path, "", http.StatusOK)
 
 			if want, err := os.ReadFile(filepath.Join("..", "ui", "answers", name+".json")); err != nil || !bytes.Equal(data, want) {
@@ -157,16 +164,17 @@ func contractAnswer(t *testing.T, ts *contractServer, method, path, body string,
 	return resp.Header, data
 }
 
-func TestHealthHTTPRefusesGPXWithoutPositions(t *testing.T) { //nolint:paralleltest // isolates the process cache directory
-	testdump.HealthEnvironment(t)
-	isolateContractAccount(t)
+func TestHealthHTTPRefusesGPXWithoutPositions(t *testing.T) {
+	t.Parallel()
+
+	host := contractHost(t)
 
 	root := testdump.Root(t)
 	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Activity", "indoor.fit"), testdump.IndoorActivity(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/health/activities/indoor.fit/export", nil)
 	if err != nil {

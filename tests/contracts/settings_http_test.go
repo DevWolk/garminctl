@@ -17,14 +17,15 @@ import (
 
 func newSettingsContractServer(t *testing.T) (*contractServer, string) {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
 	root := testdump.Root(t)
 
-	return serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }), root
+	return serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }), root
 }
 
-func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	testdump.HealthEnvironment(t) // no snapshot of another test
+func TestSettingsHTTPContracts(t *testing.T) {
+	t.Parallel()
+
 	ts, root := newSettingsContractServer(t)
 	testdump.ActivityProfile(t, root)
 
@@ -40,7 +41,7 @@ func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the prod
 		{name: "empty apply", method: http.MethodPost, path: "/api/settings/apply", body: `{"changes":[]}`, status: http.StatusBadRequest, hash: "90385fd348624d7c50c3e4c8c02b0ef7a240d5b57e9d69eb8c6e782cefde2891"},
 		{name: "unknown field", method: http.MethodPost, path: "/api/settings/apply", body: `{"changes":[{"mesg":"deviceSettings","field":"missing","value":1}]}`, status: http.StatusBadRequest, hash: "640deb82467c96f322a206435109daa2880e3686eb2dc2eacf32c6afae265caa"},
 		{name: "no snapshot", method: http.MethodGet, path: "/api/settings/diff", status: http.StatusNotFound, hash: "5d1508cb1dd79f061197848bf3a64e6a48a3c9171a356e29275ba175e5166170"},
-		{name: "no snapshots", method: http.MethodGet, path: "/api/settings/snapshots", status: http.StatusOK, hash: "60602acd8b03618bf1f29d45c663e81cf071be36cc1ac9904517c1ae6fd2f2b0"},
+		{name: "no snapshots", method: http.MethodGet, path: snapshotsPath, status: http.StatusOK, hash: "60602acd8b03618bf1f29d45c663e81cf071be36cc1ac9904517c1ae6fd2f2b0"},
 		{name: "unknown snapshot", method: http.MethodGet, path: "/api/settings/diff?from=20000102T030405Z&to=20000102T030406Z", status: http.StatusNotFound, hash: "07b9ad31f7af40f630d481152291747f9e6568155744db2bc4f53d3d1f053e23"},
 		{name: "invalid snapshot", method: http.MethodGet, path: "/api/settings/diff?from=../x&to=y", status: http.StatusBadRequest, hash: "c30e6ffd30396824b8d6771ca6c5bad5d9c3e1028e59677624186f6715eb9af5"},
 		{name: "wrong write route", method: http.MethodPost, path: "/api/settings", body: `{"changes":[]}`, status: http.StatusNotFound, hash: "b16e15764b8bc06c5c3f9f19bc8b99fa48e7894aa5a6ccdad65da49bbf564793"},
@@ -71,7 +72,9 @@ func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the prod
 	}
 }
 
-func TestSettingsHTTPApplyContract(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsHTTPApplyContract(t *testing.T) {
+	t.Parallel()
+
 	ts, root := newSettingsContractServer(t)
 	if err := os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750); err != nil {
 		t.Fatal(err)
@@ -99,12 +102,14 @@ func TestSettingsHTTPApplyContract(t *testing.T) { //nolint:paralleltest // the 
 	testdump.CheckDigest(t, data, "afae0508b7947308164da7f5c7881277a79434bc50897f0f1a4821ecf0a5a7b8")
 }
 
-func TestSettingsHTTPSnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsHTTPSnapshotDiffVerifyAndFind(t *testing.T) {
+	t.Parallel()
+
 	ts, _ := newSettingsContractServer(t)
 
 	for _, step := range []struct{ method, path, want string }{
-		{method: http.MethodPost, path: "/api/settings/snapshots", want: `"files":[`},
-		{method: http.MethodGet, path: "/api/settings/snapshots", want: `"snapshots":[{`},
+		{method: http.MethodPost, path: snapshotsPath, want: `"files":[`},
+		{method: http.MethodGet, path: snapshotsPath, want: `"snapshots":[{`},
 		{method: http.MethodGet, path: "/api/settings/diff", want: `"to":"watch","files":[]`},
 		{method: http.MethodGet, path: "/api/settings/verify", want: `"plans":[`},
 		{method: http.MethodGet, path: "/api/settings?find=BACKLIGHT", want: `"field":"backlight`},

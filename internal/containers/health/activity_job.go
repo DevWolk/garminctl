@@ -31,15 +31,17 @@ type ActivityCoordinator struct {
 	cancel  context.CancelFunc
 	watch   *watchsession.Manager
 	profile *fit.Profile
+	cache   string // folder for what was read from the files of a watch
 	mu      sync.Mutex
 	jobs    map[activityJobKey]*activityDecodeJob
 	closed  bool
 }
 
-// NewActivityCoordinator uses the same admission Gate and watch as other jobs.
-func NewActivityCoordinator(parent context.Context, watch *watchsession.Manager, profile *fit.Profile) *ActivityCoordinator {
+// NewActivityCoordinator uses the same admission Gate and watch as other jobs. cache
+// is the folder that keeps what was read from the files of a watch.
+func NewActivityCoordinator(parent context.Context, watch *watchsession.Manager, profile *fit.Profile, cache string) *ActivityCoordinator {
 	ctx, cancel := context.WithCancel(parent)
-	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, jobs: make(map[activityJobKey]*activityDecodeJob)}
+	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, cache: cache, jobs: make(map[activityJobKey]*activityDecodeJob)}
 }
 
 // Activities returns cached progress or waits for its own stable decode handle.
@@ -58,7 +60,7 @@ func (c *ActivityCoordinator) Activities(ctx context.Context, wait bool) (*Activ
 	scan, err := c.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*activityScan, error) {
 		epoch = sess.Epoch()
 
-		return newActivityReader(c.profile, sess).scanActivities(ctx)
+		return newActivityReader(c.profile, sess).scanActivities(ctx, c.cache)
 	})
 	if err != nil {
 		return nil, err

@@ -30,11 +30,13 @@ const (
 	settingsChangesKey = "changes"
 )
 
-func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsMCPContracts(t *testing.T) {
+	t.Parallel()
+
 	root := testdump.Root(t)
 	testdump.ActivityProfile(t, root)
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	for _, test := range []struct {
 		name, tool string
@@ -83,14 +85,16 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	}
 }
 
-func TestSettingsMCPApplyContract(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsMCPApplyContract(t *testing.T) {
+	t.Parallel()
+
 	root := testdump.Root(t)
 	if err := os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: settingsApplyTool, Arguments: map[string]any{
 		settingsChangesKey: []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
@@ -108,7 +112,9 @@ func TestSettingsMCPApplyContract(t *testing.T) { //nolint:paralleltest // the p
 	testdump.CheckDigest(t, data, "2b57d744282eaaf1801f0b8951518344b58ab9cad51ab260613decc0337577e3")
 }
 
-func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsMCPDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
+
 	root := testdump.Root(t)
 
 	newFiles := filepath.Join(root, "GARMIN", "NewFiles")
@@ -116,8 +122,8 @@ func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest //
 		t.Fatal(err)
 	}
 
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: settingsApplyTool, Arguments: map[string]any{
 		settingsChangesKey: []any{map[string]any{"mesg": "2", "field": "58", "value": 1500}},
@@ -148,14 +154,16 @@ func TestSettingsMCPDryRunWritesNothing(t *testing.T) { //nolint:paralleltest //
 	}
 }
 
-func TestSettingsMCPSnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestSettingsMCPSnapshotDiffVerifyAndFind(t *testing.T) {
+	t.Parallel()
+
 	root := testdump.Root(t)
 	if err := os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	var snap struct {
 		Snapshot struct {
@@ -231,15 +239,17 @@ func callSettingsTool(t *testing.T, client *mcp.ClientSession, tool string, args
 	}
 }
 
-func TestTwoSnapshotsAreComparedWithoutTheWatch(t *testing.T) { //nolint:paralleltest // the store lies in the cache folder of the process
-	isolateContractAccount(t)
-	testdump.HealthEnvironment(t)
+func TestTwoSnapshotsAreComparedWithoutTheWatch(t *testing.T) {
+	t.Parallel()
+
+	host := contractHost(t)
 
 	taken := time.Date(2000, time.January, 2, 3, 4, 5, 0, time.UTC)
 	ids := make([]string, 0, 2)
+	store := &settings.SnapshotStore{Dir: filepath.Join(host.Cache, "settings")}
 
 	for i := range 2 {
-		snap, err := settings.DefaultSnapshotStore().Save(taken.Add(time.Duration(i)*time.Hour), map[string][]byte{settings.PathSettings: make([]byte, i+1)})
+		snap, err := store.Save(taken.Add(time.Duration(i)*time.Hour), map[string][]byte{settings.PathSettings: make([]byte, i+1)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,9 +261,9 @@ func TestTwoSnapshotsAreComparedWithoutTheWatch(t *testing.T) { //nolint:paralle
 
 	var tool, route settings.SnapshotDiff
 
-	callSettingsTool(t, newMCPContractClientWithOpener(t, noWatch), settingsDiffTool, map[string]any{"from": ids[0], "to": ids[1]}, &tool)
+	callSettingsTool(t, newMCPContractClientWithOpener(t, host, noWatch), settingsDiffTool, map[string]any{"from": ids[0], "to": ids[1]}, &tool)
 
-	server := serveContractRoot(t, noWatch)
+	server := serveContractRoot(t, host, noWatch)
 
 	_, data := contractAnswer(t, server, http.MethodGet, "/api/settings/diff?from="+ids[0]+"&to="+ids[1], "", http.StatusOK)
 	if err := json.Unmarshal(data, &route); err != nil || !reflect.DeepEqual(tool, want) || !reflect.DeepEqual(route, want) {

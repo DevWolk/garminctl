@@ -191,13 +191,6 @@ func HealthClient(tb testing.TB, mode string) *gc.Client {
 	return client
 }
 
-// HealthCLIEnvironment isolates the CLI account, caches and default transport.
-// Tests using this helper must not run in parallel.
-func HealthCLIEnvironment(t *testing.T, mode string) {
-	t.Helper()
-	accountCLIEnvironment(t, healthTransport{mode: mode})
-}
-
 type healthTransport struct{ mode string }
 
 const healthChallenges = "challenges"

@@ -38,7 +38,7 @@ func TestSettingsCLIContracts(t *testing.T) {
 			testdump.ActivityProfile(t, root)
 
 			args := append([]string{rootFlag, root}, test.args...)
-			if err := run(args, &out, &errOut); err != nil || errOut.Len() != 0 {
+			if err := run(testHost(t), args, &out, &errOut); err != nil || errOut.Len() != 0 {
 				t.Fatalf("CLI error=%v stderr=%s", err, errOut.String())
 			}
 
@@ -56,7 +56,7 @@ func TestSettingsCLIApplyContract(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	if err := run([]string{rootFlag, root, settingsJSONFlag, settingsContractCommand, setSubcommand, "2.58=1500"}, &out, &errOut); err != nil || errOut.Len() != 0 {
+	if err := run(testHost(t), []string{rootFlag, root, settingsJSONFlag, settingsContractCommand, setSubcommand, "2.58=1500"}, &out, &errOut); err != nil || errOut.Len() != 0 {
 		t.Fatalf("apply error=%v stderr=%s", err, errOut.String())
 	}
 
@@ -75,7 +75,7 @@ func TestSettingsCLIDryRunWritesNothing(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	if err := run([]string{rootFlag, root, settingsContractCommand, setSubcommand, "2.58=1500", "-dry-run"}, &out, &errOut); err != nil || errOut.Len() != 0 {
+	if err := run(testHost(t), []string{rootFlag, root, settingsContractCommand, setSubcommand, "2.58=1500", "-dry-run"}, &out, &errOut); err != nil || errOut.Len() != 0 {
 		t.Fatalf("dry run error=%v stderr=%s", err, errOut.String())
 	}
 
@@ -89,16 +89,17 @@ func TestSettingsCLIDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-func TestSettingsCLISnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // has the cache folder, with what others applied, to itself
-	testdump.HealthEnvironment(t)
+func TestSettingsCLISnapshotDiffVerifyAndFind(t *testing.T) {
+	t.Parallel()
 
+	host := testHost(t)
 	root := testdump.Root(t)
 
 	settings := func(args ...string) string {
 		t.Helper()
 
 		var out, errOut bytes.Buffer
-		if err := run(append([]string{rootFlag, root, settingsContractCommand}, args...), &out, &errOut); err != nil || errOut.Len() != 0 {
+		if err := run(host, append([]string{rootFlag, root, settingsContractCommand}, args...), &out, &errOut); err != nil || errOut.Len() != 0 {
 			t.Fatalf("settings %v error=%v stderr=%s", args, err, errOut.String())
 		}
 

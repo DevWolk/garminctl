@@ -17,7 +17,7 @@ import (
 // loadSchema returns the settings form of an app: the one of the installed version,
 // which stays on this computer once read, else the one of the store's latest version.
 // ciqstore.ErrNoForm means that the store said it has neither.
-func loadSchema(ctx context.Context, sess *watchsession.Session, app *App) (*ciqstore.Schema, error) {
+func loadSchema(ctx context.Context, store *ciqstore.Client, sess *watchsession.Session, app *App) (*ciqstore.Schema, error) {
 	if app.ID == "" || app.FileName == "" {
 		return nil, refusal.Unsupportedf("%s is not a Connect IQ store app", app.Name)
 	}
@@ -27,14 +27,14 @@ func loadSchema(ctx context.Context, sess *watchsession.Session, app *App) (*ciq
 		return nil, err
 	}
 
-	form, err := ciqstore.Load(ctx, app.ID, app.Version, dx.PartNumber)
+	form, err := store.Load(ctx, app.ID, app.Version, dx.PartNumber)
 	if err == nil {
 		return form, nil
 	}
 
-	latest, latestErr := ciqstore.LatestVersion(ctx, app.ID)
-	if latestErr == nil && latest != app.Version {
-		if form, latestErr = ciqstore.Load(ctx, app.ID, latest, dx.PartNumber); latestErr == nil {
+	latest, latestErr := store.Latest(ctx, app.ID)
+	if latestErr == nil && latest.Number != app.Version {
+		if form, latestErr = store.Load(ctx, app.ID, latest.Number, dx.PartNumber); latestErr == nil {
 			return form, nil
 		}
 	}
@@ -47,16 +47,16 @@ func loadSchema(ctx context.Context, sess *watchsession.Session, app *App) (*ciq
 }
 
 // SchemaAction reads the settings form of an app.
-type SchemaAction struct{}
+type SchemaAction struct{ store *ciqstore.Client }
 
 // Run resolves an app and loads its form, with key only the setting it names.
-func (SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref, key string) (*ciqstore.Schema, error) {
+func (a SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref, key string) (*ciqstore.Schema, error) {
 	app, err := findApp(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	form, err := loadSchema(ctx, sess, app)
+	form, err := loadSchema(ctx, a.store, sess, app)
 	if err != nil || key == "" {
 		return form, err
 	}

@@ -50,7 +50,7 @@ type omtResponse struct {
 
 // offerTask asks Garmin which updates it offers for the watch.
 type offerTask struct {
-	config Config
+	client *http.Client
 	watch  *watchsession.Manager
 }
 
@@ -66,17 +66,18 @@ func (t offerTask) run(ctx context.Context, epoch watchsession.ConnectionEpoch) 
 		return nil, 0, err
 	}
 
-	offered, err := offeredUpdates(ctx, t.config, xml)
+	offered, err := offeredUpdates(ctx, t.client, xml)
 
 	return offered, epoch, err
 }
 
-func offeredUpdates(ctx context.Context, config Config, xmlBytes []byte) ([]SoftwareUpdate, error) {
+// serviceURL is Garmin's update service for the software of a watch.
+const serviceURL = "https://omt.garmin.com/api/device-software/v1/updates"
+
+func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) ([]SoftwareUpdate, error) {
 	body, _ := json.Marshal(map[string]any{"GarminDeviceXml": string(xmlBytes)})
 
-	url := config.URL
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, serviceURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func offeredUpdates(ctx context.Context, config Config, xmlBytes []byte) ([]Soft
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "garminctl/0.1")
 
-	resp, err := config.Client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("update service: %w", err)
 	}

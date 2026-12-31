@@ -3,9 +3,11 @@ package cli
 import (
 	"bytes"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -17,10 +19,20 @@ const (
 	nothing             = "missing" // names what does not exist
 )
 
-func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
-	testdump.AppEnvironment(t)
+// appsHost knows the settings form of the synthetic watch face.
+func appsHost(t *testing.T) container.Host {
+	t.Helper()
 
-	for _, test := range []struct { //nolint:paralleltest // cases share the process schema client and cache environment
+	host := testHost(t)
+	testdump.AppForm(t, filepath.Join(host.Cache, "appsettings"))
+
+	return host
+}
+
+func TestAppsCLIContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, cmd string
 		args      []string
 		json      bool
@@ -38,6 +50,8 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "set JSON", cmd: appsSettingsCommand, args: []string{setSubcommand, testdump.AppRef, "Mode=Night"}, json: true, hash: "5039b4dfbfe04b08dd888398f00f96c9558fbf6fc25b9379c2ddb25a15537e19"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			dev, root := testdump.Apps(t)
 			if err := dev.Close(); err != nil {
 				t.Fatal(err)
@@ -53,7 +67,7 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 			argv = append(argv, test.cmd)
 
 			argv = append(argv, test.args...)
-			if err := run(argv, &out, &diagnostics); err != nil || diagnostics.Len() != 0 {
+			if err := run(appsHost(t), argv, &out, &diagnostics); err != nil || diagnostics.Len() != 0 {
 				t.Fatalf("command error=%v diagnostics=%s", err, &diagnostics)
 			}
 
@@ -64,8 +78,10 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 
 // The arrangement output names a timestamped registry copy, so it is checked
 // by content.
-func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
-	testdump.AppEnvironment(t)
+func TestAppsArrangeCLI(t *testing.T) {
+	t.Parallel()
+
+	host := appsHost(t)
 
 	dev, root := testdump.Apps(t)
 	if err := dev.Close(); err != nil {
@@ -89,7 +105,7 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 	} {
 		var out, diagnostics bytes.Buffer
 
-		err := run(append([]string{rootFlag, root}, step.args...), &out, &diagnostics)
+		err := run(host, append([]string{rootFlag, root}, step.args...), &out, &diagnostics)
 		if (err == nil) != step.ok || diagnostics.Len() != 0 {
 			t.Fatalf("%v: error=%v diagnostics=%s", step.args, err, &diagnostics)
 		}
@@ -106,8 +122,10 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 }
 
 // A wrong value is a mistake in the command line; an app that is not there is not.
-func TestAppsCLIExitStatusOfARefusal(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
-	testdump.AppEnvironment(t)
+func TestAppsCLIExitStatusOfARefusal(t *testing.T) {
+	t.Parallel()
+
+	host := appsHost(t)
 
 	dev, root := testdump.Apps(t)
 	if err := dev.Close(); err != nil {
@@ -124,15 +142,17 @@ func TestAppsCLIExitStatusOfARefusal(t *testing.T) { //nolint:paralleltest // is
 		{[]string{appSchemaCommand, nothing}, 1},
 		{[]string{"app-rm", nothing}, 1},
 	} {
-		if err := run(append([]string{rootFlag, root}, tt.args...), io.Discard, io.Discard); exitCode(err) != tt.code {
+		if err := run(host, append([]string{rootFlag, root}, tt.args...), io.Discard, io.Discard); exitCode(err) != tt.code {
 			t.Errorf("%v: exit=%d error=%v", tt.args, exitCode(err), err)
 		}
 	}
 }
 
 // A key that the form does not have is an error, not an empty answer.
-func TestAppSchemaCLIPicksOneSetting(t *testing.T) { //nolint:paralleltest // replaces the shared schema HTTP client and cache environment
-	testdump.AppEnvironment(t)
+func TestAppSchemaCLIPicksOneSetting(t *testing.T) {
+	t.Parallel()
+
+	host := appsHost(t)
 
 	dev, root := testdump.Apps(t)
 	if err := dev.Close(); err != nil {
@@ -142,7 +162,7 @@ func TestAppSchemaCLIPicksOneSetting(t *testing.T) { //nolint:paralleltest // re
 	schema := func(key string) (string, error) {
 		var out, diagnostics bytes.Buffer
 
-		err := run([]string{rootFlag, root, appSchemaCommand, testdump.AppRef, key}, &out, &diagnostics)
+		err := run(host, []string{rootFlag, root, appSchemaCommand, testdump.AppRef, key}, &out, &diagnostics)
 
 		return out.String(), err
 	}

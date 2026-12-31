@@ -78,7 +78,7 @@ func (a BackupToCacheAction) Run(ctx context.Context, skip []string) (*CacheBack
 		skip = []string{"Music", "Podcasts", "Audiobooks"}
 	}
 
-	parent := a.root()
+	parent := string(a.root)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return nil, err
 	}

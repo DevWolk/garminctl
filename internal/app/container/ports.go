@@ -2,22 +2,24 @@ package container
 
 import (
 	"context"
+	"net/http"
 	"path/filepath"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/store"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
+	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -52,18 +54,20 @@ func ports(r *di.Registry) {
 		}, nil
 	})
 
-	di.Provide(r, func(*di.Resolver) (upkeep.CacheDir, error) { return paths.Cache, nil })
-	di.Provide(r, func(*di.Resolver) (watch.BackupRoot, error) {
-		return func() string { return filepath.Join(paths.Cache(), "backups") }, nil
+	di.Provide(r, func(r *di.Resolver) (http.RoundTripper, error) { return di.Need[Host](r).Transport, nil })
+	di.Provide(r, func(r *di.Resolver) (*ciqstore.Client, error) {
+		return ciqstore.New(di.Need[Host](r).Transport, inCache(r, "appsettings")), nil
 	})
-	// Garmin's satellite data service, its plain client and the cache folder
-	// that keeps downloads and rate limits between runs.
-	di.Provide(r, func(*di.Resolver) (upkeep.SatelliteConfig, error) {
-		return upkeep.SatelliteConfig{BaseURL: upkeep.DefaultSatelliteURL, Client: upkeep.SatelliteHTTPClient, StateDir: filepath.Join(paths.Cache(), "satellite")}, nil
+	di.Provide(r, func(r *di.Resolver) (*settings.SnapshotStore, error) {
+		return &settings.SnapshotStore{Dir: inCache(r, "settings")}, nil
 	})
+	di.Provide(r, func(r *di.Resolver) (apps.BackupDir, error) { return apps.BackupDir(inCache(r, "")), nil })
+	di.Provide(r, func(r *di.Resolver) (upkeep.CacheDir, error) { return upkeep.CacheDir(inCache(r, "")), nil })
+	di.Provide(r, func(r *di.Resolver) (watch.BackupRoot, error) { return watch.BackupRoot(inCache(r, "backups")), nil })
+	di.Provide(r, func(r *di.Resolver) (health.ExportDir, error) { return health.ExportDir(inCache(r, "exports")), nil })
 
 	di.Provide(r, func(r *di.Resolver) (connect.Config, error) {
-		return connect.Config{CacheDir: paths.Cache(), Deliveries: di.Need[*process.Runtime](r).Deliveries()}, nil
+		return connect.Config{CacheDir: inCache(r, ""), Deliveries: di.Need[*process.Runtime](r).Deliveries()}, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (health.OpenAccount, error) {
 		cloudFor := di.Need[connect.CloudFor](r)
@@ -74,9 +78,6 @@ func ports(r *di.Registry) {
 
 			return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
 		}, nil
-	})
-	di.Provide(r, func(*di.Resolver) (health.ExportDir, error) {
-		return func() string { return filepath.Join(paths.Cache(), "exports") }, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (workouts.Account, error) {
 		return workoutAccount{di.Need[connect.OpenAccount](r)}, nil
@@ -89,6 +90,9 @@ func ports(r *di.Registry) {
 		}, nil
 	})
 }
+
+// inCache names a folder in the cache of the host.
+func inCache(r *di.Resolver, name string) string { return filepath.Join(di.Need[Host](r).Cache, name) }
 
 // workoutAccount opens the account with its first request: some workout commands
 // need none.

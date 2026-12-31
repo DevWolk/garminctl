@@ -11,13 +11,13 @@ import (
 )
 
 // The page offers the sign-in on this status, whatever the text says.
-func TestEveryAccountRouteSaysThatNobodyIsSignedIn(t *testing.T) { //nolint:paralleltest // the server reads isolated process account paths.
-	isolateContractAccount(t)
+func TestEveryAccountRouteSaysThatNobodyIsSignedIn(t *testing.T) {
+	t.Parallel()
 
 	root := testdump.ConnectRoot(t)
-	ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	ts := serveContractRoot(t, contractHost(t), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
-	for _, test := range []struct{ method, path, body string }{ //nolint:paralleltest // the server reads isolated process account paths.
+	for _, test := range []struct{ method, path, body string }{
 		{method: http.MethodGet, path: "/api/health/daily"},
 		{method: http.MethodGet, path: "/api/health/daily?days=30"},
 		{method: http.MethodGet, path: "/api/health/day?date=2000-01-02"},
@@ -47,6 +47,8 @@ func TestEveryAccountRouteSaysThatNobodyIsSignedIn(t *testing.T) { //nolint:para
 		{method: http.MethodPost, path: "/api/cloud/sync"},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			t.Parallel()
+
 			_, data := contractAnswer(t, ts, test.method, test.path, test.body, http.StatusUnauthorized)
 			if !strings.Contains(string(data), "not signed in to Garmin Connect") {
 				t.Errorf("answer=%s", data)

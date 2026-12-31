@@ -2,9 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -16,16 +16,14 @@ const (
 	fixtureDay          = "2000-01-02"
 	analyzeCommandName  = "analyze"
 	historyArg          = "history"
+	activitiesArg       = "activities"
 	connectFlag         = "-connect"
 )
 
-func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates account/cache paths, local zone and HTTP transport
-	previous := time.Local
-	time.Local = time.UTC
+func TestHealthCLIContracts(t *testing.T) {
+	t.Parallel()
 
-	t.Cleanup(func() { time.Local = previous })
-
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+	for _, test := range []struct {
 		name, cmd, mode string
 		args            []string
 		json            bool
@@ -37,8 +35,8 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "activity export tcx", cmd: activityCommandName, args: []string{"-export", "tcx", activityFixture}, hash: "7886955d2998ec9b4aac333279d123c97b8bed0725b29d14e4e3284779ba79fd"},
 		{name: "activity export unknown format", cmd: activityCommandName, args: []string{"-export", "kml", activityFixture}, code: 2, hash: "dac16ad601ed60f4accbcde8b0baa989bc5c52f330a9cfa53e1842ccc3669771"},
 		{name: "activity output without export", cmd: activityCommandName, args: []string{"-o", "out.gpx", activityFixture}, code: 2, hash: "ede4c0a3b936910861454c5025fbe2e04f27a69d71bbd7818f05580e05f26ee8"},
-		{name: "activities text", cmd: "activities", args: []string{"-wait", "-n", "1"}, hash: "1596c53f2602555711bd02b6e807cf7ff5a4447e09a7aa221748695a5abea270"},
-		{name: "activities JSON", cmd: "activities", args: []string{"-wait", "-n", "1"}, json: true, hash: "ab6def57b1052f136e3cf32fee5cb1acb5d850bfaa22f1332860567681cbc56c"},
+		{name: "activities text", cmd: activitiesArg, args: []string{"-wait", "-n", "1"}, hash: "1596c53f2602555711bd02b6e807cf7ff5a4447e09a7aa221748695a5abea270"},
+		{name: "activities JSON", cmd: activitiesArg, args: []string{"-wait", "-n", "1"}, json: true, hash: "ab6def57b1052f136e3cf32fee5cb1acb5d850bfaa22f1332860567681cbc56c"},
 		{name: "daily table", cmd: healthCommandName, args: []string{"-days", "2"}, hash: "43db70e947109931bcc6d546686302f5661b65737a74c73fd33820805f8c75d4"},
 		{name: "daily JSON", cmd: healthCommandName, args: []string{"-days", "2"}, json: true, hash: "58caeb07e494e5c656b75f79facc091909fe186003ce9b6be04237fd3b9f1fb6"},
 		{name: "long daily JSON", cmd: healthCommandName, args: []string{"-days", "15"}, json: true, hash: "7a9525da5fa04385baf1d6918168183d61033bceb2a4a5294a687a2f2a3f7625"},
@@ -53,7 +51,7 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "history default", cmd: healthCommandName, args: []string{historyArg}, hash: "b4a8d4cf13fdc00ee67d6ed1797d4b4bf8ef0822836e56983e62c8bea180ff4e"},
 		{name: "invalid rpe", cmd: healthCommandName, args: []string{"edit", "-rpe", "77", "1001"}, code: 2, hash: "2ee033d258abdce2f66d64b6cc704cee496292667bb5ccb5328632a569b149b6"},
 		{name: "invalid weigh-ins day", cmd: healthCommandName, args: []string{"weigh-ins", "wrong"}, code: 2, hash: "7c603bcfb2e82299f0a8b0279679a6decd28420f8ea7ef15d106ee9e5c13d802"},
-		{name: "connect activities text", cmd: healthCommandName, args: []string{"activities", "-n", "2"}, hash: "b2de2559cce061f676c9e6d4f1c25c210ae855439dd9e8cb2344a9cb8af36b57"},
+		{name: "connect activities text", cmd: healthCommandName, args: []string{activitiesArg, "-n", "2"}, hash: "b2de2559cce061f676c9e6d4f1c25c210ae855439dd9e8cb2344a9cb8af36b57"},
 		{name: "connect activity text", cmd: healthCommandName, args: []string{"activity", "1001"}, hash: "77478a4c26f21ca35f9235179d25ebdd1a78a0934d9c198ed9bfdcfd7f669f0b"},
 		{name: "connect activity bad id", cmd: healthCommandName, args: []string{"activity", "x"}, code: 2, hash: "afe7aa8f847e6bf8cbef8e936c01d7d5aef43f841520042d0cf62e1dd5719d4f"},
 		{name: "connect edit text", cmd: healthCommandName, args: []string{"edit", "-feel", "strong", "1001"}, hash: "77478a4c26f21ca35f9235179d25ebdd1a78a0934d9c198ed9bfdcfd7f669f0b"},
@@ -79,8 +77,9 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		{name: "analyze unknown", cmd: analyzeCommandName, args: []string{"fitness"}, code: 2, hash: "3ccb3ce9f62dc545a283be1c157cc7d41a44506a9b84622fef5b7bbd42507ada"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.HealthEnvironment(t)
-			testdump.HealthCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.HealthClient(t, test.mode))
 
 			root := filepath.Join(t.TempDir(), "no-watch") // nothing of "health" comes from the watch
 			if test.cmd != healthCommandName {
@@ -96,7 +95,7 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 
 			var output, diagnostics bytes.Buffer
 
-			err := run(argv, &output, &diagnostics)
+			err := run(host, argv, &output, &diagnostics)
 			if exitCode(err) != test.code || diagnostics.Len() != 0 {
 				t.Fatalf("code=%d error=%v diagnostics=%s", exitCode(err), err, &diagnostics)
 			}
@@ -108,5 +107,19 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
 		})
+	}
+}
+
+// Among them are activities whose files the watch has deleted since.
+func TestActivitiesAreKeptInTheCacheOfTheHost(t *testing.T) {
+	t.Parallel()
+
+	host := testHost(t)
+	if err := run(host, []string{rootFlag, testdump.HealthRoot(t), activitiesArg, "-wait"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if found, err := filepath.Glob(filepath.Join(host.Cache, "activities-*.json")); err != nil || len(found) != 1 {
+		t.Errorf("in the cache: %q, %v", found, err)
 	}
 }

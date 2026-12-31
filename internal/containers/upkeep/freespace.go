@@ -46,7 +46,7 @@ func (a FreeSpaceAction) Run(ctx context.Context, sess *watchsession.Session) (*
 
 	out := &Freed{Removed: []Dump{}, Kept: []Dump{}, Notes: dumps.Notes}
 
-	dir := filepath.Join(a.cache(), "dumps", a.now().UTC().Format("20060102-150405"))
+	dir := filepath.Join(string(a.cache), "dumps", a.now().UTC().Format("20060102-150405"))
 
 	for _, d := range dumps.Dumps {
 		if !d.Removable {

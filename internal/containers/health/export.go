@@ -52,7 +52,7 @@ func (a ExportActivityAction) Run(ctx context.Context, sess *watchsession.Sessio
 
 // ExportDir is the folder on the computer that takes exports nobody chose a
 // place for.
-type ExportDir func() string
+type ExportDir string
 
 // SavedExport is an exported file on this computer.
 type SavedExport struct {
@@ -76,7 +76,7 @@ func (a SaveExportAction) Run(ctx context.Context, sess *watchsession.Session, n
 		return nil, err
 	}
 
-	path, err := saveExport(a.directory(), export)
+	path, err := saveExport(string(a.directory), export)
 	if err != nil {
 		return nil, err
 	}

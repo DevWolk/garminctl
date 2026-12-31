@@ -15,6 +15,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
+	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
@@ -27,13 +28,10 @@ import (
 func TestServerOffersEveryFeature(t *testing.T) {
 	t.Parallel()
 
-	runtime := NewRuntime(t.Context(), nil)
+	runtime := NewRuntime(t.Context(), nil, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
-	host := ThisComputer()
-	host.Account = func() *gc.Client { return gc.New(t.TempDir() + "/account.json") }
-
-	features, err := webFeatures(runtime, host)
+	features, err := webFeatures(runtime, testHost(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,14 +55,13 @@ func TestServerOffersEveryFeature(t *testing.T) {
 
 // The web shell calls these without asking which of them are set.
 func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Parallel()
 
 	root := testdump.ConnectRoot(t)
-	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
-	host := ThisComputer()
+	host := testHost(t)
 	host.Account = func() *gc.Client { return testdump.ConnectClient(t, "") }
 
 	features, err := webFeatures(runtime, host)
@@ -87,8 +84,10 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 }
 
 // One of the two updates that Garmin offers here is installed already.
-func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) { //nolint:paralleltest // replaces the process store client
-	fixture := testdump.UpdateEnvironment(t, "")
+func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) {
+	t.Parallel()
+
+	garmin := testdump.UpdateTransport("")
 	root := testdump.UpdateRoot(t)
 	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 	t.Cleanup(watch.Drop)
@@ -98,7 +97,7 @@ func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) { //nolint:paralleltest 
 		t.Fatal(err)
 	}
 
-	name := softwareUpdateNames(updates.New(updates.Config{URL: updates.DefaultURL, Client: fixture}, watch, nil))
+	name := softwareUpdateNames(updates.New(garmin, ciqstore.New(garmin, t.TempDir()), watch, nil))
 
 	names, err := name(t.Context(), epoch)
 	if want := []string{"Fixture firmware 2.00"}; err != nil || !slices.Equal(names, want) {
@@ -128,14 +127,13 @@ func adapterFeature(adapter any) string {
 func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 	t.Parallel()
 
-	broken := ThisComputer()
-	broken.Account = func() *gc.Client { return gc.New(t.TempDir() + "/account.json") }
-	broken.Snapshots = nil
+	broken := testHost(t)
+	broken.Transport = nil
 
 	assertEnded := func(t *testing.T, runtime *process.Runtime, err error) {
 		t.Helper()
 
-		if err == nil || !strings.Contains(err.Error(), "SnapshotStore is nil") {
+		if err == nil || !strings.Contains(err.Error(), "RoundTripper is nil") {
 			t.Fatalf("broken graph=%v", err)
 		}
 
@@ -154,7 +152,7 @@ func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		runtime := NewRuntime(t.Context(), nil)
+		runtime := NewRuntime(t.Context(), nil, testHost(t))
 		assertEnded(t, runtime, Server{Host: broken}.serve(listener, runtime))
 
 		if _, err := listener.Accept(); !errors.Is(err, net.ErrClosed) {
@@ -166,7 +164,7 @@ func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 		t.Parallel()
 
 		transport, _ := mcp.NewInMemoryTransports()
-		runtime := NewRuntime(t.Context(), nil)
+		runtime := NewRuntime(t.Context(), nil, testHost(t))
 		assertEnded(t, runtime, Server{Host: broken}.serveMCP(runtime, transport))
 	})
 }

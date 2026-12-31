@@ -22,10 +22,10 @@ const (
 	arrangeAppsTool = "watch_arrange_apps"
 )
 
-func TestAppsMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
-	testdump.AppEnvironment(t)
+func TestAppsMCPContracts(t *testing.T) {
+	t.Parallel()
 
-	for _, test := range []struct { //nolint:paralleltest // cases share the process schema client and cache environment
+	for _, test := range []struct {
 		name, tool string
 		args       map[string]any
 		hash       string
@@ -44,9 +44,11 @@ func TestAppsMCPContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "remove", tool: "watch_remove_app", args: map[string]any{appArgument: testdump.AppRef, confirmKey: true}, hash: "8258faf1a6a654a748e46782054c4942952c9bbffc08f20da1b910d9155a48a9"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			dev, _ := testdump.Apps(t)
-			isolateContractAccount(t)
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return dev, nil })
+			host := appsHost(t)
+			client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return dev, nil })
 
 			checkMCPResultContract(t, client, test.tool, test.args, test.hash)
 		})
@@ -64,11 +66,10 @@ type queueAnswer struct {
 // appQueue calls the tools on a watch of its own.
 func appQueue(t *testing.T) (device.Device, func(tool string, args map[string]any) queueAnswer) {
 	t.Helper()
-	testdump.AppEnvironment(t)
 
 	dev, _ := testdump.Apps(t)
-	isolateContractAccount(t)
-	client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return dev, nil })
+	host := appsHost(t)
+	client := newMCPContractClientWithOpener(t, host, func(context.Context) (device.Device, error) { return dev, nil })
 
 	return dev, func(tool string, args map[string]any) (answer queueAnswer) {
 		t.Helper()
@@ -79,7 +80,9 @@ func appQueue(t *testing.T) (device.Device, func(tool string, args map[string]an
 }
 
 // An assistant sees what it queued and can take it back.
-func TestAppsQueueMCP(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
+func TestAppsQueueMCP(t *testing.T) {
+	t.Parallel()
+
 	_, call := appQueue(t)
 
 	if got := call(cancelAppsTool, nil); got.Note != "No change of visibility, order or favourites is waiting." || got.Dropped {
@@ -114,7 +117,9 @@ func TestAppsQueueMCP(t *testing.T) { //nolint:paralleltest // isolates process 
 }
 
 // A file that broke off while it was written hides neither the apps nor the way out.
-func TestABrokenAppQueueCanBeDroppedByAnAssistant(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
+func TestABrokenAppQueueCanBeDroppedByAnAssistant(t *testing.T) {
+	t.Parallel()
+
 	const reason = "the app changes that wait in GARMIN/Apps/IN.BIN cannot be read; cancel them first (protobuf: truncated varint)"
 
 	dev, call := appQueue(t)
@@ -139,7 +144,9 @@ func TestABrokenAppQueueCanBeDroppedByAnAssistant(t *testing.T) { //nolint:paral
 	}
 }
 
-func TestAppsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestAppsMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	client := newMCPContractClient(t)
 
 	tools, err := client.ListTools(t.Context(), nil)

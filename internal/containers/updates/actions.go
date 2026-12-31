@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
@@ -28,17 +30,19 @@ type Actions struct {
 	CheckApps        CheckAppsAction
 }
 
-// New builds the actions over the update service in config. Those that ask Garmin
-// borrow the watch by themselves and give it back while Garmin answers.
-func New(config Config, watch *watchsession.Manager, installed InstalledApps) Actions {
-	offer := offerTask{config: config, watch: watch}
+// New builds the actions over the update service, which transport reaches (nil is the
+// network), and the store. Those that ask Garmin borrow the watch by themselves and
+// give it back while Garmin answers.
+func New(transport http.RoundTripper, store *ciqstore.Client, watch *watchsession.Manager, installed InstalledApps) Actions {
+	client := &http.Client{Timeout: 10 * time.Minute, Transport: transport} // firmware takes minutes
+	offer := offerTask{client: client, watch: watch}
 
 	return Actions{
 		CheckSoftware:    CheckSoftwareAction{offer},
 		InstallSoftware:  InstallSoftwareAction{offer},
 		RemoveUpdateFile: RemoveUpdateFileAction{offer},
 		Inventory:        InventoryAction{},
-		CheckApps:        CheckAppsAction{watch: watch, installed: installed},
+		CheckApps:        CheckAppsAction{store: store, watch: watch, installed: installed},
 	}
 }
 
@@ -187,7 +191,7 @@ func (a InstallSoftwareAction) Run(ctx context.Context, partNumber string) (*Ins
 			return nil, err
 		}
 
-		data, err := downloadUpdate(ctx, a.offer.config.Client, u)
+		data, err := downloadUpdate(ctx, a.offer.client, u)
 		if err != nil {
 			return nil, err
 		}
@@ -266,6 +270,7 @@ const storeRequests = 4
 
 // CheckAppsAction compares the installed registry against public store metadata.
 type CheckAppsAction struct {
+	store     *ciqstore.Client
 	watch     *watchsession.Manager
 	installed InstalledApps
 }
@@ -303,7 +308,7 @@ func (a CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 
-			out[i].ask(ctx)
+			out[i].ask(ctx, a.store)
 		})
 	}
 
@@ -313,13 +318,13 @@ func (a CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
 }
 
 // ask fills in what the store has.
-func (u *AppUpdate) ask(ctx context.Context) {
-	info, err := ciqstore.AppInfo(ctx, u.App.ID)
+func (u *AppUpdate) ask(ctx context.Context, store *ciqstore.Client) {
+	latest, err := store.Latest(ctx, u.App.ID)
 	if err != nil {
 		u.Error = err.Error()
 		return
 	}
 
-	u.LatestVersion, u.LatestName = info.LatestInternalVersion, info.LatestExternalVersion
-	u.UpdateAvailable = u.App.UpdateAvailable(info.LatestInternalVersion)
+	u.LatestVersion, u.LatestName = latest.Number, latest.Name
+	u.UpdateAvailable = u.App.UpdateAvailable(latest.Number)
 }

@@ -24,13 +24,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// DefaultSatelliteURL is Garmin's satellite prediction (ephemeris) service.
-// It needs no account and receives nothing about the watch.
-const DefaultSatelliteURL = "https://api.gcs.garmin.com/ephemeris/cpe"
-
-// SatelliteHTTPClient downloads satellite data for the default config; tests
-// may replace it. It never carries the Connect account.
-var SatelliteHTTPClient = &http.Client{Timeout: 2 * time.Minute}
+// satelliteURL is Garmin's satellite prediction (ephemeris) service. It needs no
+// account and receives nothing about the watch.
+const satelliteURL = "https://api.gcs.garmin.com/ephemeris/cpe"
 
 // Satellite data kinds and the folder that holds them.
 const (
@@ -52,21 +48,12 @@ const (
 // garminctl knows how to refresh.
 var ErrNoSatelliteFile = refusal.Unsupportedf("the watch holds no CPE.BIN, GPE.bin or GPES.bin in GARMIN/RemoteSW; garminctl refreshes only a file the watch already uses")
 
-// SatelliteConfig supplies the service, client and the folder that keeps
-// downloads and the server's rate limits between runs.
-type SatelliteConfig struct {
-	BaseURL  string
-	Client   *http.Client
-	StateDir string
-	Now      func() time.Time
-}
-
-func (c SatelliteConfig) now() time.Time {
-	if c.Now != nil {
-		return c.Now()
-	}
-
-	return time.Now()
+// satelliteService is the client of the service and the folder that keeps downloads
+// and the server's rate limits between runs.
+type satelliteService struct {
+	client   *http.Client
+	stateDir string
+	now      func() time.Time
 }
 
 // SatelliteFile is one satellite data file on the watch. Created and Outdated are
@@ -117,14 +104,14 @@ var sources = map[string]satelliteSource{
 }
 
 // SatelliteStatusAction reports which satellite data the watch uses.
-type SatelliteStatusAction struct{ config SatelliteConfig }
+type SatelliteStatusAction struct{ service satelliteService }
 
 // Run lists GARMIN/RemoteSW, hidden files included.
 func (a SatelliteStatusAction) Run(ctx context.Context, sess *watchsession.Session) (*Satellite, error) {
-	return satelliteStatus(ctx, sess, a.config)
+	return satelliteStatus(ctx, sess, a.service)
 }
 
-func satelliteStatus(ctx context.Context, sess *watchsession.Session, config SatelliteConfig) (*Satellite, error) {
+func satelliteStatus(ctx context.Context, sess *watchsession.Session, service satelliteService) (*Satellite, error) {
 	entries, err := listRemote(ctx, sess)
 	if err != nil {
 		return nil, err
@@ -148,7 +135,7 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 
 		src, ok := sources[n]
 
-		file, err := describeSatellite(ctx, sess, e, src.covers, config.now())
+		file, err := describeSatellite(ctx, sess, e, src.covers, service.now())
 		if err != nil {
 			return nil, err
 		}
@@ -164,8 +151,8 @@ func satelliteStatus(ctx context.Context, sess *watchsession.Session, config Sat
 		out.Updatable = slices.DeleteFunc(out.Updatable, func(n string) bool { return n == cpeName })
 	}
 
-	st := loadState(config.StateDir)
-	if st.BlockedUntil.After(config.now()) {
+	st := loadState(service.stateDir)
+	if st.BlockedUntil.After(service.now()) {
 		out.BlockedUntil = st.BlockedUntil.UTC().Format(time.RFC3339)
 	}
 
@@ -243,11 +230,11 @@ func gpeHeader(raw []byte) bool {
 
 // SatelliteUpdateAction downloads satellite data and writes it over the
 // file the watch holds, then reads it back.
-type SatelliteUpdateAction struct{ config SatelliteConfig }
+type SatelliteUpdateAction struct{ service satelliteService }
 
 // Run refreshes every file SatelliteStatusAction lists as updatable.
 func (a SatelliteUpdateAction) Run(ctx context.Context, sess *watchsession.Session) (*SatelliteUpdate, error) {
-	status, err := satelliteStatus(ctx, sess, a.config)
+	status, err := satelliteStatus(ctx, sess, a.service)
 	if err != nil {
 		return nil, err
 	}
@@ -432,16 +419,16 @@ func (e *rateLimitError) Error() string {
 // fetch returns the cached copy while the server's max-age lasts, refuses
 // while a 429 Retry-After lasts, and downloads otherwise.
 func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) ([]byte, string, error) {
-	c := a.config
+	c := a.service
 	now := c.now()
-	st := loadState(c.StateDir)
+	st := loadState(c.stateDir)
 
 	if st.BlockedUntil.After(now) {
 		return nil, "", &rateLimitError{until: st.BlockedUntil}
 	}
 
-	cached := filepath.Join(c.StateDir, src.name)
-	if c.StateDir != "" && st.Expires[src.name].After(now) {
+	cached := filepath.Join(c.stateDir, src.name)
+	if st.Expires[src.name].After(now) {
 		if data, err := os.ReadFile(cached); err == nil && src.check(data) == nil { //nolint:gosec // the cache directory garminctl chose
 			return data, fromCache, nil
 		}
@@ -451,21 +438,21 @@ func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) (
 
 	if limited, ok := errors.AsType[*rateLimitError](err); ok {
 		st.BlockedUntil = limited.until
-		return nil, "", errors.Join(err, saveState(c.StateDir, st))
+		return nil, "", errors.Join(err, saveState(c.stateDir, st))
 	}
 
 	if err != nil {
 		return nil, "", err
 	}
 
-	if age > 0 && c.StateDir != "" {
+	if age > 0 {
 		// The data first: an expiry without them would make an older copy look fresh.
 		if err := hostfile.WriteFile(cached, data); err != nil {
 			return nil, "", err
 		}
 
 		st.Expires[src.name] = now.Add(age)
-		if err := saveState(c.StateDir, st); err != nil {
+		if err := saveState(c.stateDir, st); err != nil {
 			return nil, "", err
 		}
 	}
@@ -476,7 +463,7 @@ func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) (
 // download sends one request and checks the answer; it returns the data and
 // the server's max-age.
 func (a SatelliteUpdateAction) download(ctx context.Context, src satelliteSource, now time.Time) ([]byte, time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(a.config.BaseURL, "/")+src.query, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, satelliteURL+src.query, http.NoBody)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -484,7 +471,7 @@ func (a SatelliteUpdateAction) download(ctx context.Context, src satelliteSource
 	req.Header.Set("Accept", "application/octet-stream")
 	req.Header.Set("User-Agent", "garminctl")
 
-	resp, err := a.config.Client.Do(req)
+	resp, err := a.service.client.Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("satellite service: %w", err)
 	}

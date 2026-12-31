@@ -18,7 +18,7 @@ type AppCount func(context.Context, *watchsession.Session) (int, error)
 
 // BackupRoot is the folder on the computer that takes backups nobody chose a
 // place for.
-type BackupRoot func() string
+type BackupRoot string
 
 // Discover lists the devices the computer sees.
 type Discover func(context.Context) ([]device.Info, error)

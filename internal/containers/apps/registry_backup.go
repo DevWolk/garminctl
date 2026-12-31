@@ -9,20 +9,22 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
-	"github.com/DevWolk/garminctl/internal/ship/paths"
 )
 
-// backupRegistry publishes a verified private snapshot of OUT.BIN and of the
+// BackupDir is the folder on this computer for the copies made before a change.
+type BackupDir string
+
+// registry publishes a verified private snapshot of OUT.BIN and of the
 // pending IN.BIN a change builds on, so a lost queue can be restored. Each
 // snapshot owns a unique directory, so rapid changes never replace a prior
 // recovery copy. It returns the OUT.BIN copy.
-func backupRegistry(out, pending []byte) (backup string, err error) {
+func (d BackupDir) registry(out, pending []byte) (backup string, err error) {
 	files := map[string][]byte{"OUT.BIN": out}
 	if pending != nil {
 		files["IN.BIN"] = pending
 	}
 
-	dir, err := backupSnapshot("OUT.BIN", files)
+	dir, err := d.save("OUT.BIN", files)
 	if err != nil {
 		return "", err
 	}
@@ -30,10 +32,10 @@ func backupRegistry(out, pending []byte) (backup string, err error) {
 	return filepath.Join(dir, "OUT.BIN"), nil
 }
 
-// backupSettings publishes a verified private snapshot of an app's .SET file
+// settings publishes a verified private snapshot of an app's .SET file
 // before it is rewritten, since the watch replaces the file in place.
-func backupSettings(name string, data []byte) (string, error) {
-	dir, err := backupSnapshot(name, map[string][]byte{name: data})
+func (d BackupDir) settings(name string, data []byte) (string, error) {
+	dir, err := d.save(name, map[string][]byte{name: data})
 	if err != nil {
 		return "", err
 	}
@@ -41,16 +43,16 @@ func backupSettings(name string, data []byte) (string, error) {
 	return filepath.Join(dir, name), nil
 }
 
-// backupSnapshot writes the files into a new protected directory of the cache
-// and reads each one back. A failure removes only this snapshot.
-func backupSnapshot(prefix string, files map[string][]byte) (dir string, err error) {
+// save writes the files into a new protected directory of the folder and
+// reads each one back. A failure removes only this snapshot.
+func (d BackupDir) save(prefix string, files map[string][]byte) (dir string, err error) {
 	for name := range files {
 		if name != filepath.Base(name) || name == "." || name == ".." {
 			return "", fmt.Errorf("invalid backup name %q", name)
 		}
 	}
 
-	parent := paths.Cache()
+	parent := string(d)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err
 	}

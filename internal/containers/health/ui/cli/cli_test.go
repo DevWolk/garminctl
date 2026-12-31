@@ -46,13 +46,13 @@ func TestHealthTakesLongRangesFromTheHistory(t *testing.T) {
 				DisplayName: func(context.Context) (string, error) { return "fixture-health", nil },
 				CacheDir:    t.TempDir(),
 			}
-			jobs := health.NewActivityCoordinator(t.Context(), manager, fit.MustProfile())
+			jobs := health.NewActivityCoordinator(t.Context(), manager, fit.MustProfile(), t.TempDir())
 
 			var out bytes.Buffer
 
 			c := &Commands{
 				Out: clix.NewPrinter(&out), JSON: true, Manager: manager,
-				Actions: health.New(fit.MustProfile(), jobs, func() health.AccountAccess { return access }, true, nil),
+				Actions: health.New(fit.MustProfile(), jobs, func() health.AccountAccess { return access }, true, ""),
 			}
 			if err := clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"health"}, tt.args...), clix.NewPrinter(io.Discard)); err != nil {
 				t.Fatal(err)

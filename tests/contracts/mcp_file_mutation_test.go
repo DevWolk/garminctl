@@ -10,7 +10,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestDeleteToolDeletesOnlyAfterConfirm(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process-wide account paths
+func TestDeleteToolDeletesOnlyAfterConfirm(t *testing.T) {
+	t.Parallel()
+
 	const path = "GARMIN/NewFiles/pending.fit"
 
 	root := testdump.Root(t)
@@ -20,8 +22,8 @@ func TestDeleteToolDeletesOnlyAfterConfirm(t *testing.T) { //nolint:paralleltest
 		t.Fatal(err)
 	}
 
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	preview, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: watchDeleteTool, Arguments: map[string]any{watchPathKey: path}})
 	if err != nil || preview.IsError {
@@ -42,10 +44,12 @@ func TestDeleteToolDeletesOnlyAfterConfirm(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-func TestDeleteToolRefusesWhatTheWatchMaintains(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process-wide account paths
+func TestDeleteToolRefusesWhatTheWatchMaintains(t *testing.T) {
+	t.Parallel()
+
 	root := testdump.Root(t)
-	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	host := contractHost(t)
+	client := newMCPContractClientForRoot(t, host, root)
 
 	// The fixture's activity folder is empty, so a transport would delete it.
 	for _, path := range []string{"GARMIN/Settings/Settings.fit", "GARMIN/Activity"} {

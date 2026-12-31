@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -12,16 +13,15 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestCloudLogoutOverHTTPDeletesTheSavedSession(t *testing.T) { //nolint:paralleltest // The fixture redirects process config/cache environment.
-	testdump.HealthEnvironment(t)
-	testdump.ConnectCLIEnvironment(t, "")
+func TestCloudLogoutOverHTTPDeletesTheSavedSession(t *testing.T) {
+	t.Parallel()
 
-	if _, err := os.Stat(gc.DefaultStorePath()); err != nil {
-		t.Fatal(err)
-	}
+	account := filepath.Join(t.TempDir(), "account.json")
+	testdump.SaveAccount(t, account)
 
+	host := signedInHost(t, gc.New(account))
 	root := testdump.ConnectRoot(t)
-	ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/cloud/logout", http.NoBody)
 	if err != nil {
@@ -38,7 +38,7 @@ func TestCloudLogoutOverHTTPDeletesTheSavedSession(t *testing.T) { //nolint:para
 		t.Fatalf("logout status=%d", resp.StatusCode)
 	}
 
-	if _, err := os.Stat(gc.DefaultStorePath()); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(account); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the session survived sign-out: %v", err)
 	}
 }

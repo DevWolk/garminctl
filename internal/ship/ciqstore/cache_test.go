@@ -11,41 +11,37 @@ import (
 	"testing"
 )
 
-func schemaCacheTest(t *testing.T) (*bytes.Buffer, *int) {
+func schemaCacheTest(t *testing.T) (client *Client, logs *bytes.Buffer, calls *int) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
 
 	page, err := os.ReadFile(settingsPageFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	calls := new(int)
-
-	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
+	calls = new(int)
+	client = New(storeTransport(func(req *http.Request) (*http.Response, error) {
 		*calls++
 		return storeResponse(req, http.StatusOK, string(page)), nil
-	})
+	}), filepath.Join(t.TempDir(), "forms"))
 
-	logs := new(bytes.Buffer)
+	logs = new(bytes.Buffer)
 	previous := slog.Default()
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	return logs, calls
+	return client, logs, calls
 }
 
-func TestSchemaCacheFailureWarnsAndRetainsFetchedSettings(t *testing.T) { //nolint:paralleltest // uses process-wide cache/client/logger settings
-	logs, calls := schemaCacheTest(t)
+func TestSchemaCacheFailureWarnsAndRetainsFetchedSettings(t *testing.T) { //nolint:paralleltest // replaces the logger of the process
+	c, logs, calls := schemaCacheTest(t)
 
-	parent := filepath.Dir(CacheDir())
-	if err := os.WriteFile(parent, []byte("blocked directory"), 0o600); err != nil {
+	if err := os.WriteFile(c.forms, []byte("blocked directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	schema, err := Load(t.Context(), testAppID, 12, testPartNumber)
+	schema, err := c.Load(t.Context(), testAppID, 12, testPartNumber)
 	if err != nil || schema == nil || len(schema.Settings) != 17 {
 		t.Fatalf("valid fetched schema discarded: %v, %v", schema, err)
 	}
@@ -58,7 +54,7 @@ func TestSchemaCacheFailureWarnsAndRetainsFetchedSettings(t *testing.T) { //noli
 		t.Fatal("fetched schema lost its index")
 	}
 
-	if _, err := Load(t.Context(), testAppID, 12, testPartNumber); err != nil {
+	if _, err := c.Load(t.Context(), testAppID, 12, testPartNumber); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,15 +63,15 @@ func TestSchemaCacheFailureWarnsAndRetainsFetchedSettings(t *testing.T) { //noli
 	}
 }
 
-func TestSchemaCacheSuccessLoadsWithoutAnotherRequest(t *testing.T) { //nolint:paralleltest // uses process-wide cache/client/logger settings
-	logs, calls := schemaCacheTest(t)
+func TestSchemaCacheSuccessLoadsWithoutAnotherRequest(t *testing.T) { //nolint:paralleltest // replaces the logger of the process
+	c, logs, calls := schemaCacheTest(t)
 
-	first, err := Load(t.Context(), testAppID, 12, testPartNumber)
+	first, err := c.Load(t.Context(), testAppID, 12, testPartNumber)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := Load(t.Context(), testAppID, 12, testPartNumber)
+	second, err := c.Load(t.Context(), testAppID, 12, testPartNumber)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +84,7 @@ func TestSchemaCacheSuccessLoadsWithoutAnotherRequest(t *testing.T) { //nolint:p
 		t.Fatal("cached schema lost its index")
 	}
 
-	entries, err := os.ReadDir(CacheDir())
+	entries, err := os.ReadDir(c.forms)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("cache temporary files leaked: %v, %v", entries, err)
 	}

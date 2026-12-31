@@ -108,7 +108,7 @@ func untilInterrupted() (context.Context, context.CancelFunc) {
 // borrows it.
 func (c *cli) withFeatures(ctx context.Context, body func(context.Context, *di.Container) error) (err error) {
 	watch := devicehost.New(c.root, c.devID)
-	runtime := app.NewRuntime(ctx, watch.Open)
+	runtime := app.NewRuntime(ctx, watch.Open, c.host)
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)

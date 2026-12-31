@@ -16,8 +16,10 @@ const workoutsAPI = "/api/workouts"
 
 const previewAPI = "/api/workouts/preview"
 
-func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate process account paths and transports.
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process account paths and transports.
+func TestWorkoutsHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body, mode string
 		watch                          bool // the others need none
 		status                         int
@@ -47,7 +49,9 @@ func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 		{name: "bad delete id", method: http.MethodDelete, path: "/api/workouts/no", status: 400, hash: contractBadIDHash},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.WorkoutCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.WorkoutClient(t, test.mode))
 
 			open := noWatch
 
@@ -56,7 +60,7 @@ func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 				open = func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
 			}
 
-			_, data := contractAnswer(t, serveContractRoot(t, open), test.method, test.path, test.body, test.status)
+			_, data := contractAnswer(t, serveContractRoot(t, host, open), test.method, test.path, test.body, test.status)
 
 			if test.normalize {
 				data = testdump.NormalizePendingPath(t, data)
@@ -77,18 +81,23 @@ func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 
 // What was to go to the watch is not saved in Garmin Connect either: the person
 // connects the watch and sends the same request again.
-func TestNothingIsSavedForAWatchThatIsNotThere(t *testing.T) { //nolint:paralleltest // cases isolate process account paths and transports.
-	for name, test := range map[string]struct{ path, body string }{ //nolint:paralleltest // cases isolate process account paths and transports.
+func TestNothingIsSavedForAWatchThatIsNotThere(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ path, body string }{
 		"create and send": {path: workoutsAPI, body: `{"spec":` + testdump.WorkoutSpecJSON + `,"send":true}`},
 		"only the watch":  {path: workoutsAPI, body: `{"spec":` + testdump.WorkoutSpecJSON + `,"local":true}`},
 		"send":            {path: "/api/workouts/42/send"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			writes := testdump.WorkoutCLIEnvironment(t, "")
+			t.Parallel()
 
-			_, data := contractAnswer(t, serveContractRoot(t, noWatch), http.MethodPost, test.path, test.body, http.StatusServiceUnavailable)
-			if !strings.Contains(string(data), errNoWatch.Error()) || len(writes()) != 0 {
-				t.Fatalf("answer=%s, sent to Garmin Connect: %q", data, writes())
+			account := testdump.WorkoutClient(t, "")
+			host := signedInHost(t, account)
+
+			_, data := contractAnswer(t, serveContractRoot(t, host, noWatch), http.MethodPost, test.path, test.body, http.StatusServiceUnavailable)
+			if !strings.Contains(string(data), errNoWatch.Error()) || len(testdump.WorkoutWrites(t, account)) != 0 {
+				t.Fatalf("answer=%s, sent to Garmin Connect: %q", data, testdump.WorkoutWrites(t, account))
 			}
 		})
 	}
@@ -96,8 +105,10 @@ func TestNothingIsSavedForAWatchThatIsNotThere(t *testing.T) { //nolint:parallel
 
 // The first of three queued workouts is on the watch when it is unplugged. The answer
 // names it, and why the others are not there.
-func TestAnUnplugDoesNotHideWhatWasWritten(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	testdump.WorkoutCLIEnvironment(t, testdump.ThreeWorkouts)
+func TestAnUnplugDoesNotHideWhatWasWritten(t *testing.T) {
+	t.Parallel()
+
+	host := signedInHost(t, testdump.WorkoutClient(t, testdump.ThreeWorkouts))
 
 	root := testdump.WorkoutRoot(t)
 	open := func(context.Context) (device.Device, error) {
@@ -111,7 +122,7 @@ func TestAnUnplugDoesNotHideWhatWasWritten(t *testing.T) { //nolint:paralleltest
 	}
 
 	route := func(path, body string) (d delivery) {
-		_, data := contractAnswer(t, serveContractRoot(t, open), http.MethodPost, path, body, http.StatusOK)
+		_, data := contractAnswer(t, serveContractRoot(t, host, open), http.MethodPost, path, body, http.StatusOK)
 		if err := json.Unmarshal(data, &d); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +130,7 @@ func TestAnUnplugDoesNotHideWhatWasWritten(t *testing.T) { //nolint:paralleltest
 		return d
 	}
 	tool := func(name string, args map[string]any) (d delivery) {
-		callSettingsTool(t, newMCPContractClientWithOpener(t, open), name, args, &d)
+		callSettingsTool(t, newMCPContractClientWithOpener(t, host, open), name, args, &d)
 
 		return d
 	}

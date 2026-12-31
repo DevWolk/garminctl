@@ -19,19 +19,30 @@ const AppRef = "FACE0001"
 // AppName is the registry name of the same synthetic watch face.
 const AppName = "Fixture Face"
 
-// AppEnvironment isolates schema/backup files and prevents real store requests.
-// Call before subtests; it changes process globals and cannot run in parallel.
-func AppEnvironment(tb testing.TB) {
+// Offline refuses every request.
+type Offline struct{}
+
+// RoundTrip answers with an error.
+func (Offline) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("offline app contract fixture")
+}
+
+// ByHost sends a request to the transport of its host.
+type ByHost map[string]http.RoundTripper
+
+// RoundTrip refuses a host that is not listed.
+func (b ByHost) RoundTrip(req *http.Request) (*http.Response, error) {
+	if next, ok := b[req.URL.Host]; ok {
+		return next.RoundTrip(req)
+	}
+
+	return Offline{}.RoundTrip(req)
+}
+
+// AppForm puts the settings form of the synthetic watch face into the folder of the
+// forms that were read before.
+func AppForm(tb testing.TB, dir string) {
 	tb.Helper()
-
-	cache := tb.TempDir()
-	tb.Setenv("XDG_CACHE_HOME", cache)
-	tb.Setenv("LOCALAPPDATA", cache)
-
-	previous := ciqstore.HTTPClient
-	ciqstore.HTTPClient = &http.Client{Transport: offlineAppTransport{}}
-
-	tb.Cleanup(func() { ciqstore.HTTPClient = previous })
 
 	schema := ciqstore.Schema{
 		AppID: StoreAppID, Version: 23, PartNumber: "006-B4426-00",
@@ -49,7 +60,6 @@ func AppEnvironment(tb testing.TB) {
 		tb.Fatal(err)
 	}
 
-	dir := ciqstore.CacheDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		tb.Fatal(err)
 	}
@@ -57,12 +67,6 @@ func AppEnvironment(tb testing.TB) {
 	if err := os.WriteFile(filepath.Join(dir, schema.AppID+"-v23-"+schema.PartNumber+".json"), data, 0o600); err != nil {
 		tb.Fatal(err)
 	}
-}
-
-type offlineAppTransport struct{}
-
-func (offlineAppTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("offline app contract fixture")
 }
 
 // Apps adds synthetic settings and binary/sidecar files to the registry fixture.

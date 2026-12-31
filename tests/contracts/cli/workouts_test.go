@@ -25,8 +25,10 @@ const (
 	catalogFlag      = "-catalog"
 )
 
-func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	for _, test := range []struct { //nolint:paralleltest // subtests replace process account paths and HTTP transport
+func TestWorkoutsCLIContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name                  string
 		args                  []string
 		mode                  string
@@ -60,7 +62,9 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "unknown", args: []string{"other"}, code: 2, hash: "a53817c60c23d336ffe6f44a51db163beffb25456d9227a48778e53e83edeffe"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.WorkoutCLIEnvironment(t, test.mode)
+			t.Parallel()
+
+			host := signedInHost(t, testdump.WorkoutClient(t, test.mode))
 			root := testdump.WorkoutRoot(t)
 
 			args := append([]string(nil), test.args...)
@@ -82,7 +86,7 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 
 			var output, diagnostics bytes.Buffer
 
-			err := run(argv, &output, &diagnostics)
+			err := run(host, argv, &output, &diagnostics)
 			if exitCode(err) != test.code || diagnostics.Len() != 0 {
 				t.Fatalf("code=%d error=%v diagnostics=%s", exitCode(err), err, &diagnostics)
 			}
@@ -102,13 +106,15 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 	}
 }
 
-func TestWorkoutsCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+func TestWorkoutsCLIWithoutAWatch(t *testing.T) {
+	t.Parallel()
+
 	spec := filepath.Join(t.TempDir(), "workout.json")
 	if err := os.WriteFile(spec, []byte(testdump.WorkoutSpecJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+	for _, test := range []struct {
 		name  string
 		args  []string
 		code  int
@@ -122,18 +128,21 @@ func TestWorkoutsCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // isola
 		{name: workoutSendCommand, args: []string{workoutSendCommand, "42"}, code: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			writes := testdump.WorkoutCLIEnvironment(t, "")
+			t.Parallel()
+
+			account := testdump.WorkoutClient(t, "")
+			host := signedInHost(t, account)
 
 			var output, diagnostics bytes.Buffer
 
 			args := append([]string{rootFlag, filepath.Join(t.TempDir(), "no-watch"), workoutsCommand}, test.args...)
-			if err := run(args, &output, &diagnostics); exitCode(err) != test.code || diagnostics.Len() != 0 {
+			if err := run(host, args, &output, &diagnostics); exitCode(err) != test.code || diagnostics.Len() != 0 {
 				t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 			}
 
 			var saves []string
 
-			for _, write := range writes() {
+			for _, write := range testdump.WorkoutWrites(t, account) {
 				request, _, _ := strings.Cut(write, " {") // the workout itself
 				saves = append(saves, request)
 			}
@@ -151,7 +160,7 @@ func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
 	var output, diagnostics bytes.Buffer
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
-	if err := run([]string{rootFlag, missing, workoutsCommand, exercisesCommand, "thread", "needle"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
+	if err := run(testHost(t), []string{rootFlag, missing, workoutsCommand, exercisesCommand, "thread", "needle"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
 		t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 	}
 
@@ -160,8 +169,10 @@ func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
 	}
 }
 
-func TestAFileThatIsNoWorkoutIsAWrongValue(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	testdump.WorkoutCLIEnvironment(t, "")
+func TestAFileThatIsNoWorkoutIsAWrongValue(t *testing.T) {
+	t.Parallel()
+
+	host := signedInHost(t, testdump.WorkoutClient(t, ""))
 
 	broken, misspelled := filepath.Join(t.TempDir(), "broken.json"), filepath.Join(t.TempDir(), "misspelled.json")
 	if err := errors.Join(
@@ -172,14 +183,14 @@ func TestAFileThatIsNoWorkoutIsAWrongValue(t *testing.T) { //nolint:paralleltest
 	}
 
 	for _, args := range [][]string{{workoutsCommand, workoutCreateCommand, broken}, {workoutsCommand, workoutCreateCommand, misspelled}, {"health", "sets", "1001", broken}} {
-		if err := run(args, io.Discard, io.Discard); exitCode(err) != 2 {
+		if err := run(host, args, io.Discard, io.Discard); exitCode(err) != 2 {
 			t.Errorf("%v: exit=%d error=%v", args, exitCode(err), err)
 		}
 	}
 }
 
-func TestACreatedWorkoutNamesItsExercises(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
-	testdump.WorkoutCLIEnvironment(t, "")
+func TestACreatedWorkoutNamesItsExercises(t *testing.T) {
+	t.Parallel()
 
 	file := filepath.Join(t.TempDir(), "workout.json")
 	if err := os.WriteFile(file, []byte(`{"name":"x","sport":"yoga","steps":[{"exercise":"POSE/CAT","duration":"30s"}]}`), 0o600); err != nil {
@@ -187,7 +198,7 @@ func TestACreatedWorkoutNamesItsExercises(t *testing.T) { //nolint:paralleltest 
 	}
 
 	var out bytes.Buffer
-	if err := run([]string{workoutsCommand, workoutCreateCommand, file}, &out, io.Discard); err != nil || !strings.Contains(out.String(), "\nexercise: POSE/CAT  Cat Pose  hips, abs, chest, lower back\n") {
+	if err := run(signedInHost(t, testdump.WorkoutClient(t, "")), []string{workoutsCommand, workoutCreateCommand, file}, &out, io.Discard); err != nil || !strings.Contains(out.String(), "\nexercise: POSE/CAT  Cat Pose  hips, abs, chest, lower back\n") {
 		t.Fatalf("error=%v output=%s", err, &out)
 	}
 }

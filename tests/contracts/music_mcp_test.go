@@ -14,8 +14,10 @@ const musicPlaylistTool = "music_playlist"
 
 const musicNameKey = "name"
 
-func TestMusicMCPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
+func TestMusicMCPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, tool string
 		args       map[string]any
 		hash       string
@@ -26,8 +28,10 @@ func TestMusicMCPContracts(t *testing.T) { //nolint:paralleltest // the producti
 		{name: "invalid track", tool: musicPlaylistTool, args: map[string]any{musicNameKey: "Mix", "tracks": []string{"GARMIN/file.fit"}}, hash: "deeced24277387f28027fce3728bd95cc8ad4d61fc55b84f008998ca9fccde55"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			isolateContractAccount(t)
-			client := newMCPContractClientForRoot(t, testdump.MusicRoot(t))
+			t.Parallel()
+
+			host := contractHost(t)
+			client := newMCPContractClientForRoot(t, host, testdump.MusicRoot(t))
 
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: test.args})
 			if err != nil {
@@ -39,6 +43,8 @@ func TestMusicMCPContracts(t *testing.T) { //nolint:paralleltest // the producti
 	}
 }
 
-func TestMusicMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+func TestMusicMCPToolContracts(t *testing.T) {
+	t.Parallel()
+
 	checkToolContracts(t, map[string]string{musicListTool: "e3372bbda059f5f3e94b318148f8ec0c7c8bee93bdb6fd4e75d8f3b86ffe7a31", musicPlaylistTool: "8cd2188b3192deb5ca6f582d1560ef1171d1a160bdbe9f0c251c5d5875ed118c", "music_add": "4bbb35e59a8efd0ad8c87229a36cfb690c798874da56892c1c19ef89d6c79c31", "music_remove": "a039ae5aab0263acf7e0d09dbcee1b981906a0e00cc62dfd4d6b9baf214f7d06"})
 }

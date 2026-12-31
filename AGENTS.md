@@ -19,9 +19,12 @@ the code nor a guide says.
 - `tests/contracts` pins whole answers and tool definitions by SHA-256. A failing test
   prints the new JSON and its digest. Read the JSON; take the digest when every
   difference is meant.
-- Tests run beside somebody's real account and cache. One that opens the account, the
-  cache or the network gets its own folders (`testdump.Run` in `TestMain`, or
-  `t.Setenv`) and a client that answers from a fixture (`internal/ship/testdump`).
+- Tests run beside somebody's real account and cache. One that starts a server or a
+  command builds a `container.Host` with an account, a cache folder and a transport of
+  its own (`contractHost`, `testHost`); `testdump` answers for Garmin. The client of the
+  account does not use that transport: a test that signs in replaces its own, and
+  `testdump.Run` in `TestMain` stops one that does not. Only a test about the folders of
+  the user sets environment variables; the others run side by side.
 
 ## Easy to get wrong
 

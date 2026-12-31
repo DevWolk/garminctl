@@ -3,25 +3,37 @@ package contracts
 import (
 	"context"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func newAppsContractServer(t *testing.T) *contractServer {
+// appsHost knows the settings form of the synthetic watch face.
+func appsHost(t *testing.T) container.Host {
 	t.Helper()
-	isolateContractAccount(t)
-	dev, _ := testdump.Apps(t)
 
-	return serveContractRoot(t, func(context.Context) (device.Device, error) { return dev, nil })
+	host := contractHost(t)
+	testdump.AppForm(t, filepath.Join(host.Cache, "appsettings"))
+
+	return host
 }
 
-func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
-	testdump.AppEnvironment(t)
+func newAppsContractServer(t *testing.T) *contractServer {
+	t.Helper()
+	host := appsHost(t)
+	dev, _ := testdump.Apps(t)
 
-	for _, test := range []struct { //nolint:paralleltest // cases share the process schema client and cache environment
+	return serveContractRoot(t, host, func(context.Context) (device.Device, error) { return dev, nil })
+}
+
+func TestAppsHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, method, path, body string
 		status                   int
 		hash                     string
@@ -44,6 +56,8 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 		{name: "invalid PRG", method: http.MethodPost, path: "/api/apps/install", body: "invalid", status: http.StatusBadRequest, hash: "585e1aff76041f09c227d2a594bbbb92a75b94cb7d3e06ccb47f2457c09d769c"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ts := newAppsContractServer(t)
 
 			checkHTTPContract(t, ts, test.method, test.path, test.body, test.status, test.hash)
@@ -53,8 +67,9 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 
 // TestAppsArrangeHTTPAddsUp queues an order with a favourite, then hides
 // another entry; the replies name a timestamped backup, so the queue is checked.
-func TestAppsArrangeHTTPAddsUp(t *testing.T) { //nolint:paralleltest // isolates process cache environment
-	testdump.AppEnvironment(t)
+func TestAppsArrangeHTTPAddsUp(t *testing.T) {
+	t.Parallel()
+
 	ts := newAppsContractServer(t)
 
 	for _, change := range []struct{ path, body string }{

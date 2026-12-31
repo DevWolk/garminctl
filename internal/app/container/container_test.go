@@ -9,17 +9,17 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
-	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // newTestRuntime owns no watch.
 func newTestRuntime(t *testing.T) *process.Runtime {
 	t.Helper()
 
-	runtime := process.New(t.Context(), nil)
+	runtime := process.New(t.Context(), nil, t.TempDir())
 
 	t.Cleanup(func() {
 		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
@@ -35,7 +35,8 @@ func newTestHost(t *testing.T) Host {
 
 	return Host{
 		Account:   func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
-		Snapshots: &settings.SnapshotStore{Dir: t.TempDir()},
+		Cache:     t.TempDir(),
+		Transport: testdump.Offline{},
 	}
 }
 

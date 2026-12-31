@@ -38,6 +38,16 @@ func (d updatesReadDevice) Read(ctx context.Context, path string) ([]byte, error
 	return d.Device.Read(ctx, path)
 }
 
+// service is Garmin's update service.
+type service struct{ http.Handler }
+
+func (s service) RoundTrip(req *http.Request) (*http.Response, error) {
+	answer := httptest.NewRecorder()
+	s.ServeHTTP(answer, req)
+
+	return answer.Result(), nil
+}
+
 func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 	t.Parallel()
 
@@ -82,21 +92,18 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 					}
 				})
 
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				answer := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					if tt.softwareFail {
 						w.WriteHeader(http.StatusBadGateway)
 						return
 					}
 
 					_, _ = io.WriteString(w, `{"updates":[{"partNumber":"006-test","productName":"synthetic"}]}`)
-				}))
-				defer server.Close()
-
-				config := updates.Config{URL: server.URL, Client: http.DefaultClient}
+				})
 
 				var output bytes.Buffer
 
-				commands := &Commands{Out: clix.NewPrinter(&output), JSON: asJSON, Manager: manager, Actions: updates.New(config, manager, (apps.ReadRegistryAction{}).Run)}
+				commands := &Commands{Out: clix.NewPrinter(&output), JSON: asJSON, Manager: manager, Actions: updates.New(service{answer}, nil, manager, (apps.ReadRegistryAction{}).Run)}
 				err = clix.Dispatch(ctx, "garminctl", Table(), commands, []string{"updates"}, clix.NewPrinter(io.Discard))
 
 				wantExit := 0

@@ -56,7 +56,7 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 		dev.Device = inner
 
 		return dev, err
-	})
+	}, t.TempDir())
 
 	epoch, err := runtime.Manager().Connect(t.Context())
 	if err != nil {
@@ -156,7 +156,7 @@ func testStartedWrite(t *testing.T, write, closing time.Duration, written bool) 
 		}
 
 		watch := &slowWrite{Device: files, time: write, started: make(chan struct{}), aborted: make(chan struct{})}
-		runtime := New(t.Context(), func(context.Context) (device.Device, error) { return watch, nil })
+		runtime := New(t.Context(), func(context.Context) (device.Device, error) { return watch, nil }, t.TempDir())
 
 		go func() {
 			_, _ = runtime.Manager().Use(runtime.Context(), func(ctx context.Context, sess *watchsession.Session) (any, error) {
@@ -179,7 +179,7 @@ func testStartedWrite(t *testing.T, write, closing time.Duration, written bool) 
 func TestAStoppedRuntimeAdmitsNoWork(t *testing.T) {
 	t.Parallel()
 
-	runtime := New(t.Context(), nil)
+	runtime := New(t.Context(), nil, t.TempDir())
 	runtime.Stop()
 
 	if _, err := runtime.Manager().Connect(t.Context()); !errors.Is(err, lifecycle.ErrStopped) {
@@ -194,7 +194,7 @@ func TestAStoppedRuntimeAdmitsNoWork(t *testing.T) {
 func TestRuntimeIncompleteShutdownRetainsJobOwnership(t *testing.T) {
 	t.Parallel()
 
-	runtime := New(t.Context(), nil)
+	runtime := New(t.Context(), nil, t.TempDir())
 	gate := make(chan struct{})
 
 	release := sync.OnceFunc(func() { close(gate) })

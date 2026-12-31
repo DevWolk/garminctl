@@ -15,8 +15,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestStoreHTTPContracts(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	for _, test := range []struct { //nolint:paralleltest // cases replace the process store client
+func TestStoreHTTPContracts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
 		name, path, fail string
 		connected        bool
 		status           int
@@ -36,8 +38,10 @@ func TestStoreHTTPContracts(t *testing.T) { //nolint:paralleltest // fixture rep
 		{name: "browse unavailable", path: "/api/store", fail: "/apps", status: http.StatusInternalServerError, hash: "4fe69e6b27cda04068fdc954a0aadae95721dd7bf4aebac4586780ac2794dbf4"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := testdump.StoreEnvironment(t, test.fail)
-			ts, _, opens := newStoreContractServer(t, test.connected)
+			t.Parallel()
+
+			fixture := &testdump.StoreRequests{FailPath: test.fail}
+			ts, _, opens := newStoreContractServer(t, fixture, test.connected)
 
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+test.path, nil)
 			if err != nil {
@@ -73,9 +77,10 @@ func TestStoreHTTPContracts(t *testing.T) { //nolint:paralleltest // fixture rep
 	}
 }
 
-func TestStoreHTTPIgnoresUnavailableXML(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	testdump.StoreEnvironment(t, "")
-	ts, root, opens := newStoreContractServer(t, true)
+func TestStoreHTTPIgnoresUnavailableXML(t *testing.T) {
+	t.Parallel()
+
+	ts, root, opens := newStoreContractServer(t, new(testdump.StoreRequests), true)
 
 	if err := os.Remove(filepath.Join(root, "GARMIN", "GarminDevice.xml")); err != nil {
 		t.Fatal(err)
@@ -126,13 +131,14 @@ func TestStoreHTTPIgnoresUnavailableXML(t *testing.T) { //nolint:paralleltest //
 	}
 }
 
-func newStoreContractServer(t *testing.T, connected bool) (*contractServer, string, *atomic.Int32) {
+func newStoreContractServer(t *testing.T, fixture *testdump.StoreRequests, connected bool) (*contractServer, string, *atomic.Int32) {
 	t.Helper()
-	isolateContractAccount(t)
+	host := contractHost(t)
+	host.Transport = fixture
 	root := testdump.Root(t)
 	opens := new(atomic.Int32)
 
-	ts := serveContractRoot(t, func(context.Context) (device.Device, error) {
+	ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) {
 		opens.Add(1)
 		return device.NewDirFS(root)
 	})

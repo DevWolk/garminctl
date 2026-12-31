@@ -30,8 +30,8 @@ func (d unreadableDevice) Read(ctx context.Context, p string) ([]byte, error) {
 	return d.Device.Read(ctx, p)
 }
 
-func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) { //nolint:paralleltest // the activity cache lies in the user's cache folder
-	testdump.HealthEnvironment(t)
+func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) {
+	t.Parallel()
 
 	root := testdump.HealthRoot(t)
 	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Activity", unreadableActivity), []byte("synthetic"), 0o600); err != nil {
@@ -47,9 +47,9 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) { //nolint:paralleltest 
 	noAccount := func() health.AccountAccess {
 		return health.AccountAccess{Client: testdump.HealthClient(t, "connect error")}
 	}
-	actions := health.New(fit.MustProfile(), health.NewActivityCoordinator(t.Context(), watch, fit.MustProfile()), noAccount, true, nil)
+	actions := health.New(fit.MustProfile(), health.NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir()), noAccount, true, "")
 
-	for name, args := range map[string][]string{ //nolint:paralleltest // cases share the activity cache
+	for name, args := range map[string][]string{
 		"history":  nil,
 		"similar":  {testdump.HealthActivity},
 		"volume":   nil,
@@ -57,6 +57,8 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) { //nolint:paralleltest 
 		"strength": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			var out, errOut bytes.Buffer
 
 			c := &Commands{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&errOut), Actions: actions}

@@ -55,7 +55,9 @@ func TestEffortNamesTheFileItCannotReadOnce(t *testing.T) {
 }
 
 // Unknown files are refused later, for another reason.
-func TestTwoToFiveActivitiesAreCompared(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestTwoToFiveActivitiesAreCompared(t *testing.T) {
+	t.Parallel()
+
 	history, _ := analysisWithoutConnect(t)
 	files := strings.Split("abcdef", "")
 
@@ -68,7 +70,9 @@ func TestTwoToFiveActivitiesAreCompared(t *testing.T) { //nolint:paralleltest //
 
 // Both heart rates that the caller leaves out come from what there is, so their absence
 // is no mistake of the request, and Connect need not be asked for the other one.
-func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) {
+	t.Parallel()
+
 	jobs, _, _ := managedActivityTest(t, 0)
 	access, sent := connectAccess(t, "", nil)
 	history := historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}
@@ -106,7 +110,9 @@ func TestARestingHeartRateNeedsNotEveryDay(t *testing.T) {
 	}
 }
 
-func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) {
+	t.Parallel()
+
 	history, _ := analysisWithoutConnect(t)
 	given := LoadInputs{RestHR: 50, MaxHR: 180}
 
@@ -162,7 +168,9 @@ func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:parall
 	}
 }
 
-func TestCompareSaysWhyAnActivityIsMissing(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestCompareSaysWhyAnActivityIsMissing(t *testing.T) {
+	t.Parallel()
+
 	history, _ := analysisWithoutConnect(t)
 
 	_, err := (CompareActivitiesAction{history: history}).Run(t.Context(), []string{"connect:7", "connect:8"})
@@ -176,7 +184,9 @@ func TestCompareSaysWhyAnActivityIsMissing(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-func TestVolumeAsksConnectOnlyForItsPeriods(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestVolumeAsksConnectOnlyForItsPeriods(t *testing.T) {
+	t.Parallel()
+
 	history, sent := analysisWithoutConnect(t)
 	to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local) // exclusive: November is the last month
 
@@ -257,7 +267,9 @@ func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 }
 
 // Garmin can need seconds for an answer, and others want to use the watch meanwhile.
-func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
+	t.Parallel()
+
 	jobs, _, _ := managedActivityTest(t, 1)
 
 	var asked atomic.Int32

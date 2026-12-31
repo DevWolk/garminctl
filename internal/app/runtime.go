@@ -5,11 +5,12 @@ package app
 import (
 	"context"
 
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// NewRuntime creates one process's watch and job owners.
-func NewRuntime(ctx context.Context, open watchsession.Opener) *process.Runtime {
-	return process.New(ctx, open)
+// NewRuntime creates the owners of the watch and of the jobs of one process.
+func NewRuntime(ctx context.Context, open watchsession.Opener, host container.Host) *process.Runtime {
+	return process.New(ctx, open, host.Cache)
 }
