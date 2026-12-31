@@ -46,23 +46,14 @@ func (d deliveryWriteDevice) Write(ctx context.Context, path string, data []byte
 	return d.Device.Write(ctx, path, data)
 }
 
-func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T) {
+func TestHealthAccessNeedsNoWatchAndKeepsIdentityPerCaller(t *testing.T) {
 	t.Parallel()
 
-	root := testdump.HealthRoot(t)
-
-	var opens atomic.Int32
-
 	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) {
-		opens.Add(1)
-		return device.NewDirFS(root)
+		t.Error("the account asked for a watch")
+		return nil, device.ErrDisconnected
 	})
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-
-	sess, _ := testdump.Borrow(t, runtime.Manager())
 
 	client := testdump.HealthClient(t, "")
 	delegate := client.HTTP.Transport
@@ -76,16 +67,15 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 
 		return delegate.RoundTrip(req)
 	})
-	cache := runtime.AppSchemaCacheFor(sess)
-	accessFor := resolve[health.AccessFor](t, testServices(t, runtime, client))
+	open := resolve[health.OpenAccount](t, testServices(t, runtime, client))
 
-	access := accessFor(sess)
+	access := open()
 	if access.Client != client {
 		t.Fatal("health access replaced the shared account")
 	}
 
 	for range 2 {
-		if name, err := access.DisplayName(ctx); err != nil || name != "fixture-health" {
+		if name, err := access.DisplayName(t.Context()); err != nil || name != "fixture-health" {
 			t.Fatalf("identity=%q error=%v", name, err)
 		}
 	}
@@ -94,16 +84,8 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 		t.Fatalf("one caller fetched %d profiles", profiles.Load())
 	}
 
-	if _, err := accessFor(sess).DisplayName(ctx); err != nil || profiles.Load() != 2 {
+	if _, err := open().DisplayName(t.Context()); err != nil || profiles.Load() != 2 {
 		t.Fatalf("next caller reused the previous caller's profile: calls=%d error=%v", profiles.Load(), err)
-	}
-
-	if dx, err := access.DeviceXML(ctx); err != nil || dx.UnitID == 0 {
-		t.Fatalf("scoped metadata=%+v error=%v", dx, err)
-	}
-
-	if opens.Load() != 1 || runtime.AppSchemaCacheFor(sess) != cache {
-		t.Fatalf("health access reopened the watch or replaced its schema cache: opens=%d", opens.Load())
 	}
 }
 

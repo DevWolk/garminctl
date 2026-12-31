@@ -161,6 +161,7 @@ func connectQueryMatches(req *http.Request) bool {
 
 func connectFailureRequest(mode string) string {
 	return map[string]string{
+		"registration failure":  "GET /device-service/deviceregistration/device/name/42",
 		"settings read failure": "GET /device-service/deviceservice/device-info/settings/42",
 		"settings put failure":  "PUT /device-service/deviceservice/device-info/settings/42",
 		"queue failure":         "GET /device-service/devicemessage/messages",

@@ -24,28 +24,18 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/store/apps/{id}", h.detail)
 }
 
-func selectedPart(ctx context.Context, sess *watchsession.Session) string {
-	if sess != nil {
-		if dx, err := sess.DeviceXML(ctx); err == nil {
-			return dx.PartNumber
-		}
-	}
-
-	return ""
-}
-
 func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	query := ciqstore.StoreQuery{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
-	httpx.WithCurrentWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Browse.Run(ctx, sess, selectedPart(ctx, sess), query)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.Browse.Run(ctx, false, query)
 	})
 }
 
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
-	httpx.WithCurrentWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Detail.Run(ctx, sess, selectedPart(ctx, sess), r.PathValue("id"))
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.Detail.Run(ctx, false, r.PathValue("id"))
 	})
 }

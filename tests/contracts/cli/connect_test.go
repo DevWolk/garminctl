@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"io"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -63,6 +66,31 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 			}
 
 			testdump.CheckDigest(t, data, test.hash)
+		})
+	}
+}
+
+// The account answers without the watch, and without a guess about it.
+func TestCloudStatusCLINamesWhatIsUnknown(t *testing.T) { //nolint:paralleltest // isolates process account/cache/transport state
+	const (
+		account = "signed in as Fixture Person <workout@example.invalid>\n"
+		unknown = "watch registration unknown: "
+	)
+
+	missing := filepath.Join(t.TempDir(), "no-watch")
+
+	for _, tt := range []struct{ name, mode, root, want string }{ //nolint:paralleltest // isolates process account/cache/transport state
+		{name: "no watch", root: missing, want: account + unknown + missingFolder(missing)},
+		{name: "Garmin does not say", mode: "registration failure", root: testdump.ConnectRoot(t), want: account + unknown + "Garmin answered HTTP 503"},
+		{name: "registered", root: testdump.ConnectRoot(t), want: account + "watch registered on the account as \"Fixture watch\"\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testdump.ConnectCLIEnvironment(t, tt.mode)
+
+			var out bytes.Buffer
+			if err := run([]string{rootFlag, tt.root, "cloud", "status"}, &out, io.Discard); err != nil || !strings.HasPrefix(out.String(), tt.want) {
+				t.Errorf("%q, %v, want %q", &out, err, tt.want)
+			}
 		})
 	}
 }

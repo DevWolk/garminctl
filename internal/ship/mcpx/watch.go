@@ -30,9 +30,9 @@ type Admitter interface {
 	Gate() *lifecycle.Gate
 }
 
-// WithAccount runs a body that talks to Garmin Connect but not the watch. It
-// is admitted like watch work, so a shutdown waits for it, but it holds no
-// watch lease and works with no watch connected.
+// WithAccount runs a body that is lent no watch: it talks to Garmin Connect, or
+// borrows the watch itself for a part of its work. It is admitted like work with the
+// watch, so a shutdown waits for it, and it works with no watch connected.
 func WithAccount[In, Out any](owner Admitter, bind Binder, body func(context.Context, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		ctx, cancel := bind(ctx)
@@ -60,6 +60,28 @@ func ResourceWithWatch(watch *watchsession.Manager, bind Binder, body func(conte
 		defer cancel()
 
 		value, err := watch.Use(ctx, body)
+		if err != nil {
+			return nil, err
+		}
+
+		return JSONResource(req.Params.URI, value)
+	}
+}
+
+// ResourceWithAccount is ResourceWithWatch for a body that talks to Garmin Connect
+// but not the watch, as WithAccount is for a tool.
+func ResourceWithAccount(owner Admitter, bind Binder, body func(context.Context) (any, error)) mcp.ResourceHandler {
+	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		ctx, cancel := bind(ctx)
+		defer cancel()
+
+		release, err := owner.Gate().Enter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+
+		value, err := body(ctx)
 		if err != nil {
 			return nil, err
 		}

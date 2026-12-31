@@ -90,12 +90,12 @@ app-list changes take effect after you unplug the watch. See
 | --- | --- |
 | `GET /api/settings` | Read settings as `rows`; `meaning` names the value of an undocumented field. `?find=TEXT` keeps the rows that contain the text. |
 | `GET /api/settings/screens` | List the activity profiles with the data screens of each. `?find=TEXT` keeps those whose name, sport or file contains the text. |
-| `GET /api/schema?mesg=M` | Describe the fields of one settings message, by name or number. |
+| `GET /api/schema?mesg=M` | Describe the fields of one settings message, by name or number. No watch needed. |
 | `POST /api/settings/apply` | Queue changes. Body: `{"changes": [{"mesg": "deviceSettings", "field": "backlightMode", "value": "manual"}]}`. Optional `index` selects a repeated message and `arrayIndex` an array element. With `"dryRun": true` nothing is written and `path` is empty. |
 | `GET /api/settings/verify` | Check each recorded settings change against the watch. |
 | `POST /api/settings/snapshots` | Save a snapshot of the watch's settings files. |
-| `GET /api/settings/snapshots` | List the saved snapshots, newest first. |
-| `GET /api/settings/diff?from=ID&to=ID` | Compare two snapshots; by default the newest snapshot with the watch (`to=watch`). |
+| `GET /api/settings/snapshots` | List the saved snapshots, newest first. No watch needed. |
+| `GET /api/settings/diff?from=ID&to=ID` | Compare two snapshots; by default the newest snapshot with the watch (`to=watch`). No watch needed for two snapshots. |
 
 ## Apps
 
@@ -119,7 +119,7 @@ accepts `KIND:ID` for one entry of an app, as in the
 ## Health and activities
 
 Activities under `/api/health/activities` come from the watch. The other
-routes use Garmin Connect and need sign-in.
+routes use Garmin Connect: they need sign-in, but no watch.
 
 | Route | Purpose |
 | --- | --- |
@@ -146,14 +146,14 @@ routes use Garmin Connect and need sign-in.
 
 ## Workouts
 
-`spec` is a [workout specification](cli.md#workout-specification). Every route
-here except `preview` needs a connected watch, including the two that only talk
-to Garmin Connect.
+`spec` is a [workout specification](cli.md#workout-specification). Only a workout
+that goes to the watch needs it: `send` and `local` below, and the route that
+sends. Without a watch these save nothing in Garmin Connect either.
 
 | Route | Purpose |
 | --- | --- |
 | `GET /api/workouts` | List Garmin Connect workouts. |
-| `POST /api/workouts/preview` | Validate a specification and show what Connect would receive. Body: `{"spec": {...}}`. No watch needed. |
+| `POST /api/workouts/preview` | Validate a specification and show what Connect would receive. Body: `{"spec": {...}}`. |
 | `POST /api/workouts` | Create a workout. Body: `{"spec": {...}, "send": false, "local": false}`. `send` also delivers it to the watch; `local` writes it to the watch without Connect. |
 | `POST /api/workouts/{id}/send` | Deliver a Connect workout to the watch. |
 | `DELETE /api/workouts/{id}` | Delete a workout in Connect. |
@@ -180,7 +180,8 @@ to Garmin Connect.
 ## Store and updates
 
 The two store routes need no sign-in and no watch. With a watch connected,
-results are filtered for it and show what is installed.
+results are filtered for it and show what is installed; `watchError` is set when
+it could not be asked.
 
 | Route | Purpose |
 | --- | --- |
@@ -206,7 +207,7 @@ results are filtered for it and show what is installed.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/cloud/status` | Sign-in and account status. No watch needed. |
+| `GET /api/cloud/status` | Sign-in and account status. `deviceRegistered` says whether the open watch is on the account; it is left out when that is unknown, as without a watch. No watch needed. |
 | `POST /api/cloud/login` | Sign in. Body: `{"email": "...", "password": "..."}`. The password is not stored. No watch needed. |
 | `POST /api/cloud/mfa` | Finish a sign-in that asked for a code. Body: `{"code": "..."}`. No watch needed. |
 | `POST /api/cloud/logout` | Sign out and delete the saved session. No watch needed. |

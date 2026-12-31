@@ -106,7 +106,10 @@ one object owns the watch: the
   operations and returns it: `Manager.Use` lends the watch to a function and
   takes it back when the function ends. Outside its package there is no other
   way to get a lease. Requests wait their turn; none of them holds the watch for
-  the lifetime of the process. When a caller leaves in the middle of a request,
+  the lifetime of the process. Work that needs only Garmin Connect borrows
+  nothing: it runs without a watch, and the watch stays free while Garmin
+  answers. An answer that the watch only adds to, such as the store or the account
+  status, reads that from the watch first and gives it back. When a caller leaves in the middle of a request,
   the watch still gets two seconds to answer it, because interrupting a request
   ends the connection for everyone. One that takes longer is interrupted, except
   a write that has started.
@@ -290,9 +293,9 @@ adapters in `architectureAdapterCalls` and the library allowances in
 
 | To add | Do this |
 | --- | --- |
-| An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
-| An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
-| An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch`, or `mcpx.WithAccount` when it needs only Garmin Connect, and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
+| An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller, unless it needs none or borrows the watch itself for a part of its work, and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
+| An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, or answer with `httpx.WithAccount` when the route needs only Garmin Connect, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
+| An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch`, or `mcpx.WithAccount` when it is lent no watch, and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add a method and its line to `Table` in the feature's `ui/cli` package. The method declares its flags and reads the [line](../internal/ship/clix/line.go) first. If the action takes a session, the method then borrows the watch with `Manager.Use`, or with `Manager.Job` when it works on many files. Help and dispatch follow from the table. The commands of the program itself, such as `serve`, stand in [`commands.go`](../internal/app/cli/commands.go). |
 | A new feature | Create the directories above, with `Feature` and `CLI` in `provider`. Add both on one line to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and its `Table` to [`commands.go`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |

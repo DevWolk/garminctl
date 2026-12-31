@@ -89,13 +89,15 @@ Module map:
   reading of one line (`Line`: flags anywhere, `-h`, counted arguments), printing
   and errors; the entry point and the feature CLI adapters call it directly.
 - `internal/ship/httpx` owns local HTTP guards, request limits, JSON/error output
-  and shared status mapping, watch lease responses, mutating admission and the
+  and shared status mapping, answers with a lent watch (`WithWatch`) or from the
+  account alone (`WithAccount`), mutating admission and the
   route registrar contract; the web shell calls it directly. Wails-specific
   private-origin validation stays in desktop. `tests/contracts` pins the set of
   registered route patterns.
 - `internal/ship/mcpx` owns Streamable HTTP tracking/protocol close, generic
-  watch lease handlers (`WithWatch`; `WithAccount` for Connect-only tools that
-  enter the gate without a lease), tool registration and annotation helpers. `mcpx.Server`
+  watch lease handlers (`WithWatch`; `WithAccount` for tools that enter the gate
+  without a lease: Connect-only ones, and ones whose action or handler borrows the
+  watch for a part of the work), tool registration and annotation helpers. `mcpx.Server`
   collects each feature's tools, prompts and resources under a `Policy`
   (`-tools` profiles, `-read-only`; a tool is read-only when its annotation
   says so) before the protocol server exists, and installs the 80 KB result
@@ -118,10 +120,11 @@ Module map:
   immutable settings Knowledge (`knowledge/device_settings.json`). Actions use
   watchsession directly and import no transport package. SnapshotStore keeps
   raw settings snapshots and the applied-plan record under `<cache>/settings`;
-  Diff keys FIT values by message, index, field and element numbers, and
+  Diff keys FIT values by message, index, field and element numbers and borrows the
+  watch itself, only when it compares with it; and
   Verify checks recorded plans against Settings.fit after unplug.
   `ui/cli` owns CLI settings flags/output. `ui/http` registers the settings, schema, apply, snapshot, diff and verify routes through the shared
-  Manager. `ui/mcp` registers the six typed settings tools and the
+  Manager. `ui/mcp` registers the seven typed settings tools and the
   `change_watch_setting` prompt through mcpx.
   App supplies route/tool registrars to HTTP and stdio shells with the same
   runtime owners.
@@ -169,9 +172,10 @@ Module map:
   WorkoutSpec for `workout_get` and names what a spec cannot say. ui/cli owns
   five commands, of which only `create -send`, `create -local` and `send` need the
   watch; ui/http owns five routes and ui/mcp 18
-  typed tools and the `build_workout` prompt; only `workout_create` and
-  `workout_send` need the watch, the Connect-only tools enter the gate through
-  `mcpx.WithAccount` without a lease. App supplies a Connect-backed filtered queue port without a
+  typed tools and the `build_workout` prompt; only `workout_send` needs the watch.
+  `workout_create` saves without one and names the missing delivery in `sendError`,
+  while HTTP and CLI save nothing that was to go to a watch that is not there.
+  App supplies a Connect-backed filtered queue port without a
   nested lease. HTTP note and MCP sendError policies remain adapter-specific.
 - `internal/containers/health` owns activity models/FIT decoding/cache, the shared
   ActivityCoordinator over Manager, and daily/history/day/extras/weight Actions.
@@ -182,9 +186,10 @@ Module map:
   drift, climbs, strength); `history_source.go` the history that merges the
   activity cache (which keeps summaries of deleted files) with Connect;
   `analyst.go` the analysis Actions over the shared `historyTask`, which borrow
-  the watch themselves. Import uses
-  the client's Upload through a type assertion. AccountAccess borrows protocol,
-  caller-owned Connect identity/metadata, cache path and the profile id. The
+  the watch themselves, for one file at a time and never while Garmin answers.
+  Import uses the client's Upload through a type assertion. `OpenAccount` gives every
+  operation an AccountAccess of its own (protocol, Connect identity, cache path and
+  the profile id) and needs no watch: only the activity Actions take a Session. The
   process runtime builds the one ActivityCoordinator; no second
   decoder or watch owner is created. ui/cli owns health/activity output; `DefaultDays`
   is where the daily summaries end and the history begins.
@@ -242,11 +247,11 @@ Module map:
   `updates.HTTPClient` (tests may replace it), the Session-scoped registry and
   the canonical cache Reset callback.
 - `internal/containers/store` owns catalog View/App/Detail, Browse/Detail Actions,
-  installed-version decoration and the process device-type cache. A scoped
-  InstalledApps callback supplies the apps registry; nil/error leaves records
-  undecorated. Three ui adapters
-  use the same Actions; app supplies Registry over the borrowed Session.
-  HTTP borrows only a current watch, while CLI/MCP require its XML.
+  installed-version decoration and the process device-type cache. `ownedTask`
+  borrows the watch for one read of its model and its apps before the store is
+  asked; without a watch the records are undecorated and `WatchError` says why.
+  App supplies Registry over the borrowed Session. HTTP asks only an open watch,
+  CLI and MCP open one.
 - `internal/ship/ciqstore/store.go`: public store website API (`Browse`,
   `Detail`, `Reviews`, `DeviceTypeID`); the store container merges it
   with the installed apps.

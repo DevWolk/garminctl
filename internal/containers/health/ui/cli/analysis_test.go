@@ -44,7 +44,7 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) { //nolint:paralleltest 
 	})
 	t.Cleanup(watch.Drop)
 
-	noAccount := func(*watchsession.Session) health.AccountAccess {
+	noAccount := func() health.AccountAccess {
 		return health.AccountAccess{Client: testdump.HealthClient(t, "connect error")}
 	}
 	actions := health.New(fit.MustProfile(), health.NewActivityCoordinator(t.Context(), watch, fit.MustProfile()), noAccount, true, nil)

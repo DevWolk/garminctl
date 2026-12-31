@@ -425,3 +425,20 @@ func TestJobNeedsAWatchToBegin(t *testing.T) {
 		t.Fatalf("Job = %v", err)
 	}
 }
+
+func TestASessionKnowsThatItsWatchIsGone(t *testing.T) {
+	t.Parallel()
+
+	dev := &leaseDevice{readErr: errors.New("synthetic failure")}
+	sess := New(dev)
+
+	for _, want := range []error{nil, device.ErrDisconnected} {
+		_, _ = readOnce(t.Context(), sess)
+
+		if err := sess.Err(); !errors.Is(err, want) {
+			t.Fatalf("after a read that failed with %v: %v", dev.readErr, err)
+		}
+
+		dev.readErr = device.ErrDisconnected
+	}
+}

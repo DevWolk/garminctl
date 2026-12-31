@@ -55,7 +55,7 @@ func TestHealthWeightPayloadContract(t *testing.T) {
 	})
 
 	when := time.Date(2000, time.January, 2, 3, 4, 5, 0, time.FixedZone("fixture", 2*60*60))
-	if err := accountActions(AccountAccess{Client: client}).LogWeight.Run(t.Context(), nil, 70.5, when); err != nil {
+	if err := accountActions(AccountAccess{Client: client}).LogWeight.Run(t.Context(), 70.5, when); err != nil {
 		t.Fatal(err)
 	}
 

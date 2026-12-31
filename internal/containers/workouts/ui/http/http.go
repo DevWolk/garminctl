@@ -31,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 // ---------- workouts ----------
 
 func (h *Handler) workoutsList(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Session) (any, error) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
 		return h.Actions.List.Run(ctx, 0) // default page
 	})
 }
@@ -63,14 +63,24 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		if req.Local {
+	if req.Local {
+		httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 			p, err := h.Actions.WriteLocal.Run(ctx, sess, &req.Spec)
 			if err != nil {
 				return nil, err
 			}
 
 			return map[string]any{"path": p, noteKey: "Workout file written to GARMIN/NewFiles; unplug the watch and find it under Training > Workouts."}, nil
+		})
+
+		return
+	}
+
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		if req.Send { // without a watch nothing is saved, so a repeated request makes no second workout
+			if _, err := h.Manager.Connect(ctx); err != nil {
+				return nil, err
+			}
 		}
 
 		wk, err := h.Actions.Create.Run(ctx, &req.Spec)
@@ -85,15 +95,19 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return res, nil
 		}
 
-		pulled, err := h.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
-		if err != nil {
+		pulled, err := h.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
+			return h.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
+		})
+
+		written, failure := workouts.Written(pulled)
+		if err != nil && written == 0 {
 			res[noteKey] = "Saved in Garmin Connect, but sending to the watch failed: " + err.Error()
 
-			return res, nil //nolint:nilerr // partial success: the workout is saved in Connect; the send failure is reported in the note
+			return res, nil
 		}
 
 		res["pulled"] = pulled
-		res[noteKey] = sendNote(workouts.Written(pulled))
+		res[noteKey] = sendNote(written, failure)
 
 		return res, nil
 	})
@@ -136,7 +150,7 @@ func (h *Handler) workoutsDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Session) (any, error) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
 		return map[string]any{"ok": true}, h.Actions.Delete.Run(ctx, id)
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -118,15 +119,31 @@ func TestSomeCommandsNeedNoWatch(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
 
+	list := filepath.Join(t.TempDir(), "sets.json")
+	if err := os.WriteFile(list, []byte(`[{"reps":10}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	track := filepath.Join(t.TempDir(), "ride.gpx")
+	if err := os.WriteFile(track, []byte("<gpx/>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	for line, want := range map[string]string{
-		"cat a":              missing, // the control: this one needs it
-		"settings snapshots": "",
-		"cloud get /a":       signedOut,
-		"cloud post /a":      signedOut,
-		"cloud get1 a":       signedOut,
-		"cloud post1 a":      signedOut,
-		"workouts":           signedOut,
-		"version":            "",
+		"cat a":                  missing, // the control: this one needs it
+		"settings snapshots":     "",
+		"settings diff a b":      "snapshot",
+		"cloud status":           "",
+		"cloud get /a":           signedOut,
+		"cloud post /a":          signedOut,
+		"cloud get1 a":           signedOut,
+		"cloud post1 a":          signedOut,
+		"health":                 signedOut,
+		"health sets 5 " + list:  signedOut,
+		"health rm-activity 5":   signedOut,
+		"health import " + track: signedOut,
+		"workouts":               signedOut,
+		"version":                "",
 	} {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()

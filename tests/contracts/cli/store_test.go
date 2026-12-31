@@ -2,7 +2,7 @@ package cli
 
 import (
 	"bytes"
-	"os"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,18 +59,31 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 	}
 }
 
-func TestStoreCLIRequiresDeviceXML(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	fixture := testdump.StoreEnvironment(t, "")
+// The list says that it is not made for the watch, and why.
+func TestStoreCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
+	testdump.StoreEnvironment(t, "")
 
-	root := testdump.Root(t)
-	if err := os.Remove(filepath.Join(root, "GARMIN", "GarminDevice.xml")); err != nil {
-		t.Fatal(err)
-	}
+	missing := filepath.Join(t.TempDir(), "no-watch")
 
-	var out, diagnostics bytes.Buffer
+	for args, want := range map[string]string{
+		"list":                              "for any watch, what is installed is unknown: " + missingFolder(missing),
+		"info " + testdump.StoreAppID:       "whether it is installed is unknown: " + missingFolder(missing),
+		"search face -type watchface":       "for any watch, what is installed is unknown: " + missingFolder(missing),
+		"-json info " + testdump.StoreAppID: "", // -json stands before the command
+	} {
+		var out bytes.Buffer
 
-	err := run([]string{rootFlag, root, "store", "list"}, &out, &diagnostics)
-	if err == nil || !strings.Contains(err.Error(), "GarminDevice.xml") || out.Len() != 0 || fixture.Count() != 0 {
-		t.Fatalf("error=%v output=%s requests=%d", err, &out, fixture.Count())
+		err := run(append([]string{rootFlag, missing, "store"}, strings.Fields(args)...), &out, io.Discard)
+		if want == "" {
+			if err == nil {
+				t.Errorf("%s was accepted", args)
+			}
+
+			continue
+		}
+
+		if err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %v, output %s", args, err, &out)
+		}
 	}
 }

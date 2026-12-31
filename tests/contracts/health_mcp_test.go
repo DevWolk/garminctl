@@ -27,15 +27,26 @@ func TestHealthMCPToolContracts(t *testing.T) { //nolint:paralleltest // the pro
 	checkToolContracts(t, map[string]string{"activities_list": "a26900c6eb781a15c6123a82c61aa02b2e0585e094907acc53f02eef4c303f92", activityDetailTool: "52f2e537ecdefa30ac5789b391d82a88e3c6f73fecbe1b475346134e77fa07b6", activityExportTool: "d17d7cccd1b9be45e335e5b0606425a7d580de1c085a9488918b817f7dc66982", "health_daily": "07254d2d2773764cfcb6bece47c80a882da50ac0073ba4a4e0ea298338e8b15c", "health_history": "6915a3e1f6d570f7ccfde9e0fca3a441aa4c7aa131cd6d2f7b02196ff16053be", "health_extras": "46273524089714d3b948d043423509495fd6dae6c01db60419bca283f72c7436", "health_log_weight": "5c0f68b7625e9f366a301b53cb4d1937c215dece87e12822cd74e2837bfb1ca9", "health_day": "74e47abc848574fd7d0781a3ceda93e15f02adb42c3040932aaaf4c93b836cce"})
 }
 
-func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+func TestActivityMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
 	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
-		name, tool, args, mode string
-		hash                   string
+		name, tool, args, hash string
 	}{
 		{name: "activity list", tool: "activities_list", args: `{"limit":1}`, hash: "83f61d3b34f8ad66aa1bf075ca1efe9df253ac1cd68629312aac5c2ae49c4a6a"},
 		{name: "track detail", tool: activityDetailTool, args: `{"file":"fixture.fit","points":2}`, hash: "b24086bfc0bf6559670f3c0e8eb202f974a94c353a0b8a271e25b896cc87c7d8"},
 		{name: "laps only", tool: activityDetailTool, args: `{"file":"fixture.fit","points":-1}`, hash: "51853596e838a8c9efde5ac8d472f8620783a30142f1ac63dcb4c540b2f2377e"},
 		{name: "invalid activity", tool: activityDetailTool, args: `{"file":"bad..fit"}`, hash: "aa0e78cdd24b1dc6ad3997cfe24f18a21b376610eeca7d30c83b79ca8bd63018"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testdump.CheckDigest(t, callHealthTool(t, healthContractClient(t, ""), test.tool, test.args), test.hash)
+		})
+	}
+}
+
+func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+	for _, test := range []struct { //nolint:paralleltest // cases isolate process state
+		name, tool, args, mode string
+		hash                   string
+	}{
 		{name: "daily metrics", tool: "health_daily", args: `{"days":2}`, hash: "7c8539bb62fd0ac51508909a64aee19117cc4dc38400d512a069a6aa70a29634"},
 		{name: "range history", tool: "health_history", args: `{"days":3}`, hash: "e6366333c6e7195f7a0e4299bd3bb41ee7078f7029cf50326dff2427b83b6b21"},
 		{name: "daily errors", tool: "health_daily", args: `{"days":2}`, mode: "daily error", hash: "d56721a548ffb0527bda13b4f5588526d551beaaf471cd8ce76de3820e7fa998"},
@@ -46,7 +57,7 @@ func TestHealthMCPContracts(t *testing.T) { //nolint:paralleltest // isolates pr
 		{name: "bad weight", tool: "health_log_weight", args: `{"kg":401}`, hash: "3a024f00a7c2282d51b1c23a0c15cf4f1f26e393922a5b0f45372a03a8698622"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.CheckDigest(t, callHealthTool(t, test.mode, test.tool, test.args), test.hash)
+			testdump.CheckDigest(t, callHealthTool(t, accountContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}
 }
@@ -152,14 +163,12 @@ func exportedFile(t *testing.T, result *mcp.CallToolResult) []byte {
 	return data
 }
 
-// healthContractClient serves the health fixture root through an MCP client
-// with the activity index already built.
-// callHealthTool calls one tool against the health fixtures and returns the
-// result with fixture dates normalized.
-func callHealthTool(t *testing.T, mode, tool, args string) []byte {
+// callHealthTool calls one tool and returns the result with fixture dates
+// normalized.
+func callHealthTool(t *testing.T, client *mcp.ClientSession, tool, args string) []byte {
 	t.Helper()
 
-	result, err := healthContractClient(t, mode).CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(args)})
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(args)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +181,19 @@ func callHealthTool(t *testing.T, mode, tool, args string) []byte {
 	return testdump.NormalizeHealthDates(data)
 }
 
+// accountContractClient serves the health fixture account on a computer without a
+// watch.
+func accountContractClient(t *testing.T, mode string) *mcp.ClientSession {
+	t.Helper()
+
+	testdump.HealthEnvironment(t)
+	testdump.HealthCLIEnvironment(t, mode)
+
+	return newMCPContractClientWithOpener(t, noWatch)
+}
+
+// healthContractClient serves the health fixture root with the activity index
+// already built.
 func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	t.Helper()
 
@@ -190,4 +212,13 @@ func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 	}
 
 	return newMCPContractClientWithOpener(t, open)
+}
+
+func TestTodaysHealthResourceNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates process cache paths
+	result, err := accountContractClient(t, "").ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "garminctl://health/today"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	testdump.CheckDigest(t, testdump.NormalizeHealthDates([]byte(result.Contents[0].Text)), "3ec26ecf376645ec6d49801d06769c2ac1d8fd5421351c6c94f47462b2d52932")
 }

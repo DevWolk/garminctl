@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -134,14 +135,19 @@ func TestSnapshotAndDiffWithTheWatch(t *testing.T) {
 	sess := dirSession(t, root)
 	store := &SnapshotStore{Dir: t.TempDir()}
 
-	snap, err := New(nil, store).Snapshot.Run(t.Context(), sess)
+	snap, err := New(nil, store, nil).Snapshot.Run(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	checkSnapshotPaths(t, snap, watchsession.PathAppsConfig, appSetFile, PathSettings, sportsFile)
 
-	same, err := New(fit.MustProfile(), store).Diff.Run(t.Context(), sess, "", "")
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	t.Cleanup(watch.Drop)
+
+	compare := New(fit.MustProfile(), store, watch).Diff
+
+	same, err := compare.Run(t.Context(), "", "")
 	if err != nil || len(same.Files) != 0 || len(same.Fields) != 0 || same.From != snap.ID || same.To != CurrentWatch {
 		t.Fatalf("unchanged diff = %+v, error = %v", same, err)
 	}
@@ -153,7 +159,7 @@ func TestSnapshotAndDiffWithTheWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	diff, err := New(fit.MustProfile(), store).Diff.Run(t.Context(), sess, snap.ID, CurrentWatch)
+	diff, err := compare.Run(t.Context(), snap.ID, CurrentWatch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +229,7 @@ func TestFITDiffKeysArrayElementsByNumber(t *testing.T) {
 		return b.Bytes()
 	}
 
-	out := New(fit.MustProfile(), nil).Diff.fitDiff("GARMIN/Settings/Settings.fit", build(1, 2, 3), build(1, 5, 3))
+	out := New(fit.MustProfile(), nil, nil).Diff.fitDiff("GARMIN/Settings/Settings.fit", build(1, 2, 3), build(1, 5, 3))
 	if len(out) != 1 || out[0].Element == nil || *out[0].Element != 1 || out[0].FieldNum != 1 || out[0].Before == out[0].After {
 		t.Fatalf("array diff = %+v", out)
 	}
@@ -243,11 +249,11 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 
 	fields := undocumentedScalars(t, view, 2)
 	f, g := fields[0], fields[1]
-	apply := New(profile, store).Apply
+	apply := New(profile, store, nil).Apply
 
 	first := applyChanges(t, apply, sess, Change{Mesg: "2", Field: f.field, Value: f.raw + 1}, Change{Mesg: "2", Field: g.field, Value: g.raw + 1})
 	second := applyChanges(t, apply, sess, Change{Mesg: "2", Field: f.field, Value: f.raw})
-	verify := New(profile, store).Verify
+	verify := New(profile, store, nil).Verify
 
 	pending, err := verify.Run(t.Context(), sess)
 	if err != nil || len(pending.Plans) != 2 || !pending.Plans[0].Pending || pending.Plans[0].Changes[0].Status != StatusPending {
@@ -292,7 +298,7 @@ func TestVerifyWithoutPlans(t *testing.T) {
 
 	sess, _ := actionFixture(t)
 
-	res, err := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}).Verify.Run(t.Context(), sess)
+	res, err := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}, nil).Verify.Run(t.Context(), sess)
 	if err != nil || len(res.Plans) != 0 || res.Note == "" {
 		t.Fatalf("verify = %+v, error = %v", res, err)
 	}

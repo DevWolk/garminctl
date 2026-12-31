@@ -102,8 +102,8 @@ only when it was started with the same options.
 
 "Changes" marks tools that write to the watch or to Garmin Connect. "Sign-in"
 marks tools that need Garmin Connect. Tools marked "Works without a watch"
-run with the watch unplugged; every other tool needs it connected, including
-the store tools.
+run with the watch unplugged. The others need it connected, unless the
+description says otherwise.
 
 | Tool | What it does | Changes | Sign-in |
 | --- | --- | --- | --- |
@@ -114,11 +114,11 @@ the store tools.
 | `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_data_screens` | The data screens of each activity: fields, order and whether a page is on; `find` picks activities. | | |
-| `watch_settings_schema` | List the documented settings fields, units and options. | | |
+| `watch_settings_schema` | List the documented settings fields, units and options. Works without a watch. | | |
 | `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
 | `watch_settings_verify` | After the watch was unplugged and connected again, check that it took the queued changes. | | |
 | `watch_settings_snapshot` | Save the watch's settings files on the computer. | | |
-| `watch_settings_diff` | Compare two snapshots, or a snapshot with the watch now. | | |
+| `watch_settings_diff` | Compare two snapshots, which needs no watch, or a snapshot with the watch now. | | |
 | `watch_apps` | List installed apps, watch faces, glances and activities, with visibility and favourites. | | |
 | `watch_app_settings` | Read a Connect IQ app's settings. | | |
 | `watch_app_settings_schema` | Labels, options and ranges of an app's settings, from the store. | | |
@@ -137,28 +137,28 @@ the store tools.
 | `cloud_set_settings` | Change Connect settings and fetch the file Connect generates. | Yes | Yes |
 | `cloud_messages` | List what Connect has queued for the watch. | | Yes |
 | `cloud_sync_status` | Log, result and error of the running or last sync. Works without a watch. | | |
-| `store_search` | Search the Connect IQ store for apps that fit the watch. | | |
-| `store_app` | App details, permissions and reviews. | | |
+| `store_search` | Search the Connect IQ store for apps that fit the watch. Works without a watch: the apps are then for any watch, and `watchError` says so. | | |
+| `store_app` | App details, permissions and reviews. Works without a watch; whether the app is installed is then unknown. | | |
 | `activities_list` | List recorded activities from the watch; `from` and `to` limit the days. | | |
 | `activity_detail` | One activity with laps and a GPS track. | | |
 | `activity_export` | Write every record of one activity as GPX, TCX or CSV to a file on the computer and return its path. | | |
-| `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. | | Yes |
-| `health_history` | Up to a year of daily health. | | Yes |
-| `health_extras` | Fitness metrics, records, badges and weight history. | | Yes |
-| `health_day` | One day's heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep stages and water. | | Yes |
-| `health_log_weight` | Add a weigh-in to Connect. | Yes | Yes |
-| `health_delete_weight` | Delete a weight entry from Connect. Without `confirm` it lists the day's entries. | Yes | Yes |
-| `health_log_hydration` | Add water to a day's intake; a negative amount takes it away. | Yes | Yes |
-| `health_goals` | Connect goals that are active, future or past. | | Yes |
-| `health_challenges` | Badge, ad hoc and virtual challenges. | | Yes |
-| `connect_activities` | Activities stored in Connect, including ones the watch has deleted; filter by days, type or name. | | Yes |
-| `connect_activity` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. | | Yes |
-| `connect_activity_update` | Change an activity's name, description, type, effort (1-10) or feel. | Yes | Yes |
-| `connect_activity_sets` | Replace the strength sets of an activity. | Yes | Yes |
-| `connect_activity_delete` | Delete an activity from Connect. Without `confirm` it only names the activity. The watch's file is not touched. | Yes | Yes |
-| `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. | Yes | Yes |
-| `gear_list` | Gear with total distance, activity count and retirement distance. | | Yes |
-| `gear_link` | Add gear to an activity, or remove it with `unlink`. | Yes | Yes |
+| `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. Works without a watch. | | Yes |
+| `health_history` | Up to a year of daily health. Works without a watch. | | Yes |
+| `health_extras` | Fitness metrics, records, badges and weight history. Works without a watch. | | Yes |
+| `health_day` | One day's heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep stages and water. Works without a watch. | | Yes |
+| `health_log_weight` | Add a weigh-in to Connect. Works without a watch. | Yes | Yes |
+| `health_delete_weight` | Delete a weight entry from Connect. Without `confirm` it lists the day's entries. Works without a watch. | Yes | Yes |
+| `health_log_hydration` | Add water to a day's intake; a negative amount takes it away. Works without a watch. | Yes | Yes |
+| `health_goals` | Connect goals that are active, future or past. Works without a watch. | | Yes |
+| `health_challenges` | Badge, ad hoc and virtual challenges. Works without a watch. | | Yes |
+| `connect_activities` | Activities stored in Connect, including ones the watch has deleted; filter by days, type or name. Works without a watch. | | Yes |
+| `connect_activity` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. Works without a watch. | | Yes |
+| `connect_activity_update` | Change an activity's name, description, type, effort (1-10) or feel. Works without a watch. | Yes | Yes |
+| `connect_activity_sets` | Replace the strength sets of an activity. Works without a watch. | Yes | Yes |
+| `connect_activity_delete` | Delete an activity from Connect. Without `confirm` it only names the activity. The watch's file is not touched. Works without a watch. | Yes | Yes |
+| `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. Works without a watch. | Yes | Yes |
+| `gear_list` | Gear with total distance, activity count and retirement distance. Works without a watch. | | Yes |
+| `gear_link` | Add gear to an activity, or remove it with `unlink`. Works without a watch. | Yes | Yes |
 | `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file, and with `connect` Connect's list. | | With `connect` |
 | `activity_compare` | Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each. | | With `connect:ID` |
 | `activity_similar` | Activities of the same sport whose distance and duration are within 20 % and ascent within 30 %. | | With `connect` |
@@ -167,7 +167,7 @@ the store tools.
 | `activity_effort` | Cardiac drift and climbs of one watch activity, from every record. | | |
 | `strength_progress` | Sets, reps, top and working weight, estimated one-rep max and the next weight to try, per exercise. | | With `connect` |
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
-| `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. | Yes | Unless local |
+| `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. Without a watch it is saved in Connect, and `sendError` says that it was not sent. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
 | `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
 | `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. Works without a watch. | Yes | Yes |
@@ -270,7 +270,7 @@ something always return their result.
 | Resource | Content |
 | --- | --- |
 | `garminctl://watch/summary` | The same summary as `watch_info`. |
-| `garminctl://health/today` | Today's health, as `health_daily` returns it. Needs sign-in. |
+| `garminctl://health/today` | Today's health, as `health_daily` returns it. Needs sign-in, but no watch. |
 
 ### For client developers
 

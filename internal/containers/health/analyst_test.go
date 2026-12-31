@@ -2,15 +2,20 @@ package health
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -24,29 +29,7 @@ func analysisWithoutConnect(t *testing.T) (historyTask, *[]sentRequest) {
 		return &http.Response{StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("out of service"))}
 	})
 
-	return historyTask{
-		jobs:      jobs,
-		wait:      true,
-		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		watch:     emptyWatch(t, nil),
-	}, sent
-}
-
-// emptyWatch lends a watch without files, or fails to open one.
-func emptyWatch(t *testing.T, failure error) *watchsession.Manager {
-	t.Helper()
-
-	root := t.TempDir()
-	watch := watchsession.NewManager(func(context.Context) (device.Device, error) {
-		if failure != nil {
-			return nil, failure
-		}
-
-		return device.NewDirFS(root)
-	})
-	t.Cleanup(watch.Drop)
-
-	return watch
+	return historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}, sent
 }
 
 func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
@@ -184,10 +167,7 @@ func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 	t.Parallel()
 
 	access, sent := connectAccess(t, "", nil)
-	a := StrengthAction{history: historyTask{
-		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		watch:     emptyWatch(t, nil),
-	}}
+	a := StrengthAction{history: historyTask{account: func() AccountAccess { return access }}}
 
 	entry := HistoryEntry{Sport: sportTraining, SubSport: subStrength, Source: "connect", ConnectID: 1001}
 	h := &ActivityHistory{Activities: slices.Repeat([]HistoryEntry{entry}, maxStrengthConnect+3)}
@@ -199,5 +179,141 @@ func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 
 	if got.Workouts != maxStrengthConnect || got.NotRead != 3 || got.WithoutSets != 0 || len(*sent) != maxStrengthConnect {
 		t.Fatalf("workouts=%d not read=%d without sets=%d requests=%d", got.Workouts, got.NotRead, got.WithoutSets, len(*sent))
+	}
+}
+
+// Garmin can need seconds for an answer, and others want to use the watch meanwhile.
+func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+	jobs, _, _ := managedActivityTest(t, 1)
+
+	var asked atomic.Int32
+
+	client := testdump.HealthClient(t, "")
+	garmin := client.HTTP.Transport
+	client.HTTP.Transport = weightTransport(func(req *http.Request) (*http.Response, error) {
+		asked.Add(1)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		if _, err := jobs.watch.Connect(ctx); err != nil {
+			t.Errorf("%s: the watch is not free: %v", req.URL.Path, err)
+		}
+
+		return garmin.RoundTrip(req)
+	})
+
+	account := func() AccountAccess {
+		return AccountAccess{Client: client, DisplayName: func(context.Context) (string, error) { return "fixture-health", nil }}
+	}
+	history := historyTask{jobs: jobs, watch: jobs.watch, account: account, wait: true}
+
+	for name, run := range map[string]func() error{
+		"activities": func() error {
+			_, err := (ActivityHistoryAction{history: history}).Run(t.Context(), HistoryQuery{Connect: true})
+			return err
+		},
+		"resting heart rate": func() error {
+			_, err := (TrainingLoadAction{history: history}).Run(t.Context(), LoadInputs{MaxHR: 180}, 7, false)
+			return err
+		},
+		"strength sets": func() error {
+			report, err := (StrengthAction{history: history, profile: fit.MustProfile()}).Run(t.Context(), "", true)
+			if err == nil && report.Workouts == 0 {
+				t.Error("no sets were read")
+			}
+
+			return err
+		},
+	} {
+		asked.Store(0)
+
+		if err := run(); err != nil || asked.Load() == 0 {
+			t.Errorf("%s: error %v after %d requests", name, err, asked.Load())
+		}
+	}
+}
+
+// fromWatch is the source of an entry whose file is on the watch.
+const fromWatch = "watch"
+
+// failingReads is a watch whose files cannot be read.
+type failingReads struct {
+	device.Device
+
+	err   error
+	reads int
+}
+
+func (d *failingReads) Read(context.Context, string) ([]byte, error) {
+	d.reads++
+	return nil, d.err
+}
+
+func (*failingReads) Close() error { return nil }
+
+func TestStrengthEndsWithTheWatchButNotWithAFile(t *testing.T) {
+	t.Parallel()
+
+	missing := errors.New("no watch connected")
+	unreadable := errors.New("synthetic read failure")
+
+	for _, tt := range []struct {
+		name       string
+		open, read error
+		reads      int
+		err        error
+		lines      []string
+	}{
+		{name: "files that cannot be read", read: unreadable, reads: 2, lines: []string{"new.fit: synthetic read failure", "old.fit: synthetic read failure"}},
+		{name: "lost watch", read: device.ErrDisconnected, reads: 1, err: device.ErrDisconnected},
+		{name: "no watch", open: missing, err: missing},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dev := &failingReads{err: tt.read}
+			watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return dev, tt.open })
+			t.Cleanup(watch.Drop)
+
+			h := &ActivityHistory{Activities: []HistoryEntry{
+				{File: "new.fit", Sport: sportTraining, SubSport: subStrength, Source: fromWatch},
+				{File: "old.fit", Sport: sportTraining, SubSport: subStrength, Source: fromWatch},
+			}}
+
+			report, err := (StrengthAction{history: historyTask{watch: watch}, profile: fit.MustProfile()}).report(t.Context(), h, "")
+			if !errors.Is(err, tt.err) || (report == nil) != (tt.err != nil) || dev.reads != tt.reads {
+				t.Fatalf("report=%+v error=%v after %d reads", report, err, dev.reads)
+			}
+
+			if report != nil && !slices.Equal(report.Errors, tt.lines) {
+				t.Fatalf("errors=%q", report.Errors)
+			}
+		})
+	}
+}
+
+// Connect keeps the sets as the person edited them, so they win over the file.
+func TestStrengthReadsTheFileUnlessConnectHasTheSets(t *testing.T) {
+	t.Parallel()
+
+	files := testdump.Root(t)
+	if err := os.WriteFile(filepath.Join(files, "GARMIN", "Activity", "GYM.FIT"), strengthFile(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(files) })
+	t.Cleanup(watch.Drop)
+
+	access, _ := connectAccess(t, "", nil)
+	action := StrengthAction{history: historyTask{watch: watch, account: func() AccountAccess { return access }}, profile: fit.MustProfile()}
+
+	for connectID, weight := range map[int64]float64{0: 45, 1001: 40} {
+		h := &ActivityHistory{Activities: []HistoryEntry{{File: "GYM.FIT", Sport: sportTraining, SubSport: subStrength, Source: fromWatch, ConnectID: connectID}}}
+
+		report, err := action.report(t.Context(), h, "")
+		if err != nil || len(report.Errors) != 0 || len(report.Exercises) != 1 || report.Exercises[0].Sessions[0].TopKg != weight {
+			t.Errorf("activity %d: %+v, %v", connectID, report, err)
+		}
 	}
 }

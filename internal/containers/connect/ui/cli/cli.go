@@ -250,13 +250,7 @@ func (c *Commands) status(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	st, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*connect.CloudStatus, error) {
-		return c.Actions.Status.Run(ctx, sess), nil
-	})
-	if err != nil {
-		return err
-	}
-
+	st := c.Actions.Status.Run(ctx, true)
 	if !c.JSON && !st.LoggedIn && st.Error != "" {
 		return fmt.Errorf("garmin connect: %s", st.Error)
 	}
@@ -277,14 +271,13 @@ func (c *Commands) printStatus(st *connect.CloudStatus) {
 
 	c.Out.Println("signed in as", name)
 
-	if st.Registered {
+	switch {
+	case st.Registered == nil:
+		c.Out.Println("watch registration unknown:", st.Error)
+	case *st.Registered:
 		c.Out.Printf("watch registered on the account as %q\n", st.DeviceName)
-	} else {
+	default:
 		c.Out.Println("watch is not registered on this account")
-	}
-
-	if st.Error != "" {
-		c.Out.Println("warning:", st.Error)
 	}
 }
 

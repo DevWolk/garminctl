@@ -254,9 +254,7 @@ func (c *Commands) diff(ctx context.Context, line *clix.Line) error {
 		to = words[1]
 	}
 
-	diff, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*settings.SnapshotDiff, error) {
-		return c.Actions.Diff.Run(ctx, sess, from, to)
-	})
+	diff, err := c.Actions.Diff.Run(ctx, from, to)
 	if err != nil {
 		return err
 	}

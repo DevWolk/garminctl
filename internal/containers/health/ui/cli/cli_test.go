@@ -10,7 +10,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -45,7 +44,6 @@ func TestHealthTakesLongRangesFromTheHistory(t *testing.T) {
 			access := health.AccountAccess{
 				Client:      testdump.HealthClient(t, ""),
 				DisplayName: func(context.Context) (string, error) { return "fixture-health", nil },
-				DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return new(deviceinfo.DeviceXML), nil },
 				CacheDir:    t.TempDir(),
 			}
 			jobs := health.NewActivityCoordinator(t.Context(), manager, fit.MustProfile())
@@ -54,7 +52,7 @@ func TestHealthTakesLongRangesFromTheHistory(t *testing.T) {
 
 			c := &Commands{
 				Out: clix.NewPrinter(&out), JSON: true, Manager: manager,
-				Actions: health.New(fit.MustProfile(), jobs, func(*watchsession.Session) health.AccountAccess { return access }, true, nil),
+				Actions: health.New(fit.MustProfile(), jobs, func() health.AccountAccess { return access }, true, nil),
 			}
 			if err := clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"health"}, tt.args...), clix.NewPrinter(io.Discard)); err != nil {
 				t.Fatal(err)

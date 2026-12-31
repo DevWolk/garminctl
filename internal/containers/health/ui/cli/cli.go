@@ -150,7 +150,7 @@ func (c *Commands) extras(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	x, err := c.Manager.Use(ctx, c.Actions.Extras.Run)
+	x, err := c.Actions.Extras.Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -204,10 +204,7 @@ func (c *Commands) weight(ctx context.Context, line *clix.Line) error {
 		return clix.UsageErrorf("%q is not a number of kilograms", words[0])
 	}
 
-	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return nil, c.Actions.LogWeight.Run(ctx, sess, kg, time.Time{})
-	})
-	if err != nil {
+	if err := c.Actions.LogWeight.Run(ctx, kg, time.Time{}); err != nil {
 		return err
 	}
 
@@ -231,9 +228,7 @@ func (c *Commands) history(ctx context.Context, line *clix.Line) error {
 		}
 	}
 
-	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]health.DailyHealth, error) {
-		return c.Actions.History.Run(ctx, sess, days)
-	})
+	rows, err := c.Actions.History.Run(ctx, days)
 	if err != nil {
 		return err
 	}
@@ -296,9 +291,7 @@ func (c *Commands) day(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.DayDetail, error) {
-		return c.Actions.Day.Run(ctx, sess, words[0])
-	})
+	d, err := c.Actions.Day.Run(ctx, words[0])
 	if err != nil {
 		return err
 	}
@@ -353,9 +346,7 @@ func (c *Commands) daily(ctx context.Context, line *clix.Line) error {
 		read = c.Actions.History.Run
 	}
 
-	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]health.DailyHealth, error) {
-		return read(ctx, sess, *days)
-	})
+	rows, err := read(ctx, *days)
 	if err != nil {
 		return err
 	}

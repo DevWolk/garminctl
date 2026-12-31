@@ -71,9 +71,13 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) schema(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(context.Context, *watchsession.Session) (any, error) {
-		return h.Actions.Schema.Run(r.URL.Query().Get("mesg"))
-	})
+	fields, err := h.Actions.Schema.Run(r.URL.Query().Get("mesg"))
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, fields)
 }
 
 func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
@@ -99,9 +103,13 @@ func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Diff.Run(ctx, sess, q.Get("from"), q.Get("to"))
-	})
+	diff, err := h.Actions.Diff.Run(r.Context(), q.Get("from"), q.Get("to"))
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, diff)
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {

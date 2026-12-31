@@ -81,18 +81,18 @@ func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
 		if days > health.DefaultDays {
-			return h.Actions.History.Run(ctx, sess, days)
+			return h.Actions.History.Run(ctx, days)
 		}
 
-		return h.Actions.Daily.Run(ctx, sess, days)
+		return h.Actions.Daily.Run(ctx, days)
 	})
 }
 
 func (h *Handler) healthExtras(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Extras.Run(ctx, sess)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.Extras.Run(ctx)
 	})
 }
 
@@ -105,8 +105,8 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		if err := h.Actions.LogWeight.Run(ctx, sess, in.Kg, time.Time{}); err != nil {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		if err := h.Actions.LogWeight.Run(ctx, in.Kg, time.Time{}); err != nil {
 			return nil, err
 		}
 
@@ -115,7 +115,7 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) healthDay(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Day.Run(ctx, sess, r.URL.Query().Get("date"))
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.Day.Run(ctx, r.URL.Query().Get("date"))
 	})
 }

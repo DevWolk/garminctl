@@ -80,7 +80,7 @@ func TestScreensListsTheProfilesByName(t *testing.T) {
 	t.Parallel()
 
 	sess := watchsession.New(sportsFolder(t))
-	screens := New(fit.MustProfile(), nil).Screens
+	screens := New(fit.MustProfile(), nil, nil).Screens
 
 	got, err := screens.Run(t.Context(), sess, "")
 	if err != nil {
@@ -120,13 +120,13 @@ func TestScreensTellsALostWatchFromAnUnreadableFile(t *testing.T) {
 	dev := sportsFolder(t)
 	dev.failing, dev.err = "B_Ride.fit", device.ErrDisconnected
 
-	if got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), ""); !errors.Is(err, device.ErrDisconnected) {
+	if got, err := New(fit.MustProfile(), nil, nil).Screens.Run(t.Context(), watchsession.New(dev), ""); !errors.Is(err, device.ErrDisconnected) {
 		t.Fatalf("lost watch: profiles = %+v, error = %v", got, err)
 	}
 
 	dev.err = device.ErrBusy
 
-	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), "")
+	got, err := New(fit.MustProfile(), nil, nil).Screens.Run(t.Context(), watchsession.New(dev), "")
 	if err != nil || len(got) != 3 || !slices.ContainsFunc(got, func(p ActivityProfile) bool {
 		return p.File == "B_Ride.fit" && strings.Contains(p.Error, device.ErrBusy.Error())
 	}) {
@@ -144,7 +144,7 @@ func TestScreensWithoutAnActivityFolder(t *testing.T) {
 
 	t.Cleanup(func() { _ = dev.Close() })
 
-	got, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), watchsession.New(dev), "")
+	got, err := New(fit.MustProfile(), nil, nil).Screens.Run(t.Context(), watchsession.New(dev), "")
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("profiles = %#v, error = %v", got, err)
 	}
@@ -206,7 +206,7 @@ func TestScreensReportsALostWatch(t *testing.T) {
 
 	sess := watchsession.New(lostSports{})
 
-	if _, err := New(fit.MustProfile(), nil).Screens.Run(t.Context(), sess, ""); !errors.Is(err, device.ErrDisconnected) {
+	if _, err := New(fit.MustProfile(), nil, nil).Screens.Run(t.Context(), sess, ""); !errors.Is(err, device.ErrDisconnected) {
 		t.Fatalf("error = %v", err)
 	}
 }

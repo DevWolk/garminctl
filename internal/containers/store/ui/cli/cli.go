@@ -9,21 +9,19 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/store"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Commands has a method for every command of the table.
 type Commands struct {
 	clix.Output
 
-	Manager *watchsession.Manager
 	Actions store.Actions
 }
 
 // Table lists the commands.
 func Table() []clix.Command[*Commands] {
 	return []clix.Command[*Commands]{
-		{Name: "store search", Args: "[-type TYPE] [-sort ORDER] [-page N] WORDS...", Help: "search the Connect IQ store for this watch", Run: (*Commands).search},
+		{Name: "store search", Args: "[-type TYPE] [-sort ORDER] [-page N] WORDS...", Help: "search the Connect IQ store, for this watch if one is connected", Run: (*Commands).search},
 		{Name: "store list", Args: "[-type TYPE] [-sort ORDER] [-page N]", Help: "browse the store by type", Run: (*Commands).list},
 		{Name: "store info", Args: "APP_ID", Help: "details and reviews of one store app", Run: (*Commands).info},
 	}
@@ -35,14 +33,7 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*store.Detail, error) {
-		dx, err := sess.DeviceXML(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		return c.Actions.Detail.Run(ctx, sess, dx.PartNumber, words[0])
-	})
+	d, err := c.Actions.Detail.Run(ctx, true, words[0])
 	if err != nil {
 		return err
 	}
@@ -53,6 +44,10 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 func (c *Commands) printDetail(d *store.Detail) {
 	c.Out.Printf("%s by %s (%s)\n", d.Name, d.Developer, d.Type)
 	c.Out.Printf("version %s (internal %d), %.1f★ from %d reviews, %d downloads, %s\n", d.Version, d.InternalVersion, d.Rating, d.ReviewCount, d.Downloads, cmp.Or(d.Price, "free"))
+
+	if d.WatchError != "" {
+		c.Out.Println("whether it is installed is unknown:", d.WatchError)
+	}
 
 	if d.Installed {
 		c.Out.Printf("installed on the watch: v%d%s\n", d.InstalledVersion, onOff(d.UpdateAvailable, " (update available)", ""))
@@ -90,14 +85,7 @@ func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int)
 
 	query := ciqstore.StoreQuery{Keywords: strings.Join(words, " "), Type: *typ, Sort: *order, Page: *page}
 
-	view, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*store.View, error) {
-		dx, err := sess.DeviceXML(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		return c.Actions.Browse.Run(ctx, sess, dx.PartNumber, query)
-	})
+	view, err := c.Actions.Browse.Run(ctx, true, query)
 	if err != nil {
 		return err
 	}
@@ -106,6 +94,10 @@ func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int)
 }
 
 func (c *Commands) printView(view *store.View, page int) {
+	if view.WatchError != "" {
+		c.Out.Println("for any watch, what is installed is unknown:", view.WatchError)
+	}
+
 	for _, a := range view.Apps {
 		state := ""
 

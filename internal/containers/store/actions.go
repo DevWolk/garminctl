@@ -18,41 +18,46 @@ type Actions struct {
 	Detail DetailAction
 }
 
-// New builds the actions over the registry of the watch.
-func New(installed InstalledApps) Actions {
-	return Actions{Browse: BrowseAction{installed}, Detail: DetailAction{installed}}
+// New builds the actions over the watch and the registry of its apps.
+func New(watch *watchsession.Manager, installed InstalledApps) Actions {
+	owned := ownedTask{watch: watch, installed: installed}
+
+	return Actions{Browse: BrowseAction{owned}, Detail: DetailAction{owned}}
 }
 
 // BrowseAction reads a catalog page and annotates installed versions.
-type BrowseAction struct{ installed InstalledApps }
+type BrowseAction struct{ owned ownedTask }
 
-// Run searches or lists the store. Without a watch sess is nil, part is empty
-// and nothing is marked as installed.
-func (a BrowseAction) Run(ctx context.Context, sess *watchsession.Session, part string, q ciqstore.StoreQuery) (*View, error) {
-	q.PartNumber = part
-	q.DeviceTypeID = storeDeviceType(ctx, part)
+// Run searches or lists the store: the apps for the watch, or for any watch when
+// there is none. open is as in ownedTask.
+func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery) (*View, error) {
+	mine := a.owned.read(ctx, open)
+	q.PartNumber = mine.part
+	q.DeviceTypeID = storeDeviceType(ctx, mine.part)
 
 	page, err := ciqstore.Browse(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 
-	return &View{Total: page.Total, More: page.More, Apps: decorateStore(installedMap(ctx, sess, a.installed), page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
+	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
-type DetailAction struct{ installed InstalledApps }
+type DetailAction struct{ owned ownedTask }
 
-// Run retains an app's details when its separate review request fails. sess and
-// part are as in BrowseAction.
-func (a DetailAction) Run(ctx context.Context, sess *watchsession.Session, part, id string) (*Detail, error) {
-	d, err := ciqstore.Detail(ctx, id, part, storeDeviceType(ctx, part))
+// Run retains an app's details when its separate review request fails. open is as in
+// ownedTask.
+func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, error) {
+	mine := a.owned.read(ctx, open)
+
+	d, err := ciqstore.Detail(ctx, id, mine.part, storeDeviceType(ctx, mine.part))
 	if err != nil {
 		return nil, err
 	}
 
 	rv, _ := ciqstore.Reviews(ctx, id, 8)
-	v := decorateStore(installedMap(ctx, sess, a.installed), []ciqstore.StoreApp{*d})[0]
+	v := decorateStore(mine.apps, []ciqstore.StoreApp{*d})[0]
 
-	return &Detail{App: v, Reviews: rv}, nil
+	return &Detail{App: v, Reviews: rv, WatchError: mine.failure}, nil
 }

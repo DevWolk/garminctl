@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -22,6 +23,8 @@ type identityWatch struct {
 	device.Device
 	reads int
 }
+
+func (*identityWatch) Close() error { return nil }
 
 func (d *identityWatch) Read(_ context.Context, path string) ([]byte, error) {
 	d.reads++
@@ -51,7 +54,7 @@ func TestHealthIdentitySkipsWatchRegistrationButStatusRetainsIt(t *testing.T) {
 		}
 	})
 
-	cloud := NewCloud(watchsession.New(watch), client, Config{})
+	cloud := NewCloud(nil, client, Config{})
 	for range 2 {
 		name, err := cloud.DisplayName(t.Context())
 		if err != nil || name != "opaque-user-id" {
@@ -63,10 +66,10 @@ func TestHealthIdentitySkipsWatchRegistrationButStatusRetainsIt(t *testing.T) {
 		t.Fatalf("health identity: profile=%d registration=%d watch reads=%d", profileCalls, registrations, watch.reads)
 	}
 
-	st := statusOf(t, cloud)
+	st := statusOf(t, cloud, watch)
 
 	want := &CloudStatus{
-		LoggedIn: true, Registered: true, DeviceName: "synthetic watch", Email: "sync@example.invalid",
+		LoggedIn: true, Registered: new(true), DeviceName: "synthetic watch", Email: "sync@example.invalid",
 		Profile: &CloudProfile{DisplayName: "opaque-user-id", FullName: "Synthetic Name", Name: "Synthetic Name"},
 	}
 	if !reflect.DeepEqual(st, want) {
@@ -94,7 +97,7 @@ func TestCloudProfileCacheRemainsPerCloud(t *testing.T) {
 
 	first, second := NewCloud(nil, client, Config{}), NewCloud(nil, client, Config{})
 	for _, cloud := range []*Cloud{first, first, second} {
-		st := statusOf(t, cloud)
+		st := statusOf(t, cloud, nil)
 		if st.Profile == nil || st.Profile.Name != "Synthetic User" || st.Error != "" {
 			t.Fatalf("profile status = %+v", st)
 		}
@@ -108,7 +111,7 @@ func TestCloudProfileCacheRemainsPerCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if st := statusOf(t, first); st.LoggedIn || st.Profile != nil || requests != 2 {
+	if st := statusOf(t, first, nil); st.LoggedIn || st.Profile != nil || requests != 2 {
 		t.Fatalf("after logout: status=%+v requests=%d", st, requests)
 	}
 }
@@ -116,8 +119,17 @@ func TestCloudProfileCacheRemainsPerCloud(t *testing.T) {
 func TestCloudStatusRegistrationErrorsRemainDistinctFromIdentity(t *testing.T) {
 	t.Parallel()
 
-	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusForbidden, http.StatusServiceUnavailable} {
-		t.Run(strconv.Itoa(status), func(t *testing.T) {
+	for _, tt := range []struct {
+		status     int
+		registered *bool
+		failed     bool
+	}{
+		{status: http.StatusOK, registered: new(true)},
+		{status: http.StatusNotFound, registered: new(false)},
+		{status: http.StatusForbidden, registered: new(false)},
+		{status: http.StatusServiceUnavailable, failed: true}, // Connect did not say
+	} {
+		t.Run(strconv.Itoa(tt.status), func(t *testing.T) {
 			t.Parallel()
 
 			client := syncTestClient(t, func(req *http.Request) (*http.Response, error) {
@@ -130,18 +142,14 @@ func TestCloudStatusRegistrationErrorsRemainDistinctFromIdentity(t *testing.T) {
 				}
 
 				resp := syncResponse(req, []byte(`"registered watch"`))
-				resp.StatusCode = status
+				resp.StatusCode = tt.status
 
 				return resp, nil
 			})
 
-			st := statusOf(t, NewCloud(watchsession.New(&identityWatch{}), client, Config{}))
-			if !st.LoggedIn || st.Profile == nil || st.Registered != (status == http.StatusOK) {
-				t.Fatalf("registration %d status=%+v", status, st)
-			}
-
-			if (st.Error != "") != (status == http.StatusServiceUnavailable) {
-				t.Fatalf("registration %d error=%q", status, st.Error)
+			st := statusOf(t, NewCloud(nil, client, Config{}), &identityWatch{})
+			if !st.LoggedIn || st.Profile == nil || !reflect.DeepEqual(st.Registered, tt.registered) || (st.Error != "") != tt.failed {
+				t.Fatalf("status=%+v", st)
 			}
 		})
 	}
@@ -166,7 +174,6 @@ func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			watch := &identityWatch{}
 			client := syncTestClient(t, func(req *http.Request) (*http.Response, error) {
 				if req.URL.Path != socialProfilePath {
 					return nil, fmt.Errorf("unexpected failed-profile request: %s", req.URL.Path)
@@ -181,9 +188,9 @@ func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
 
 				return resp, nil
 			})
-			cloud := NewCloud(watchsession.New(watch), client, Config{})
+			cloud := NewCloud(nil, client, Config{})
 
-			st := statusOf(t, cloud)
+			st := statusOf(t, cloud, nil)
 			if st.LoggedIn != tt.loggedIn || st.Profile != nil && st.Profile.DisplayName != "" {
 				t.Fatalf("failed-profile status=%+v", st)
 			}
@@ -204,9 +211,9 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 			t.Parallel()
 
 			watch := &identityWatch{}
-			cloud := NewCloud(watchsession.New(watch), gc.New(store), Config{})
+			cloud := NewCloud(nil, gc.New(store), Config{})
 
-			st := statusOf(t, cloud)
+			st := statusOf(t, cloud, watch)
 			if st.LoggedIn || st.Profile != nil || watch.reads != 0 {
 				t.Fatalf("unavailable account status=%+v watch reads=%d", st, watch.reads)
 			}
@@ -223,8 +230,73 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 	}
 }
 
+// The watch is borrowed for its number only, and opened only on request.
+func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
+	t.Parallel()
+
+	var manager *watchsession.Manager
+
+	requests := 0
+	client := syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+		requests++
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		if _, err := manager.UseCurrent(ctx, func(context.Context, *watchsession.Session) (any, error) { return nil, nil }); err != nil {
+			t.Errorf("%s: the watch is not free: %v", req.URL.Path, err)
+		}
+
+		if req.URL.Path == socialProfilePath {
+			return syncResponse(req, []byte(`{"displayName":"status-identity"}`)), nil
+		}
+
+		return syncResponse(req, []byte(`"registered watch"`)), nil
+	})
+
+	missing := errors.New("no watch found")
+
+	for _, tt := range []struct {
+		name            string
+		signedOut, open bool
+		opened          error // what opening the watch answers
+		opens, requests int
+		registered      *bool
+		want            string
+	}{
+		{name: "opened", open: true, opens: 1, requests: 2, registered: new(true)},
+		{name: "none to open", open: true, opened: missing, opens: 1, requests: 1, want: missing.Error()},
+		{name: "none open", opened: missing, requests: 1},
+		{name: "signed out", signedOut: true, open: true, opened: missing},
+	} {
+		opens := 0
+		requests = 0
+		manager = watchsession.NewManager(func(context.Context) (device.Device, error) {
+			opens++
+
+			return &identityWatch{}, tt.opened
+		})
+
+		account := client
+		if tt.signedOut {
+			account = gc.New(filepath.Join(t.TempDir(), "missing.json"))
+		}
+
+		action := StatusAction{cloudFor: func(*watchsession.Session) *Cloud { return NewCloud(nil, account, Config{}) }, watch: manager}
+
+		st := action.Run(t.Context(), tt.open)
+		if !reflect.DeepEqual(st.Registered, tt.registered) || st.Error != tt.want || st.LoggedIn == tt.signedOut || opens != tt.opens || requests != tt.requests {
+			t.Errorf("%s: %+v after %d opens and %d requests", tt.name, st, opens, requests)
+		}
+
+		manager.Drop()
+	}
+}
+
 // unreadableWatch fails every read.
 type unreadableWatch struct{ device.Device }
+
+func (*unreadableWatch) Close() error { return nil }
 
 func (*unreadableWatch) Read(context.Context, string) ([]byte, error) {
 	return nil, errors.New("synthetic read failure")
@@ -241,8 +313,8 @@ func TestCloudStatusReportsWatchReadError(t *testing.T) {
 		return syncResponse(req, []byte(`{"displayName":"status-identity"}`)), nil
 	})
 
-	st := statusOf(t, NewCloud(watchsession.New(&unreadableWatch{}), client, Config{}))
-	if !st.LoggedIn || st.Registered || !strings.Contains(st.Error, "synthetic read failure") {
+	st := statusOf(t, NewCloud(nil, client, Config{}), &unreadableWatch{})
+	if !st.LoggedIn || st.Registered != nil || !strings.Contains(st.Error, "synthetic read failure") {
 		t.Fatalf("status=%+v, want the watch read error", st)
 	}
 }

@@ -2,6 +2,7 @@ package connect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
@@ -35,11 +36,11 @@ func (c *Cloud) withWatch[T any](ctx context.Context, body func(context.Context,
 	return body(ctx, c.session)
 }
 
-// ended returns why a sync cannot go on: its job was cancelled, or the watch
-// connection it runs on is gone. It is nil while the sync can.
+// ended returns why the work with the watch cannot go on: it was cancelled, or the
+// watch is gone. It is nil while the work can.
 func (c *Cloud) ended(ctx context.Context) error {
 	if c.watch == nil {
-		return ctx.Err()
+		return errors.Join(ctx.Err(), c.session.Err())
 	}
 
 	return c.watch.EpochError(ctx, c.epoch)

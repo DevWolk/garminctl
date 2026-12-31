@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Limits of Connect activity requests.
@@ -156,11 +155,11 @@ func connectTime(s string) string {
 
 // ConnectActivitiesAction lists activities stored in Garmin Connect, which
 // keeps them after the watch has deleted its files.
-type ConnectActivitiesAction struct{ accessFor AccessFor }
+type ConnectActivitiesAction struct{ account OpenAccount }
 
 // Run returns the newest matching activities first.
-func (a ConnectActivitiesAction) Run(ctx context.Context, sess *watchsession.Session, q ConnectQuery) ([]ConnectActivity, error) {
-	return connectActivities(ctx, a.accessFor(sess), q)
+func (a ConnectActivitiesAction) Run(ctx context.Context, q ConnectQuery) ([]ConnectActivity, error) {
+	return connectActivities(ctx, a.account(), q)
 }
 
 func connectActivities(ctx context.Context, access AccountAccess, q ConnectQuery) ([]ConnectActivity, error) {
@@ -237,11 +236,11 @@ type activityRecord struct {
 
 // ConnectActivityAction reads one Connect activity with its parts. A part
 // that fails is named in Errors; the rest is returned.
-type ConnectActivityAction struct{ accessFor AccessFor }
+type ConnectActivityAction struct{ account OpenAccount }
 
 // Run reads the activity, then splits, zones, weather and exercise sets.
-func (a ConnectActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivityDetail, error) {
-	return connectActivity(ctx, a.accessFor(sess), id)
+func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActivityDetail, error) {
+	return connectActivity(ctx, a.account(), id)
 }
 
 func connectActivity(ctx context.Context, access AccountAccess, id int64) (*ConnectActivityDetail, error) {
@@ -426,11 +425,11 @@ type ActivityChange struct {
 
 // UpdateActivityAction changes the name, description, type, effort or feel
 // of a Connect activity. Only the changed fields are sent.
-type UpdateActivityAction struct{ accessFor AccessFor }
+type UpdateActivityAction struct{ account OpenAccount }
 
 // Run sends the change and returns the activity as Connect then has it.
-func (a UpdateActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64, ch ActivityChange) (*ConnectActivityDetail, error) {
-	access := a.accessFor(sess)
+func (a UpdateActivityAction) Run(ctx context.Context, id int64, ch ActivityChange) (*ConnectActivityDetail, error) {
+	access := a.account()
 
 	body, err := activityChangeBody(ctx, access, id, ch)
 	if err != nil {
@@ -535,17 +534,17 @@ type SetSpec struct {
 }
 
 // SetExercisesAction replaces the exercise sets of a Connect strength activity.
-type SetExercisesAction struct{ accessFor AccessFor }
+type SetExercisesAction struct{ account OpenAccount }
 
 // Run sends every set; Connect keeps them in the given order.
-func (a SetExercisesAction) Run(ctx context.Context, sess *watchsession.Session, id int64, sets []SetSpec) (*ConnectActivityDetail, error) {
+func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (*ConnectActivityDetail, error) {
 	if len(sets) == 0 {
 		return nil, errors.New("give at least one set")
 	}
 
 	// Connect answers HTTP 500 for a set without a start time. Sets follow
 	// each other from the activity start, in UTC like Connect's own sets.
-	access := a.accessFor(sess)
+	access := a.account()
 
 	var rec activityRecord
 	if err := access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec); err != nil {
@@ -598,11 +597,11 @@ func (a SetExercisesAction) Run(ctx context.Context, sess *watchsession.Session,
 
 // DeleteActivityAction deletes an activity from Garmin Connect. Connect
 // cannot restore it; the file on the watch, if still there, is not touched.
-type DeleteActivityAction struct{ accessFor AccessFor }
+type DeleteActivityAction struct{ account OpenAccount }
 
 // Preview names the activity Run would delete.
-func (a DeleteActivityAction) Preview(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivity, error) {
-	d, err := connectActivity(ctx, a.accessFor(sess), id)
+func (a DeleteActivityAction) Preview(ctx context.Context, id int64) (*ConnectActivity, error) {
+	d, err := connectActivity(ctx, a.account(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -611,13 +610,13 @@ func (a DeleteActivityAction) Preview(ctx context.Context, sess *watchsession.Se
 }
 
 // Run deletes the activity after reading it once more.
-func (a DeleteActivityAction) Run(ctx context.Context, sess *watchsession.Session, id int64) (*ConnectActivity, error) {
-	act, err := a.Preview(ctx, sess, id)
+func (a DeleteActivityAction) Run(ctx context.Context, id int64) (*ConnectActivity, error) {
+	act, err := a.Preview(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := a.accessFor(sess).Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
+	if err := a.account().Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
 		return nil, err
 	}
 
@@ -640,16 +639,16 @@ type Imported struct {
 
 // ImportAction uploads a FIT, GPX or TCX file that did not come from the
 // watch as a new Connect activity. HTTP 409 means Connect has it already.
-type ImportAction struct{ accessFor AccessFor }
+type ImportAction struct{ account OpenAccount }
 
 // Run checks the file's format and uploads it.
-func (a ImportAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*Imported, error) {
+func (a ImportAction) Run(ctx context.Context, name string, data []byte) (*Imported, error) {
 	format, err := importFormat(name, data)
 	if err != nil {
 		return nil, err
 	}
 
-	up, ok := a.accessFor(sess).Client.(uploader)
+	up, ok := a.account().Client.(uploader)
 	if !ok {
 		return nil, errors.New("this account client cannot upload files")
 	}

@@ -10,6 +10,8 @@ type View struct {
 	Apps  []App                    `json:"apps"`
 	Types []ciqstore.StoreTypeInfo `json:"types"`
 	Sorts []ciqstore.StoreTypeInfo `json:"sorts"`
+	// WatchError says why the watch was not asked for its model and its apps.
+	WatchError string `json:"watchError,omitempty" jsonschema:"set when the watch could not be asked: the apps are then for any watch, and compatible and installed say nothing"`
 }
 
 // App is a store app plus its state on the watch.
@@ -23,5 +25,6 @@ type App struct {
 // Detail is one app with reviews.
 type Detail struct {
 	App
-	Reviews []ciqstore.StoreReview `json:"reviews"`
+	Reviews    []ciqstore.StoreReview `json:"reviews"`
+	WatchError string                 `json:"watchError,omitempty" jsonschema:"set when the watch could not be asked: compatible and installed then say nothing"`
 }

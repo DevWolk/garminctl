@@ -3,8 +3,8 @@ package health
 import (
 	"context"
 	"errors"
+	"sync"
 
-	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -15,21 +15,20 @@ type Account interface {
 	SendJSON(context.Context, string, string, any, any) error
 }
 
-// AccountAccess borrows account/identity/metadata and its existing cache policy.
+// AccountAccess borrows the account, its identity and the cache directory.
 // DisplayName retains its caller-owned profile cache and error behavior.
 type AccountAccess struct {
 	Client      Account
 	DisplayName func(context.Context) (string, error)
-	DeviceXML   func(context.Context) (*deviceinfo.DeviceXML, error)
 	CacheDir    string
 	// ProfileID returns the account's numeric profile id, which hydration
 	// and gear requests take; it is never shown.
 	ProfileID func(context.Context) (int64, error)
 }
 
-// AccessFor returns the account access of a leased watch session. Each call
-// starts an identity cache of its own.
-type AccessFor func(*watchsession.Session) AccountAccess
+// OpenAccount returns the access of one operation to the account. It needs no
+// watch. Each call starts an identity cache of its own.
+type OpenAccount func() AccountAccess
 
 // DecodeFirst makes the analysis wait until every watch file is decoded. A
 // process that outlives the answer leaves it off: files still decoding are then
@@ -74,10 +73,10 @@ type Actions struct {
 }
 
 // New builds the actions. profile decodes FIT files, jobs decodes the activities
-// of the watch in the background, accessFor reaches Garmin Connect and exports is
+// of the watch in the background, account reaches Garmin Connect and exports is
 // where files go that nobody chose a place for.
-func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, decodeFirst DecodeFirst, exports ExportDir) Actions {
-	history := historyTask{jobs: jobs, watch: jobs.watch, accessFor: accessFor, wait: bool(decodeFirst)}
+func New(profile *fit.Profile, jobs *ActivityCoordinator, account OpenAccount, decodeFirst DecodeFirst, exports ExportDir) Actions {
+	history := historyTask{jobs: jobs, watch: jobs.watch, account: account, wait: bool(decodeFirst)}
 
 	return Actions{
 		ListActivities: ListActivitiesAction{jobs},
@@ -85,26 +84,26 @@ func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, d
 		ExportActivity: ExportActivityAction{profile},
 		SaveExport:     SaveExportAction{profile: profile, directory: exports},
 
-		Daily:     DailyAction{accessFor},
-		History:   HistoryAction{accessFor},
-		Day:       DayAction{accessFor},
-		Extras:    ExtrasAction{accessFor},
-		LogWeight: LogWeightAction{accessFor},
+		Daily:     DailyAction{account},
+		History:   HistoryAction{account: account, saving: new(sync.Mutex)},
+		Day:       DayAction{account},
+		Extras:    ExtrasAction{account},
+		LogWeight: LogWeightAction{account},
 
-		ConnectActivities: ConnectActivitiesAction{accessFor},
-		ConnectActivity:   ConnectActivityAction{accessFor},
-		UpdateActivity:    UpdateActivityAction{accessFor},
-		SetExercises:      SetExercisesAction{accessFor},
-		DeleteActivity:    DeleteActivityAction{accessFor},
-		Import:            ImportAction{accessFor},
+		ConnectActivities: ConnectActivitiesAction{account},
+		ConnectActivity:   ConnectActivityAction{account},
+		UpdateActivity:    UpdateActivityAction{account},
+		SetExercises:      SetExercisesAction{account},
+		DeleteActivity:    DeleteActivityAction{account},
+		Import:            ImportAction{account},
 
-		LogHydration:  LogHydrationAction{accessFor},
-		WeighIns:      WeighInsAction{accessFor},
-		DeleteWeighIn: DeleteWeighInAction{accessFor},
-		Goals:         GoalsAction{accessFor},
-		Challenges:    ChallengesAction{accessFor},
-		Gear:          GearAction{accessFor},
-		LinkGear:      LinkGearAction{accessFor},
+		LogHydration:  LogHydrationAction{account},
+		WeighIns:      WeighInsAction{account},
+		DeleteWeighIn: DeleteWeighInAction{account},
+		Goals:         GoalsAction{account},
+		Challenges:    ChallengesAction{account},
+		Gear:          GearAction{account},
+		LinkGear:      LinkGearAction{account},
 
 		ActivityHistory:   ActivityHistoryAction{history},
 		CompareActivities: CompareActivitiesAction{history},
@@ -119,13 +118,12 @@ func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, d
 type accountReader struct {
 	gc          Account
 	displayName func(context.Context) (string, error)
-	deviceXML   func(context.Context) (*deviceinfo.DeviceXML, error)
 	cacheDir    string
 	profileID   func(context.Context) (int64, error)
 }
 
 func newAccountReader(access AccountAccess) *accountReader {
-	return &accountReader{gc: access.Client, displayName: access.DisplayName, deviceXML: access.DeviceXML, cacheDir: access.CacheDir, profileID: access.ProfileID}
+	return &accountReader{gc: access.Client, displayName: access.DisplayName, cacheDir: access.CacheDir, profileID: access.ProfileID}
 }
 
 // profile returns the account's profile id.
@@ -159,9 +157,9 @@ func (a ListActivitiesAction) Run(ctx context.Context, wait bool) (*ActivityList
 const DefaultDays = 14
 
 // DailyAction reads short daily summaries.
-type DailyAction struct{ accessFor AccessFor }
+type DailyAction struct{ account OpenAccount }
 
 // Run preserves defaults, bounds, concurrency and per-day errors.
-func (a DailyAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
-	return dailyHealth(ctx, newAccountReader(a.accessFor(sess)), days)
+func (a DailyAction) Run(ctx context.Context, days int) ([]DailyHealth, error) {
+	return dailyHealth(ctx, newAccountReader(a.account()), days)
 }

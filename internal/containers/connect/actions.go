@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Actions are the operations of the connect feature, ready to call.
@@ -27,8 +28,8 @@ type Actions struct {
 	AutoSync  AutoSyncAction
 }
 
-// New builds the actions over one account and the runtime's one sync slot.
-func New(account OpenAccount, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator) Actions {
+// New builds the actions over one account, the watch and the runtime's one sync slot.
+func New(account OpenAccount, watch *watchsession.Manager, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator) Actions {
 	sync := SyncSubAction{jobs: jobs, jobFor: jobFor}
 
 	return Actions{
@@ -38,7 +39,7 @@ func New(account OpenAccount, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordi
 		Logout:     LogoutAction{account},
 		Request:    RequestAction{account},
 
-		Status:        StatusAction{cloudFor},
+		Status:        StatusAction{cloudFor: cloudFor, watch: watch},
 		Settings:      SettingsAction{cloudFor},
 		ApplySettings: ApplySettingsAction{cloudFor: cloudFor},
 		Messages:      MessagesAction{cloudFor},

@@ -14,7 +14,7 @@ func TestConnectModelContracts(t *testing.T) {
 		value any
 		hash  string
 	}{
-		{name: "status zero", value: CloudStatus{}, hash: "d66a1545db838d2c521ca981d6eccc603d42d06852b30a57d85f65fd6b38ad61"},
+		{name: "status zero", value: CloudStatus{}, hash: "8aa06759da6af9878325a7b76e0c2a27516b85ca0022c140bd02d236e4ce81e5"},
 		{name: "setting zero", value: CloudSetting{}, hash: "59b98e9c070881f7659ad2b55421da068e92f90a357ec582e8a3653107d80a0a"},
 		{name: "apply nil", value: CloudApplyResult{}, hash: "f16767efcb5601cec0b6c9233ceacbc45e3faf935307a0b56bbc7962685f452e"},
 		{name: "message zero", value: DeviceMessage{}, hash: "720d22db835ad2af143a80ce6d2be90ed2750666197338e6845ad37546e933a1"},

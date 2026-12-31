@@ -23,7 +23,7 @@ func TestCloudStatusSchemaAndAnnotations(t *testing.T) { //nolint:paralleltest /
 			t.Fatal(err)
 		}
 
-		const want = "586dfd614807725892a6841251c1edb2c48416ebfe45254738d4589b7e112c01"
+		const want = "ac3a1bb2e7f8afab498f31832163aa80952b5ef9439a7499f9b67a50219b49f9"
 		if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 			t.Fatalf("cloud_status contract changed: SHA256=%s JSON=%s", got, data)
 		}

@@ -58,7 +58,7 @@ func TestHealthConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isol
 		{name: "gear link", tool: "gear_link", args: `{"gear":"g1","activity":1001}`, hash: "3d8c04551d8175e4fee967dcbfec57dc4dd4b81322105315c1e2ffdf0a3e7cfa"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.CheckDigest(t, callHealthTool(t, test.mode, test.tool, test.args), test.hash)
+			testdump.CheckDigest(t, callHealthTool(t, accountContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}
 }

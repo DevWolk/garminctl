@@ -40,12 +40,51 @@ func storeDeviceType(ctx context.Context, part string) string {
 	return id
 }
 
+// owned is what the watch adds to the catalog. All of it is empty without a watch.
+type owned struct {
+	part    string              // the store lists what suits this part number
+	apps    map[string]apps.App // installed store apps by apps.IDKey
+	failure string              // why a watch was not asked
+}
+
+// ownedTask asks the watch what it adds to the catalog.
+type ownedTask struct {
+	watch     *watchsession.Manager
+	installed InstalledApps
+}
+
+// read borrows the watch before the store is asked, not meanwhile. open lets it open
+// a watch; else it asks the one that is open, if any.
+func (t ownedTask) read(ctx context.Context, open bool) owned {
+	borrow := t.watch.UseCurrent[owned]
+	if open {
+		borrow = t.watch.Use[owned]
+	}
+
+	mine, err := borrow(ctx, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
+		if sess == nil {
+			return owned{}, nil
+		}
+
+		part := ""
+
+		dx, err := sess.DeviceXML(ctx)
+		if err == nil {
+			part = dx.PartNumber
+		}
+
+		return owned{part: part, apps: installedMap(ctx, sess, t.installed)}, err
+	})
+	if err != nil {
+		mine.failure = err.Error()
+	}
+
+	return mine
+}
+
 // installedMap returns the installed store apps of sess by apps.IDKey.
 func installedMap(ctx context.Context, sess *watchsession.Session, read InstalledApps) map[string]apps.App {
 	m := map[string]apps.App{}
-	if sess == nil {
-		return m
-	}
 
 	entries, err := read(ctx, sess)
 	if err != nil {

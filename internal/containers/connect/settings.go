@@ -216,10 +216,10 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 	written, failure := Written(pulled)
 
 	switch {
-	case err != nil:
-		res.Note = "Saved in Garmin Connect, but the settings file could not be fetched: " + err.Error()
 	case written > 0:
 		res.Note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
+	case err != nil:
+		res.Note = "Saved in Garmin Connect, but the settings file could not be fetched: " + err.Error()
 	case failure != "":
 		res.Note = "Saved in Garmin Connect, but the settings file was not written to the watch: " + failure + ". Press Sync to try again."
 	case delivering:

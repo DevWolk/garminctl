@@ -53,7 +53,9 @@ be reread. Unplugging the watch drops them.
 Below the tabs, **Garmin online** links to Garmin's own websites.
 
 - Activities come from files on the watch. Daily health, records, badges and
-  weight need [Garmin Connect sign-in](cloud-sync.md).
+  weight need [Garmin Connect sign-in](cloud-sync.md), but no watch.
+- **Workouts**, **Store** and **Garmin Connect** also work while the watch is
+  unplugged. A workout is then saved in Garmin Connect; send it to the watch later.
 - Lists can be filtered and sorted. A decoded FIT file is grouped by message
   name, and large groups are split into pages.
 - The address keeps the open tab and item, such as `/files/GARMIN/Apps` or

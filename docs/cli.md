@@ -156,7 +156,8 @@ settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only show
 settings verify                 Check that the watch took the queued changes.
 settings snapshot               Save the watch's settings files on the computer.
 settings snapshots              List the saved snapshots; needs no watch.
-settings diff [FROM [TO]]       Compare two snapshots, or a snapshot with the watch.
+settings diff [FROM [TO]]       Compare two snapshots, which needs no watch, or a snapshot
+                                with the watch.
 apps                            List installed apps, watch faces, glances and activities.
 app-settings APP                Read a Connect IQ app's settings.
 app-settings set APP K=V [...]  Change app settings; option labels are accepted.
@@ -318,8 +319,8 @@ activities in Garmin Connect and needs sign-in; so does `analyze load` unless
 describes the load model and the strength suggestion.
 
 Activities are decoded from the watch's files and cached; they need no
-sign-in. The `health` commands read Garmin Connect and need
-[sign-in](#garmin-connect).
+sign-in. The `health` commands use Garmin Connect: they need
+[sign-in](#garmin-connect), but no watch.
 
 Details of the `health` ranges:
 
@@ -487,7 +488,8 @@ store list [-type T] [-sort S] [-page N]
 store info APP_ID               Show app details and reviews.
 ```
 
-The store needs no sign-in. Results are filtered for the connected watch.
+The store needs neither sign-in nor a watch. With a watch connected the results are
+filtered for it and show what is installed; without one the first line says why not.
 
 | Flag | Values |
 | --- | --- |
@@ -513,7 +515,9 @@ cloud post1 URL [BODY]          Send to an absolute URL with OAuth1.
 
 - `cloud sync` runs both directions unless you pass `-no-upload` or
   `-no-download`.
-- `login`, `mfa`, `logout` and the raw requests need no watch.
+- `status`, `login`, `mfa`, `logout` and the raw requests need no watch. With one,
+  `status` also says whether it is registered on the account, otherwise why that is
+  unknown.
 - Enter the verification code at the `cloud login` prompt, or run
   `cloud mfa CODE` afterwards.
 

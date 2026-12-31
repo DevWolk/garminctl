@@ -196,12 +196,7 @@ func (a SendAction) Run(ctx context.Context, sess *watchsession.Session, id int6
 		return nil, err
 	}
 
-	pulled, err := queue.PullQueued(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return pulled, nil
+	return queue.PullQueued(ctx)
 }
 
 // workoutName reads the name Garmin Connect stores for a workout.

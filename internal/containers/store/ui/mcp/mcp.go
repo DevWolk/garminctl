@@ -34,30 +34,20 @@ type storeAppIn struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",
-		Description: "Find compatible Connect IQ apps with install and update status. No sign-in needed. Use a result's id with store_app. When more is true, the next page has more results.",
+		Description: "Find Connect IQ apps that suit the connected watch, with install and update status. Works without a watch: the apps are then for any watch. No sign-in needed. Use a result's id with store_app. When more is true, the next page has more results.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in storeSearchIn) (*store.View, error) {
-		dx, err := sess.DeviceXML(ctx)
-		if err != nil {
-			return nil, err
-		}
-
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in storeSearchIn) (*store.View, error) {
 		q := ciqstore.StoreQuery{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
-		return t.Actions.Browse.Run(ctx, sess, dx.PartNumber, q)
+		return t.Actions.Browse.Run(ctx, true, q)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_app",
-		Description: "Read app details, version, size, permissions, price, reviews and install status. Use the Connect IQ phone app to install; cloud_sync downloads queued files.",
+		Description: "Read app details, version, size, permissions, price, reviews and install status. Works without a watch. Use the Connect IQ phone app to install; cloud_sync downloads queued files.",
 		Annotations: mcpx.ReadOnly("Store app details", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in storeAppIn) (*store.Detail, error) {
-		dx, err := sess.DeviceXML(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		return t.Actions.Detail.Run(ctx, sess, dx.PartNumber, in.ID)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in storeAppIn) (*store.Detail, error) {
+		return t.Actions.Detail.Run(ctx, true, in.ID)
 	}))
 }
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,8 +17,6 @@ import (
 	"sync"
 	"time"
 	"unicode"
-
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // historyWindow is the longest span Connect's range endpoints accept.
@@ -188,15 +187,18 @@ func (h *historyBuild) rows(cache map[string]DailyHealth, start, end time.Time, 
 type historyFetch func(ctx context.Context, h *historyBuild, from, to string) error
 
 // HistoryAction reads and caches what Connect's range endpoints return.
-type HistoryAction struct{ accessFor AccessFor }
+type HistoryAction struct {
+	account OpenAccount
+	saving  *sync.Mutex // one call at a time adds its days to the cache file
+}
 
 // Run returns one row per day for up to a year from Connect's range
 // endpoints (steps, resting heart rate, stress, body battery, sleep). Each of
 // them accepts at most 28 days per request, so the span is fetched in 28-day
 // windows, a few at a time, and days older than two days are cached on disk.
 // Calories and intensity minutes are not available this way and stay zero.
-func (a HistoryAction) Run(ctx context.Context, sess *watchsession.Session, days int) ([]DailyHealth, error) {
-	c := newAccountReader(a.accessFor(sess))
+func (a HistoryAction) Run(ctx context.Context, days int) ([]DailyHealth, error) {
+	c := newAccountReader(a.account())
 
 	if days < 1 {
 		days = 30
@@ -213,7 +215,7 @@ func (a HistoryAction) Run(ctx context.Context, sess *watchsession.Session, days
 
 	end := time.Now()
 	start := end.AddDate(0, 0, -(days - 1))
-	cachePath := c.historyCachePath(ctx, dn)
+	cachePath := c.historyCachePath(dn)
 	cache := loadHistoryCache(cachePath)
 	final := end.AddDate(0, 0, -2).Format(time.DateOnly) // days up to this one no longer change
 	h := &historyBuild{displayName: dn, byDate: map[string]*DailyHealth{}, cached: map[string]bool{}}
@@ -243,7 +245,12 @@ func (a HistoryAction) Run(ctx context.Context, sess *watchsession.Session, days
 		return nil, errors.New(strings.Join(h.errs, "; "))
 	}
 
-	saveHistoryCache(cachePath, cache)
+	a.saving.Lock()
+	defer a.saving.Unlock()
+
+	latest := loadHistoryCache(cachePath) // another call may have added days meanwhile
+	maps.Copy(latest, cache)
+	saveHistoryCache(cachePath, latest)
 
 	return out, nil
 }
@@ -434,18 +441,12 @@ func (c *accountReader) fetchSleep(ctx context.Context, h *historyBuild, from, t
 	return nil
 }
 
-// historyCachePath names the cache of one watch and one account, so a later
-// sign-in with another account does not read the previous account's days. One
-// History call computes it once and loads and saves that same file.
-func (c *accountReader) historyCachePath(ctx context.Context, displayName string) string {
-	unit := uint64(0)
-	if dx, err := c.deviceXML(ctx); err == nil {
-		unit = dx.UnitID
-	}
-
+// historyCachePath names the cache of one account, so a later sign-in with
+// another account does not read the previous account's days.
+func (c *accountReader) historyCachePath(displayName string) string {
 	sum := sha256.Sum256([]byte(displayName))
 
-	return filepath.Join(c.cacheDir, fmt.Sprintf("history-%d-%s.json", unit, hex.EncodeToString(sum[:4])))
+	return filepath.Join(c.cacheDir, "history-"+hex.EncodeToString(sum[:4])+".json")
 }
 
 func loadHistoryCache(path string) map[string]DailyHealth {
@@ -570,11 +571,11 @@ func FormatDuration(sec float64) string {
 }
 
 // ExtrasAction reads optional fitness metrics, records, badges and weight.
-type ExtrasAction struct{ accessFor AccessFor }
+type ExtrasAction struct{ account OpenAccount }
 
 // Run retains optional failures in the result's errors list.
-func (a ExtrasAction) Run(ctx context.Context, sess *watchsession.Session) (*Extras, error) {
-	c := newAccountReader(a.accessFor(sess))
+func (a ExtrasAction) Run(ctx context.Context) (*Extras, error) {
+	c := newAccountReader(a.account())
 
 	dn, err := c.displayName(ctx)
 	if err != nil {
@@ -730,10 +731,10 @@ func datePart(ts string) string {
 }
 
 // LogWeightAction records one manual weigh-in.
-type LogWeightAction struct{ accessFor AccessFor }
+type LogWeightAction struct{ account OpenAccount }
 
 // Run takes kilograms and sends the weigh-in once.
-func (a LogWeightAction) Run(ctx context.Context, sess *watchsession.Session, kg float64, when time.Time) error {
+func (a LogWeightAction) Run(ctx context.Context, kg float64, when time.Time) error {
 	if kg < 20 || kg > 400 {
 		return fmt.Errorf("weight %.1f kg is out of range", kg)
 	}
@@ -750,7 +751,7 @@ func (a LogWeightAction) Run(ctx context.Context, sess *watchsession.Session, kg
 		"value":         kg,
 	}
 
-	return a.accessFor(sess).Client.SendJSON(ctx, http.MethodPost, "/weight-service/user-weight", body, nil)
+	return a.account().Client.SendJSON(ctx, http.MethodPost, "/weight-service/user-weight", body, nil)
 }
 
 // titleCase upper-cases the first letter of every word and lower-cases the

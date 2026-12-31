@@ -46,7 +46,7 @@ func TestServeListenerConnectSharesAccountWatchAndSync(t *testing.T) {
 	var status connect.CloudStatus
 	rootGetJSON(t.Context(), t, base, "/api/cloud/status", &status)
 
-	if !status.LoggedIn || status.Registered || opens.Load() != 0 {
+	if !status.LoggedIn || status.Registered != nil || opens.Load() != 0 {
 		t.Fatalf("account-only status=%+v opens=%d", status, opens.Load())
 	}
 
@@ -109,7 +109,7 @@ func checkRootConnectSync(t *testing.T, base string, result *connect.SyncResult)
 	var status connect.CloudStatus
 	rootGetJSON(t.Context(), t, base, "/api/cloud/status", &status)
 
-	if !status.LoggedIn || !status.Registered {
+	if !status.LoggedIn || status.Registered == nil || !*status.Registered {
 		t.Fatalf("shared open-watch status=%+v", status)
 	}
 }

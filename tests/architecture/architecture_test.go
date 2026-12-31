@@ -62,7 +62,6 @@ var architectureAdapterCalls = map[string][]string{
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// The watch's model, which the store filters by.
-	"store": {"watchsession.Session.DeviceXML"},
 	// The kind of an object.
 	"watch": {"device.MTPObject.IsDir"},
 	// Wording and counts of a result.
@@ -516,8 +515,8 @@ func architectureHTTPRole(name string) bool {
 	}
 }
 
-// architectureLeased are the types that live as long as a lease or a connection,
-// not as long as the process. A graph holds the function that makes one.
+// architectureLeased are the types that live as long as a lease, a connection or one
+// operation, not as long as the process. A graph holds the function that makes one.
 var architectureLeased = []string{
 	"watchsession.Session", "watchsession.ConnectionEpoch",
 	"connect.Cloud", "apps.SchemaCache", "health.AccountAccess", "workouts.Delivery",
@@ -548,7 +547,7 @@ func architectureRegistration(typ types.Type) string {
 
 	name := architectureTypeName(typ)
 	if slices.Contains(architectureLeased, name) {
-		return name + " belongs to a lease or a connection; register the function that makes it"
+		return name + " does not live as long as the process; register the function that makes it"
 	}
 
 	if structure, ok := typ.Underlying().(*types.Struct); ok {
@@ -556,7 +555,7 @@ func architectureRegistration(typ types.Type) string {
 			// The package that makes a leased object also has its owner.
 			held := architectureTypeName(field.Type())
 			if slices.Contains(architectureLeased, held) && strings.Split(held, ".")[0] != strings.Split(name, ".")[0] {
-				return name + " holds " + held + ", which belongs to a lease or a connection"
+				return name + " holds " + held + ", which does not live as long as the process"
 			}
 		}
 	}

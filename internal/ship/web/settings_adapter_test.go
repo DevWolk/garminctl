@@ -64,7 +64,7 @@ func TestSettingsAdapterPreservesBodyAndAcquisitionErrors(t *testing.T) {
 		{name: "trailing JSON", method: http.MethodPost, path: settingsApplyPath, body: `{"changes":[]} {}`, status: http.StatusBadRequest},
 		{name: "body limit", method: http.MethodPost, path: settingsApplyPath, body: `{"changes":[],"ignored":"` + strings.Repeat("x", httpx.MaxJSONBody) + `"}`, status: http.StatusBadRequest},
 		{name: "read acquisition", method: http.MethodGet, path: "/api/settings", status: http.StatusServiceUnavailable, opens: 1},
-		{name: "schema acquisition", method: http.MethodGet, path: "/api/schema?mesg=deviceSettings", status: http.StatusServiceUnavailable, opens: 1},
+		{name: "schema without a watch", method: http.MethodGet, path: "/api/schema?mesg=deviceSettings", status: http.StatusOK},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
