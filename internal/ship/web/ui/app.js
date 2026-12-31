@@ -353,6 +353,7 @@ let watchEpoch = 0;
 function resetWatchData() {
   watchEpoch++;
   state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
+  state.updates.checkedAt = null;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
   screensLoaded = false;
   $('#settings-screens').open = false;
@@ -957,7 +958,7 @@ $('#upload-file').addEventListener('change', async () => {
 });
 
 // ---------- updates ----------
-state.updates = { software: null, apps: null, inventory: null, checkedAt: null, busy: false, written: new Set() };
+state.updates = { software: null, apps: null, inventory: null, checkedAt: null, busy: false };
 function fmtSize(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' kB'; }
 async function loadUpdates() {
   if (state.updates.busy) return;
@@ -971,25 +972,25 @@ async function loadUpdates() {
   const u = state.updates;
   u.software = sw.status === 'fulfilled' ? sw.value : null; u.softwareError = sw.reason && sw.reason.message;
   u.apps = apps.status === 'fulfilled' ? apps.value : null; u.appsError = apps.reason && apps.reason.message;
-  u.inventory = inv.status === 'fulfilled' ? inv.value : null;
+  u.inventory = inv.status === 'fulfilled' ? inv.value : null; u.inventoryError = inv.reason && inv.reason.message;
   u.checkedAt = new Date(); u.busy = false;
   $('#btn-check-updates').disabled = false;
   renderUpdates();
 }
 function renderUpdates() {
   const u = state.updates;
-  const swAvail = (u.software || []).filter((x) => !x.isProductInstalled && !u.written.has(x.partNumber));
+  const swAvail = (u.software || []).filter((x) => !x.isProductInstalled && !x.onWatch);
   const appAvail = (u.apps || []).filter((x) => x.updateAvailable);
   const n = swAvail.length + appAvail.length;
   $('#badge-updates').hidden = n === 0; $('#badge-updates').textContent = n;
-  $('#updates-status').textContent = `Checked ${u.checkedAt.toLocaleTimeString()} · ` + (n ? `${n} update${n > 1 ? 's' : ''} available` : u.softwareError || u.appsError ? 'some checks failed' : 'no updates found');
+  const result = [n ? `${n} update${n > 1 ? 's' : ''} available` : '', u.softwareError || u.appsError || u.inventoryError || (u.apps || []).some((a) => a.error) ? 'some checks failed' : ''].filter(Boolean);
+  $('#updates-status').textContent = [`Checked ${u.checkedAt.toLocaleTimeString()}`, ...(result.length ? result : ['no updates found'])].join(' · ');
 
   const sw = $('#sw-list'); sw.replaceChildren();
-  if (u.softwareError) sw.innerHTML = `<li class="muted">Could not reach Garmin: ${esc(u.softwareError)}</li>`;
+  if (u.softwareError) sw.innerHTML = `<li class="muted">${esc(u.softwareError)}</li>`;
   else if (!u.software.length) sw.innerHTML = '<li class="muted">No software updates found.</li>';
   for (const x of u.software || []) {
-    const written = u.written.has(x.partNumber);
-    const tag = written ? '<span class="tag new">Written · unplug to install</span>' : x.isProductInstalled ? '<span class="tag ok">Installed</span>' : `<span class="tag new">Update</span>`;
+    const tag = x.onWatch ? '<span class="tag new">On the watch · unplug to install</span>' : x.isProductInstalled ? '<span class="tag ok">Installed</span>' : `<span class="tag new">Update</span>`;
     const kind = x.isPrimaryFirmware ? 'Watch firmware' : x.dataType || 'Data';
     const sev = x.severity && !/^(unspecified|low|normal|optional)$/i.test(x.severity) ? `<span class="tag${/mandatory|critical|high/i.test(x.severity) ? ' crit' : ''}">${esc(x.severity)}</span>` : '';
     const notes = (x.releaseNotes || []).filter(Boolean);
@@ -997,12 +998,9 @@ function renderUpdates() {
       <div class="meta">${esc(kind)} · ${fmtSize(x.sizeBytes)} · <span class="mono">${esc(x.installPath)}/${esc(x.fileName)}</span>${x.isRestartRequired ? ' · restarts the watch' : ''}</div>
       ${notes.length ? `<details><summary>What changed</summary><ul>${notes.slice(0, 20).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div>
       <div class="side-btns"></div></li>`);
-    const btns = li.querySelector('.side-btns');
-    if (!written) {
-      const b = el(`<button class="btn small${x.isProductInstalled ? '' : ' primary'}">${x.isProductInstalled ? 'Reinstall' : 'Install'}</button>`);
-      b.onclick = () => installUpdate(x);
-      btns.appendChild(b);
-    }
+    const b = el(`<button class="btn small${x.isProductInstalled || x.onWatch ? '' : ' primary'}">${x.onWatch ? 'Write again' : x.isProductInstalled ? 'Reinstall' : 'Install'}</button>`);
+    b.onclick = () => installUpdate(x);
+    li.querySelector('.side-btns').appendChild(b);
     sw.appendChild(li);
   }
 
@@ -1019,7 +1017,7 @@ function renderUpdates() {
   const inv = u.inventory || [];
   const part = (p) => `<div class="part"><span class="mono">${esc(p.partNumber)}</span><b>${p.version.toFixed(2)}</b></div>`;
   const head = inv.slice(0, 12), rest = inv.slice(12);
-  $('#sw-inventory').innerHTML = head.length ? head.map(part).join('') : '<span class="muted">Nothing reported.</span>';
+  $('#sw-inventory').innerHTML = head.length ? head.map(part).join('') : `<span class="muted">${esc(u.inventoryError || 'Nothing reported.')}</span>`;
   $('#sw-inventory-more').hidden = !rest.length;
   $('#sw-inventory-more').querySelector('summary').textContent = `${rest.length} more components`;
   $('#sw-inventory-rest').innerHTML = rest.map(part).join('');
@@ -1045,7 +1043,7 @@ async function installUpdate(x) {
   toast(`Downloading ${x.productName}…`);
   try {
     const res = await api('POST', '/api/updates/software/install', { partNumber: x.partNumber });
-    state.updates.written.add(x.partNumber);
+    for (const offer of state.updates.software || []) if (offer.partNumber === x.partNumber) offer.onWatch = true;
     toast(res.note);
     renderUpdates();
     loadNewFiles();

@@ -12,11 +12,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // A feature whose provider is missing from the container would disappear from
@@ -80,6 +82,24 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 
 	if notes, ok := features.AutoSync(t.Context(), epoch); !ok || len(notes) != 2 {
 		t.Fatalf("notes=%q ok=%t", notes, ok)
+	}
+}
+
+// One of the two updates that Garmin offers here is installed already.
+func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) { //nolint:paralleltest // replaces the process store client
+	fixture := testdump.UpdateEnvironment(t, "")
+	root := testdump.UpdateRoot(t)
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	t.Cleanup(watch.Drop)
+
+	epoch, err := watch.Connect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names, err := softwareUpdateNames(updates.New(updates.Config{URL: updates.DefaultURL, Client: fixture}, watch, nil))(t.Context(), epoch)
+	if want := []string{"Fixture firmware 2.00"}; err != nil || !slices.Equal(names, want) {
+		t.Fatalf("names = %q, %v, want %q", names, err, want)
 	}
 }
 

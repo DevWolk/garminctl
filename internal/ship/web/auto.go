@@ -187,7 +187,7 @@ func (s *Server) autoActions(ctx context.Context, epoch watchsession.ConnectionE
 }
 
 func (s *Server) updateNotes(ctx context.Context, epoch watchsession.ConnectionEpoch) []string {
-	names, err := s.manager.UseAt(ctx, epoch, s.features.SoftwareUpdates)
+	names, err := s.features.SoftwareUpdates(ctx, epoch)
 	if err != nil || len(names) == 0 {
 		return nil
 	}

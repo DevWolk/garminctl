@@ -26,8 +26,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) softwareUpdates(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.CheckSoftware.Run(ctx, sess)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.CheckSoftware.Run(ctx, 0)
 	})
 }
 
@@ -44,8 +44,8 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.InstallSoftware.Run(ctx, sess, body.PartNumber)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.InstallSoftware.Run(ctx, body.PartNumber)
 	})
 }
 
@@ -56,14 +56,14 @@ func (h *Handler) removeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.RemoveUpdateFile.Run(ctx, sess, part)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.RemoveUpdateFile.Run(ctx, part)
 	})
 }
 
 func (h *Handler) appUpdates(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.CheckApps.Run(ctx, sess)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.CheckApps.Run(ctx)
 	})
 }
 

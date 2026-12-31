@@ -28,7 +28,7 @@ function settingsPage(api = async () => ({profiles: []})) {
     $: element, esc, fmt: String, humanize: text => text, updateActionBar: () => {}, clearInterval: () => {},
     api: (method, url) => { requests.push(url); return api(); },
     el: html => { const rows = []; return {html, rows, querySelector: selector => (selector === '.rows' ? {appendChild: row => rows.push(row.html)} : null)}; },
-    state: {rows: [], pending: new Map(), appPending: new Map(), preview: {}},
+    state: {rows: [], pending: new Map(), appPending: new Map(), updates: {}, preview: {}},
     toasts: [], toast: text => context.toasts.push(text),
     setConn: () => {}, storeConnectionChanged: () => {}, renderOverview: () => {}, loadNewFiles: () => {}, loadTab: () => {},
   };

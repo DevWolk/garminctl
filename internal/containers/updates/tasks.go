@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -47,12 +48,30 @@ type omtResponse struct {
 	} `json:"updates"`
 }
 
-func checkSoftwareUpdates(ctx context.Context, sess *watchsession.Session, config Config) ([]SoftwareUpdate, error) {
-	xmlBytes, err := sess.ReadThrough(ctx, watchsession.PathDeviceXML, true)
+// offerTask asks Garmin which updates it offers for the watch.
+type offerTask struct {
+	config Config
+	watch  *watchsession.Manager
+}
+
+// run borrows the watch only to read GarminDevice.xml, and returns the connection
+// the offer is for.
+func (t offerTask) run(ctx context.Context, epoch watchsession.ConnectionEpoch) ([]SoftwareUpdate, watchsession.ConnectionEpoch, error) {
+	xml, err := t.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
+		epoch = sess.Epoch()
+
+		return sess.ReadThrough(ctx, watchsession.PathDeviceXML, true)
+	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
+	offered, err := offeredUpdates(ctx, t.config, xml)
+
+	return offered, epoch, err
+}
+
+func offeredUpdates(ctx context.Context, config Config, xmlBytes []byte) ([]SoftwareUpdate, error) {
 	body, _ := json.Marshal(map[string]any{"GarminDeviceXml": string(xmlBytes)})
 
 	url := config.URL
@@ -112,19 +131,24 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-// findUpdate picks the offered update with the given part number and checks
-// that Garmin told us where it goes.
-func findUpdate(updates []SoftwareUpdate, partNumber string) (*SoftwareUpdate, error) {
-	var u *SoftwareUpdate
-
-	for i := range updates {
+// offeredPart picks the offered update with the given part number, the last one
+// when several have it.
+func offeredPart(updates []SoftwareUpdate, partNumber string) (*SoftwareUpdate, error) {
+	for i := range slices.Backward(updates) {
 		if updates[i].PartNumber == partNumber {
-			u = &updates[i]
+			return &updates[i], nil
 		}
 	}
 
-	if u == nil {
-		return nil, refusal.Missingf("no update with part number %s is offered for this watch", partNumber)
+	return nil, refusal.Missingf("no update with part number %s is offered for this watch", partNumber)
+}
+
+// findUpdate is offeredPart for an update to install: Garmin must have told us
+// where it goes.
+func findUpdate(updates []SoftwareUpdate, partNumber string) (*SoftwareUpdate, error) {
+	u, err := offeredPart(updates, partNumber)
+	if err != nil {
+		return nil, err
 	}
 
 	if u.DownloadURL == "" || u.InstallPath == "" || u.FileName == "" {

@@ -96,7 +96,7 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 
 				var output bytes.Buffer
 
-				commands := &Commands{Out: clix.NewPrinter(&output), JSON: asJSON, Manager: manager, Actions: updates.New(config, (apps.ReadRegistryAction{}).Run)}
+				commands := &Commands{Out: clix.NewPrinter(&output), JSON: asJSON, Manager: manager, Actions: updates.New(config, manager, (apps.ReadRegistryAction{}).Run)}
 				err = clix.Dispatch(ctx, "garminctl", Table(), commands, []string{"updates"}, clix.NewPrinter(io.Discard))
 
 				wantExit := 0

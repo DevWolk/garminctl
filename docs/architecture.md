@@ -109,7 +109,8 @@ one object owns the watch: the
   the lifetime of the process. Work that needs only Garmin Connect borrows
   nothing: it runs without a watch, and the watch stays free while Garmin
   answers. An answer that the watch only adds to, such as the store or the account
-  status, reads that from the watch first and gives it back. When a caller leaves in the middle of a request,
+  status, reads that from the watch first and gives it back, and so does a check for
+  updates. When a caller leaves in the middle of a request,
   the watch still gets two seconds to answer it, because interrupting a request
   ends the connection for everyone. One that takes longer is interrupted, except
   a write that has started.

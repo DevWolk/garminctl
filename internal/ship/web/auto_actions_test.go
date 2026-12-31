@@ -50,7 +50,7 @@ func TestAutoActionsNotifySyncAndUpdates(t *testing.T) {
 
 				return tt.sync, tt.ok
 			}
-			s.features.SoftwareUpdates = func(context.Context, *watchsession.Session) ([]string, error) { return tt.updates, nil }
+			s.features.SoftwareUpdates = func(context.Context, watchsession.ConnectionEpoch) ([]string, error) { return tt.updates, nil }
 
 			s.autoActions(t.Context(), epoch, "Fixture watch")
 
@@ -61,34 +61,14 @@ func TestAutoActionsNotifySyncAndUpdates(t *testing.T) {
 	}
 }
 
-func TestUpdateNotesDropOnlyDisconnectedWatch(t *testing.T) {
+func TestFailedUpdateCheckLeavesNoNote(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range []struct {
-		name string
-		err  error
-		drop bool
-	}{
-		{name: "disconnected", err: device.ErrDisconnected, drop: true},
-		{name: "other failure", err: errors.New("synthetic")},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	s := &Server{features: Features{SoftwareUpdates: func(context.Context, watchsession.ConnectionEpoch) ([]string, error) {
+		return []string{"ignored"}, errors.New("synthetic")
+	}}}
 
-			s, _ := probeService(t, func(context.Context) error { return tt.err })
-			epoch := s.manager.CurrentEpoch()
-			s.features.SoftwareUpdates = func(ctx context.Context, sess *watchsession.Session) ([]string, error) {
-				_, err := sess.Stat(ctx, "GARMIN")
-				return []string{"ignored"}, err
-			}
-
-			if notes := s.updateNotes(t.Context(), epoch); notes != nil {
-				t.Fatalf("failed update check produced notes %q", notes)
-			}
-
-			if dropped := s.manager.CurrentEpoch() != epoch; dropped != tt.drop {
-				t.Fatalf("dropped=%t, want %t", dropped, tt.drop)
-			}
-		})
+	if notes := s.updateNotes(t.Context(), 1); notes != nil {
+		t.Fatalf("failed update check produced notes %q", notes)
 	}
 }
