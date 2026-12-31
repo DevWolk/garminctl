@@ -44,7 +44,7 @@ func (c *Commands) read(ctx context.Context, line *clix.Line) error {
 	}
 
 	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]settings.Row, error) {
-		return c.Actions.Read.Run(ctx, sess, *find, *all)
+		return c.Actions.Read.Run(ctx, sess, "", *find, *all)
 	})
 	if err != nil {
 		return err

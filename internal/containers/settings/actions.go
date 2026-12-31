@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,14 +48,25 @@ type ReadAction struct{ profile *fit.Profile }
 
 // Run reads the cached FIT bytes and returns the rows whose names, value, units,
 // note or options contain query. Without a query it returns every row, and leaves
-// out those without a name or a value unless hidden asks for them.
-func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string, hidden bool) ([]Row, error) {
+// out those without a name or a value unless hidden asks for them. A message, named
+// or numbered as Resolve takes it, limits the rows to its own.
+func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, message, query string, hidden bool) ([]Row, error) {
 	view, err := loadSettingsTask(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
 
 	rows := findRows(view.Rows(), query)
+
+	if message != "" {
+		num, err := names{a.profile, view.Knowledge}.message(message)
+		if err != nil {
+			return nil, err
+		}
+
+		rows = slices.DeleteFunc(rows, func(r Row) bool { return r.MesgNum != num })
+	}
+
 	if query == "" && !hidden {
 		rows = slices.DeleteFunc(rows, func(r Row) bool { return r.Hidden })
 	}
@@ -158,28 +167,42 @@ func managedWarning(resolved []ResolvedChange) string {
 	return " Warning: Garmin Connect may overwrite " + strings.Join(managed, ", ") + " during sync. Set the same values in Garmin Connect to keep them."
 }
 
-// Run lists the documented fields of a message.
+// Run lists the fields of a message: the documented ones and those that
+// device_settings.json names.
 func (a SchemaAction) Run(mesg string) ([]SchemaField, error) {
-	var mp *fit.MesgProfile
+	known := names{a.profile, defaultKnowledge()}
 
-	if n, err := strconv.Atoi(mesg); err == nil {
-		if n >= 0 && n <= math.MaxUint16 {
-			mp = a.profile.Messages[uint16(n)]
+	num, err := known.message(mesg)
+	if err != nil {
+		return nil, err
+	}
+
+	if num == mesgDataScreen {
+		return nil, errDataScreens // nobody can change them
+	}
+
+	var (
+		out        []SchemaField
+		documented map[uint8]*fit.FieldProfile
+	)
+
+	if mp := a.profile.Messages[num]; mp != nil {
+		documented = mp.Fields
+	}
+
+	for n := range math.MaxUint8 + 1 {
+		note := known.notes.field(num, uint8(n))
+
+		if f := documented[uint8(n)]; f != nil {
+			out = append(out, SchemaField{Num: f.Num, Name: f.Name, Type: f.Type, Base: f.BaseType, Array: f.Array, Units: f.Units, Options: enumOptions(a.profile, f.Type)})
+		} else if note.Name != "" {
+			out = append(out, SchemaField{Num: uint8(n), Name: note.Name, Options: note.options(), Note: note.Note, Confidence: note.Confidence})
 		}
-	} else if m, ok := a.profile.MessageByName(mesg); ok {
-		mp = m
 	}
 
-	if mp == nil {
-		return nil, refusal.Invalidf("unknown message %q", mesg)
+	if out == nil {
+		return nil, refusal.Invalidf("no field of message %q has a known name", mesg)
 	}
-
-	var out []SchemaField
-	for _, f := range mp.Fields {
-		out = append(out, SchemaField{Num: f.Num, Name: f.Name, Type: f.Type, Base: f.BaseType, Array: f.Array, Units: f.Units, Options: enumOptions(a.profile, f.Type)})
-	}
-
-	sort.Slice(out, func(i, j int) bool { return out[i].Num < out[j].Num })
 
 	return out, nil
 }

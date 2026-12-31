@@ -43,11 +43,11 @@ func (v *View) Message(nameOrNum string, index int) (*fit.NamedMessage, bool) {
 
 // Change is one requested settings edit.
 type Change struct {
-	Mesg       string `json:"mesg"`                 // profile name ("deviceSettings") or number ("2")
+	Mesg       string `json:"mesg"`                 // name as read ("deviceSettings", "alarm") or number ("2")
 	Index      int    `json:"index,omitempty"`      // message index for repeated messages (alarms, zones)
-	Field      string `json:"field"`                // profile name ("backlightMode") or number ("12")
+	Field      string `json:"field"`                // name as read ("backlightMode", "enabled") or number ("12")
 	ArrayIndex *int   `json:"arrayIndex,omitempty"` // element for array fields
-	Value      any    `json:"value"`                // enum name, number, or scaled value
+	Value      any    `json:"value"`                // enum name, meaning as read, number, or scaled value
 }
 
 // ResolvedChange is a Change mapped to numeric identifiers.
@@ -98,7 +98,7 @@ type Row struct {
 
 // annotate adds what the notes know about the field of a row.
 func (k *Knowledge) annotate(r *Row) {
-	n := k.Fields[strconv.Itoa(int(r.MesgNum))+"."+strconv.Itoa(int(r.FieldNum))]
+	n := k.field(r.MesgNum, r.FieldNum)
 	r.Field = cmp.Or(r.Field, n.Name, "field"+strconv.Itoa(int(r.FieldNum)))
 	r.Meaning, r.Note, r.Confident = n.meaning(r.Raw), n.Note, n.Confidence
 	r.Hidden = !r.Known && (n.Confidence == "" || n.Confidence == "unknown" || unset(r.Raw))
@@ -160,13 +160,16 @@ func (v *View) rows(p *fit.Profile) []Row {
 	return rows
 }
 
-// SchemaField describes a documented field for editors and assistants.
+// SchemaField describes a field for editors and assistants. A field that only
+// device_settings.json names has a confidence and no type.
 type SchemaField struct {
-	Num     uint8    `json:"num"`
-	Name    string   `json:"name"`
-	Type    string   `json:"type"`
-	Base    string   `json:"base"`
-	Array   bool     `json:"array"`
-	Units   string   `json:"units,omitempty"`
-	Options []string `json:"options,omitempty"`
+	Num        uint8    `json:"num"`
+	Name       string   `json:"name"`
+	Type       string   `json:"type,omitempty"`
+	Base       string   `json:"base,omitempty"`
+	Array      bool     `json:"array,omitempty"`
+	Units      string   `json:"units,omitempty"`
+	Options    []string `json:"options,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	Confidence string   `json:"confidence,omitempty"`
 }

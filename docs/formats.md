@@ -128,9 +128,10 @@ pending file.
 | 4 | `uint32` | Unscaled value; negative integers use two's complement. |
 | 253 | `uint32` | FIT timestamp. |
 
-Resolution applies profile scaling and accepts numeric identifiers for
-undocumented messages and fields; a value for an undocumented field is read as
-a number or `true`/`false`. String values cannot use this change format;
+Resolution applies profile scaling. It finds an undocumented message or field by the
+name in `device_settings.json` or by its number; its value is one of the meanings
+listed there, a number or `true`/`false`. Data screens (message 14) are refused,
+because they belong to an activity profile. String values cannot use this change format;
 integers must fit the signed-32-bit through unsigned-32-bit range and the
 target field's base type, taken from `Settings.fit` when the field is there and
 from the profile otherwise.

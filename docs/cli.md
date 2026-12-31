@@ -208,8 +208,9 @@ value, and `replaced` when a later change set the same field.
 Garmin does not document every setting. garminctl names those whose meaning is
 known from other projects or from a watch, and prints what the number means in
 brackets, or for a list only the meanings; `guess` marks a name that is not
-confirmed. `settings set` takes the numbers of such a field, not its name; they
-stand beside the name, for example `2.67` in `phoneNotificationFilter [2.67]`.
+confirmed. `settings set` takes these names and meanings too, or the numbers beside
+the name, for example `2.67` in `phoneNotificationFilter [2.67]`. A list is changed one
+value at a time: `settings set 'deviceSettings.controlsMenu[4]=music'`.
 `settings verify` then shows whether the watch took the change.
 
 ### Data screens

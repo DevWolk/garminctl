@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -42,7 +41,7 @@ type schemaIn struct {
 }
 
 type setIn struct {
-	Changes []settings.Change `json:"changes" jsonschema:"field changes: mesg and field (name or number), value (enum name, number or scaled value), optional index for repeated messages and arrayIndex for array fields"`
+	Changes []settings.Change `json:"changes" jsonschema:"field changes: mesg and field (name or number), value (enum name, meaning as watch_settings shows it, number or scaled value), optional index for repeated messages and arrayIndex for array fields"`
 	DryRun  bool              `json:"dryRun,omitempty" jsonschema:"check the changes and return them with previous values without writing anything"`
 }
 
@@ -65,12 +64,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read watch settings with values, types, options and notes; meaning names the value of an undocumented field. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
 	}, func(ctx context.Context, sess *watchsession.Session, in settingsIn) (settingsResult, error) {
-		rows, err := t.Actions.Read.Run(ctx, sess, in.Find, in.IncludeUnknown)
-		if err != nil {
-			return settingsResult{}, err
-		}
-
-		return settingsResult{Rows: messageRows(rows, in.Message)}, nil
+		rows, err := t.Actions.Read.Run(ctx, sess, in.Message, in.Find, in.IncludeUnknown)
+		return settingsResult{Rows: rows}, err
 	})
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
@@ -87,7 +82,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_schema",
-		Description: "List documented settings fields, types, units and options. Use before watch_set_settings. Works without a watch.",
+		Description: "List the fields of a settings message with types, units and options. A field with a confidence is one Garmin does not document. Use before watch_set_settings. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Settings field schema", false),
 	}, func(_ context.Context, in schemaIn) (fieldsResult, error) {
 		fields, err := t.Actions.Schema.Run(in.Message)
@@ -142,19 +137,6 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	}, func(ctx context.Context, sess *watchsession.Session, _ struct{}) (*settings.VerifyResult, error) {
 		return t.Actions.Verify.Run(ctx, sess)
 	})
-}
-
-// messageRows keeps the rows of one message, named or numbered; all without one.
-func messageRows(rows []settings.Row, message string) []settings.Row {
-	out := make([]settings.Row, 0, len(rows))
-
-	for _, r := range rows {
-		if message == "" || r.Mesg == message || strconv.Itoa(int(r.MesgNum)) == message {
-			out = append(out, r)
-		}
-	}
-
-	return out
 }
 
 // RegisterPrompts adds the guided settings change.

@@ -31,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		rows, err := h.Actions.Read.Run(ctx, sess, r.URL.Query().Get("find"), true)
+		rows, err := h.Actions.Read.Run(ctx, sess, "", r.URL.Query().Get("find"), true)
 		if err != nil {
 			return nil, err
 		}

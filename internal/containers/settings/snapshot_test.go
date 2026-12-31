@@ -312,7 +312,7 @@ func TestFindRowsMatchesNamesValuesNotesAndOptions(t *testing.T) {
 		{Mesg: "userProfile", Field: "weight", Units: "kg", Value: 80.5},
 		{Mesg: "mesg300", Field: "field4", Note: "Sleep mode start"},
 		{Mesg: "deviceSettings", Field: "timeMode", Options: []string{"hour12", "hour24"}},
-		{Mesg: "alarm", Field: "repeat", Value: 31, Meaning: "Monday to Friday"},
+		{Mesg: alarm, Field: "repeat", Value: 31, Meaning: "Monday to Friday"},
 	}
 
 	for _, test := range []struct {

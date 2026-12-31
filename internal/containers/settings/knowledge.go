@@ -1,11 +1,13 @@
 package settings
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -60,12 +62,43 @@ func (n Note) meaning(raw any) string {
 	return strings.Join(names, ", ")
 }
 
+// options returns the names of Values in the order of their numbers.
+func (n Note) options() []string {
+	raws := slices.SortedFunc(maps.Keys(n.Values), func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
+	})
+
+	names := make([]string, len(raws))
+	for i, raw := range raws {
+		names[i] = n.Values[raw]
+	}
+
+	return names
+}
+
+// number returns the raw number a name of Values stands for.
+func (n Note) number(name string) (int64, bool) {
+	for raw, value := range n.Values {
+		if strings.EqualFold(value, name) {
+			num, err := strconv.ParseInt(raw, 10, 64)
+			return num, err == nil
+		}
+	}
+
+	return 0, false
+}
+
 // Knowledge holds notes keyed by "<mesg>" and "<mesg>.<field>".
 type Knowledge struct {
 	Messages       map[string]Note `json:"messages"`
 	Fields         map[string]Note `json:"fields"`
 	ConnectManaged []string        `json:"connectManaged"`
 	managed        map[string]bool
+}
+
+// field returns the note about a field; its zero value when there is none.
+func (k *Knowledge) field(mesg uint16, num uint8) Note {
+	return k.Fields[strconv.Itoa(int(mesg))+"."+strconv.Itoa(int(num))]
 }
 
 // ManagedByConnect reports whether the field is in the Connect-managed set.

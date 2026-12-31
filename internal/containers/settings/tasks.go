@@ -14,14 +14,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Resolve maps one explicit edit through the supplied profile and prior view.
-func Resolve(profile *fit.Profile, change Change, view *View) (ResolvedChange, error) {
-	r := resolverTask{profile: profile}
-	return r.run(change, view)
-}
-
-type resolverTask struct{ profile *fit.Profile }
-
 func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
 	b, err := sess.ReadThrough(ctx, PathSettings, true)
 	if err != nil {
@@ -36,46 +28,79 @@ func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *
 	return &View{Path: PathSettings, Messages: profile.Describe(f), Knowledge: DefaultKnowledge()}, nil
 }
 
+var errDataScreens = refusal.Invalidf("data screens belong to an activity profile; change them on the watch or in Garmin Connect")
+
 // Resolve maps a change onto message and field numbers using the profile
 // and, when available, the current settings for the previous value.
-func (s *resolverTask) run(c Change, view *View) (ResolvedChange, error) {
+func Resolve(profile *fit.Profile, c Change, view *View) (ResolvedChange, error) {
 	rc := ResolvedChange{Change: c}
 	if err := validateChangeIndices(c); err != nil {
 		return rc, err
 	}
 
-	mp, err := s.resolveMesg(&rc)
-	if err != nil {
+	known := names{profile, defaultKnowledge()}
+
+	var err error
+	if rc.MesgNum, err = known.message(c.Mesg); err != nil {
 		return rc, err
 	}
 
-	fp, err := resolveField(&rc, mp)
-	if err != nil {
+	if rc.MesgNum == mesgDataScreen {
+		return rc, errDataScreens
+	}
+
+	if rc.FieldNum, err = known.field(rc.MesgNum, c.Field); err != nil {
 		return rc, err
 	}
 
-	v, err := s.profile.ParseValue(fp, c.Value)
-	if err != nil {
+	var fp *fit.FieldProfile
+	if mp := profile.Messages[rc.MesgNum]; mp != nil {
+		fp = mp.Fields[rc.FieldNum]
+	}
+
+	if err := checkElement(viewField(view, rc), c); err != nil {
 		return rc, err
 	}
 
-	raw, err := changeRaw(v)
-	if err != nil {
+	value := c.Value
+	if number, ok := known.notes.field(rc.MesgNum, rc.FieldNum).number(fmt.Sprint(value)); ok {
+		value = number
+	}
+
+	if rc.Raw, err = rawValue(profile, fp, targetBase(view, rc, fp), value); err != nil {
 		return rc, fmt.Errorf("field %s.%s: %w", c.Mesg, c.Field, err)
 	}
-
-	if err := checkBaseRange(targetBase(view, rc, fp), raw); err != nil {
-		return rc, fmt.Errorf("field %s.%s: %w", c.Mesg, c.Field, err)
-	}
-
-	rc.Raw = raw
 
 	if view != nil {
 		rc.Previous = previousValue(view, rc)
-		rc.AlreadySet = sameRaw(previousRaw(view, rc), raw)
+		rc.AlreadySet = sameRaw(previousRaw(view, rc), rc.Raw)
 	}
 
 	return rc, nil
+}
+
+// checkElement refuses a change that names no value of the field: a list without the
+// index of one, and an index behind the last value.
+func checkElement(f *fit.NamedField, c Change) error {
+	if f == nil {
+		return nil // the watch has no such field yet
+	}
+
+	values := 1
+	list, isList := f.Raw.([]any)
+
+	if isList {
+		values = len(list)
+	}
+
+	switch {
+	case isList && c.ArrayIndex == nil:
+		return fmt.Errorf("%s.%s holds a list of %d values; give the index of the one to change, 0 to %d", c.Mesg, c.Field, values, values-1)
+	case c.ArrayIndex != nil && *c.ArrayIndex >= values:
+		return fmt.Errorf("%s.%s has no index %d; the last one is %d", c.Mesg, c.Field, *c.ArrayIndex, values-1)
+	}
+
+	return nil
 }
 
 // targetBase returns the base type name of the field the change targets:
@@ -108,65 +133,16 @@ func checkBaseRange(base string, raw int64) error {
 	return bt.CheckInteger(raw)
 }
 
-// resolveMesg sets rc.MesgNum from a profile name or a number and returns
-// the message profile, nil for an undocumented number.
-func (s *resolverTask) resolveMesg(rc *ResolvedChange) (*fit.MesgProfile, error) {
-	if n, err := strconv.Atoi(rc.Mesg); err == nil {
-		if n < 0 || n > math.MaxUint16 {
-			return nil, fmt.Errorf("message number %d is out of range", n)
-		}
-
-		rc.MesgNum = uint16(n)
-
-		return s.profile.Messages[rc.MesgNum], nil
-	}
-
-	m, ok := s.profile.MessageByName(rc.Mesg)
-	if !ok {
-		return nil, fmt.Errorf("unknown message %q; an undocumented one is set by its number", rc.Mesg)
-	}
-
-	rc.MesgNum = m.Num
-
-	return m, nil
-}
-
-// resolveField sets rc.FieldNum from a profile name or a number and returns
-// the field profile, nil for an undocumented number.
-func resolveField(rc *ResolvedChange, mp *fit.MesgProfile) (*fit.FieldProfile, error) {
-	if n, err := strconv.Atoi(rc.Field); err == nil {
-		if n < 0 || n > math.MaxUint8 {
-			return nil, fmt.Errorf("field number %d is out of range", n)
-		}
-
-		rc.FieldNum = uint8(n)
-
-		if mp == nil {
-			return nil, nil // an undocumented message: the field has no profile either
-		}
-
-		return mp.Fields[rc.FieldNum], nil
-	}
-
-	if mp == nil {
-		return nil, fmt.Errorf("message %s is undocumented; address its fields by number", rc.Mesg)
-	}
-
-	f, ok := mp.FieldByName(rc.Field)
-	if !ok {
-		return nil, fmt.Errorf("message %s has no documented field %q; an undocumented one is set by its number", rc.Mesg, rc.Field)
-	}
-
-	rc.FieldNum = f.Num
-
-	return f, nil
-}
-
-// changeRaw turns a parsed value into the unscaled integer the change file
+// rawValue turns the value of a change into the unscaled integer the change file
 // carries in its 32-bit value slot.
-func changeRaw(v any) (int64, error) {
-	if _, ok := v.(string); ok {
+func rawValue(profile *fit.Profile, fp *fit.FieldProfile, base string, value any) (int64, error) {
+	if base == "string" {
 		return 0, errors.New("string values cannot be sent as a settings change")
+	}
+
+	v, err := profile.ParseValue(fp, value)
+	if err != nil {
+		return 0, err
 	}
 
 	raw, err := toInt64(v)
@@ -178,7 +154,7 @@ func changeRaw(v any) (int64, error) {
 		return 0, fmt.Errorf("value %d does not fit the 32-bit slot of a settings change", raw)
 	}
 
-	return raw, nil
+	return raw, checkBaseRange(base, raw)
 }
 
 // viewField returns the field the change targets in the settings view.

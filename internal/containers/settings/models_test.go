@@ -23,7 +23,7 @@ func TestSettingsDTOJSONContract(t *testing.T) {
 		{name: "resolved previous zero", value: ResolvedChange{Raw: -1, Previous: 0}, want: `{"mesg":"","field":"","value":null,"mesgNum":0,"fieldNum":0,"raw":-1,"previous":0}`},
 		{name: "result nil", value: ApplyResult{}, want: `{"path":"","bytes":0,"changes":null,"note":""}`},
 		{name: "result empty", value: ApplyResult{Changes: []ResolvedChange{}}, want: `{"path":"","bytes":0,"changes":[],"note":""}`},
-		{name: "schema zero", value: SchemaField{}, want: `{"num":0,"name":"","type":"","base":"","array":false}`},
+		{name: "schema zero", value: SchemaField{}, want: `{"num":0,"name":""}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -106,7 +106,7 @@ func TestRowsHideUnusedEntriesOfAList(t *testing.T) {
 			entry(900, false, 3, []any{uint64(0), uint64(5)}),
 			entry(8, true, 1, uint64(0)),
 		},
-		Knowledge: &Knowledge{Fields: map[string]Note{"900.1": {Name: "enabled", Confidence: "inferred"}}},
+		Knowledge: &Knowledge{Fields: map[string]Note{"900.1": {Name: enabledField, Confidence: "inferred"}}},
 	}
 
 	var hidden []bool

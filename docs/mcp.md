@@ -114,7 +114,7 @@ description says otherwise.
 | `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_data_screens` | The data screens of each activity: fields, order and whether a page is on; `find` picks activities. | | |
-| `watch_settings_schema` | List the documented settings fields, units and options. Works without a watch. | | |
+| `watch_settings_schema` | List the fields of a settings message with units and options: the documented ones and those garminctl knows, with their confidence. Works without a watch. | | |
 | `watch_set_settings` | Queue settings changes; they apply after you unplug the watch. With `dryRun`, only shows the changes and current values. | Yes | |
 | `watch_settings_verify` | After the watch was unplugged and connected again, check that it took the queued changes. | | |
 | `watch_settings_snapshot` | Save the watch's settings files on the computer. | | |
