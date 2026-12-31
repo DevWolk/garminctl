@@ -196,21 +196,22 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	return out, missing
 }
 
-// ConnectHistory lists Connect activities between from and to, newest first,
-// reading at most the given number of pages of 100.
-func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Time, pages int) ([]ConnectActivity, error) {
+// ConnectHistory lists the Connect activities from the day of from to the day
+// before to, newest first; a zero time does not narrow. With an error it returns
+// what it had read, also when there may be more than it reads.
+func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Time) ([]ConnectActivity, error) {
 	q := ConnectQuery{Limit: maxConnectActivities}
 	if !from.IsZero() {
 		q.From = from.Format(time.DateOnly)
 	}
 
 	if !to.IsZero() {
-		q.To = to.Format(time.DateOnly)
+		q.To = to.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
 
 	var out []ConnectActivity
 
-	for range max(pages, 1) {
+	for range connectPages {
 		list, err := connectActivities(ctx, access, q)
 		if err != nil {
 			return out, err
@@ -218,13 +219,13 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 
 		out = append(out, list...)
 		if len(list) < maxConnectActivities {
-			break
+			return out, nil
 		}
 
 		q.Start += len(list)
 	}
 
-	return out, nil
+	return out, fmt.Errorf("only the newest %d activities were read; older ones are missing", len(out))
 }
 
 // ConnectSets reads the strength sets Connect keeps for an activity, as

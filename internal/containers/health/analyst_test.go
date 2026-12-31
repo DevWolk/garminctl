@@ -112,8 +112,55 @@ func TestVolumeAsksConnectOnlyForItsPeriods(t *testing.T) { //nolint:paralleltes
 	}
 
 	// Two months, and one more to compare the second with.
-	if len(*sent) != 1 || !strings.Contains((*sent)[0].Query, "startDate=2026-09-01") {
+	if len(*sent) != 1 || (*sent)[0].Query != "endDate=2026-11-30&limit=100&start=0&startDate=2026-09-01" {
 		t.Fatalf("requests = %+v", *sent)
+	}
+}
+
+func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
+	t.Parallel()
+
+	full := "[" + strings.Repeat(`{"activityId":1},`, maxConnectActivities-1) + `{"activityId":1}]`
+
+	for _, tc := range []struct {
+		name  string
+		pages int // full ones Connect has
+		read  int
+		err   string
+	}{
+		{name: "nothing", read: 0},
+		{name: "less than the limit", pages: connectPages - 1, read: (connectPages - 1) * maxConnectActivities},
+		{name: "at the limit", pages: connectPages, read: connectPages * maxConnectActivities, err: "only the newest 1000 activities were read; older ones are missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			answered := 0
+			access, _ := connectAccess(t, "", func(*http.Request) *http.Response {
+				body := "[]"
+				if answered < tc.pages {
+					body = full
+				}
+
+				answered++
+
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+			})
+
+			got, err := ConnectHistory(t.Context(), access, time.Time{}, time.Time{})
+			if len(got) != tc.read || (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
+				t.Fatalf("read %d, want %d: %v", len(got), tc.read, err)
+			}
+		})
+	}
+}
+
+func TestCoverageNamesEverythingLeftOut(t *testing.T) {
+	t.Parallel()
+
+	h := &ActivityHistory{Pending: 2, Errors: []string{"synthetic"}}
+	if got := h.coverage(); got.Pending != 2 || !slices.Equal(got.Errors, h.Errors) {
+		t.Fatalf("coverage = %+v", got)
 	}
 }
 
