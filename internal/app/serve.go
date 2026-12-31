@@ -14,7 +14,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/application"
-	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
@@ -163,7 +162,6 @@ func webShell(r *di.Registry) {
 				return current.Model, nil
 			},
 			SoftwareUpdates: softwareUpdateNames(di.Need[updates.Actions](r)),
-			Refresh:         refreshWith(di.Need[apps.SchemaCacheFor](r)),
 			AutoSync:        di.Need[connect.Actions](r).AutoSync.Run,
 		}, nil
 	})
@@ -184,12 +182,6 @@ func softwareUpdateNames(actions updates.Actions) func(context.Context, *watchse
 
 		return names, nil
 	}
-}
-
-// refreshWith drops the leased Session's cached files and the app schemas
-// cached for that connection.
-func refreshWith(cacheFor apps.SchemaCacheFor) func(*watchsession.Session) {
-	return func(sess *watchsession.Session) { cacheFor(sess).Reset(sess.Refresh()) }
 }
 
 // ServeMCP assembles a standalone stdio backend, with its own process owners.

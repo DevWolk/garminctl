@@ -16,20 +16,16 @@ import (
 )
 
 // InstallPRGAction stages a binary.
-type InstallPRGAction struct {
-	cacheFor func(*watchsession.Session) *SchemaCache
-}
+type InstallPRGAction struct{}
 
 // RemoveAction removes an app's files without editing the registry image.
-type RemoveAction struct {
-	cacheFor func(*watchsession.Session) *SchemaCache
-}
+type RemoveAction struct{}
 
 // Run writes a Connect IQ binary to the app folder.
 // The watch registers it after the USB session ends. Nothing marks every binary:
 // one built with the SDK starts with D0 00 D0 00, one from the store is encrypted.
 // So Run refuses only what is recognisably another kind of file.
-func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
+func (InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
 	if kind := http.DetectContentType(data); len(data) < 16 || kind != "application/octet-stream" {
 		return "", refusal.Invalidf("this does not look like a Connect IQ .PRG file (%d bytes, %s)", len(data), kind)
 	}
@@ -39,14 +35,7 @@ func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, d
 	_, _ = rand.Read(b[:])
 	name := strings.ToUpper(hex.EncodeToString(b[:])) + ".PRG"
 
-	p, err := WriteAppFile(ctx, sess, name, data)
-	if err != nil {
-		return "", err
-	}
-
-	a.cacheFor(sess).Reset(sess.Invalidate(PathAppsConfig))
-
-	return p, nil
+	return WriteAppFile(ctx, sess, name, data)
 }
 
 // AppFolder stores Connect IQ binaries and may be hidden from ordinary MTP
@@ -97,14 +86,7 @@ func (a RemoveAction) Run(ctx context.Context, sess *watchsession.Session, ref s
 		removed = append(removed, binary)
 	}
 
-	removed, err = removeAppSidecars(ctx, sess, app.FileName, removed)
-	if err != nil {
-		return removed, err
-	}
-
-	a.cacheFor(sess).Reset(sess.Invalidate(PathAppsConfig))
-
-	return removed, nil
+	return removeAppSidecars(ctx, sess, app.FileName, removed)
 }
 
 // Preview finds the app Run would remove and applies the same refusals,

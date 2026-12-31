@@ -182,8 +182,8 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 
 	checkRootMCPReads(ctx, t, base, entries, settingsRows.Rows, appSettings)
 
-	if storeRequests.Load() != 1 {
-		t.Fatalf("HTTP/MCP did not share the app schema cache: metadata requests=%d", storeRequests.Load())
+	if storeRequests.Load() != 0 {
+		t.Fatalf("a settings form on the disk still asked the store: requests=%d", storeRequests.Load())
 	}
 
 	checkRootStore(ctx, t, base)

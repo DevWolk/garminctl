@@ -148,9 +148,8 @@ func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Serv
 	}
 
 	return serverWithRuntime(runtime, false, Features{
-		HTTP:    routes,
-		MCP:     tools,
-		Refresh: func(sess *watchsession.Session) { runtime.AppSchemaCacheFor(sess).Reset(sess.Refresh()) },
+		HTTP: routes,
+		MCP:  tools,
 		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {
 			return actions.Summary.Run(ctx, sess)
 		},

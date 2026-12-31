@@ -37,18 +37,11 @@ func ports(r *di.Registry) {
 	di.Provide(r, func(*di.Resolver) (*fit.Profile, error) { return fit.MustProfile(), nil })
 	di.Provide(r, func(*di.Resolver) (watch.Discover, error) { return devicehost.Devices, nil })
 
-	di.Provide(r, func(r *di.Resolver) (apps.SchemaCacheFor, error) {
-		return di.Need[*process.Runtime](r).AppSchemaCacheFor, nil
-	})
 	di.Provide(r, func(r *di.Resolver) (store.InstalledApps, error) {
 		return di.Need[apps.Actions](r).Registry.Run, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (updates.InstalledApps, error) {
 		return di.Need[apps.Actions](r).Registry.Run, nil
-	})
-	di.Provide(r, func(r *di.Resolver) (updates.InvalidateFor, error) {
-		cacheFor := di.Need[apps.SchemaCacheFor](r)
-		return func(sess *watchsession.Session) func(uint64) { return cacheFor(sess).Reset }, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (watch.AppCount, error) {
 		registry := di.Need[apps.Actions](r).Registry
@@ -70,13 +63,7 @@ func ports(r *di.Registry) {
 	})
 
 	di.Provide(r, func(r *di.Resolver) (connect.Config, error) {
-		cacheFor := di.Need[apps.SchemaCacheFor](r)
-
-		return connect.Config{
-			Invalidated: func(sess *watchsession.Session, generation uint64) { cacheFor(sess).Reset(generation) },
-			CacheDir:    paths.Cache(),
-			Claims:      di.Need[*process.Runtime](r).MessageClaims(),
-		}, nil
+		return connect.Config{CacheDir: paths.Cache(), Claims: di.Need[*process.Runtime](r).MessageClaims()}, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (health.OpenAccount, error) {
 		cloudFor := di.Need[connect.CloudFor](r)

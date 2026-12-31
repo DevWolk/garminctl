@@ -129,7 +129,7 @@ func TestRemoveFailsWhenAFileCannotBeLookedUp(t *testing.T) {
 			base, _ := testdump.Apps(t)
 			sess := appTestSession(t, &statFailDevice{Device: base, path: path})
 
-			removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef)
+			removed, err := New().Remove.Run(t.Context(), sess, testdump.AppRef)
 			if !errors.Is(err, errSyntheticStat) {
 				t.Fatalf("stat failure ignored: removed=%v, %v", removed, err)
 			}

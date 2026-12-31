@@ -12,27 +12,25 @@ import (
 )
 
 // ReadSettingsAction reads the settings of one app.
-type ReadSettingsAction struct {
-	cacheFor func(*watchsession.Session) *SchemaCache
-}
+type ReadSettingsAction struct{}
 
-// Run reads and decorates the app's ordered settings dictionary.
-func (a ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
-	return readSettings(ctx, sess, a.cacheFor(sess), ref)
+// Run reads the app's settings with the labels of the store's form.
+func (ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
+	as, err := readSettings(ctx, sess, ref)
+	if err != nil {
+		return nil, err
+	}
+
+	as.describe(loadSchema(ctx, sess, &as.App))
+
+	return as, nil
 }
 
 // ApplySettingsAction changes settings of one app.
-type ApplySettingsAction struct {
-	cacheFor func(*watchsession.Session) *SchemaCache
-}
+type ApplySettingsAction struct{}
 
-// Run validates, writes and reads back edits without owning a Session.
-func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
-	return applySettings(ctx, sess, a.cacheFor(sess), ref, updates)
-}
-
-// AppSettings reads the .SET file of an app.
-func readSettings(ctx context.Context, sess *watchsession.Session, cache *SchemaCache, ref string) (*AppSettings, error) {
+// readSettings reads the .SET file of an app.
+func readSettings(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
 	app, err := findApp(ctx, sess, ref)
 	if err != nil {
 		return nil, err
@@ -62,24 +60,22 @@ func readSettings(ctx context.Context, sess *watchsession.Session, cache *Schema
 		as.Values[k] = ciq.ToJSONValue(pair.Value)
 	}
 
-	decorate(ctx, sess, cache, as)
-
 	return as, nil
 }
 
-// SetAppSettings updates keys of an app's .SET file and writes it back.
+// Run updates keys of an app's .SET file, writes it back and reads it again.
 // Values are coerced to the type of the existing value.
-func applySettings(ctx context.Context, sess *watchsession.Session, cache *SchemaCache, ref string, updates map[string]any) (*AppSettings, error) {
+func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
 	if len(updates) == 0 {
 		return nil, refusal.Invalidf("no values given")
 	}
 
-	as, err := readSettings(ctx, sess, cache, ref)
+	as, err := readSettings(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	sc, _ := cache.Load(ctx, sess, &as.App)
+	sc, schemaErr := loadSchema(ctx, sess, &as.App)
 	for k, v := range updates {
 		cur, ok := as.Settings.Get(k)
 		if !ok {
@@ -119,11 +115,14 @@ func applySettings(ctx context.Context, sess *watchsession.Session, cache *Schem
 		return nil, fmt.Errorf("write %s (backup %s): %w", as.Path, backup, err)
 	}
 
-	cache.Reset(sess.Invalidate(as.Path))
-	// The write changed the .SET file, not the app's schema.
-	cache.Retain(ctx, sess, &as.App, sc)
+	saved, err := readSettings(ctx, sess, ref)
+	if err != nil {
+		return nil, err
+	}
 
-	return readSettings(ctx, sess, cache, ref)
+	saved.describe(sc, schemaErr)
+
+	return saved, nil
 }
 
 func schemaSetting(sc *ciqstore.Schema, key string) (*ciqstore.Setting, bool) {

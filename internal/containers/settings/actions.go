@@ -131,8 +131,6 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return nil, fmt.Errorf("write %s: %w", name, err)
 	}
 
-	sess.Invalidate(PathSettings)
-
 	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
 
 	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {

@@ -111,7 +111,7 @@ func TestReadSettingsAttachesHintsByStoreID(t *testing.T) { //nolint:paralleltes
 		}
 	}
 
-	read := withCache(new(SchemaCache)).ReadSettings
+	read := New().ReadSettings
 
 	hinted, err := read.Run(t.Context(), sess, file)
 	if err != nil || hinted.App.ID != appID {

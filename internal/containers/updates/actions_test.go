@@ -42,21 +42,17 @@ func TestInstallValidatesBeforeDeviceMutation(t *testing.T) { //nolint:parallelt
 			tracked := &updateDevice{Device: dev}
 			sess := watchsession.New(tracked)
 
-			var invalidation uint64
-
-			result, err := New(config, nil, func(*watchsession.Session) func(uint64) { return func(gen uint64) { invalidation = gen } }).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart)
-
-			generation := sess.CacheGeneration()
+			result, err := New(config, nil).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart)
 			if mode != "" {
-				if err == nil || tracked.writes != 0 || tracked.mkdirs != 0 || generation != 0 || invalidation != 0 {
-					t.Fatalf("verification failure mutated device: err=%v writes=%d mkdirs=%d generation=%d", err, tracked.writes, tracked.mkdirs, generation)
+				if err == nil || tracked.writes != 0 || tracked.mkdirs != 0 {
+					t.Fatalf("verification failure mutated device: err=%v writes=%d mkdirs=%d", err, tracked.writes, tracked.mkdirs)
 				}
 
 				return
 			}
 
-			if err != nil || result.Path != "Garmin/RemoteSW/GUPDATE.GCD" || !result.Restart || tracked.writes != 1 || invalidation != generation || invalidation == 0 {
-				t.Fatalf("staging=%+v error=%v writes=%d invalidation=%d generation=%d", result, err, tracked.writes, invalidation, generation)
+			if err != nil || result.Path != "Garmin/RemoteSW/GUPDATE.GCD" || !result.Restart || tracked.writes != 1 {
+				t.Fatalf("staging=%+v error=%v writes=%d", result, err, tracked.writes)
 			}
 		})
 	}
@@ -116,7 +112,7 @@ func TestUpdateFileOnWatchAndRemoval(t *testing.T) { //nolint:paralleltest // re
 		t.Fatalf("missing file: %v", err)
 	}
 
-	if _, err := New(config, nil, func(*watchsession.Session) func(uint64) { return func(uint64) {} }).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart); err != nil {
+	if _, err := New(config, nil).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart); err != nil {
 		t.Fatal(err)
 	}
 

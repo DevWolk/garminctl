@@ -14,62 +14,27 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Load loads the settings definition for an app, trying the installed
-// version first and the store's latest version second.
-func (c *SchemaCache) Load(ctx context.Context, sess *watchsession.Session, app *App) (*ciqstore.Schema, error) {
+// loadSchema returns the settings form of an app: the one of the installed version,
+// which stays on this computer once read, else the one of the store's latest version.
+// ciqstore.ErrNoForm means that the store said it has neither.
+func loadSchema(ctx context.Context, sess *watchsession.Session, app *App) (*ciqstore.Schema, error) {
 	if app.ID == "" || app.FileName == "" {
 		return nil, refusal.Unsupportedf("%s is not a Connect IQ store app", app.Name)
 	}
-
-	generation := sess.CacheGeneration()
 
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	key := appSchemaKey{appID: strings.ToLower(app.ID), version: app.Version, partNumber: dx.PartNumber, unit: dx.UnitID}
-	if sc := c.cached(sess, key, generation); sc != nil {
-		return sc, nil
-	}
-
-	sc, err := loadAppSchema(ctx, app, dx.PartNumber)
-	if err == nil {
-		c.remember(sess, key, generation, sc)
-	}
-
-	return sc, err
-}
-
-// Retain republishes a schema this process loaded before its own write under
-// the Session's current generation, so the readback does not fetch it again.
-func (c *SchemaCache) Retain(ctx context.Context, sess *watchsession.Session, app *App, sc *ciqstore.Schema) {
-	if sc == nil {
-		return
-	}
-
-	generation := sess.CacheGeneration()
-
-	dx, err := sess.DeviceXML(ctx)
-	if err != nil {
-		return
-	}
-
-	c.remember(sess, appSchemaKey{appID: strings.ToLower(app.ID), version: app.Version, partNumber: dx.PartNumber, unit: dx.UnitID}, generation, sc)
-}
-
-// loadAppSchema loads the form of the installed version, else the one of the store's
-// latest version. ciqstore.ErrNoForm means that the store said it has neither.
-func loadAppSchema(ctx context.Context, app *App, partNumber string) (*ciqstore.Schema, error) {
-	latest, latestErr := ciqstore.LatestVersion(ctx, app.ID)
-
-	form, err := ciqstore.Load(ctx, app.ID, app.Version, partNumber)
+	form, err := ciqstore.Load(ctx, app.ID, app.Version, dx.PartNumber)
 	if err == nil {
 		return form, nil
 	}
 
+	latest, latestErr := ciqstore.LatestVersion(ctx, app.ID)
 	if latestErr == nil && latest != app.Version {
-		if form, latestErr = ciqstore.Load(ctx, app.ID, latest, partNumber); latestErr == nil {
+		if form, latestErr = ciqstore.Load(ctx, app.ID, latest, dx.PartNumber); latestErr == nil {
 			return form, nil
 		}
 	}
@@ -81,36 +46,34 @@ func loadAppSchema(ctx context.Context, app *App, partNumber string) (*ciqstore.
 	return nil, err
 }
 
-// SchemaAction returns a store settings definition with the shared feature cache.
-type SchemaAction struct {
-	cacheFor func(*watchsession.Session) *SchemaCache
-}
+// SchemaAction reads the settings form of an app.
+type SchemaAction struct{}
 
-// Run resolves an app and loads its schema, with key only the setting it names.
-func (a SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref, key string) (*ciqstore.Schema, error) {
+// Run resolves an app and loads its form, with key only the setting it names.
+func (SchemaAction) Run(ctx context.Context, sess *watchsession.Session, ref, key string) (*ciqstore.Schema, error) {
 	app, err := findApp(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	schema, err := a.cacheFor(sess).Load(ctx, sess, app)
+	form, err := loadSchema(ctx, sess, app)
 	if err != nil || key == "" {
-		return schema, err
+		return form, err
 	}
 
-	setting, ok := schema.Get(key)
+	setting, ok := form.Get(key)
 	if !ok {
 		return nil, refusal.Invalidf("%s has no setting %q", app.Name, key)
 	}
 
-	one := *schema // the cache keeps the whole schema
-	one.Settings = []ciqstore.Setting{*setting}
+	form.Settings = []ciqstore.Setting{*setting}
 
-	return &one, nil
+	return form, nil
 }
 
-func decorate(ctx context.Context, sess *watchsession.Session, cache *SchemaCache, as *AppSettings) {
-	sc, err := cache.Load(ctx, sess, &as.App)
+// describe lists the settings in the order of the file, with what the form of
+// the store says about them.
+func (as *AppSettings) describe(sc *ciqstore.Schema, err error) {
 	if err != nil {
 		as.SchemaError, as.SchemaMissing = err.Error(), errors.Is(err, ciqstore.ErrNoForm)
 	} else {
@@ -121,12 +84,10 @@ func decorate(ctx context.Context, sess *watchsession.Session, cache *SchemaCach
 		v := as.Values[k]
 
 		item := AppSettingItem{Key: k, Value: v, Type: goTypeName(v)}
-		if sc != nil {
-			if st, ok := sc.Get(k); ok {
-				item.Label, item.Type, item.ReadOnly, item.Options = st.Label, st.Type, st.ReadOnly, len(st.Options)
-				if st.Type == "select" {
-					item.ValueLabel = st.OptionLabel(valueString(v))
-				}
+		if st, ok := schemaSetting(sc, k); ok {
+			item.Label, item.Type, item.ReadOnly, item.Options = st.Label, st.Type, st.ReadOnly, len(st.Options)
+			if st.Type == "select" {
+				item.ValueLabel = st.OptionLabel(valueString(v))
 			}
 		}
 
