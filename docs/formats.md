@@ -244,7 +244,7 @@ an `IN.BIN` entry.
 
 ## Workout FIT
 
-[`WorkoutSpec.FIT`](../internal/containers/workouts/codec.go) writes type-5 FIT with
+[`WorkoutSpec.FIT`](../internal/containers/workouts/fit_write.go) writes type-5 FIT with
 `workout` (26) and `workout_step` (27) messages, with `memo_glob` (145) for
 step names and `exercise_title` (264) for exercises. The encoding uses:
 

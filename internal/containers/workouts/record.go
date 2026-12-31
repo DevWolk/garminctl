@@ -1,6 +1,7 @@
 package workouts
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -32,6 +33,7 @@ type rawWorkout struct {
 	Duration    float64 `json:"estimatedDurationInSecs"`
 	Provider    string  `json:"workoutProvider"`
 	Updated     string  `json:"updatedDate"`
+	ListUpdated string  `json:"updateDate"` // the same in the list of workouts
 	PoolLength  float64 `json:"poolLength"`
 	SubSport    string  `json:"subSportType"` // GENERIC for none
 	Sport       struct {
@@ -107,6 +109,10 @@ func readWorkout(ctx context.Context, client Account, id int64) (*rawWorkout, er
 	return &raw, nil
 }
 
+func (r *rawWorkout) short() *CloudWorkout {
+	return &CloudWorkout{ID: r.ID, Name: r.Name, Sport: specSport(r.Sport.Key), Duration: int(math.Round(r.Duration)), Updated: day(cmp.Or(r.Updated, r.ListUpdated))}
+}
+
 func (r *rawWorkout) record() *WorkoutRecord {
 	out := &WorkoutRecord{
 		ID: r.ID, EstimatedSec: int(math.Round(r.Duration)), Provider: r.Provider, Updated: day(r.Updated),
@@ -145,21 +151,20 @@ func (w *WorkoutRecord) steps(raw []rawStep) []StepSpec {
 			continue
 		}
 
-		// A line break in a note would be lost on the way back.
+		// A spec has no line breaks in a note; Connect's own editor writes them.
 		st := StepSpec{Type: r.Type.Key, Name: strings.Join(strings.Fields(r.Note), " "), WeightKg: max(r.WeightG, 0) / 1000}
 
 		if r.Category != "" && r.Exercise != "" {
 			st.Exercise = r.Category + "/" + r.Exercise
 		}
 
-		if w.Sport == sportSwimming && r.Type.Key == stepRest {
-			r.swimRest(&st)
-		} else if w.Sport == sportSwimming {
+		swimRest := w.Sport == sportSwimming && r.Type.Key == stepRest
+		if w.Sport == sportSwimming && !swimRest {
 			r.swim(&st)
 		}
 
 		left := []struct{ what, value string }{
-			{"end", r.end(&st)},
+			{"end", r.end(&st, swimRest)},
 			{"target", r.target(&st, w.Sport)},
 			{"secondary target", strings.TrimSpace(targetText(r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh) + " " + r.SecondUnit.Key)},
 			{"stroke", r.Stroke.Key},
@@ -208,7 +213,11 @@ func (w *WorkoutRecord) leave(r rawStep, what string) {
 	w.LeftOut = append(w.LeftOut, fmt.Sprintf("step %d: %s", r.Order, what))
 }
 
-const connectNoTarget = "no.target"
+const (
+	connectNoTarget  = "no.target"
+	connectHeartRate = "heart.rate.zone"
+	connectPace      = "pace.zone"
+)
 
 // targetText names a target in Connect's words.
 func targetText(key string, zone int, low, high float64) string {
@@ -224,13 +233,6 @@ func targetText(key string, zone int, low, high float64) string {
 	return key + " " + span(low, high)
 }
 
-// swimRest moves the send-off of a rest into the spec and clears it here.
-func (r *rawStep) swimRest(st *StepSpec) {
-	if r.End.Key == "fixed.repetition" {
-		st.SendOff, r.End.Key = clock(r.EndValue), ""
-	}
-}
-
 // swim moves what a swim step has into the spec and clears it here: the
 // stroke, the drill, the equipment, and a pace, which Connect's own editor keeps
 // as the second target of a step without a first one.
@@ -244,32 +246,27 @@ func (r *rawStep) swim(st *StepSpec) {
 		}
 	}
 
-	if r.SecondaryTarget.Key == "pace.zone" && r.SecondUnit.Key == "" && (r.Target.Key == "" || r.Target.Key == connectNoTarget) {
+	if r.SecondaryTarget.Key == connectPace && r.SecondUnit.Key == "" && (r.Target.Key == "" || r.Target.Key == connectNoTarget) {
 		r.Target.Key, r.Zone, r.Low, r.High = r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh
 		r.SecondaryTarget.Key, r.SecondZone, r.SecondLow, r.SecondHigh = "", 0, 0, 0
 	}
 }
 
 // end sets how the step ends, or returns an end condition a spec does not have.
-func (r *rawStep) end(st *StepSpec) string {
-	switch r.End.Key {
-	case "time":
-		st.Duration = clock(r.EndValue)
-	case "distance":
-		st.Distance = plain(r.EndValue) + "m"
-	case "calories":
-		st.Calories = int(r.EndValue)
-	case "reps":
-		st.Reps = int(r.EndValue)
-	case "lap.button":
-		st.Lap = true
-	case "":
-	case "fixed.rest": // a rest the lap button cannot end
+func (r *rawStep) end(st *StepSpec, swimRest bool) string {
+	kind, ok := findEnd(r.End.Key)
+
+	switch {
+	case r.End.Key == "":
+		return ""
+	case r.End.Key == "fixed.rest": // a rest the lap button cannot end
 		st.Duration = clock(r.EndValue)
 		return r.End.Key
-	default:
+	case !ok || r.End.Key == endSendOff && !swimRest:
 		return strings.TrimSpace(r.End.Key+" "+r.Compare) + " " + plain(r.EndValue)
 	}
+
+	kind.write(st, r.EndValue)
 
 	return ""
 }
@@ -282,11 +279,11 @@ func (r *rawStep) target(st *StepSpec, sport string) string {
 	switch {
 	case r.Unit.Key != "": // a percentage of the athlete's own value
 		return targetText(r.Target.Key, r.Zone, low, high) + " " + r.Unit.Key
-	case r.Target.Key == "heart.rate.zone" && r.Zone > 0:
+	case r.Target.Key == connectHeartRate && r.Zone > 0:
 		st.Target = fmt.Sprintf("hr zone %d", r.Zone)
-	case r.Target.Key == connectNoTarget || high <= 0 || low < 0 || low == 0 && r.Target.Key == "pace.zone": // no pace for standing still
+	case r.Target.Key == connectNoTarget || high <= 0 || low < 0 || low == 0 && r.Target.Key == connectPace: // no pace for standing still
 		return targetText(r.Target.Key, r.Zone, low, high)
-	case r.Target.Key == "heart.rate.zone":
+	case r.Target.Key == connectHeartRate:
 		st.Target = "hr " + span(low, high)
 	case r.Target.Key == "power.zone":
 		st.Target = "power " + span(low, high)
@@ -294,7 +291,7 @@ func (r *rawStep) target(st *StepSpec, sport string) string {
 		st.Target = "cadence " + span(low, high)
 	case r.Target.Key == "speed.zone":
 		st.Target = "speed " + span(math.Round(low*360)/100, math.Round(high*360)/100)
-	case r.Target.Key == "pace.zone":
+	case r.Target.Key == connectPace:
 		per := paceKm
 		if sport == sportSwimming {
 			per = pace100m
@@ -311,10 +308,8 @@ func (r *rawStep) target(st *StepSpec, sport string) string {
 // specSport turns Connect's sport key into the one a spec uses; a sport a
 // spec does not have keeps Connect's name.
 func specSport(key string) string {
-	for sport, ids := range sportIDs {
-		if ids[1] == key {
-			return sport
-		}
+	if s, ok := find(sportKinds, func(s sportKind) bool { return s.connectID != 0 && s.connectKey == key }); ok {
+		return s.name
 	}
 
 	return key

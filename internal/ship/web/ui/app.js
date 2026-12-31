@@ -1367,11 +1367,11 @@ let wkTimer = null;
 $('#wk-spec').addEventListener('input', () => { clearTimeout(wkTimer); wkTimer = setTimeout(previewWorkout, 500); });
 async function previewWorkout() {
   let spec; try { spec = JSON.parse($('#wk-spec').value); } catch (e) { $('#wk-preview').textContent = 'Complete the JSON to preview the workout.'; return; }
-  try { const r = await api('POST', '/api/workouts/preview', { spec }); $('#wk-preview').textContent = describeSteps(r.spec.steps, 0) + `\n≈ ${fmtDur(r.connect.estimatedDurationInSecs)} total`; }
+  try { const r = await api('POST', '/api/workouts/preview', { spec }); $('#wk-preview').textContent = describeSteps(r.steps, 0) + `\n≈ ${fmtDur(r.estimatedSec)} total`; }
   catch (e) { $('#wk-preview').textContent = e.message; }
 }
 function describeSteps(steps, depth) {
-  return steps.map((s) => s.repeat ? `${'  '.repeat(depth)}${s.repeat}×\n${describeSteps(s.steps, depth + 1)}` : `${'  '.repeat(depth)}${s.type || 'interval'}: ${s.duration || s.distance || (s.calories ? s.calories + ' kcal' : 'lap button')}${s.target ? ' @ ' + s.target : ''}${s.exercise ? ' · ' + s.exercise : ''}`).join('\n');
+  return steps.map((s) => s.repeat ? `${'  '.repeat(depth)}${s.repeat}×\n${describeSteps(s.steps, depth + 1)}` : `${'  '.repeat(depth)}${s.type || 'interval'}: ${s.duration || s.distance || (s.calories ? `${s.calories} kcal` : s.reps ? `${s.reps} reps` : s.sendOff ? `send-off ${s.sendOff}` : 'lap button')}${s.target ? ' @ ' + s.target : ''}${s.exercise ? ' · ' + s.exercise : ''}`).join('\n');
 }
 async function createWorkout(local) {
   const spec = wkSpec(); if (!spec) return;

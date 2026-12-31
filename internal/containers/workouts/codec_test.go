@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +74,7 @@ func asIntT(t *testing.T, v any) int {
 func TestWorkoutConnectJSON(t *testing.T) {
 	t.Parallel()
 
-	doc, err := sampleSpec().ConnectJSON()
+	doc, _, err := sampleSpec().ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +169,7 @@ func TestParseHelpers(t *testing.T) {
 		}
 	}
 
-	for in, want := range map[string]float64{"400m": 400, "2km": 2000, "2.5k": 2500, "1mi": 1609.344} {
+	for in, want := range map[string]float64{"400m": 400, "2km": 2000, "2.5k": 2500, "1mi": 1609.344, "100yd": 91.44} {
 		if got, err := parseDistanceM(in); err != nil || got != want {
 			t.Fatalf("%s -> %v %v, want %v", in, got, err, want)
 		}
@@ -187,20 +189,113 @@ func TestParseTarget(t *testing.T) {
 		}
 	}
 
-	for _, spec := range []string{"hr 140-160", "Heart rate 140-160", "heartrate 140-160", "heart 140-160", "bpm 140-160"} {
+	for _, spec := range []string{"hr 140-160", "hr 160-140", "Heart rate 140-160", "heartrate 140-160", "heart 140-160", "bpm 140-160"} {
 		if tg, err := parseTarget(spec); err != nil || tg != (target{kind: targetHR, low: 140, hi: 160}) {
 			t.Errorf("%s: %+v %v", spec, tg, err)
 		}
 	}
 
-	for _, spec := range []string{"hr zone 6", "zone x", "hr zone"} {
-		if _, err := parseTarget(spec); err == nil {
-			t.Errorf("%s was accepted", spec)
+	for _, spec := range []string{"pace 5:00-4:00", "pace 4:00-5:00"} {
+		if tg, err := parseTarget(spec); err != nil || tg != (target{kind: targetPace, low: 1000.0 / 300, hi: 1000.0 / 240}) {
+			t.Errorf("%s: %+v %v", spec, tg, err)
+		}
+	}
+}
+
+func TestAWorkoutIsRefusedWithTheReason(t *testing.T) {
+	t.Parallel()
+
+	of := func(st StepSpec) WorkoutSpec { return WorkoutSpec{Name: "x", Steps: []StepSpec{st}} }
+
+	for want, spec := range map[string]WorkoutSpec{
+		"workout needs a name": {Name: " "},
+		`unknown sport "chess"; use running, cycling, other, swimming, strength, cardio, yoga, pilates, hiit, mobility, walking, hiking`: {Name: "x", Sport: "Chess"},
+		"workout needs steps":        {Name: "x"},
+		"a repeat group needs steps": of(StepSpec{Repeat: 2}),
+		"a step with steps is a repeat group; give it repeat, 1 for once":                         of(StepSpec{Steps: []StepSpec{{Duration: "1m"}}}),
+		"a running workout has no stroke, drill, equipment or sendOff":                            of(StepSpec{Repeat: 2, Equipment: "fins", Steps: []StepSpec{{Lap: true}}}),
+		`unknown step type "sprint"; use warmup, cooldown, interval, recovery, rest, other, main`: of(StepSpec{Type: "Sprint"}),
+		`bad duration ""; write it as 10:00, 90s, 10m or 1h30`:                                    of(StepSpec{Duration: " "}),
+		`bad duration "10 minutes"; write it as 10:00, 90s, 10m or 1h30`:                          of(StepSpec{Duration: "10 minutes"}),
+		`bad duration "1:x"; write it as 10:00, 90s, 10m or 1h30`:                                 of(StepSpec{Duration: "1:x"}),
+		`bad distance "far"; write it as 400m, 2km, 1mi or 100yd`:                                 of(StepSpec{Distance: "far"}),
+		"a target cannot be negative":                                                             of(StepSpec{Target: "hr -5-10"}),
+		`step "interval": give one of duration, distance, calories, reps, lap or sendOff`:         of(StepSpec{Duration: "1m", Lap: true}),
+		`target "hr 160" needs a range without a unit; write ` + targetForms:                      of(StepSpec{Target: "hr 160"}),
+		`target "speed 10-12 km/h" needs a range without a unit; write ` + targetForms:            of(StepSpec{Target: "speed 10-12 km/h"}),
+		`target "power 200-250W" needs plain numbers without a unit; write ` + targetForms:        of(StepSpec{Target: "power 200-250W"}),
+		`unknown target "mood 1-2"; write ` + targetForms:                                         of(StepSpec{Target: "mood 1-2"}),
+		`bad heart-rate zone in "hr zone 6"`:                                                      of(StepSpec{Target: "hr zone 6"}),
+		`bad heart-rate zone in "zone x"`:                                                         of(StepSpec{Target: "zone x"}),
+		`bad heart-rate zone in "hr zone"`:                                                        of(StepSpec{Target: "hr zone"}),
+		`bad pace in "pace x-4:45" (use min:sec per km, or per 100 m for swimming)`:               of(StepSpec{Target: "pace x-4:45"}),
+		"target upper bound must be finite and fit an unsigned 32-bit slot":                       of(StepSpec{Target: "hr 100-5000000000"}),
+		`step "interval": calories must be between 1 and 100000`:                                  of(StepSpec{Calories: -5}),
+		`step "interval": reps must be between 1 and 10000`:                                       of(StepSpec{Reps: -8}),
+		`step "interval": weightKg must be between 0 and 650`:                                     of(StepSpec{WeightKg: -1}),
+	} {
+		if _, err := spec.parse(); err == nil || err.Error() != want {
+			t.Errorf("refused with %v, want %s", err, want)
+		}
+	}
+}
+
+// Reader and writer use the same row, so a wrong number in one would go unnoticed.
+func TestSportsAndStepTypesHaveTheNumbersOfConnectAndFIT(t *testing.T) {
+	t.Parallel()
+
+	for i, want := range []sportKind{
+		{sportRunning, 1, sportRunning, 1, 0},
+		{sportCycling, 2, sportCycling, 2, 0},
+		{kindOther, 3, kindOther, 0, 0},
+		{sportSwimming, 4, sportSwimming, 5, 0},
+		{strength, 5, "strength_training", 10, 20},
+		{cardio, 6, "cardio_training", 10, 26},
+		{yoga, 7, yoga, 10, 43},
+		{pilates, 8, pilates, 4, 44},
+		{sportHIIT, 9, sportHIIT, 62, 0},
+		{mobility, 11, mobility, 86, 0},
+		{"walking", 0, "", 11, 0},
+		{"hiking", 0, "", 17, 0},
+	} {
+		if got := sportKinds[i]; got != want {
+			t.Errorf("sport %+v, want %+v", got, want)
 		}
 	}
 
-	if _, err := parseTarget("hr 160"); err == nil {
-		t.Fatal("expected an error for a target without a range")
+	if want := []stepKind{{warmup, 1, 2}, {"cooldown", 2, 3}, {stepInterval, 3, 5}, {"recovery", 4, 4}, {stepRest, 5, 1}, {kindOther, 7, 6}, {"main", 8, 0}}; !slices.Equal(stepKinds, want) {
+		t.Errorf("step types %+v, want %+v", stepKinds, want)
+	}
+}
+
+// The preview shows what was read, so that a misunderstanding is seen before the
+// workout is saved.
+func TestThePreviewShowsWhatWasRead(t *testing.T) {
+	t.Parallel()
+
+	got, err := CreateAction{}.Preview(WorkoutSpec{Name: "x", Sport: "Running", Steps: []StepSpec{
+		{Duration: "45"},
+		{Repeat: 2, Type: "junk", Name: "Main set", Duration: "soon", Target: "junk", Steps: []StepSpec{{Distance: "0.25mi", Target: "bpm 140-160"}, {Type: "Rest", Name: "Knees out\nChest up"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := &Preview{EstimatedSec: 3589, Name: "x", Sport: sportRunning, Steps: []StepSpec{
+		{Type: stepInterval, Duration: "45:00"},
+		{Repeat: 2, Steps: []StepSpec{{Type: stepInterval, Distance: "402.336m", Target: "bpm 140-160"}, {Type: stepRest, Name: "Knees out Chest up", Lap: true}}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("preview = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestASpecHasNoOtherFields(t *testing.T) {
+	t.Parallel()
+
+	var w WorkoutSpec
+	if err := json.Unmarshal([]byte(`{"name":"x","sport":"strength","steps":[{"repeat":2,"steps":[{"reps":5,"weight":20}]}]}`), &w); err == nil || err.Error() != `json: unknown field "weight"` {
+		t.Fatalf("spec = %+v, %v", w, err)
 	}
 }
 
@@ -223,7 +318,7 @@ func TestConnectEstimatesADistanceAtItsTarget(t *testing.T) {
 		"swim without a target":  {sportSwimming, StepSpec{Distance: "100m"}, 120},
 		"run at an empty target": {sportRunning, StepSpec{Distance: tenK, Target: "speed 0-0"}, 3600},
 	} {
-		doc, err := (&WorkoutSpec{Name: "x", Sport: tc.sport, Steps: []StepSpec{tc.step}}).ConnectJSON()
+		doc, _, err := (&WorkoutSpec{Name: "x", Sport: tc.sport, Steps: []StepSpec{tc.step}}).ConnectJSON()
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -235,11 +330,11 @@ func TestConnectEstimatesADistanceAtItsTarget(t *testing.T) {
 	}
 }
 
-func TestValidateRejectsCalorieOverflow(t *testing.T) {
+func TestWorkoutRejectsCalorieOverflow(t *testing.T) {
 	t.Parallel()
 
 	w := &WorkoutSpec{Name: "x", Steps: []StepSpec{{Calories: maxStepCalories + 1}}}
-	if err := w.Validate(); err == nil {
+	if _, err := w.parse(); err == nil {
 		t.Fatal("expected an error for calories above the limit")
 	}
 }
@@ -258,11 +353,11 @@ func exerciseSpec() *WorkoutSpec {
 	}}
 }
 
-func TestWorkoutValidateNamesExercisesByID(t *testing.T) {
+func TestWorkoutNamesExercisesByID(t *testing.T) {
 	t.Parallel()
 
 	w := exerciseSpec()
-	if err := w.Validate(); err != nil {
+	if _, err := w.parse(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -271,7 +366,7 @@ func TestWorkoutValidateNamesExercisesByID(t *testing.T) {
 	}
 }
 
-func TestWorkoutValidateRejectsExercises(t *testing.T) {
+func TestWorkoutRejectsExercises(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
@@ -287,27 +382,27 @@ func TestWorkoutValidateRejectsExercises(t *testing.T) {
 			t.Parallel()
 
 			w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{tt.step}}
-			if err := w.Validate(); err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("Validate() = %v, want an error containing %q", err, tt.want)
+			if _, err := w.parse(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("parse() = %v, want an error containing %q", err, tt.want)
 			}
 		})
 	}
 }
 
-func TestWorkoutValidateLimitsExercisesToGymSports(t *testing.T) {
+func TestWorkoutLimitsExercisesToGymSports(t *testing.T) {
 	t.Parallel()
 
-	for _, sport := range []string{strength, "cardio", sportHIIT, yoga, pilates, mobility} {
+	for _, sport := range []string{strength, cardio, sportHIIT, yoga, pilates, mobility} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}
-		if err := w.Validate(); err != nil {
+		if _, err := w.parse(); err != nil {
 			t.Errorf("%s: %v", sport, err)
 		}
 	}
 
 	for _, sport := range []string{sportRunning, "cycling", "swimming", "walking", "hiking", kindOther, ""} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Exercise: dogID, Lap: true}}}}}
-		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "cannot name exercises; use strength, cardio, hiit, yoga, pilates, mobility") {
-			t.Errorf("%q: Validate() = %v, want the sport refused", sport, err)
+		if _, err := w.parse(); err == nil || !strings.Contains(err.Error(), "cannot name exercises; use strength, cardio, hiit, yoga, pilates, mobility") {
+			t.Errorf("%q: parse() = %v, want the sport refused", sport, err)
 		}
 	}
 }
@@ -316,7 +411,7 @@ func TestWorkoutExercises(t *testing.T) {
 	t.Parallel()
 
 	w := exerciseSpec()
-	if err := w.Validate(); err != nil {
+	if _, err := w.parse(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -325,7 +420,7 @@ func TestWorkoutExercises(t *testing.T) {
 		t.Fatalf("Exercises() = %+v", got)
 	}
 
-	if none := sampleSpec().Exercises(); none == nil || len(none) != 0 {
+	if none := sampleSpec().Exercises(); len(none) != 0 {
 		t.Fatalf("a workout without exercises lists %v", none)
 	}
 }
@@ -333,7 +428,7 @@ func TestWorkoutExercises(t *testing.T) {
 func TestWorkoutConnectJSONNamesExercises(t *testing.T) {
 	t.Parallel()
 
-	doc, err := exerciseSpec().ConnectJSON()
+	doc, _, err := exerciseSpec().ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +570,7 @@ func memoText(t *testing.T, m *fit.NamedMessage) string {
 
 	for _, b := range raw {
 		if b != nil {
-			text = append(text, byte(num(b)))
+			text = append(text, byte(fitNumber(b)))
 		}
 	}
 
@@ -510,14 +605,14 @@ func TestWorkoutFITLaysNotesOutPerStep(t *testing.T) {
 	}
 }
 
-func TestWorkoutValidateRefusesALongStepName(t *testing.T) {
+func TestWorkoutRefusesALongStepName(t *testing.T) {
 	t.Parallel()
 
 	wide := strings.Repeat("a", 253) + "é" // 255 bytes: one over the limit
 
 	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{{Name: wide, Lap: true}}}
-	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "longer than 254 bytes") {
-		t.Fatalf("Validate() = %v, want the long name refused", err)
+	if _, err := w.parse(); err == nil || !strings.Contains(err.Error(), "longer than 254 bytes") {
+		t.Fatalf("parse() = %v, want the long name refused", err)
 	}
 }
 
@@ -561,7 +656,7 @@ func TestWorkoutConnectJSONSport(t *testing.T) {
 	for sport, want := range map[string][2]any{mobility: {11, mobility}, yoga: {7, yoga}, pilates: {8, pilates}} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Lap: true}}}
 
-		doc, err := w.ConnectJSON()
+		doc, _, err := w.ConnectJSON()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -604,7 +699,7 @@ func TestWorkoutFITSport(t *testing.T) {
 		{sport: yoga, fitSport: "training", fitSubSport: yoga},
 		{sport: pilates, fitSport: "fitnessEquipment", fitSubSport: pilates},
 		{sport: strength, fitSport: "training", fitSubSport: "strengthTraining"},
-		{sport: "cardio", fitSport: "training", fitSubSport: "cardioTraining"},
+		{sport: cardio, fitSport: "training", fitSubSport: "cardioTraining"},
 		{sport: sportHIIT, fitSport: "hiit", fitSubSport: "generic"},
 		{sport: mobility, fitSport: mobility, fitSubSport: "generic"},
 	} {
@@ -646,5 +741,15 @@ func fieldNum(m *fit.NamedMessage, name string) float64 {
 		return math.NaN()
 	}
 
-	return num(f.Value)
+	return fitNumber(f.Value)
+}
+
+// fitNumber reads a field of any of the number types FIT has; NaN is no number.
+func fitNumber(v any) float64 {
+	n, err := strconv.ParseFloat(fmt.Sprint(v), 64)
+	if err != nil {
+		return math.NaN()
+	}
+
+	return n
 }

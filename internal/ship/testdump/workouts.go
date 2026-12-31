@@ -145,7 +145,7 @@ func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 	case "GET /workout-service/workout/44":
 		status, body = http.StatusNotFound, `{"message":"HTTP 404 Not Found"}`
 	case "GET /workout-service/workouts":
-		body = `[{"workoutId":42,"workoutName":"Fixture workout","sportType":{"sportTypeKey":"running"},"estimatedDurationInSecs":123.6,"updatedDate":"2000-01-02T12:00:00"},{"workoutId":43}]`
+		body = `[{"workoutId":42,"workoutName":"Fixture workout","sportType":{"sportTypeKey":"running"},"estimatedDurationInSecs":123.6,"updateDate":"2000-01-02T12:00:00.0"},{"workoutId":43}]`
 		if f.mode == "empty" {
 			body = `[]`
 		}

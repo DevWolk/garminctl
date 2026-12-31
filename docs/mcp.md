@@ -170,7 +170,7 @@ description says otherwise.
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. Without a watch it is saved in Connect; `sendError` says why the delivery failed. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
-| `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
+| `workout_preview` | Check a workout for Garmin Connect without creating it: its steps with the times and distances as garminctl reads them, the estimated time and the exercises the watch shows. Works without a watch. | | |
 | `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. Works without a watch. | Yes | Yes |
 | `workout_get` | Read one Connect workout in the form `workout_update` takes: name, sport, description and steps. `leftOut` names what that form cannot hold, such as a power zone. Works without a watch. | | Yes |
 | `workout_update` | Replace a Connect workout with a new spec under the same id. Works without a watch. | Yes | Yes |

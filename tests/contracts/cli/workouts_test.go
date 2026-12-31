@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ const (
 )
 
 const (
+	workoutsCommand  = "workouts"
 	exercisesCommand = "exercises"
 	catalogFlag      = "-catalog"
 )
@@ -32,8 +34,8 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		code                  int
 		hash                  string
 	}{
-		{name: "default workout text", hash: "a20ad7ab1bebb618e9e730764f1dc39475da814ef82a8fd5a6e303d1d0fc51ba"},
-		{name: "workout JSON", json: true, hash: "95f225a733dddeddda12f2401cbabf7f2a3f17173800911f56c14693ad1d8d03"},
+		{name: "default workout text", hash: "5735e7b1f9bce3140c146f177c4314c1f6774fbc8422082633ce603977102e99"},
+		{name: "workout JSON", json: true, hash: "051f1ce24c6300be428b710bcf7eaa17a55afd47d574c6705b7b5cf11788cb10"},
 		{name: "empty JSON", json: true, mode: "empty", hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
 		{name: workoutCreateCommand, args: []string{workoutCreateCommand}, file: true, hash: "3de95b6ccf6782b11ed6b2d5655f267a023f99d380638bc4af8698884cd21b24"},
 		{name: "create JSON flag", args: []string{workoutCreateCommand}, file: true, json: true, hash: "3de95b6ccf6782b11ed6b2d5655f267a023f99d380638bc4af8698884cd21b24"},
@@ -42,7 +44,7 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "partial create", args: []string{workoutCreateCommand, workoutSendFlag}, file: true, mode: "queue failure", code: 1, hash: "e6605ba52ee0061d4464f7665ff751ba73dcd1fa33160ed384364179eafc536f"},
 		{name: workoutSendCommand, args: []string{workoutSendCommand, "42"}, normalize: true, hash: "0b94d4ec570b2e28299a91798415d6ba46138738d97b1c9853c2186bbfe0fdda"},
 		{name: "remove", args: []string{"rm", "42"}, hash: "de8b0736958e703e0df953d048464b951380f372e90d2d480cd55f57b1d0af45"},
-		{name: "remove JSON", args: []string{"rm", "42"}, json: true, hash: "db45720b3e25b94f603a044a1223c51095314916e364a1957a3bc79757e2f68a"},
+		{name: "remove JSON", args: []string{"rm", "42"}, json: true, hash: "05c7a58837a1be3a290cc6c7f45ccfb3083f5bd7795aa57876f8541394e2dc34"},
 		{name: "remove without an id", args: []string{"rm"}, code: 2, hash: "e80cbf8a36a141f8e7790508e9163e0b616ee00243496e019d3d84e6eab319a0"},
 		{name: "remove an id that is no number", args: []string{"rm", "x"}, code: 2, hash: "afe7aa8f847e6bf8cbef8e936c01d7d5aef43f841520042d0cf62e1dd5719d4f"},
 		{name: "remove a missing workout", args: []string{"rm", "44"}, code: 1, hash: "b4053e12ace14a0cded94dd4124fd1e660402a0603d3a387cf4841b232ef1009"},
@@ -76,7 +78,7 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 				argv = append(argv, "-json")
 			}
 
-			argv = append(append(argv, "workouts"), args...)
+			argv = append(append(argv, workoutsCommand), args...)
 
 			var output, diagnostics bytes.Buffer
 
@@ -124,7 +126,7 @@ func TestWorkoutsCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // isola
 
 			var output, diagnostics bytes.Buffer
 
-			args := append([]string{rootFlag, filepath.Join(t.TempDir(), "no-watch"), "workouts"}, test.args...)
+			args := append([]string{rootFlag, filepath.Join(t.TempDir(), "no-watch"), workoutsCommand}, test.args...)
 			if err := run(args, &output, &diagnostics); exitCode(err) != test.code || diagnostics.Len() != 0 {
 				t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 			}
@@ -149,7 +151,7 @@ func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
 	var output, diagnostics bytes.Buffer
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
-	if err := run([]string{rootFlag, missing, "workouts", exercisesCommand, "thread", "needle"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
+	if err := run([]string{rootFlag, missing, workoutsCommand, exercisesCommand, "thread", "needle"}, &output, &diagnostics); err != nil || diagnostics.Len() != 0 {
 		t.Fatalf("error=%v diagnostics=%s", err, &diagnostics)
 	}
 
@@ -158,17 +160,34 @@ func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
 	}
 }
 
-func TestAFileThatIsNoJSONIsAWrongValue(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+func TestAFileThatIsNoWorkoutIsAWrongValue(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
 	testdump.WorkoutCLIEnvironment(t, "")
 
-	broken := filepath.Join(t.TempDir(), "broken.json")
-	if err := os.WriteFile(broken, []byte("{"), 0o600); err != nil {
+	broken, misspelled := filepath.Join(t.TempDir(), "broken.json"), filepath.Join(t.TempDir(), "misspelled.json")
+	if err := errors.Join(
+		os.WriteFile(broken, []byte("{"), 0o600),
+		os.WriteFile(misspelled, []byte(`{"name":"x","sport":"strength","steps":[{"reps":5,"weight":20}]}`), 0o600),
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, args := range [][]string{{"workouts", workoutCreateCommand, broken}, {"health", "sets", "1001", broken}} {
+	for _, args := range [][]string{{workoutsCommand, workoutCreateCommand, broken}, {workoutsCommand, workoutCreateCommand, misspelled}, {"health", "sets", "1001", broken}} {
 		if err := run(args, io.Discard, io.Discard); exitCode(err) != 2 {
 			t.Errorf("%v: exit=%d error=%v", args, exitCode(err), err)
 		}
+	}
+}
+
+func TestACreatedWorkoutNamesItsExercises(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+	testdump.WorkoutCLIEnvironment(t, "")
+
+	file := filepath.Join(t.TempDir(), "workout.json")
+	if err := os.WriteFile(file, []byte(`{"name":"x","sport":"yoga","steps":[{"exercise":"POSE/CAT","duration":"30s"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run([]string{workoutsCommand, workoutCreateCommand, file}, &out, io.Discard); err != nil || !strings.Contains(out.String(), "\nexercise: POSE/CAT  Cat Pose  hips, abs, chest, lower back\n") {
+		t.Fatalf("error=%v output=%s", err, &out)
 	}
 }

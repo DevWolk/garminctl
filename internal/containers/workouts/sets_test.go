@@ -64,7 +64,7 @@ func TestWorkoutFITFlattensNestedRepeats(t *testing.T) {
 func TestWorkoutConnectJSONNestsRepeats(t *testing.T) {
 	t.Parallel()
 
-	doc, err := nestedSpec(t).ConnectJSON()
+	doc, _, err := nestedSpec(t).ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func setsSpec(t *testing.T) *WorkoutSpec {
 func TestWorkoutConnectJSONCountsRepsAndWeight(t *testing.T) {
 	t.Parallel()
 
-	doc, err := setsSpec(t).ConnectJSON()
+	doc, _, err := setsSpec(t).ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestWorkoutFITCountsRepsAndWeight(t *testing.T) {
 	}
 }
 
-func TestWorkoutValidateRefusesBadSets(t *testing.T) {
+func TestWorkoutRefusesBadSets(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ name, doc, want string }{
@@ -161,8 +161,8 @@ func TestWorkoutValidateRefusesBadSets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := specFrom(t, tc.doc).Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Validate() = %v, want %q", err, tc.want)
+			if _, err := specFrom(t, tc.doc).parse(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("parse() = %v, want %q", err, tc.want)
 			}
 		})
 	}
@@ -174,7 +174,7 @@ func TestWorkoutWalkingStaysOffConnect(t *testing.T) {
 	for _, sport := range []string{"walking", "hiking"} {
 		w := specFrom(t, `{"name":"x","sport":"`+sport+`","steps":[{"duration":"30m"}]}`)
 
-		if _, err := w.ConnectJSON(); err == nil || !strings.Contains(err.Error(), "local=true") {
+		if _, _, err := w.ConnectJSON(); err == nil || !strings.Contains(err.Error(), "save it only to the watch") {
 			t.Errorf("%s ConnectJSON() = %v, want it refused", sport, err)
 		}
 

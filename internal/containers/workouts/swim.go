@@ -81,18 +81,15 @@ func (w *WorkoutSpec) pool() (poolLength, bool) {
 	return p, err == nil
 }
 
-// swimPaces marks the pace targets of a swim as per 100 metres, unless a
-// step names its unit.
-func swimPaces(steps []StepSpec) {
-	for i := range steps {
-		st := &steps[i]
-		swimPaces(st.Steps)
-
-		t := strings.ToLower(strings.TrimSpace(st.Target))
-		if strings.HasPrefix(t, targetPace) && !strings.HasSuffix(t, pace100mTag) && !strings.HasSuffix(t, "/km") {
-			st.Target = strings.TrimSpace(st.Target) + " " + pace100mTag
-		}
+// swimPace marks a pace target of a swim as per 100 metres, unless it names its
+// unit.
+func swimPace(text string) string {
+	t := strings.ToLower(strings.TrimSpace(text))
+	if !strings.HasPrefix(t, targetPace) || strings.HasSuffix(t, pace100mTag) || strings.HasSuffix(t, "/km") {
+		return text
 	}
+
+	return strings.TrimSpace(text) + " " + pace100mTag
 }
 
 // swimCode is a stroke, drill or piece of equipment in the words of a spec, of
@@ -162,65 +159,41 @@ func anyStep(steps []StepSpec, is func(StepSpec) bool) bool {
 	return slices.ContainsFunc(steps, func(st StepSpec) bool { return is(st) || anyStep(st.Steps, is) })
 }
 
-// validateSwim checks and normalises strokes, drills, equipment and send-offs.
-func (w *WorkoutSpec) validateSwim(steps []StepSpec) error {
-	for i := range steps {
-		st := &steps[i]
-		if err := w.validateSwim(st.Steps); err != nil {
-			return err
-		}
+// parseSwim reads the stroke, drill and equipment of a step.
+func (s *step) parseSwim(st *StepSpec) error {
+	switch {
+	case st.SendOff != "" && st.Type != stepRest:
+		return fmt.Errorf("step %q: only a rest step has a sendOff", st.Type)
+	case st.Type == stepRest && (st.Stroke != "" || st.Drill != "" || st.Equipment != ""):
+		return errors.New("a rest step has no stroke, drill or equipment")
+	}
 
-		switch {
-		case !st.swims():
+	for _, part := range []struct {
+		what  string
+		word  *string
+		codes []swimCode
+		code  *swimCode
+	}{{"stroke", &st.Stroke, swimStrokes, &s.stroke}, {wordDrill, &st.Drill, swimDrills, &s.drill}, {"equipment", &st.Equipment, swimEquipment, &s.equipment}} {
+		if *part.word == "" {
 			continue
-		case w.Sport != sportSwimming:
-			return fmt.Errorf("a %s workout has no stroke, drill, equipment or sendOff", w.Sport)
-		case st.Repeat > 0:
-			return errors.New("a repeat group cannot have a stroke, drill, equipment or sendOff; set them on a step inside the group")
-		case st.SendOff != "" && st.Type != stepRest:
-			return fmt.Errorf("step %q: only a rest step has a sendOff", st.Type)
-		case st.Type == stepRest && (st.Stroke != "" || st.Drill != "" || st.Equipment != ""):
-			return errors.New("a rest step has no stroke, drill or equipment")
 		}
 
-		for _, part := range []struct {
-			what  string
-			word  *string
-			codes []swimCode
-		}{{"stroke", &st.Stroke, swimStrokes}, {wordDrill, &st.Drill, swimDrills}, {"equipment", &st.Equipment, swimEquipment}} {
-			if *part.word == "" {
-				continue
-			}
-
-			code, ok := findSwimCode(part.codes, *part.word)
-			if !ok {
-				return fmt.Errorf("unknown %s %q; use %s", part.what, *part.word, swimNames(part.codes))
-			}
-
-			*part.word = code.name
+		code, ok := findSwimCode(part.codes, *part.word)
+		if !ok {
+			return fmt.Errorf("unknown %s %q; use %s", part.what, *part.word, wordsOf(part.codes, func(c swimCode) string { return c.name }))
 		}
+
+		*part.word, *part.code = code.name, code
 	}
 
 	return nil
 }
 
-func swimNames(codes []swimCode) string {
-	names := make([]string, len(codes))
-	for i, c := range codes {
-		names[i] = c.name
-	}
-
-	return strings.Join(names, ", ")
-}
-
 // connectSwim adds the stroke, drill and equipment of a step in Connect's form.
-func connectSwim(e map[string]any, st StepSpec) {
-	for what, part := range map[string]struct {
-		word  string
-		codes []swimCode
-	}{"stroke": {st.Stroke, swimStrokes}, wordDrill: {st.Drill, swimDrills}, "equipment": {st.Equipment, swimEquipment}} {
-		if c, ok := findSwimCode(part.codes, part.word); ok {
-			e[what+"Type"] = map[string]any{what + "TypeId": c.connectID, what + "TypeKey": c.connectKey}
+func connectSwim(e map[string]any, st step) {
+	for what, code := range map[string]swimCode{"stroke": st.stroke, wordDrill: st.drill, "equipment": st.equipment} {
+		if code.connectID != 0 {
+			e[what+"Type"] = map[string]any{what + "TypeId": code.connectID, what + "TypeKey": code.connectKey}
 		}
 	}
 }
@@ -262,25 +235,24 @@ func swimStep(v map[uint8]any, f flatStep) {
 		return
 	}
 
-	stroke, _ := findSwimCode(swimStrokes, f.st.Stroke)
 	v[19], v[20] = fitTargetSwimStroke, 0
 
 	switch v[3] {
 	case fitTargetOpen:
-		v[3], v[4] = fitTargetSwimStroke, stroke.fit
+		v[3], v[4] = fitTargetSwimStroke, f.stroke.fit
 	case fitTargetSpeed:
-		v[4] = stroke.fit
+		v[4] = f.stroke.fit
 	}
 
-	if equipment, ok := findSwimCode(swimEquipment, f.st.Equipment); ok {
-		v[fitEquipmentField] = equipment.fit
+	if f.Equipment != "" {
+		v[fitEquipmentField] = f.equipment.fit
 	}
 
-	if drill, ok := findSwimCode(swimDrills, f.st.Drill); ok {
-		v[fitDrillField] = drill.fit
+	if f.Drill != "" {
+		v[fitDrillField] = f.drill.fit
 	}
 
-	if v[7] == fitIntens[stepInterval] || v[7] == fitIntens[kindOther] {
+	if f.Type == stepInterval || f.Type == kindOther {
 		v[7] = fitIntensityActive
 	}
 }

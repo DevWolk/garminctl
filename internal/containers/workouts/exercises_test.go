@@ -12,6 +12,8 @@ const (
 	pilates  = sportPilates
 	mobility = "mobility"
 	strength = "strength"
+	cardio   = "cardio"
+	warmup   = "warmup"
 )
 
 func TestParseExercises(t *testing.T) {
@@ -191,11 +193,11 @@ func TestResolveExerciseExplainsFailures(t *testing.T) {
 	}
 }
 
-func TestHasExercises(t *testing.T) {
+func TestAnyStepLooksInsideGroups(t *testing.T) {
 	t.Parallel()
 
 	inGroup := []StepSpec{{Lap: true}, {Repeat: 2, Steps: []StepSpec{{Lap: true}, {Exercise: "POSE/CAT", Lap: true}}}}
-	if !hasExercises(inGroup) || hasExercises(sampleSpec().Steps) {
-		t.Fatal("hasExercises misread the steps")
+	if !anyStep(inGroup, StepSpec.namesExercise) || anyStep(sampleSpec().Steps, StepSpec.namesExercise) {
+		t.Fatal("anyStep misread the steps")
 	}
 }

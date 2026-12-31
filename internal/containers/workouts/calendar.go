@@ -256,6 +256,13 @@ func scheduleEntry(ctx context.Context, client Account, scheduleID int64) (map[s
 	return raw, nil
 }
 
+// num reads a number of a decoded answer; a missing or null one is 0.
+func num(v any) float64 {
+	n, _ := v.(float64)
+
+	return n
+}
+
 // parseDay checks a YYYY-MM-DD date.
 func parseDay(date string) (time.Time, error) {
 	d, err := time.Parse(time.DateOnly, date)

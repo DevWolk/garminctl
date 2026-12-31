@@ -52,7 +52,7 @@ func TestGetReturnsTheWorkoutAsASpec(t *testing.T) {
 	want := &WorkoutRecord{
 		ID: 42, EstimatedSec: 2400, Provider: "MSN", Updated: "2026-07-22",
 		Name: "Fixture", Sport: strength, Description: "About", Steps: []StepSpec{
-			{Type: "warmup", Name: "Easy", Duration: "5:30"},
+			{Type: warmup, Name: "Easy", Duration: "5:30"},
 			{Repeat: 3, Steps: []StepSpec{
 				{Type: stepInterval, Reps: 10, WeightKg: 16, Exercise: "SQUAT/GOBLET_SQUAT"},
 				{Type: restStep, Lap: true},
@@ -80,7 +80,7 @@ func TestGetReadsBackWhatCreateWrites(t *testing.T) {
 			{Type: "main", Lap: true, Target: "power 200-250"},
 		}},
 		{Name: "Swim", Sport: sportSwimming, PoolLength: "25yd", Steps: []StepSpec{{Type: stepInterval, Distance: hundredM, Target: "pace 2:10-2:15"}}},
-		{Name: "Gym", Sport: "cardio", Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Repeat: 3, Steps: []StepSpec{{Type: stepInterval, Reps: 8, WeightKg: 12.5}}}}}}},
+		{Name: "Gym", Sport: cardio, Steps: []StepSpec{{Repeat: 2, Steps: []StepSpec{{Repeat: 3, Steps: []StepSpec{{Type: stepInterval, Reps: 8, WeightKg: 12.5}}}}}}},
 	} {
 		t.Run(spec.Name, func(t *testing.T) {
 			t.Parallel()
@@ -88,7 +88,7 @@ func TestGetReadsBackWhatCreateWrites(t *testing.T) {
 			sent := spec
 			sent.Steps = slices.Clone(spec.Steps)
 
-			doc, err := sent.ConnectJSON()
+			doc, _, err := sent.ConnectJSON()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,7 +256,7 @@ func TestDeletePreviewNamesTheWorkout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := (CloudWorkout{ID: 42, Name: "Fixture", Sport: "cardio_training", Duration: 2400, Updated: "2026-07-22"}); *got != want {
+	if want := (CloudWorkout{ID: 42, Name: "Fixture", Sport: cardio, Duration: 2400, Updated: "2026-07-22"}); *got != want {
 		t.Fatalf("preview = %+v, want %+v", *got, want)
 	}
 }

@@ -50,13 +50,13 @@ func (h *Handler) workoutsPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := h.Actions.Create.Preview(&req.Spec)
+	preview, err := h.Actions.Create.Preview(req.Spec)
 	if err != nil {
 		httpx.WriteErr(w, err)
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"spec": req.Spec, "connect": doc})
+	httpx.WriteJSON(w, http.StatusOK, preview)
 }
 
 func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
