@@ -14,7 +14,7 @@ func TestSignatureBaseRFC5849(t *testing.T) {
 	form.Add("c2", "")
 	form.Add("a3", "2 q")
 
-	oauth := map[string]string{ //nolint:gosec // RFC 5849 example values, not credentials
+	oauth := map[string]string{
 		"oauth_consumer_key":     "9djdj82h48djs9d2",
 		"oauth_token":            "kkk9d7dh3k39sjv7",
 		"oauth_signature_method": "HMAC-SHA1",

@@ -18,7 +18,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	for _, path := range files {
-		data, err := os.ReadFile(path) //nolint:gosec // testdata fixture
+		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -30,7 +30,7 @@ func (d *diagnosticDevice) Handles(_ context.Context, path string) (uint32, uint
 func (d *diagnosticDevice) FindChild(_ context.Context, _, parent uint32, name string) (device.MTPObject, bool, error) {
 	d.trace = append(d.trace, fmt.Sprintf("find:%x:%s", parent, name))
 	if name == "GCTLTEST.TMP" {
-		return device.MTPObject{Handle: 0x99, Name: name, Size: uint32(len(d.data))}, d.data != nil, nil //nolint:gosec // synthetic test payload is 1000 bytes
+		return device.MTPObject{Handle: 0x99, Name: name, Size: uint32(len(d.data))}, d.data != nil, nil
 	}
 
 	return device.MTPObject{Handle: parent + 0x11, Name: name, Format: 0x3001}, true, nil

@@ -134,7 +134,7 @@ func TestSendGPXNeverOverwrites(t *testing.T) {
 		t.Fatalf("sent = %+v", first)
 	}
 
-	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "NewFiles", "Waiting_2.gpx")) //nolint:gosec // fixture under the test's temp dir
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "NewFiles", "Waiting_2.gpx"))
 	if err != nil || string(got) != testdump.NavigationGPX {
 		t.Fatalf("written = %q, %v", got, err)
 	}
@@ -150,12 +150,12 @@ func TestSendGPXNeedsDeclaredInput(t *testing.T) {
 	root := testdump.NavigationRoot(t)
 	xmlPath := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-	data, err := os.ReadFile(xmlPath) //nolint:gosec // fixture under the test's temp dir
+	data, err := os.ReadFile(xmlPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(xmlPath, bytes.ReplaceAll(data, []byte("<Name>GPSData</Name>"), []byte("<Name>NoGPS</Name>")), 0o600); err != nil { //nolint:gosec // fixture under the test's temp dir
+	if err := os.WriteFile(xmlPath, bytes.ReplaceAll(data, []byte("<Name>GPSData</Name>"), []byte("<Name>NoGPS</Name>")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

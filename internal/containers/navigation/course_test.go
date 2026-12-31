@@ -51,8 +51,8 @@ func courseRows(t *testing.T, gpx string) (*course, []string) {
 
 		for _, v := range m.Fields {
 			raw := fmt.Sprint(v.Raw)
-			if n, ok := v.Raw.(uint64); ok && int64(n) >= start { //nolint:gosec // fixture timestamps are small
-				raw = "T+" + strconv.FormatInt(int64(n)-start, 10) //nolint:gosec // fixture timestamps are small
+			if n, ok := v.Raw.(uint64); ok && int64(n) >= start {
+				raw = "T+" + strconv.FormatInt(int64(n)-start, 10)
 			}
 
 			row = append(row, v.Name+"="+raw)

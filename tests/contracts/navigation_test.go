@@ -134,12 +134,12 @@ func undeclareDataType(t *testing.T, root, name string) {
 
 	file := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-	data, err := os.ReadFile(file) //nolint:gosec // fixture under the test's temp dir
+	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(file, bytes.ReplaceAll(data, []byte("<Name>"+name+"</Name>"), []byte("<Name>other</Name>")), 0o600); err != nil { //nolint:gosec // fixture under the test's temp dir
+	if err := os.WriteFile(file, bytes.ReplaceAll(data, []byte("<Name>"+name+"</Name>"), []byte("<Name>other</Name>")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

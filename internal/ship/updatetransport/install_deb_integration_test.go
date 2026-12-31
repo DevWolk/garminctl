@@ -66,7 +66,7 @@ func buildPrivateDEBFixture(t *testing.T, target, current string) (string, strin
 		}
 	}
 
-	if err := os.Chmod(control, 0o755); err != nil { //nolint:gosec // dpkg-deb requires a traversable control directory; the inert fixture remains inside the private test directory.
+	if err := os.Chmod(control, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -80,7 +80,7 @@ func buildPrivateDEBFixture(t *testing.T, target, current string) (string, strin
 		t.Fatal(err)
 	}
 
-	command := exec.CommandContext(t.Context(), debMetadataTool, "--build", filepath.Join(directory, "root"), filepath.Join(directory, "fixture.deb")) //nolint:gosec // Fixed dpkg-deb only builds an inert package under t.TempDir; no scripts or installation.
+	command := exec.CommandContext(t.Context(), debMetadataTool, "--build", filepath.Join(directory, "root"), filepath.Join(directory, "fixture.deb"))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build inert package: %v: %s", err, output)
 	}
@@ -129,7 +129,7 @@ func TestPackageWorkerBindsRealPackageVersionToSelectedRelease(t *testing.T) {
 
 			built, _ := buildPrivateDEBFixture(t, tc.packaged, debTestStable)
 
-			data, err := os.ReadFile(filepath.Join(built, "fixture.deb")) //nolint:gosec // Inert package built above inside the test directory.
+			data, err := os.ReadFile(filepath.Join(built, "fixture.deb"))
 			if err != nil {
 				t.Fatal(err)
 			}

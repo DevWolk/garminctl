@@ -14,7 +14,7 @@ func TestReadTagsID3v2(t *testing.T) {
 
 		var size [4]byte
 
-		binary.BigEndian.PutUint32(size[:], uint32(len(body))) //nolint:gosec // test frames are a few bytes long
+		binary.BigEndian.PutUint32(size[:], uint32(len(body)))
 
 		b := []byte(id)
 		b = append(b, size[:]...)

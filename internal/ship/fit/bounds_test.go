@@ -61,7 +61,7 @@ func integerBoundaryCases(bt BaseType) ([]integerValueCase, []any) {
 			invalid = append(invalid, uint64(math.MaxInt64)+1, math.Nextafter(-0x1p63, math.Inf(-1)))
 		}
 
-		valid = append(valid, integerValueCase{minValue, uint64(minValue)}, integerValueCase{maxValue, uint64(maxValue)}) //nolint:gosec // expected two's-complement bit patterns
+		valid = append(valid, integerValueCase{minValue, uint64(minValue)}, integerValueCase{maxValue, uint64(maxValue)})
 	default:
 		maxValue := uint64(math.MaxUint64) >> (64 - bits)
 		valid = append(valid, integerValueCase{uint64(0), 0}, integerValueCase{maxValue, maxValue})

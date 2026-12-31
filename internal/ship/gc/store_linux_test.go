@@ -20,7 +20,7 @@ func TestStorePartialWritePreservesPreviousSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStoreWriteLimitHelper$") //nolint:gosec // execute this test binary with a fixed helper selector
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStoreWriteLimitHelper$")
 
 	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_WRITE_LIMIT="+path)
 
@@ -59,8 +59,17 @@ func limitSessionWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	limit.Cur = 128
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+	small := limit
+	small.Cur = 128
+
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small); err != nil {
 		t.Fatal(err)
 	}
+
+	// A coverage run writes a file of its own when the process ends.
+	t.Cleanup(func() {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+			t.Error(err)
+		}
+	})
 }

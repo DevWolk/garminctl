@@ -42,9 +42,9 @@ type handoffFixture struct {
 	events    []string
 }
 
-func newHandoffFixture(t *testing.T, backup bool) *handoffFixture {
+func newHandoffFixture(t *testing.T) *handoffFixture {
 	t.Helper()
-	return newHandoffTargetFixture(t, backup, downloadTestDEB)
+	return newHandoffTargetFixture(t, true, downloadTestDEB)
 }
 
 func newHandoffTargetFixture(t *testing.T, backup bool, kind string) *handoffFixture {
@@ -138,7 +138,7 @@ func (f *handoffFixture) action(t *testing.T, prepare func(), stopErr, commitErr
 
 func TestInstallHandoffOrdersOwnedPayloadStopAndCommit(t *testing.T) {
 	t.Parallel()
-	f := newHandoffFixture(t, true)
+	f := newHandoffFixture(t)
 	// Mutating the caller's receipt must not change the preparation's own snapshot.
 	f.snapshot.ID = "caller mutation"
 
@@ -209,7 +209,7 @@ func TestInstallHandoffFailureStateNeverInvitesAutomaticReplay(t *testing.T) {
 	for _, name := range []string{"stop error", "commit error", "cleanup after acceptance", "drift after prepare", "cancel after prepare"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f := newHandoffFixture(t, true)
+			f := newHandoffFixture(t)
 
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -261,7 +261,7 @@ func TestInstallHandoffPrepareErrorsCleanPartialPayloadWithoutStop(t *testing.T)
 	for _, name := range []string{"prepare failure", "partial payload", "missing payload", "nil configuration", "port busy error"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f := newHandoffFixture(t, true)
+			f := newHandoffFixture(t)
 			failure := errors.New("cannot retain installer payload")
 			closed, stopped, commits := 0, 0, 0
 			installer := handoffInstaller{prepare: func(context.Context, application.InstallationInput) (application.PendingInstallation, error) {
@@ -303,7 +303,7 @@ func TestInstallHandoffPrepareErrorsCleanPartialPayloadWithoutStop(t *testing.T)
 
 func TestInstallHandoffCancelAfterStopDoesNotCommitOrReopen(t *testing.T) {
 	t.Parallel()
-	f := newHandoffFixture(t, true)
+	f := newHandoffFixture(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -329,7 +329,7 @@ func TestInstallHandoffCancelAfterStopDoesNotCommitOrReopen(t *testing.T) {
 func TestInstallHandoffConcurrentRefusalPreservesFirstOwner(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		f := newHandoffFixture(t, true)
+		f := newHandoffFixture(t)
 		entered, allow, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 		action := f.action(t, func() { close(entered); <-allow }, nil, nil, nil)
 

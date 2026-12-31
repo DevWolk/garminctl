@@ -14,7 +14,7 @@ func TestInstalledVersionWaitsForASlowFirstStart(t *testing.T) {
 	t.Parallel()
 
 	cli := filepath.Join(t.TempDir(), "garminctl")
-	if err := os.WriteFile(cli, []byte("#!/bin/sh\nsleep 4\necho 'garminctl v1.2.3'\n"), 0o700); err != nil { //nolint:gosec // test program
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\nsleep 4\necho 'garminctl v1.2.3'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -28,7 +28,7 @@ func TestInstalledVersionRejectsOutputThatIsNotAVersionLine(t *testing.T) {
 	t.Parallel()
 
 	cli := filepath.Join(t.TempDir(), "garminctl")
-	if err := os.WriteFile(cli, []byte("#!/bin/sh\necho 'something else'\n"), 0o700); err != nil { //nolint:gosec // test program
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\necho 'something else'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 

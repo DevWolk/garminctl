@@ -96,7 +96,7 @@ func TestUploadLedgerReplaceFailurePreservesPreviousFile(t *testing.T) {
 	err = writeUploadLedger(c.ledgerPath(42), []byte(`{"new":"stamp"}`), func(from, to string) error {
 		calls++
 
-		data, readErr := os.ReadFile(from) //nolint:gosec // this call's generated temporary ledger path
+		data, readErr := os.ReadFile(from)
 		if readErr != nil || string(data) != `{"new":"stamp"}` || to != c.ledgerPath(42) {
 			t.Errorf("replacement arguments/data: %q %q %q %v", from, to, data, readErr)
 		}

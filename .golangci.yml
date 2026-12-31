@@ -23,6 +23,10 @@ linters:
     - copyloopvar # loop variable copy issues (Go 1.22+)
     - durationcheck # detect time.Duration * time.Duration bugs
     - reassign # package-level variable reassignment
+    - wastedassign # values assigned and replaced before anyone reads them
+    - unparam # parameters that always get the same value, results nobody uses
+    - gocheckcompilerdirectives # misspelled //go: comments, which the compiler ignores
+    - nosprintfhostport # host:port joined with Sprintf, which breaks IPv6 addresses
     # style
     - gocritic # opinionated style: unnecessary conversions, range copies, redundant code
     - revive # naming conventions, exported types, stuttered package names
@@ -38,10 +42,12 @@ linters:
     - gocyclo # cyclomatic complexity threshold
     - nestif # deeply nested if/else chains
     - funlen # function length limits (lines and statements)
+    - nakedret # a bare return far from the result names it returns
     - dupl # code duplication detection
     # performance
     - perfsprint # faster alternatives to fmt.Sprintf
     - unconvert # unnecessary type conversions
+    - mirror # a string turned into bytes, or back, only to search in it
     - ineffassign # assignments to variables never read
     - goconst # repeated literals that should be constants
     # security & resources
@@ -77,7 +83,6 @@ linters:
     - err113 # forces package-level sentinel errors — too opinionated, breaks common patterns
     - mnd # magic number detector — extremely noisy, flags obvious constants like HTTP 200
     - iface # interface pollution detector — too opinionated, not mature enough
-    - nakedret # naked returns — overlaps with funlen (short functions make naked returns fine)
     - noinlineerr # bans `if err := ...; err != nil {}` — this is idiomatic Go
     - gocognit # cognitive complexity — redundant with gocyclo + nestif
     - cyclop # cyclomatic complexity — redundant with gocyclo
@@ -90,23 +95,22 @@ linters:
     - exhaustruct # deprecated; exhaustruct_v5 checks the few types that need it
     - gochecknoglobals # no global variables — too strict, many valid uses
     - gochecknoinits # no init() functions — too strict, many valid uses
-    - unparam # unused function parameters — medium false-positive rate with interfaces
     - makezero # flags make([]T, n) — noisy, often wrong about intent
     - testpackage # forces _test package — valid but too opinionated as a default
     - embeddedstructfieldcheck # embedded type placement — minor style, not worth enforcing
     - iotamixing # iota in mixed const blocks — very rare issue
     - unqueryvet # SELECT * detection — too niche for a default config
     - recvcheck # receiver type consistency — overlaps with gocritic
-    - mirror # bytes/strings mirror patterns — very few real hits
     - protogetter # proto field access via getters — only for protobuf users
     - spancheck # OpenTelemetry span checks — only for OTel users
     - zerologlint # zerolog usage — only for zerolog users
 
   exclusions:
     rules:
-      # A test builds an adapter with only what it exercises.
-      - path: _test\.go
-        linters: [exhaustruct_v5]
+      # A test builds an adapter with only what it exercises, and handles
+      # nothing but its own fixtures.
+      - path: (_test\.go|^tests/|^internal/ship/testdump/)
+        linters: [exhaustruct_v5, gosec]
     paths:
       - vendor$
       - third_party$

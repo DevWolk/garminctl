@@ -50,7 +50,7 @@ func TestUpdatesCLIContracts(t *testing.T) { //nolint:paralleltest // replaces p
 			}
 
 			if len(test.args) != 0 {
-				data, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", "GUPDATE.GCD")) //nolint:gosec // fixed path under testdump.Root's temporary directory
+				data, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", "GUPDATE.GCD"))
 				if err != nil || string(data) != testdump.UpdatePayload {
 					t.Fatalf("staged data=%q error=%v", data, err)
 				}

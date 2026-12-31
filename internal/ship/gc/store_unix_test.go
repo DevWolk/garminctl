@@ -12,12 +12,12 @@ func TestStoreRepairsPermissions(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(t.TempDir(), "config")
-	if err := os.Mkdir(dir, 0o755); err != nil { //nolint:gosec // deliberately permissive test input, repaired by New
+	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	path := filepath.Join(dir, "session.json")
-	if err := os.WriteFile(path, []byte(`{"email":"test@example.invalid","oauth1":{"oauth_token":"test-token"}}`), 0o644); err != nil { //nolint:gosec // synthetic permissive input must be repaired
+	if err := os.WriteFile(path, []byte(`{"email":"test@example.invalid","oauth1":{"oauth_token":"test-token"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -42,7 +42,7 @@ func TestStoreRejectsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "other.json")
 
-	if err := os.WriteFile(target, []byte("{}"), 0o644); err != nil { //nolint:gosec // synthetic target's permissions must stay unchanged
+	if err := os.WriteFile(target, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

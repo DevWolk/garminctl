@@ -94,7 +94,7 @@ func testProcessBridge(t *testing.T, mode string) *Bridge {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestBridgeProcessHelper$") //nolint:gosec // own test executable, fixed arguments
+	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestBridgeProcessHelper$")
 
 	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_BRIDGE_PROCESS="+mode, "GORACE=atexit_sleep_ms=0")
 	hostexec.HideConsole(cmd)

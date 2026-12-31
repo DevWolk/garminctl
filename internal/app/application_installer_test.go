@@ -98,7 +98,7 @@ func applicationInstallerFixture(t *testing.T) (*preflightNativeFixture, *applic
 }
 
 func copyInstallerFixtureCLI(ctx context.Context, source, target string) error {
-	data, err := os.ReadFile(source) //nolint:gosec // Test executable reported by os.Executable in this isolated fixture.
+	data, err := os.ReadFile(source)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func copyInstallerFixtureCLI(ctx context.Context, source, target string) error {
 		return err
 	}
 
-	return os.Chmod(target, 0o700) //nolint:gosec // Owner-only executable fixture used only inside Docker/CI.
+	return os.Chmod(target, 0o700)
 }
 
 func TestApplicationInstallerReadyAbortOwnsIndependentVerifiedPayload(t *testing.T) { //nolint:paralleltest // Real cached CLI subprocess uses isolated process cache/config roots.

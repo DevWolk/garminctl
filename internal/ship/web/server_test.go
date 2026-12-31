@@ -278,7 +278,7 @@ func TestServer_FileDownload(t *testing.T) {
 
 	ts, root := newTestServer(t)
 
-	want, err := os.ReadFile(filepath.Join(root, "GARMIN", "GarminDevice.xml")) //nolint:gosec // test fixture in the temp dir
+	want, err := os.ReadFile(filepath.Join(root, "GARMIN", "GarminDevice.xml"))
 	if err != nil {
 		t.Fatal(err)
 	}

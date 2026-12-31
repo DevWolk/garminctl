@@ -116,8 +116,8 @@ func TestProviderFollowsHTTPSAssetRedirectWithoutCookiesOrCredentials(t *testing
 		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
 			redirects++
 
-			r.Header.Set("Authorization", "caller credential") //nolint:gosec // G119: fake transport checks removal of deliberately injected caller credentials.
-			r.Header.Set("Cookie", "caller cookie")            //nolint:gosec // G119: fake transport checks removal of deliberately injected caller cookies.
+			r.Header.Set("Authorization", "caller credential")
+			r.Header.Set("Cookie", "caller cookie")
 
 			return nil
 		},

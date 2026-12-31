@@ -67,7 +67,7 @@ func TestLocalWorkoutsQueueSeparateFiles(t *testing.T) {
 		paths[p] = true
 		testdump.NormalizePendingPath(t, []byte(p))
 
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p))) //nolint:gosec // generated NewFiles path under the temporary watch
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
 		if err != nil {
 			t.Fatal(err)
 		}

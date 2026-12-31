@@ -27,7 +27,7 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	root := testdump.NavigationRoot(t)
 	saved := filepath.Join(root, "GARMIN", "Location", testdump.NavigationLocations)
 
-	before, err := os.ReadFile(saved) //nolint:gosec // the test's temp dir
+	before, err := os.ReadFile(saved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 		t.Fatalf("sent = %+v, want %+v", sent, want)
 	}
 
-	if after, err := os.ReadFile(saved); err != nil || !bytes.Equal(after, before) { //nolint:gosec // the test's temp dir
+	if after, err := os.ReadFile(saved); err != nil || !bytes.Equal(after, before) {
 		t.Fatalf("the watch's own file changed, error = %v", err)
 	}
 
@@ -111,7 +111,7 @@ func TestListKnowsTheOwnLocationsFile(t *testing.T) {
 			root := testdump.NavigationRoot(t)
 			xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-			data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
+			data, err := os.ReadFile(xml)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,7 +119,7 @@ func TestListKnowsTheOwnLocationsFile(t *testing.T) {
 			head, locations, found := strings.Cut(string(data), "FIT_TYPE_8")
 
 			data = []byte(head + "FIT_TYPE_8" + declare(locations))
-			if err := os.WriteFile(xml, data, 0o600); err != nil || !found { //nolint:gosec // the test's temp dir
+			if err := os.WriteFile(xml, data, 0o600); err != nil || !found {
 				t.Fatalf("FIT_TYPE_8 in the fixture = %t, error = %v", found, err)
 			}
 
@@ -214,12 +214,12 @@ func TestSendPlacesRefuses(t *testing.T) {
 			root := testdump.NavigationRoot(t)
 			xml := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-			data, err := os.ReadFile(xml) //nolint:gosec // the test's temp dir
+			data, err := os.ReadFile(xml)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if err := os.WriteFile(xml, bytes.ReplaceAll(data, []byte(tc.from), []byte(tc.to)), 0o600); err != nil { //nolint:gosec // the test's temp dir
+			if err := os.WriteFile(xml, bytes.ReplaceAll(data, []byte(tc.from), []byte(tc.to)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 

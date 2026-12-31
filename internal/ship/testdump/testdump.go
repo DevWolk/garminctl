@@ -29,12 +29,12 @@ func Root(tb testing.TB) string {
 		filepath.Join("testdump", "testdata", "OUT.BIN"):          filepath.Join("GARMIN", "Apps", "OUT.BIN"),
 		filepath.Join("fit", "testdata", "Settings.fit"):          filepath.Join("GARMIN", "Settings", "Settings.fit"),
 	} {
-		b, err := os.ReadFile(filepath.Join(shared, src)) //nolint:gosec // testdata fixture
+		b, err := os.ReadFile(filepath.Join(shared, src))
 		if err != nil {
 			tb.Fatal("fixture missing:", err)
 		}
 
-		if err := os.WriteFile(filepath.Join(root, dst), b, 0o600); err != nil { //nolint:gosec // fixed names under the temp dir
+		if err := os.WriteFile(filepath.Join(root, dst), b, 0o600); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -54,7 +54,7 @@ func ActivityProfile(tb testing.TB, root string) {
 	}
 
 	dir := filepath.Join(root, "GARMIN", "Sports")
-	if err := errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil { //nolint:gosec // a fixed name under the temp dir
+	if err := errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, name), data, 0o600)); err != nil {
 		tb.Fatal(err)
 	}
 }

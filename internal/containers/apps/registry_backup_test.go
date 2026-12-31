@@ -92,7 +92,7 @@ func registryCache(t *testing.T) string {
 func assertRegistryBytes(t *testing.T, path string, want []byte) {
 	t.Helper()
 
-	got, err := os.ReadFile(path) //nolint:gosec // test-owned snapshot path
+	got, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("registry bytes at %s differ: %v", path, err)
 	}

@@ -1,7 +1,7 @@
 package testdump
 
 import (
-	"crypto/md5" //nolint:gosec // fixture for the checksum supplied by Garmin's manifest
+	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -46,7 +46,7 @@ func UpdateRoot(tb testing.TB) string {
 		tb.Fatal(err)
 	}
 
-	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Device.fit"), data, 0o600); err != nil { //nolint:gosec // fixed fixture path under Root's temporary directory
+	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Device.fit"), data, 0o600); err != nil {
 		tb.Fatal(err)
 	}
 
@@ -56,7 +56,9 @@ func UpdateRoot(tb testing.TB) string {
 type updateTransport struct{ mode string }
 
 func (f updateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	status, body := http.StatusOK, ""
+	var body string
+
+	status := http.StatusOK
 
 	switch {
 	case req.URL.String() == "https://omt.garmin.com/api/device-software/v1/updates" && req.Method == http.MethodPost:
@@ -65,7 +67,7 @@ func (f updateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("invalid fixture XML request: %w", err)
 		}
 
-		sum := md5.Sum([]byte(UpdatePayload)) //nolint:gosec // fixture manifest integrity checksum
+		sum := md5.Sum([]byte(UpdatePayload))
 		body = fmt.Sprintf(`{"updates":[{"partNumber":"006-FIXTURE-DATA","productName":"Fixture data","version":"1.00","dataType":"Database","installation":{"isProductInstalled":true}},{"partNumber":"%s","productName":"Fixture firmware","version":"200","displayVersion":"2.00","isPrimaryFirmware":true,"dataType":"Firmware","severity":"Recommended","releaseNotes":[{"changeLog":["  Fixture change  "]}],"releaseDate":"2000-01-02","eulaUrl":"https://fixture.invalid/eula","deliverable":{"downloadUrl":"https://fixture.invalid/firmware","md5":"%s","sizeInBytes":%d},"installation":{"path":"\\Garmin\\RemoteSW\\","fileName":"GUPDATE.GCD","isRestartRequired":false}}]}`, UpdatePart, strings.ToUpper(hex.EncodeToString(sum[:])), len(UpdatePayload))
 
 		if f.mode == "software" {

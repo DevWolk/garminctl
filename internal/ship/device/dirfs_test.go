@@ -156,7 +156,7 @@ func TestDirFS_StaysInsideRoot(t *testing.T) {
 		t.Fatal("Write through a symlink escaped the root")
 	}
 
-	if b, err := os.ReadFile(outside); err != nil || string(b) != "secret" { //nolint:gosec // test file in the temp dir
+	if b, err := os.ReadFile(outside); err != nil || string(b) != "secret" {
 		t.Fatalf("outside file changed: %q, %v", b, err)
 	}
 }

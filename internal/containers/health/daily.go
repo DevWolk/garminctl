@@ -165,7 +165,8 @@ type SleepSummary struct {
 	Levels   Series `json:"levels"` // [startMs, level] 0 deep 1 light 2 rem 3 awake
 }
 
-func pairs(v any, idxTime, idxVal int) Series {
+// pairs reads a list of rows that start with a time and hold the value at idxVal.
+func pairs(v any, idxVal int) Series {
 	arr, ok := v.([]any)
 	if !ok {
 		return nil
@@ -174,11 +175,11 @@ func pairs(v any, idxTime, idxVal int) Series {
 	out := make(Series, 0, len(arr))
 	for _, e := range arr {
 		p, ok := e.([]any)
-		if !ok || len(p) <= idxTime || len(p) <= idxVal {
+		if !ok || len(p) <= idxVal {
 			continue
 		}
 
-		t, ok1 := p[idxTime].(float64)
+		t, ok1 := p[0].(float64)
 
 		val, ok2 := p[idxVal].(float64)
 		if ok1 && ok2 {
@@ -211,15 +212,15 @@ func (a DayAction) Run(ctx context.Context, sess *watchsession.Session, date str
 	if err := c.gc.GetJSON(ctx, fmt.Sprintf("/wellness-service/wellness/dailyHeartRate/%s?date=%s", dn, date), &hr); err != nil {
 		d.Errors = append(d.Errors, "heart rate: "+err.Error())
 	} else {
-		d.HeartRate = pairs(hr["heartRateValues"], 0, 1)
+		d.HeartRate = pairs(hr["heartRateValues"], 1)
 	}
 
 	var st map[string]any
 	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/dailyStress/"+date, &st); err != nil {
 		d.Errors = append(d.Errors, "stress: "+err.Error())
 	} else {
-		d.Stress = pairs(st["stressValuesArray"], 0, 1)
-		d.BodyBattery = pairs(st["bodyBatteryValuesArray"], 0, 2)
+		d.Stress = pairs(st["stressValuesArray"], 1)
+		d.BodyBattery = pairs(st["bodyBatteryValuesArray"], 2)
 	}
 
 	var sl map[string]any

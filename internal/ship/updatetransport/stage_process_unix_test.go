@@ -15,7 +15,7 @@ func TestStageProcessRetriesOnlyUnstartedBusyExecutable(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "private-child")
 
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // only this test's private temporary executable fixture.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestStageProcessDoesNotRetryStartedOrOtherFailures(t *testing.T) {
 
 			starts := 0
 
-			err := runStageProcess(t.Context(), func() *exec.Cmd { starts++; return exec.CommandContext(t.Context(), tc.args[0], tc.args[1:]...) }) //nolint:gosec // fixed local fixture programs, never request values.
+			err := runStageProcess(t.Context(), func() *exec.Cmd { starts++; return exec.CommandContext(t.Context(), tc.args[0], tc.args[1:]...) })
 			if err == nil || starts != 1 || errors.Is(err, context.Canceled) {
 				t.Fatalf("error=%v attempts=%d", err, starts)
 			}

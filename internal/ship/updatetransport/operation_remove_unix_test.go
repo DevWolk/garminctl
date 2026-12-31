@@ -24,17 +24,17 @@ func TestRemoveOperationRepeatsUntilTheDirectoryCanBeRemoved(t *testing.T) {
 	}
 
 	// A read-only parent refuses the removal, like a file that is still locked.
-	if err := os.Chmod(parent, 0o500); err != nil { //nolint:gosec // test directory, restored below
+	if err := os.Chmod(parent, 0o500); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) }) //nolint:gosec // test directory
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 
 	if err := os.RemoveAll(operation); err == nil {
 		t.Fatal("the fixture does not refuse removal")
 	}
 
-	released := time.AfterFunc(10*removeOperationPause, func() { _ = os.Chmod(parent, 0o700) }) //nolint:gosec // test directory
+	released := time.AfterFunc(10*removeOperationPause, func() { _ = os.Chmod(parent, 0o700) })
 	defer released.Stop()
 
 	if err := removeOperation(operation); err != nil {
@@ -60,11 +60,11 @@ func TestRemoveOperationReportsADirectoryThatStaysLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.Chmod(parent, 0o500); err != nil { //nolint:gosec // test directory, restored below
+	if err := os.Chmod(parent, 0o500); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) }) //nolint:gosec // test directory
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 
 	if err := removeOperation(operation); err == nil {
 		t.Fatal("a directory that cannot be removed was reported as removed")

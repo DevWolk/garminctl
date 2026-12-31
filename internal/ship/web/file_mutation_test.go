@@ -48,7 +48,7 @@ func TestFilePutRefusesWatchMaintainedFile(t *testing.T) {
 
 	xmlPath := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
-	xml, err := os.ReadFile(xmlPath) //nolint:gosec // fixed fixture path under testdump
+	xml, err := os.ReadFile(xmlPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestFilePutRefusesWatchMaintainedFile(t *testing.T) {
 		t.Fatalf("protected write status=%d body=%s", w.Code, w.Body)
 	}
 
-	after, err := os.ReadFile(xmlPath) //nolint:gosec // fixed fixture path under testdump
+	after, err := os.ReadFile(xmlPath)
 	if err != nil {
 		t.Fatal(err)
 	}
