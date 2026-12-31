@@ -172,9 +172,17 @@ func AddWatchTool[In, Out any](s *Server, t *mcp.Tool, run func(context.Context,
 // result is too large.
 func (s *Server) Narrow(tool, hint string) { s.hints[tool] = hint }
 
-// AddPrompt adds the prompt when every tool it names is on.
-func (s *Server) AddPrompt(p *mcp.Prompt, h mcp.PromptHandler, tools ...string) {
-	s.prompts = append(s.prompts, prompt{prompt: p, handler: h, needs: tools})
+// AddPrompt adds the prompt when every tool it names is on. text writes what the user
+// would say, from the arguments of the prompt.
+func (s *Server) AddPrompt(p *mcp.Prompt, text func(arguments map[string]string) string, tools ...string) {
+	answer := func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{
+			Description: p.Title,
+			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text(req.Params.Arguments)}}},
+		}, nil
+	}
+
+	s.prompts = append(s.prompts, prompt{prompt: p, handler: answer, needs: tools})
 }
 
 // AddResource adds a resource of the feature being mounted: what read returns, as

@@ -1,86 +1,70 @@
-// Package mcp adapts health Actions and shared activity jobs to typed tools.
+// Package mcp offers the health actions as tools.
 package mcp
 
 import (
 	"context"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-// defaultActivities is how many activities a list returns when nobody says.
-const defaultActivities = 30
 
 // Tools has the actions of the feature.
 type Tools struct {
 	Actions health.Actions
 }
+
 type (
 	empty  struct{}
-	actsIn struct {
-		Limit int    `json:"limit,omitempty" jsonschema:"how many of the newest matching activities to return (default 30)"`
-		From  string `json:"from,omitempty" jsonschema:"first day to include, YYYY-MM-DD in the computer's time zone"`
-		To    string `json:"to,omitempty" jsonschema:"last day to include, YYYY-MM-DD in the computer's time zone"`
+	daysIn struct {
+		Days int `json:"days,omitempty" jsonschema:"days including today; health_daily: default 14, at most 90; health_history: default 30, at most 366"`
+	}
+	weightIn struct {
+		Kg float64 `json:"kg" jsonschema:"body weight in kilograms"`
+	}
+	extrasIn struct {
+		Parts []string `json:"parts,omitempty" jsonschema:"which of fitness (default), records, badges and weight to return"`
+	}
+	dayIn struct {
+		Date    string   `json:"date" jsonschema:"YYYY-MM-DD"`
+		Samples []string `json:"samples,omitempty" jsonschema:"also return the samples of these measures as [Unix ms, value]: heartRate, stress, bodyBattery, respiration, spo2, steps, sleep (0 deep, 1 light, 2 REM, 3 awake)"`
+	}
+	daysResult struct {
+		Days []health.DailyHealth `json:"days"`
+	}
+	weightResult struct {
+		OK bool    `json:"ok"`
+		Kg float64 `json:"kg"`
+	}
+	hydrationIn struct {
+		ML   float64 `json:"ml" jsonschema:"water in millilitres to add; negative takes it away"`
+		Date string  `json:"date,omitempty" jsonschema:"YYYY-MM-DD; default today"`
+	}
+	weightDeleteIn struct {
+		Date    string `json:"date" jsonschema:"day of the entry, YYYY-MM-DD"`
+		ID      int64  `json:"id,omitempty" jsonschema:"entry id from the preview; may be left out when the day has one entry"`
+		Confirm bool   `json:"confirm,omitempty" jsonschema:"true deletes the entry; without it the tool lists the day's entries"`
+	}
+	weightDeleteResult struct {
+		Deleted     *health.WeighIn  `json:"deleted,omitempty"`
+		WouldDelete *health.WeighIn  `json:"wouldDelete,omitempty"`
+		Entries     []health.WeighIn `json:"entries,omitempty"`
+		Note        string           `json:"note"`
+	}
+	goalsIn struct {
+		Status string `json:"status,omitempty" jsonschema:"active (default), future or past"`
+	}
+	goalsResult struct {
+		Goals []any `json:"goals"`
 	}
 )
 
-type actIn struct {
-	File   string `json:"file" jsonschema:"activity file name from activities_list"`
-	Points int    `json:"points,omitempty" jsonschema:"also return at most this many points of the track, e.g. 200"`
-}
-
-type daysIn struct {
-	Days int `json:"days,omitempty" jsonschema:"days including today; health_daily: default 14, at most 90; health_history: default 30, at most 366"`
-}
-
-type weightIn struct {
-	Kg float64 `json:"kg" jsonschema:"body weight in kilograms"`
-}
-
-type extrasIn struct {
-	Parts []string `json:"parts,omitempty" jsonschema:"which of fitness (default), records, badges and weight to return"`
-}
-
-type dayIn struct {
-	Date    string   `json:"date" jsonschema:"YYYY-MM-DD"`
-	Samples []string `json:"samples,omitempty" jsonschema:"also return the samples of these measures as [Unix ms, value]: heartRate, stress, bodyBattery, respiration, spo2, steps, sleep (0 deep, 1 light, 2 REM, 3 awake)"`
-}
-
-type daysResult struct {
-	Days []health.DailyHealth `json:"days"`
-}
-
-type weightResult struct {
-	OK bool    `json:"ok"`
-	Kg float64 `json:"kg"`
-}
-
 // RegisterTools adds the health tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
-		Name:        "activities_list",
-		Description: "List recorded activities, newest first, with time, sport, distance, calories and heart rate. from and to limit the days; total counts every match, also beyond limit. Call again while pending > 0. Use file with activity_detail.",
-		Annotations: mcpx.ReadOnly("List activities", false),
-	}, t.activities)
-	srv.Narrow("activities_list", "Pass a smaller limit or a from/to day range.")
-	srv.Narrow("activity_detail", "Pass fewer points.")
 	srv.Narrow("health_history", "Pass fewer days.")
 	srv.Narrow("health_daily", "Pass fewer days.")
-
-	mcpx.AddWatchTool(srv, &mcp.Tool{
-		Name:        "activity_detail",
-		Description: "One activity with its laps and strength sets; points adds the track (seconds, lat/lon, heart rate, speed, altitude).",
-		Annotations: mcpx.ReadOnly("Activity detail", false),
-	}, func(ctx context.Context, sess *watchsession.Session, in actIn) (*health.ActivityDetail, error) {
-		return t.Actions.ReadActivity.Run(ctx, sess, in.File, in.Points)
-	})
-
-	t.registerExport(srv)
-	t.registerConnect(srv)
-	t.registerAnalysis(srv)
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_daily",
@@ -132,20 +116,64 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		return t.Actions.Day.Run(ctx, in.Date, in.Samples...)
 	})
 	srv.Narrow("health_day", "Name fewer samples.")
+
+	t.registerAccount(srv)
 }
 
-func (t *Tools) activities(ctx context.Context, in actsIn) (*health.ActivityList, error) {
-	from, to, err := health.DayRange(in.From, in.To)
-	if err != nil {
-		return nil, err
-	}
+// registerAccount adds the tools for water, weight entries, goals and challenges.
+func (t *Tools) registerAccount(srv *mcpx.Server) {
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "health_log_hydration",
+		Description: "Add water (ml) to a day's intake in Garmin Connect; a negative amount takes it away. Returns the day's new total.",
+		Annotations: mcpx.Writes("Log water", false, true),
+	}, func(ctx context.Context, in hydrationIn) (*health.Hydration, error) {
+		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
+	})
 
-	limit := in.Limit
-	if limit <= 0 {
-		limit = defaultActivities
-	}
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "health_delete_weight",
+		Description: "Delete a weight entry from Garmin Connect, such as one health_log_weight added by mistake. Without confirm it lists the day's entries; with confirm=true it deletes the one named by id.",
+		Annotations: mcpx.Writes("Delete weight entry", true, true),
+	}, func(ctx context.Context, in weightDeleteIn) (weightDeleteResult, error) {
+		if !in.Confirm {
+			w, list, err := t.Actions.DeleteWeighIn.Preview(ctx, in.Date, in.ID)
+			if err != nil && list == nil {
+				return weightDeleteResult{}, err
+			}
 
-	return t.Actions.ListActivities.Run(ctx, health.ListQuery{From: from, To: to, Limit: limit})
+			note := mcpx.NothingDeleted
+			if err != nil {
+				note = "Nothing was deleted. " + err.Error() + "."
+			}
+
+			return weightDeleteResult{WouldDelete: w, Entries: list, Note: note}, nil
+		}
+
+		w, err := t.Actions.DeleteWeighIn.Run(ctx, in.Date, in.ID)
+		if err != nil {
+			return weightDeleteResult{}, err
+		}
+
+		return weightDeleteResult{Deleted: w, Note: "Deleted from Garmin Connect."}, nil
+	})
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "health_goals",
+		Description: "List Garmin Connect goals that are active, future or past, with Connect's own fields. Sign-in required.",
+		Annotations: mcpx.ReadOnly("Goals", true),
+	}, func(ctx context.Context, in goalsIn) (goalsResult, error) {
+		goals, err := t.Actions.Goals.Run(ctx, in.Status)
+
+		return goalsResult{Goals: goals}, err
+	})
+
+	mcpx.AddTool(srv, &mcp.Tool{
+		Name:        "health_challenges",
+		Description: "List Garmin Connect badge challenges (in progress, available, completed), ad hoc challenges (in progress, past) and virtual challenges in progress. unit applies to progress and target; premium needs Garmin Connect+. Sign-in required.",
+		Annotations: mcpx.ReadOnly("Challenges", true),
+	}, func(ctx context.Context, _ empty) (*health.Challenges, error) {
+		return t.Actions.Challenges.Run(ctx)
+	})
 }
 
 // RegisterResources offers today's health as a resource.

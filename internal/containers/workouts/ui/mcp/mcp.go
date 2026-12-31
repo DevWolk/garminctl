@@ -276,19 +276,14 @@ func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
 		Title:       "Build and send a workout",
 		Description: "Turn a description into a workout, check it, create it in Garmin Connect and put it on the watch.",
 		Arguments:   []*mcp.PromptArgument{{Name: "description", Description: "the workout in the user's words", Required: true}},
-	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
-		text := "Build a workout: " + req.Params.Arguments["description"] + `
+	}, func(arguments map[string]string) string {
+		return "Build a workout: " + arguments["description"] + `
 
 1. Choose the sport and write the steps: warmup, intervals or repeat groups (up to three deep), cooldown. Each step ends on a time, distance, calories, reps or the lap button; a rest in a swim may end at a sendOff. For a swim give poolLength, and stroke, drill and equipment where the user names them.
 2. For strength, cardio, HIIT, yoga, Pilates or mobility steps, find exercise ids with workout_exercises and put them in the steps; a set takes reps and weightKg.
 3. Call workout_preview and show the user the steps; fix what the preview refuses. Garmin Connect has no walking or hiking workouts: for those, skip the preview and use local=true in the next step.
 4. After the user agrees, call workout_create. It creates the workout in Garmin Connect and delivers it to a connected watch; local=true writes it to the watch only. When sendError says why the delivery failed, the workout is in Garmin Connect: ask the user to connect the watch, then call cloud_sync when the workout is queued, otherwise workout_send.
 5. After the delivery ask the user to unplug the watch to load the workout.`
-
-		return &mcp.GetPromptResult{
-			Description: "Build and send a workout",
-			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
-		}, nil
 	}, "workout_exercises", "workout_preview", "workout_create")
 }
 

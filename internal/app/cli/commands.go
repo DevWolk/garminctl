@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	activitiescli "github.com/DevWolk/garminctl/internal/containers/activities/ui/cli"
 	applicationcli "github.com/DevWolk/garminctl/internal/containers/application/ui/cli"
 	appscli "github.com/DevWolk/garminctl/internal/containers/apps/ui/cli"
 	connectcli "github.com/DevWolk/garminctl/internal/containers/connect/ui/cli"
@@ -28,6 +29,7 @@ func commands() []clix.Command[*cli] {
 		feature(appscli.Table()),
 		feature(updatescli.Table()),
 		feature(connectcli.Table()),
+		feature(activitiescli.Table()),
 		feature(healthcli.Table()),
 		feature(workoutscli.Table()),
 		feature(musiccli.Table()),

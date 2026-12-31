@@ -1,4 +1,4 @@
-package health
+package activities
 
 import (
 	"context"

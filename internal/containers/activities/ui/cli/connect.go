@@ -8,16 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"time"
 
-	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func (c *Commands) connectActivities(ctx context.Context, line *clix.Line) error {
-	q := health.ConnectQuery{}
+	q := activities.ConnectQuery{}
 	line.IntVar(&q.Limit, "n", 0, "how many to show (default 20, at most 100)")
 	line.IntVar(&q.Start, "start", 0, "skip this many of the newest")
 	line.StringVar(&q.From, "from", "", "first `DAY`, YYYY-MM-DD")
@@ -36,7 +34,7 @@ func (c *Commands) connectActivities(ctx context.Context, line *clix.Line) error
 
 	return c.Print(list, func() {
 		for _, a := range list {
-			c.Out.Printf("%-12d %-19s %-20s %10s %8s %10s  %s\n", a.ID, a.Start, a.Type, km(a.DistanceM), duration(a.DurationSec), measured(a.Calories, " kcal"), a.Name)
+			c.Out.Printf("%-12d %-19s %-20s %10s %8s %10s  %s\n", a.ID, a.Start, a.Type, km(a.DistanceM), duration(a.DurationSec), clix.Measured(a.Calories, " kcal"), a.Name)
 		}
 	})
 }
@@ -60,27 +58,27 @@ func (c *Commands) connectActivity(ctx context.Context, line *clix.Line) error {
 	return c.Print(d, func() { c.printDetail(d) })
 }
 
-func (c *Commands) printDetail(d *health.ConnectActivityDetail) {
-	c.Out.Printf("%d %s %s %s: %s in %s, %s, HR %s avg / %s max\n", d.ID, d.Start, d.Type, d.Name, km(d.DistanceM), duration(d.DurationSec), measured(d.Calories, " kcal"), measured(d.AvgHR, ""), measured(d.MaxHR, ""))
+func (c *Commands) printDetail(d *activities.ConnectActivityDetail) {
+	c.Out.Printf("%d %s %s %s: %s in %s, %s, HR %s avg / %s max\n", d.ID, d.Start, d.Type, d.Name, km(d.DistanceM), duration(d.DurationSec), clix.Measured(d.Calories, " kcal"), clix.Measured(d.AvgHR, ""), clix.Measured(d.MaxHR, ""))
 
 	if d.AerobicEffect > 0 || d.TrainingLoad > 0 {
 		c.Out.Printf("training effect %.1f aerobic / %.1f anaerobic %s, load %.0f\n", d.AerobicEffect, d.AnaerobicEffect, d.EffectLabel, d.TrainingLoad)
 	}
 
 	if d.RPE > 0 || d.Feel != "" {
-		c.Out.Printf("effort %s, feel %s\n", measured(float64(d.RPE), "/10"), cmp.Or(d.Feel, "-"))
+		c.Out.Printf("effort %s, feel %s\n", clix.Measured(float64(d.RPE), "/10"), cmp.Or(d.Feel, "-"))
 	}
 
 	for _, l := range d.Laps {
-		c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", l.Index, duration(l.DurationSec), km(l.DistanceM), measured(l.AvgHR, ""))
+		c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", l.Index, duration(l.DurationSec), km(l.DistanceM), clix.Measured(l.AvgHR, ""))
 	}
 
 	for _, z := range d.HRZones {
-		c.Out.Printf("  zone %d from %3d bpm  %s\n", z.Zone, z.LowBpm, health.FormatDuration(z.Sec))
+		c.Out.Printf("  zone %d from %3d bpm  %s\n", z.Zone, z.LowBpm, clix.Duration(z.Sec))
 	}
 
 	for _, s := range d.Sets {
-		c.Out.Printf("  %-6s %-32s %3s x %8s  %s\n", s.Type, s.Exercise, measured(float64(s.Reps), ""), kg(s.WeightKg), duration(s.DurationSec))
+		c.Out.Printf("  %-6s %-32s %3s x %8s  %s\n", s.Type, s.Exercise, clix.Measured(float64(s.Reps), ""), kg(s.WeightKg), duration(s.DurationSec))
 	}
 
 	for _, e := range d.Errors {
@@ -105,7 +103,7 @@ func (c *Commands) edit(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	change := health.ActivityChange{Type: *typ, Feel: *feel}
+	change := activities.ActivityChange{Type: *typ, Feel: *feel}
 
 	line.Visit(func(f *flag.Flag) { // an empty text clears the field, a missing flag keeps it
 		switch f.Name {
@@ -142,7 +140,7 @@ func (c *Commands) sets(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	var sets []health.SetSpec
+	var sets []activities.SetSpec
 	if err := json.Unmarshal(data, &sets); err != nil {
 		return refusal.Invalidf("%s: %w", words[1], err)
 	}
@@ -202,121 +200,6 @@ func (c *Commands) importFile(ctx context.Context, line *clix.Line) error {
 	})
 }
 
-func (c *Commands) water(ctx context.Context, line *clix.Line) error {
-	words, err := line.Read(1, 2)
-	if err != nil {
-		return err
-	}
-
-	ml, err := strconv.ParseFloat(words[0], 64)
-	if err != nil {
-		return refusal.Invalidf("%q is not a number of millilitres", words[0])
-	}
-
-	date := ""
-	if len(words) > 1 {
-		date = words[1]
-	}
-
-	h, err := c.Actions.LogHydration.Run(ctx, ml, date, time.Time{})
-	if err != nil {
-		return err
-	}
-
-	return c.Print(h, func() { c.Out.Printf("%s: %s\n", h.Date, water(h)) })
-}
-
-func (c *Commands) weighIns(ctx context.Context, line *clix.Line) error {
-	words, err := line.Read(1, 1)
-	if err != nil {
-		return err
-	}
-
-	list, err := c.Actions.WeighIns.Run(ctx, words[0])
-	if err != nil {
-		return err
-	}
-
-	return c.Print(list, func() {
-		for _, w := range list {
-			c.Out.Printf("%-12d %s %5s %6.2f kg  %s\n", w.ID, w.Date, w.Time, w.Kg, w.Source)
-		}
-	})
-}
-
-func (c *Commands) removeWeight(ctx context.Context, line *clix.Line) error {
-	words, err := line.Read(2, 2)
-	if err != nil {
-		return err
-	}
-
-	id, err := clix.ID(words[1])
-	if err != nil {
-		return err
-	}
-
-	w, err := c.Actions.DeleteWeighIn.Run(ctx, words[0], id)
-	if err != nil {
-		return err
-	}
-
-	return c.Print(w, func() { c.Out.Printf("deleted %s %s %.2f kg from Garmin Connect\n", w.Date, w.Time, w.Kg) })
-}
-
-func (c *Commands) goals(ctx context.Context, line *clix.Line) error {
-	words, err := line.Read(0, 1)
-	if err != nil {
-		return err
-	}
-
-	status := ""
-	if len(words) > 0 {
-		status = words[0]
-	}
-
-	goals, err := c.Actions.Goals.Run(ctx, status)
-	if err != nil {
-		return err
-	}
-
-	if !c.JSON && len(goals) == 0 {
-		c.Out.Println("no goals")
-		return nil
-	}
-
-	return clix.PrintJSON(c.Out, goals)
-}
-
-func (c *Commands) challenges(ctx context.Context, line *clix.Line) error {
-	if _, err := line.Read(0, 0); err != nil {
-		return err
-	}
-
-	out, err := c.Actions.Challenges.Run(ctx)
-	if err != nil {
-		return err
-	}
-
-	return c.Print(out, func() {
-		for _, ch := range out.Challenges {
-			standing := fmt.Sprintf("%.0f/%.0f %s", ch.Progress, ch.Target, ch.Unit)
-			if ch.Players > 0 {
-				standing = fmt.Sprintf("rank %d of %d", ch.Rank, ch.Players)
-			}
-
-			if ch.Premium {
-				standing += "  (Garmin Connect+)"
-			}
-
-			c.Out.Printf("%-8s %-12s %-40s %s..%s  %s\n", ch.Kind, ch.Status, ch.Name, ch.Start, ch.End, standing)
-		}
-
-		for _, e := range out.Errors {
-			c.Out.Println("warning:", e)
-		}
-	})
-}
-
 func (c *Commands) gear(ctx context.Context, line *clix.Line) error {
 	if _, err := line.Read(0, 0); err != nil {
 		return err
@@ -334,7 +217,7 @@ func (c *Commands) gear(ctx context.Context, line *clix.Line) error {
 	})
 }
 
-func gearLine(g health.Gear) string {
+func gearLine(g activities.Gear) string {
 	use := fmt.Sprintf("%8.1f km of %.0f  %d activities", g.DistanceKm, g.MaxKm, g.Activities)
 	if g.StatsMissing {
 		use = "       -"

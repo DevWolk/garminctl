@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -19,7 +19,7 @@ import (
 type Runtime struct {
 	manager    *watchsession.Manager
 	Sync       *connect.SyncCoordinator
-	Activities *health.ActivityCoordinator
+	Activities *activities.ActivityCoordinator
 	deliveries *connect.Deliveries
 	ctx        context.Context //nolint:containedctx // The runtime owns, cancels and joins this lifetime, never a request lifetime.
 	cancel     context.CancelFunc
@@ -35,7 +35,7 @@ func New(parent context.Context, open watchsession.Opener, cache string) *Runtim
 		manager:    manager,
 		deliveries: connect.NewDeliveries(),
 		Sync:       connect.NewSyncCoordinator(ctx, manager.Gate()),
-		Activities: health.NewActivityCoordinator(ctx, manager, fit.MustProfile(), cache),
+		Activities: activities.NewActivityCoordinator(ctx, manager, fit.MustProfile(), cache),
 		ctx:        ctx,
 		cancel:     cancel,
 	}

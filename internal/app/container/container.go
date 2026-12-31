@@ -9,12 +9,13 @@ import (
 	"sync"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
+	activitiesprovider "github.com/DevWolk/garminctl/internal/containers/activities/provider"
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	applicationprovider "github.com/DevWolk/garminctl/internal/containers/application/provider"
 	appsprovider "github.com/DevWolk/garminctl/internal/containers/apps/provider"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	connectprovider "github.com/DevWolk/garminctl/internal/containers/connect/provider"
-	"github.com/DevWolk/garminctl/internal/containers/health"
 	healthprovider "github.com/DevWolk/garminctl/internal/containers/health/provider"
 	musicprovider "github.com/DevWolk/garminctl/internal/containers/music/provider"
 	navigationprovider "github.com/DevWolk/garminctl/internal/containers/navigation/provider"
@@ -42,6 +43,7 @@ var features = []struct{ feature, cli di.Module }{
 	{musicprovider.Feature, musicprovider.CLI},
 	{navigationprovider.Feature, navigationprovider.CLI},
 	{workoutsprovider.Feature, workoutsprovider.CLI},
+	{activitiesprovider.Feature, activitiesprovider.CLI},
 	{healthprovider.Feature, healthprovider.CLI},
 	{connectprovider.Feature, connectprovider.CLI},
 }
@@ -75,7 +77,7 @@ func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Con
 	host.Account = func() *gc.Client { return account }
 
 	modules := append(shared(runtime, host), func(r *di.Registry) {
-		di.Value(r, health.DecodeFirst(false))
+		di.Value(r, activities.DecodeFirst(false))
 	})
 
 	return di.New(append(modules, shell...)...)
@@ -95,7 +97,7 @@ func commandModules(runtime *process.Runtime, host Host, command Command) []di.M
 
 	return append(modules, func(r *di.Registry) {
 		di.Value(r, command.Output)
-		di.Value(r, health.DecodeFirst(true)) // the process ends with its answer
+		di.Value(r, activities.DecodeFirst(true)) // the process ends with its answer
 		di.Value(r, application.GitHub(host.Transport))
 		di.Value(r, command.Build)
 	})

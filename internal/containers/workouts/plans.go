@@ -66,7 +66,7 @@ func (r rawPlan) plan() Plan {
 	p := Plan{
 		ID: r.ID, Name: r.Name, Description: strings.TrimSpace(r.Description), Sport: strings.ToLower(r.Type.Key),
 		Goal: r.SubType.Key, Level: r.Level.Key, Method: r.Version.Name, Category: r.Category, Weeks: r.Weeks,
-		WeeklyWorkouts: r.WeeklyWorkouts, Status: r.Status.Key, Start: day(r.StartDate), End: day(r.EndDate),
+		WeeklyWorkouts: r.WeeklyWorkouts, Status: r.Status.Key, Start: gc.Day(r.StartDate), End: gc.Day(r.EndDate),
 	}
 
 	for _, t := range r.Tasks {
@@ -76,12 +76,6 @@ func (r rawPlan) plan() Plan {
 	}
 
 	return p
-}
-
-// day keeps the date of a Connect time such as 2026-12-04T00:00:00.0.
-func day(s string) string {
-	d, _, _ := strings.Cut(s, "T")
-	return d
 }
 
 func plans(raw []rawPlan) []Plan {

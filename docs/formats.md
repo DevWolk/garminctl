@@ -324,7 +324,7 @@ returns an error before a workout is staged or sent to Connect.
 
 ## Activity export
 
-[`export.go`](../internal/containers/health/export.go) reads every record of
+[`export.go`](../internal/containers/activities/export.go) reads every record of
 an activity file and writes one of three formats. Times are UTC; fractional
 seconds appear only when a record has them.
 
@@ -401,7 +401,7 @@ The implementation makes these network requests:
 | Store | [`ciqstore/store.go`](../internal/ship/ciqstore/store.go) requests public app metadata, search, device types and reviews under `apps.garmin.com/api/appsLibraryExternalServices/api/asw`. `startPageIndex` is a record offset. Store type IDs differ from registry type IDs. |
 | Cloud sync | [`settings.go`](../internal/containers/connect/settings.go) reads and updates device settings, [`messages.go`](../internal/containers/connect/messages.go) downloads device messages, and [`upload.go`](../internal/containers/connect/upload.go) uploads supported data types using `uploadTargets`. |
 | Health and workouts | [`daily.go`](../internal/containers/health/daily.go), [`history.go`](../internal/containers/health/history.go), [`workouts/actions.go`](../internal/containers/workouts/actions.go), [`calendar.go`](../internal/containers/workouts/calendar.go) and [`plans.go`](../internal/containers/workouts/plans.go) define the Connect endpoints and payloads. The calendar month path counts months from 0. Starting a training plan is a GET that changes the calendar; garminctl sends it once and never retries it. |
-| Connect data | [`connect_activities.go`](../internal/containers/health/connect_activities.go) and [`connect_wellness.go`](../internal/containers/health/connect_wellness.go) read and edit Connect activities, wellness, goals, challenges and gear. An activity edit sends only the changed fields; perceived effort is stored as 10 to 100 and feel as 0, 25, 50, 75 or 100. Strength set weights are grams, with -1 for none. Goals need `Sec-Fetch-Site: same-origin`; imports post to `/upload-service/upload/{fit,gpx,tcx}` with `NK: NT`, and 409 means a duplicate. Hydration and gear requests carry the account's profile id, which is never shown. Weather location and account fields are dropped. |
+| Connect data | [`connect_activities.go`](../internal/containers/activities/connect_activities.go), [`gear.go`](../internal/containers/activities/gear.go) and [`connect_wellness.go`](../internal/containers/health/connect_wellness.go) read and edit Connect activities, gear, wellness, goals and challenges. An activity edit sends only the changed fields; perceived effort is stored as 10 to 100 and feel as 0, 25, 50, 75 or 100. Strength set weights are grams, with -1 for none. Goals need `Sec-Fetch-Site: same-origin`; imports post to `/upload-service/upload/{fit,gpx,tcx}` with `NK: NT`, and 409 means a duplicate. Hydration and gear requests carry the account's profile id, which is never shown. Weather location and account fields are dropped. |
 | Rate limits | [`gc.Client.Do`](../internal/ship/gc/request.go) retries HTTP 429 up to twice, waiting for `Retry-After` (seconds or a date) or 2 s, then 4 s, and at most one minute. An imported activity, a hydration log and the start of a training plan are sent once. |
 | Audio providers | [`music/tasks.go`](../internal/containers/music/tasks.go) reports provider names and cache sizes from device XML separately from local audio files. |
 

@@ -55,8 +55,8 @@ var architectureFeatureEdges = map[string][]string{
 var architectureAdapterCalls = map[string][]string{
 	// The end of a started sync and counts in its result.
 	"connect": {"connect.SyncJob.Wait", "connect.Written"},
-	// Input, wording, and where an exported file goes.
-	"health": {"health.DayRange", "health.FormatDuration", "health.SportName"},
+	// Input and wording.
+	"activities": {"activities.DayRange", "activities.SportName"},
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// Wording and counts of a result.
@@ -81,7 +81,7 @@ var architectureOwners = []architectureOwner{
 	{pkg: ownerProcess, names: []string{architectureNew}, callers: []string{ownerApp}},
 	{pkg: "internal/ship/watchsession", names: []string{"NewManager"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/connect", names: []string{"NewSyncCoordinator"}, callers: []string{ownerProcess}},
-	{pkg: "internal/containers/health", names: []string{"NewActivityCoordinator"}, callers: []string{ownerProcess}},
+	{pkg: "internal/containers/activities", names: []string{"NewActivityCoordinator"}, callers: []string{ownerProcess}},
 	{pkg: "internal/ship/gc", names: []string{architectureNew}, callers: []string{ownerApp, "internal/ship/testdump"}},
 }
 

@@ -3,6 +3,8 @@ package contracts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +154,82 @@ func TestMCPReadOnlyDropsWrites(t *testing.T) {
 	instructions := client.InitializeResult().Instructions
 	if strings.Contains(instructions, "confirm=true") || strings.Contains(instructions, "watch_set_settings") {
 		t.Fatalf("instructions name tools that are off:\n%s", instructions)
+	}
+}
+
+// toolTakes reports whether one of the tools has the property in its input.
+func toolTakes(t *testing.T, tools []*mcp.Tool, property string) bool {
+	t.Helper()
+
+	return slices.ContainsFunc(tools, func(tool *mcp.Tool) bool {
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+		}
+
+		if err := json.Unmarshal(mustJSON(t, tool.InputSchema), &schema); err != nil {
+			t.Fatal(err)
+		}
+
+		_, ok := schema.Properties[property]
+
+		return ok
+	})
+}
+
+func TestInstructionsFollowTheTools(t *testing.T) {
+	t.Parallel()
+
+	everything := toolNames(t, policyClient(t, "", false))
+	word := regexp.MustCompile("[a-z]+(_[a-z]+)+")
+
+	for _, profile := range append([]string{""}, app.ToolProfiles...) {
+		for _, readOnly := range []bool{false, true} {
+			t.Run(fmt.Sprintf("-tools=%s -read-only=%v", profile, readOnly), func(t *testing.T) {
+				t.Parallel()
+
+				client := policyClient(t, profile, readOnly)
+				offered := toolNames(t, client)
+				instructions := client.InitializeResult().Instructions
+
+				for _, name := range word.FindAllString(instructions, -1) {
+					if slices.Contains(everything, name) && !slices.Contains(offered, name) {
+						t.Errorf("the instructions name %s, which is off", name)
+					}
+				}
+
+				res, err := client.ListTools(t.Context(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if got, want := strings.Contains(instructions, "confirm=true"), toolTakes(t, res.Tools, "confirm"); got != want {
+					t.Errorf("the instructions explain a confirmation: %v, a tool takes one: %v", got, want)
+				}
+
+				if got, want := strings.Contains(instructions, "base64"), toolTakes(t, res.Tools, "data"); got != want {
+					t.Errorf("the instructions explain a file: %v, a tool takes one: %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestInstructionsNameWhatNeedsNoWatch(t *testing.T) {
+	t.Parallel()
+
+	for profile, want := range map[string]string{
+		"activities": "Gear and the activities in Garmin Connect are available without a watch.",
+		"health":     "Health data and goals are kept in Garmin Connect and available without a watch.",
+		"music":      "",
+	} {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
+
+			instructions := policyClient(t, profile, false).InitializeResult().Instructions
+			if got := regexp.MustCompile("(?m)^.*without a watch.*$").FindString(instructions); got != want {
+				t.Errorf("without a watch: %q, want %q", got, want)
+			}
+		})
 	}
 }
 

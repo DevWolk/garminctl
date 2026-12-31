@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
+	"slices"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -312,7 +312,7 @@ func (a GoalsAction) Run(ctx context.Context, status string) ([]any, error) {
 		status = "active"
 	}
 
-	if indexOf(goalStatuses, status) < 0 {
+	if !slices.Contains(goalStatuses, status) {
 		return nil, refusal.Invalidf("status is active, future or past")
 	}
 
@@ -419,98 +419,9 @@ func challenge(kind, status string, m map[string]any) Challenge {
 	return Challenge{
 		Kind: kind, Status: status,
 		Name:  first("badgeChallengeName", "adHocChallengeName", "challengeName", "name", "badgeName"),
-		Start: datePart(first("startDate", "badgeStartDate")), End: datePart(first("endDate", "badgeEndDate")),
+		Start: gc.Day(first("startDate", "badgeStartDate")), End: gc.Day(first("endDate", "badgeEndDate")),
 		Progress: jsonNum(m["badgeProgressValue"]), Target: jsonNum(m["badgeTargetValue"]),
 		Unit: challengeUnits[jsonNum(m["badgeUnitId"])], Points: int(jsonNum(m["badgePoints"])), Joined: joined, Premium: premium,
-		Earned: datePart(first("badgeEarnedDate")), Rank: int(jsonNum(m["userRanking"])), Players: int(jsonNum(m["playerCount"])),
+		Earned: gc.Day(first("badgeEarnedDate")), Rank: int(jsonNum(m["userRanking"])), Players: int(jsonNum(m["playerCount"])),
 	}
-}
-
-// Gear is one item of gear, such as shoes, with its totals.
-type Gear struct {
-	ID           string  `json:"id"`
-	Name         string  `json:"name"`
-	Type         string  `json:"type,omitempty"`
-	Status       string  `json:"status,omitempty"`
-	Make         string  `json:"make,omitempty"`
-	Model        string  `json:"model,omitempty"`
-	Since        string  `json:"since,omitempty"`
-	MaxKm        float64 `json:"maxKm,omitempty"`
-	DistanceKm   float64 `json:"distanceKm"`
-	Activities   int     `json:"activities"`
-	StatsMissing bool    `json:"statsMissing,omitempty"`
-}
-
-// GearAction lists the account's gear with distance and activity totals.
-type GearAction struct{ account OpenAccount }
-
-// Run reads the gear list and each item's totals.
-func (a GearAction) Run(ctx context.Context) ([]Gear, error) {
-	c := newAccountReader(a.account())
-
-	pid, err := c.profile(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var raw []struct {
-		UUID         string  `json:"uuid"`
-		Name         string  `json:"displayName"`
-		CustomModel  string  `json:"customMakeModel"`
-		Make         string  `json:"gearMakeName"`
-		Model        string  `json:"gearModelName"`
-		Type         string  `json:"gearTypeName"`
-		Status       string  `json:"gearStatusName"`
-		DateBegin    string  `json:"dateBegin"`
-		MaximumMeter float64 `json:"maximumMeters"`
-	}
-
-	if err := c.gc.GetJSON(ctx, "/gear-service/gear/filterGear?userProfilePk="+strconv.FormatInt(pid, 10), &raw); err != nil {
-		return nil, err
-	}
-
-	out := make([]Gear, 0, len(raw))
-
-	for _, g := range raw {
-		name := g.Name
-		if name == "" {
-			name = g.CustomModel
-		}
-
-		item := Gear{ID: g.UUID, Name: name, Type: g.Type, Status: g.Status, Make: g.Make, Model: g.Model, Since: datePart(g.DateBegin), MaxKm: g.MaximumMeter / 1000}
-
-		var st struct {
-			TotalDistance   float64 `json:"totalDistance"`
-			TotalActivities int     `json:"totalActivities"`
-		}
-
-		if err := c.gc.GetJSON(ctx, "/gear-service/gear/stats/"+url.PathEscape(g.UUID), &st); err != nil {
-			item.StatsMissing = true
-		} else {
-			item.DistanceKm, item.Activities = st.TotalDistance/1000, st.TotalActivities
-		}
-
-		out = append(out, item)
-	}
-
-	return out, nil
-}
-
-// LinkGearAction adds gear to a Connect activity, or removes it.
-type LinkGearAction struct{ account OpenAccount }
-
-// Run links gear id to the activity, or unlinks it.
-func (a LinkGearAction) Run(ctx context.Context, gearID string, activity int64, unlink bool) error {
-	if gearID == "" || activity <= 0 {
-		return refusal.Invalidf("give a gear id from gear_list and an activity id")
-	}
-
-	verb := "link"
-	if unlink {
-		verb = "unlink"
-	}
-
-	p := fmt.Sprintf("/gear-service/gear/%s/%s/activity/%d", verb, url.PathEscape(gearID), activity)
-
-	return a.account().Client.SendJSON(ctx, http.MethodPut, p, nil, nil)
 }

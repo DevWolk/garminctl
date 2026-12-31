@@ -84,8 +84,8 @@ installed CLI to the client's MCP settings, for example:
 limit what an assistant gets:
 
 - `-tools LIST` offers only the tools of the named features, comma-separated:
-  `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`,
-  `updates`, `upkeep`, `watch`, `workouts`. The default is every feature.
+  `activities`, `apps`, `connect`, `health`, `music`, `navigation`, `settings`,
+  `store`, `updates`, `upkeep`, `watch`, `workouts`. The default is every feature.
 - `-read-only` leaves out every tool that changes the watch or Garmin Connect.
 
 ```sh

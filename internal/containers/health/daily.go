@@ -50,6 +50,13 @@ func whole(m map[string]any, key string) *int {
 	return &value
 }
 
+// jsonNum is a number of Connect, 0 when it has none.
+func jsonNum(v any) float64 {
+	number, _ := v.(float64)
+
+	return number
+}
+
 // dailyHealth fetches the last n days (today included) from Garmin Connect.
 func dailyHealth(ctx context.Context, c *accountReader, n int) ([]DailyHealth, error) {
 	if n <= 0 {

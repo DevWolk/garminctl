@@ -1,4 +1,4 @@
-package health
+package activities
 
 import (
 	"context"
@@ -22,15 +22,15 @@ import (
 
 // analysisWithoutConnect is the history of a watch with three activities while
 // Garmin Connect refuses every request. sent counts the requests.
-func analysisWithoutConnect(t *testing.T) (historyTask, *[]sentRequest) {
+func analysisWithoutConnect(t *testing.T) (historyTask, *[]testdump.Request) {
 	t.Helper()
 
 	jobs, _, _ := managedActivityTest(t, 3)
-	access, sent := connectAccess(t, "", func(*http.Request) *http.Response {
+	account, sent := testdump.RecordedClient(t, "", func(*http.Request) *http.Response {
 		return &http.Response{StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("out of service"))}
 	})
 
-	return historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}, sent
+	return historyTask{jobs: jobs, wait: true, account: func() Account { return account }}, sent
 }
 
 func TestEffortNamesTheFileItCannotReadOnce(t *testing.T) {
@@ -74,8 +74,8 @@ func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) {
 	t.Parallel()
 
 	jobs, _, _ := managedActivityTest(t, 0)
-	access, sent := connectAccess(t, "", nil)
-	history := historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}
+	account, sent := testdump.RecordedClient(t, "", nil)
+	history := historyTask{jobs: jobs, wait: true, account: func() Account { return account }}
 
 	_, err := (TrainingLoadAction{history: history}).Run(t.Context(), LoadInputs{}, 7, false)
 	if err == nil || err.Error() != "no activity has a heart rate; pass the maximum heart rate" || refusal.KindOf(err) != 0 || len(*sent) != 0 {
@@ -83,30 +83,24 @@ func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) {
 	}
 }
 
-// failedDay is an account that cannot read one day.
-type failedDay struct {
-	Account
-
-	date string
-}
-
-func (a failedDay) GetJSON(ctx context.Context, path string, out any) error {
-	if strings.Contains(path, a.date) {
-		return errors.New("no answer")
-	}
-
-	return a.Account.GetJSON(ctx, path, out)
-}
-
-func TestARestingHeartRateNeedsNotEveryDay(t *testing.T) {
+func TestTheRestingHeartRateComesFromConnect(t *testing.T) {
 	t.Parallel()
 
-	access, _ := connectAccess(t, "", nil)
-	access.Client = failedDay{access.Client, daysAgo(3)}
+	for name, tt := range map[string]struct {
+		rest    float64
+		err     error
+		failure string
+	}{
+		"measured":     {rest: 55},
+		"not measured": {failure: "no resting heart rate in Garmin Connect for the last 7 days; pass the resting heart rate"},
+		"not read":     {err: errors.New("no answer"), failure: "resting heart rate from Garmin Connect: no answer; pass the resting heart rate"},
+	} {
+		action := TrainingLoadAction{restingHR: func(context.Context) (float64, error) { return tt.rest, tt.err }}
 
-	in, err := (TrainingLoadAction{history: historyTask{account: func() AccountAccess { return access }}}).inputs(t.Context(), LoadInputs{MaxHR: 180}, nil)
-	if want := (LoadInputs{RestHR: 55, MaxHR: 180, RestSource: "Garmin Connect, last 7 days", MaxSource: "given"}); err != nil || in != want {
-		t.Fatalf("inputs = %+v, %v, want %+v", in, err, want)
+		in, err := action.inputs(t.Context(), LoadInputs{MaxHR: 180}, nil)
+		if want := (LoadInputs{RestHR: tt.rest, MaxHR: 180, RestSource: "Garmin Connect, last 7 days", MaxSource: "given"}); in != want || (err == nil) != (tt.failure == "") || err != nil && err.Error() != tt.failure {
+			t.Errorf("%s: %+v, %v", name, in, err)
+		}
 	}
 }
 
@@ -219,7 +213,7 @@ func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
 			t.Parallel()
 
 			answered := 0
-			access, _ := connectAccess(t, "", func(*http.Request) *http.Response {
+			account, _ := testdump.RecordedClient(t, "", func(*http.Request) *http.Response {
 				body := "[]"
 				if answered < tc.pages {
 					body = full
@@ -230,7 +224,7 @@ func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 			})
 
-			got, err := ConnectHistory(t.Context(), access, time.Time{}, time.Time{})
+			got, err := ConnectHistory(t.Context(), account, time.Time{}, time.Time{})
 			if len(got) != tc.read || (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
 				t.Fatalf("read %d, want %d: %v", len(got), tc.read, err)
 			}
@@ -250,8 +244,8 @@ func TestCoverageNamesEverythingLeftOut(t *testing.T) {
 func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 	t.Parallel()
 
-	access, sent := connectAccess(t, "", nil)
-	a := StrengthAction{history: historyTask{account: func() AccountAccess { return access }}}
+	account, sent := testdump.RecordedClient(t, "", nil)
+	a := StrengthAction{history: historyTask{account: func() Account { return account }}}
 
 	entry := HistoryEntry{Sport: sportTraining, SubSport: subStrength, Source: "connect", ConnectID: 1001}
 	h := &ActivityHistory{Activities: slices.Repeat([]HistoryEntry{entry}, maxStrengthConnect+3)}
@@ -276,7 +270,7 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 
 	client := testdump.HealthClient(t, "")
 	garmin := client.HTTP.Transport
-	client.HTTP.Transport = weightTransport(func(req *http.Request) (*http.Response, error) {
+	client.HTTP.Transport = testdump.Transport(func(req *http.Request) (*http.Response, error) {
 		asked.Add(1)
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -289,10 +283,10 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 		return garmin.RoundTrip(req)
 	})
 
-	account := func() AccountAccess {
-		return AccountAccess{Client: client, DisplayName: func(context.Context) (string, error) { return "fixture-health", nil }}
+	history := historyTask{jobs: jobs, watch: jobs.watch, account: func() Account { return client }, wait: true}
+	resting := func(ctx context.Context) (float64, error) {
+		return 55, client.GetJSON(ctx, "/usersummary-service/usersummary/daily/fixture-health", new(any))
 	}
-	history := historyTask{jobs: jobs, watch: jobs.watch, account: account, wait: true}
 
 	for name, run := range map[string]func() error{
 		"activities": func() error {
@@ -300,7 +294,7 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 			return err
 		},
 		"resting heart rate": func() error {
-			_, err := (TrainingLoadAction{history: history}).Run(t.Context(), LoadInputs{MaxHR: 180}, 7, false)
+			_, err := (TrainingLoadAction{history: history, restingHR: resting}).Run(t.Context(), LoadInputs{MaxHR: 180}, 7, false)
 			return err
 		},
 		"strength sets": func() error {
@@ -391,8 +385,8 @@ func TestStrengthReadsTheFileUnlessConnectHasTheSets(t *testing.T) {
 	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(files) })
 	t.Cleanup(watch.Drop)
 
-	access, _ := connectAccess(t, "", nil)
-	action := StrengthAction{history: historyTask{watch: watch, account: func() AccountAccess { return access }}, profile: fit.MustProfile()}
+	account, _ := testdump.RecordedClient(t, "", nil)
+	action := StrengthAction{history: historyTask{watch: watch, account: func() Account { return account }}, profile: fit.MustProfile()}
 
 	for connectID, weight := range map[int64]float64{0: 45, 1001: 40} {
 		h := &ActivityHistory{Activities: []HistoryEntry{{File: "GYM.FIT", Sport: sportTraining, SubSport: subStrength, Source: fromWatch, ConnectID: connectID}}}

@@ -1,15 +1,15 @@
-package health
+package activities
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -163,7 +163,7 @@ func (a ConnectActivitiesAction) Run(ctx context.Context, q ConnectQuery) ([]Con
 	return connectActivities(ctx, a.account(), q)
 }
 
-func connectActivities(ctx context.Context, access AccountAccess, q ConnectQuery) ([]ConnectActivity, error) {
+func connectActivities(ctx context.Context, account Account, q ConnectQuery) ([]ConnectActivity, error) {
 	v := url.Values{}
 
 	limit := q.Limit
@@ -195,7 +195,7 @@ func connectActivities(ctx context.Context, access AccountAccess, q ConnectQuery
 	}
 
 	var raw []listedActivity
-	if err := access.Client.GetJSON(ctx, "/activitylist-service/activities/search/activities?"+v.Encode(), &raw); err != nil {
+	if err := account.GetJSON(ctx, "/activitylist-service/activities/search/activities?"+v.Encode(), &raw); err != nil {
 		return nil, err
 	}
 
@@ -244,10 +244,10 @@ func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActiv
 	return connectActivity(ctx, a.account(), id)
 }
 
-func readRecord(ctx context.Context, access AccountAccess, id int64) (*activityRecord, error) {
+func readRecord(ctx context.Context, account Account, id int64) (*activityRecord, error) {
 	var rec activityRecord
 
-	err := access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec)
+	err := account.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec)
 	if refusal.KindOf(err) == refusal.Missing {
 		return nil, refusal.Missingf("no activity %d in Garmin Connect", id)
 	}
@@ -255,10 +255,10 @@ func readRecord(ctx context.Context, access AccountAccess, id int64) (*activityR
 	return &rec, err
 }
 
-func connectActivity(ctx context.Context, access AccountAccess, id int64) (*ConnectActivityDetail, error) {
+func connectActivity(ctx context.Context, account Account, id int64) (*ConnectActivityDetail, error) {
 	base := fmt.Sprintf("/activity-service/activity/%d", id)
 
-	rec, err := readRecord(ctx, access, id)
+	rec, err := readRecord(ctx, account, id)
 	if err != nil {
 		return nil, err
 	}
@@ -285,10 +285,10 @@ func connectActivity(ctx context.Context, access AccountAccess, id int64) (*Conn
 		name string
 		read func() error
 	}{
-		{"laps", func() error { return connectLaps(ctx, access, base, d) }},
-		{"heart rate zones", func() error { return connectZones(ctx, access, base, d) }},
-		{"weather", func() error { return connectWeather(ctx, access, base, d) }},
-		{"exercise sets", func() error { return connectSets(ctx, access, base, d) }},
+		{"laps", func() error { return connectLaps(ctx, account, base, d) }},
+		{"heart rate zones", func() error { return connectZones(ctx, account, base, d) }},
+		{"weather", func() error { return connectWeather(ctx, account, base, d) }},
+		{"exercise sets", func() error { return connectSets(ctx, account, base, d) }},
 	}
 
 	for _, p := range parts {
@@ -300,7 +300,7 @@ func connectActivity(ctx context.Context, access AccountAccess, id int64) (*Conn
 	return d, nil
 }
 
-func connectLaps(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
+func connectLaps(ctx context.Context, account Account, base string, d *ConnectActivityDetail) error {
 	var sp struct {
 		Laps []struct {
 			LapIndex     int     `json:"lapIndex"`
@@ -313,7 +313,7 @@ func connectLaps(ctx context.Context, access AccountAccess, base string, d *Conn
 		} `json:"lapDTOs"`
 	}
 
-	if err := access.Client.GetJSON(ctx, base+"/splits", &sp); err != nil {
+	if err := account.GetJSON(ctx, base+"/splits", &sp); err != nil {
 		return err
 	}
 
@@ -324,14 +324,14 @@ func connectLaps(ctx context.Context, access AccountAccess, base string, d *Conn
 	return nil
 }
 
-func connectZones(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
+func connectZones(ctx context.Context, account Account, base string, d *ConnectActivityDetail) error {
 	var zs []struct {
 		ZoneNumber      int     `json:"zoneNumber"`
 		SecsInZone      float64 `json:"secsInZone"`
 		ZoneLowBoundary int     `json:"zoneLowBoundary"`
 	}
 
-	if err := access.Client.GetJSON(ctx, base+"/hrTimeInZones", &zs); err != nil {
+	if err := account.GetJSON(ctx, base+"/hrTimeInZones", &zs); err != nil {
 		return err
 	}
 
@@ -342,7 +342,7 @@ func connectZones(ctx context.Context, access AccountAccess, base string, d *Con
 	return nil
 }
 
-func connectWeather(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
+func connectWeather(ctx context.Context, account Account, base string, d *ConnectActivityDetail) error {
 	var w struct {
 		Temp             *float64 `json:"temp"`
 		ApparentTemp     *float64 `json:"apparentTemp"`
@@ -355,7 +355,7 @@ func connectWeather(ctx context.Context, access AccountAccess, base string, d *C
 		} `json:"weatherTypeDTO"`
 	}
 
-	if err := access.Client.GetJSON(ctx, base+"/weather", &w); err != nil {
+	if err := account.GetJSON(ctx, base+"/weather", &w); err != nil {
 		return err
 	}
 
@@ -400,12 +400,12 @@ type rawSet struct {
 	} `json:"exercises"`
 }
 
-func connectSets(ctx context.Context, access AccountAccess, base string, d *ConnectActivityDetail) error {
+func connectSets(ctx context.Context, account Account, base string, d *ConnectActivityDetail) error {
 	var es struct {
 		Sets []rawSet `json:"exerciseSets"`
 	}
 
-	if err := access.Client.GetJSON(ctx, base+"/exerciseSets", &es); err != nil {
+	if err := account.GetJSON(ctx, base+"/exerciseSets", &es); err != nil {
 		return err
 	}
 
@@ -441,21 +441,21 @@ type UpdateActivityAction struct{ account OpenAccount }
 
 // Run sends the change and returns the activity as Connect then has it.
 func (a UpdateActivityAction) Run(ctx context.Context, id int64, ch ActivityChange) (*ConnectActivityDetail, error) {
-	access := a.account()
+	account := a.account()
 
-	body, err := activityChangeBody(ctx, access, id, ch)
+	body, err := activityChangeBody(ctx, account, id, ch)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := access.Client.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/activity-service/activity/%d", id), body, nil); err != nil {
+	if err := account.SendJSON(ctx, http.MethodPut, fmt.Sprintf("/activity-service/activity/%d", id), body, nil); err != nil {
 		return nil, err
 	}
 
-	return connectActivity(ctx, access, id)
+	return connectActivity(ctx, account, id)
 }
 
-func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch ActivityChange) (map[string]any, error) {
+func activityChangeBody(ctx context.Context, account Account, id int64, ch ActivityChange) (map[string]any, error) {
 	body := map[string]any{"activityId": id}
 	summary := map[string]any{}
 
@@ -476,7 +476,7 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 	}
 
 	if ch.Feel != "" {
-		i := indexOf(feels, strings.ToLower(ch.Feel))
+		i := slices.Index(feels, strings.ToLower(ch.Feel))
 		if i < 0 {
 			return nil, refusal.Invalidf("feel is one of %s", strings.Join(feels, ", "))
 		}
@@ -489,7 +489,7 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 	}
 
 	if ch.Type != "" {
-		dto, err := connectActivityType(ctx, access, ch.Type)
+		dto, err := connectActivityType(ctx, account, ch.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -504,25 +504,15 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 	return body, nil
 }
 
-func indexOf(list []string, s string) int {
-	for i, v := range list {
-		if v == s {
-			return i
-		}
-	}
-
-	return -1
-}
-
 // connectActivityType finds a type key in Connect's list of activity types.
-func connectActivityType(ctx context.Context, access AccountAccess, key string) (map[string]any, error) {
+func connectActivityType(ctx context.Context, account Account, key string) (map[string]any, error) {
 	var types []struct {
 		TypeID       int    `json:"typeId"`
 		TypeKey      string `json:"typeKey"`
 		ParentTypeID int    `json:"parentTypeId"`
 	}
 
-	if err := access.Client.GetJSON(ctx, "/activity-service/activity/activityTypes", &types); err != nil {
+	if err := account.GetJSON(ctx, "/activity-service/activity/activityTypes", &types); err != nil {
 		return nil, err
 	}
 
@@ -556,9 +546,9 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 
 	// Connect answers HTTP 500 for a set without a start time. Sets follow
 	// each other from the activity start, in UTC like Connect's own sets.
-	access := a.account()
+	account := a.account()
 
-	rec, err := readRecord(ctx, access, id)
+	rec, err := readRecord(ctx, account, id)
 	if err != nil {
 		return nil, err
 	}
@@ -600,11 +590,11 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 	}
 
 	p := fmt.Sprintf("/activity-service/activity/%d/exerciseSets", id)
-	if err := access.Client.SendJSON(ctx, http.MethodPut, p, map[string]any{"activityId": id, "exerciseSets": out}, nil); err != nil {
+	if err := account.SendJSON(ctx, http.MethodPut, p, map[string]any{"activityId": id, "exerciseSets": out}, nil); err != nil {
 		return nil, err
 	}
 
-	return connectActivity(ctx, access, id)
+	return connectActivity(ctx, account, id)
 }
 
 // DeleteActivityAction deletes an activity from Garmin Connect. Connect
@@ -628,16 +618,11 @@ func (a DeleteActivityAction) Run(ctx context.Context, id int64) (*ConnectActivi
 		return nil, err
 	}
 
-	if err := a.account().Client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
+	if err := a.account().SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/activity-service/activity/%d", id), nil, nil); err != nil {
 		return nil, err
 	}
 
 	return act, nil
-}
-
-// uploader is the account's multipart upload.
-type uploader interface {
-	Upload(ctx context.Context, p, filename string, data []byte) (int, []byte, error)
 }
 
 // Imported reports a file imported into Garmin Connect.
@@ -660,14 +645,9 @@ func (a ImportAction) Run(ctx context.Context, name string, data []byte) (*Impor
 		return nil, err
 	}
 
-	up, ok := a.account().Client.(uploader)
-	if !ok {
-		return nil, errors.New("this account client cannot upload files")
-	}
-
 	ctx = gc.WithHeader(gc.WithHeader(gc.WithoutRetry(ctx), "NK", "NT"), "Origin", "https://connect.garmin.com")
 
-	st, body, err := up.Upload(ctx, "/upload-service/upload/"+format, path.Base(strings.ReplaceAll(name, "\\", "/")), data)
+	st, body, err := a.account().Upload(ctx, "/upload-service/upload/"+format, path.Base(strings.ReplaceAll(name, "\\", "/")), data)
 	if err != nil {
 		return nil, err
 	}

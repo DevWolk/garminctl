@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
@@ -33,7 +34,7 @@ func ports(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*connect.SyncCoordinator, error) {
 		return di.Need[*process.Runtime](r).Sync, nil
 	})
-	di.Provide(r, func(r *di.Resolver) (*health.ActivityCoordinator, error) {
+	di.Provide(r, func(r *di.Resolver) (*activities.ActivityCoordinator, error) {
 		return di.Need[*process.Runtime](r).Activities, nil
 	})
 	di.Provide(r, func(*di.Resolver) (*fit.Profile, error) { return fit.MustProfile(), nil })
@@ -64,7 +65,9 @@ func ports(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (apps.BackupDir, error) { return apps.BackupDir(inCache(r, "")), nil })
 	di.Provide(r, func(r *di.Resolver) (upkeep.CacheDir, error) { return upkeep.CacheDir(inCache(r, "")), nil })
 	di.Provide(r, func(r *di.Resolver) (watch.BackupRoot, error) { return watch.BackupRoot(inCache(r, "backups")), nil })
-	di.Provide(r, func(r *di.Resolver) (health.ExportDir, error) { return health.ExportDir(inCache(r, "exports")), nil })
+	di.Provide(r, func(r *di.Resolver) (activities.ExportDir, error) {
+		return activities.ExportDir(inCache(r, "exports")), nil
+	})
 
 	di.Provide(r, func(r *di.Resolver) (connect.Config, error) {
 		return connect.Config{CacheDir: inCache(r, ""), Deliveries: di.Need[*process.Runtime](r).Deliveries()}, nil
@@ -78,6 +81,14 @@ func ports(r *di.Registry) {
 
 			return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
 		}, nil
+	})
+	di.Provide(r, func(r *di.Resolver) (activities.OpenAccount, error) {
+		open := di.Need[connect.OpenAccount](r)
+
+		return func() activities.Account { return open() }, nil
+	})
+	di.Provide(r, func(r *di.Resolver) (activities.RestingHR, error) {
+		return di.Need[health.Actions](r).RestingHR.Run, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (workouts.Account, error) {
 		return workoutAccount{di.Need[connect.OpenAccount](r)}, nil

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
@@ -110,12 +111,12 @@ func readWorkout(ctx context.Context, client Account, id int64) (*rawWorkout, er
 }
 
 func (r *rawWorkout) short() *CloudWorkout {
-	return &CloudWorkout{ID: r.ID, Name: r.Name, Sport: specSport(r.Sport.Key), Duration: int(math.Round(r.Duration)), Updated: day(cmp.Or(r.Updated, r.ListUpdated))}
+	return &CloudWorkout{ID: r.ID, Name: r.Name, Sport: specSport(r.Sport.Key), Duration: int(math.Round(r.Duration)), Updated: gc.Day(cmp.Or(r.Updated, r.ListUpdated))}
 }
 
 func (r *rawWorkout) record() *WorkoutRecord {
 	out := &WorkoutRecord{
-		ID: r.ID, EstimatedSec: int(math.Round(r.Duration)), Provider: r.Provider, Updated: day(r.Updated),
+		ID: r.ID, EstimatedSec: int(math.Round(r.Duration)), Provider: r.Provider, Updated: gc.Day(r.Updated),
 		Name: r.Name, Sport: specSport(r.Sport.Key), Description: r.Description, Steps: []StepSpec{},
 	}
 
