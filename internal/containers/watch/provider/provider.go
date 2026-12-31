@@ -17,7 +17,7 @@ import (
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (watch.Actions, error) {
-		return watch.New(di.Need[*fit.Profile](r), di.Need[watch.AppCount](r), di.Need[watch.BackupRoot](r), di.Need[watch.Discover](r)), nil
+		return watch.New(di.Need[*watchsession.Manager](r), di.Need[*fit.Profile](r), di.Need[watch.AppCount](r), di.Need[watch.BackupRoot](r), di.Need[watch.Discover](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[watch.Actions](r)}, nil
@@ -27,9 +27,9 @@ func Feature(r *di.Registry) {
 	})
 }
 
-// CLI adds the command of the feature to a command line.
+// CLI adds the commands of the feature to a command line.
 func CLI(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*cli.Commands, error) {
-		return &cli.Commands{Output: di.Need[clix.Output](r), Actions: di.Need[watch.Actions](r)}, nil
+		return &cli.Commands{Output: di.Need[clix.Output](r), Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[watch.Actions](r)}, nil
 	})
 }

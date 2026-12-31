@@ -1,7 +1,10 @@
 package testdump
 
 import (
+	"context"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/pprof"
@@ -10,9 +13,9 @@ import (
 )
 
 // Run runs the tests of a package with user directories of their own, so none of
-// them reaches the cache or the account file of whoever runs it. It returns the
-// exit code for TestMain, which is not zero either when the tests left a goroutine
-// behind that nothing can wake any more.
+// them reaches the cache or the account file of whoever runs it, and without a way
+// to other computers. It returns the exit code for TestMain, which is not zero
+// either when the tests left a goroutine behind that nothing can wake any more.
 func Run(m *testing.M) int {
 	home, err := os.MkdirTemp("", "garminctl-test-*")
 	if err != nil {
@@ -36,6 +39,8 @@ func Run(m *testing.M) int {
 		}
 	}
 
+	http.DefaultTransport = &http.Transport{DialContext: dialLocal}
+
 	code := m.Run()
 
 	if stacks := leakedGoroutines(); code == 0 && stacks != "" {
@@ -45,6 +50,21 @@ func Run(m *testing.M) int {
 	}
 
 	return code
+}
+
+// dialLocal makes a test that forgot its fixture fail instead of asking a real
+// service.
+func dialLocal(ctx context.Context, network, address string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+
+	if host != "localhost" && !net.ParseIP(host).IsLoopback() {
+		return nil, fmt.Errorf("a test asks for %s", address)
+	}
+
+	return new(net.Dialer).DialContext(ctx, network, address)
 }
 
 // leakedGoroutines returns the stacks of the goroutines that wait for something

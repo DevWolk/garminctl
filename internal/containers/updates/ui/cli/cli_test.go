@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
@@ -62,12 +61,6 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				t.Cleanup(func() {
-					if err := dev.Close(); err != nil {
-						t.Error(err)
-					}
-				})
-
 				var appErr error
 				if tt.appsFail {
 					appErr = errors.New("synthetic registry unavailable")
@@ -81,7 +74,13 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 					readDevice.onAppsRead = cancel
 				}
 
-				sess := watchsession.New(readDevice)
+				manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return readDevice, nil })
+
+				t.Cleanup(func() {
+					if err := manager.Close(context.WithoutCancel(t.Context())); err != nil {
+						t.Error(err)
+					}
+				})
 
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					if tt.softwareFail {
@@ -97,8 +96,8 @@ func TestUpdatesReportsPartialCheckFailures(t *testing.T) {
 
 				var output bytes.Buffer
 
-				cli := &Command{Out: clix.NewPrinter(&output), JSON: asJSON, Actions: updates.New(config, (apps.ReadRegistryAction{}).Run, nil)}
-				err = cli.Updates(ctx, sess, nil)
+				commands := &Commands{Out: clix.NewPrinter(&output), JSON: asJSON, Manager: manager, Actions: updates.New(config, (apps.ReadRegistryAction{}).Run, nil)}
+				err = clix.Dispatch(ctx, "garminctl", Table(), commands, []string{"updates"}, clix.NewPrinter(io.Discard))
 
 				wantExit := 0
 				if tt.softwareFail || tt.appsFail {
@@ -159,7 +158,7 @@ func TestUpdatesPerAppFailureAndOutputFailureRemainErrors(t *testing.T) {
 
 	var output bytes.Buffer
 
-	cli := &Command{JSON: true, Out: clix.NewPrinter(&output)}
+	cli := &Commands{JSON: true, Out: clix.NewPrinter(&output)}
 	if err := cli.reportUpdates(nil, nil, []updates.AppUpdate{app}, nil); clix.ExitCode(err) != 1 {
 		t.Fatalf("per-app error ignored: %v", err)
 	}
@@ -180,60 +179,3 @@ func TestUpdatesPerAppFailureAndOutputFailureRemainErrors(t *testing.T) {
 type updateFailedWriter struct{}
 
 func (updateFailedWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
-
-func TestUpdatesHelpAndIncompleteArgumentsContactNoService(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name string
-		args []string
-		exit int
-	}{
-		{name: "help", args: []string{"-h"}},
-		{name: "install without a part number", args: []string{"install"}, exit: 2},
-		{name: "install with extra arguments", args: []string{"install", "006-test", "extra"}, exit: 2},
-		{name: "unknown subcommand", args: []string{"check"}, exit: 2},
-		{name: "rm without a part number", args: []string{"rm"}, exit: 2},
-		{name: "unknown flag", args: []string{"-all"}, exit: 2},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			dev, err := device.NewDirFS(testdump.Root(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			t.Cleanup(func() { _ = dev.Close() })
-
-			var requests, registryReads atomic.Int32
-
-			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
-			defer server.Close()
-
-			var output, diagnostics bytes.Buffer
-
-			installed := func(context.Context, *watchsession.Session) ([]apps.App, error) {
-				registryReads.Add(1)
-				return nil, nil
-			}
-			cli := &Command{
-				Out: clix.NewPrinter(&output), ErrOut: clix.NewPrinter(&diagnostics),
-				Actions: updates.New(updates.Config{URL: server.URL, Client: http.DefaultClient}, installed, nil),
-			}
-
-			err = cli.Updates(t.Context(), watchsession.New(dev), tt.args)
-			if err == nil || clix.ExitCode(err) != tt.exit {
-				t.Fatalf("error=%v exit=%d, want exit %d", err, clix.ExitCode(err), tt.exit)
-			}
-
-			if requests.Load() != 0 || registryReads.Load() != 0 {
-				t.Fatalf("update service requests=%d, app registry reads=%d", requests.Load(), registryReads.Load())
-			}
-
-			if output.Len() != 0 || !strings.Contains(diagnostics.String()+err.Error(), "updates [install PART | rm PART]") {
-				t.Fatalf("output=%q diagnostics=%q error=%v", &output, &diagnostics, err)
-			}
-		})
-	}
-}

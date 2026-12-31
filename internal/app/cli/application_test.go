@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	applicationCommand = "application"
 	recoverySubcommand = "recovery"
 	inspectSubcommand  = "inspect"
 )

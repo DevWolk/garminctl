@@ -1,45 +1,64 @@
-// Package cli adapts installed-app operations to command-line syntax and output.
+// Package cli offers the installed apps on the command line.
 package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
+	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Commands uses supplied writers and leased Sessions without owning lifecycle.
+// Commands has a method for every command of the table.
 type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions apps.Actions
 }
 
-// List prints the installed registry.
-func (c *Commands) List(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	apps, err := c.Actions.Registry.Run(ctx, sess)
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "apps", Help: "list apps, watch faces, glances and activities", Run: (*Commands).list},
+		{Name: "app-settings", Args: "APP", Help: "show a Connect IQ app's settings (name or file id)", Run: (*Commands).settings},
+		{Name: "app-settings set", Args: "APP K=V...", Help: "change Connect IQ app settings (V may be an option label)", Run: (*Commands).setSettings},
+		{Name: "app-schema", Args: "APP [KEY]", Help: "show labels and dropdown options of an app's settings", Run: (*Commands).schema},
+		{Name: "app-rm", Args: "APP", Help: "remove a Connect IQ app (finished when the watch is unplugged)", Run: (*Commands).remove},
+		{Name: "app-hide", Args: "REF", Help: "hide an activity, glance or app on unplug (REF: name, file or id; kind:id for one entry)", Run: (*Commands).hide},
+		{Name: "app-show", Args: "REF", Help: "show it again on unplug", Run: (*Commands).show},
+		{Name: "app-pending", Help: "show pending app-list changes", Run: (*Commands).pending},
+		{Name: "app-order", Args: "[-layout registry|request] KIND REF...", Help: "put entries of one kind first, in this order, on unplug (experimental)", Run: (*Commands).order},
+		{Name: "app-favourite", Args: "[-off] [-layout registry|request] KIND REF...", Help: "mark entries as favourites on unplug (experimental)", Run: (*Commands).favourite},
+		{Name: "app-restore", Args: "FILE", Help: "restore a saved app list on unplug", Run: (*Commands).restore},
+	}
+}
+
+func (c *Commands) list(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	installed, err := c.Manager.Use(ctx, c.Actions.Registry.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, apps)
-	}
+	return c.Print(installed, func() {
+		tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "TYPE\tNAME\tFILE\tVERSION\tON WATCH\tID")
 
-	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "TYPE\tNAME\tFILE\tVERSION\tON WATCH\tID")
+		for _, a := range installed {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onWatch(a), a.ID)
+		}
 
-	for _, a := range apps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", a.TypeName, a.Name, a.FileName, a.Version, onWatch(a), a.ID)
-	}
-
-	return tw.Flush()
+		_ = tw.Flush() // Out keeps the error
+	})
 }
 
 // onWatch says how the watch lists an entry.
@@ -52,22 +71,23 @@ func onWatch(a apps.App) string {
 	return state
 }
 
-// Hide queues a hidden visibility flag.
-func (c *Commands) Hide(ctx context.Context, sess *watchsession.Session, args []string) error {
-	return c.setHidden(ctx, sess, "app-hide", args, true)
+func (c *Commands) hide(ctx context.Context, line *clix.Line) error {
+	return c.setHidden(ctx, line, true)
 }
 
-// Show queues a shown visibility flag.
-func (c *Commands) Show(ctx context.Context, sess *watchsession.Session, args []string) error {
-	return c.setHidden(ctx, sess, "app-show", args, false)
+func (c *Commands) show(ctx context.Context, line *clix.Line) error {
+	return c.setHidden(ctx, line, false)
 }
 
-func (c *Commands) setHidden(ctx context.Context, sess *watchsession.Session, cmd string, args []string, hidden bool) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: %s APP", cmd)
+func (c *Commands) setHidden(ctx context.Context, line *clix.Line, hidden bool) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
 	}
 
-	backup, err := c.Actions.Visibility.Run(ctx, sess, args[0], hidden)
+	backup, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (string, error) {
+		return c.Actions.Visibility.Run(ctx, sess, words[0], hidden)
+	})
 	if err != nil {
 		return err
 	}
@@ -77,18 +97,21 @@ func (c *Commands) setHidden(ctx context.Context, sess *watchsession.Session, cm
 	return nil
 }
 
-// Restore stages a saved registry after validating its format.
-func (c *Commands) Restore(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: app-restore FILE   (a saved app registry)")
-	}
-
-	b, err := os.ReadFile(args[0])
+func (c *Commands) restore(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if err := c.Actions.Restore.Run(ctx, sess, args[0], b); err != nil {
+	saved, err := os.ReadFile(words[0])
+	if err != nil {
+		return err
+	}
+
+	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, c.Actions.Restore.Run(ctx, sess, words[0], saved)
+	})
+	if err != nil {
 		return err
 	}
 
@@ -97,77 +120,70 @@ func (c *Commands) Restore(ctx context.Context, sess *watchsession.Session, args
 	return nil
 }
 
-// Order queues a new order for the entries of one kind.
-func (c *Commands) Order(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := flag.NewFlagSet("app-order", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	layout := fs.String("layout", apps.LayoutRegistry, "IN.BIN layout: registry or request")
+func (c *Commands) order(ctx context.Context, line *clix.Line) error {
+	layout := layoutFlag(line)
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	words, err := line.Read(2, clix.Any)
+	if err != nil {
 		return err
 	}
 
-	if fs.NArg() < 2 {
-		return clix.UsageErrorf("usage: app-order [-layout registry|request] KIND REF...")
-	}
-
-	return c.arrange(ctx, sess, apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Order: fs.Args()[1:]})
+	return c.arrange(ctx, apps.Arrangement{Layout: *layout, Kind: words[0], Order: words[1:]})
 }
 
-// Favourite queues favourite marks for entries of one kind.
-func (c *Commands) Favourite(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := flag.NewFlagSet("app-favourite", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	off := fs.Bool("off", false, "remove the favourite mark")
-	layout := fs.String("layout", apps.LayoutRegistry, "IN.BIN layout: registry or request")
+func (c *Commands) favourite(ctx context.Context, line *clix.Line) error {
+	off := line.Bool("off", false, "remove the favourite mark")
+	layout := layoutFlag(line)
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	words, err := line.Read(2, clix.Any)
+	if err != nil {
 		return err
 	}
 
-	if fs.NArg() < 2 {
-		return clix.UsageErrorf("usage: app-favourite [-off] [-layout registry|request] KIND REF...")
-	}
-
-	a := apps.Arrangement{Layout: *layout, Kind: fs.Arg(0), Favourite: fs.Args()[1:]}
+	a := apps.Arrangement{Layout: *layout, Kind: words[0], Favourite: words[1:]}
 	if *off {
-		a.Favourite, a.Unfavourite = nil, fs.Args()[1:]
+		a.Favourite, a.Unfavourite = nil, words[1:]
 	}
 
-	return c.arrange(ctx, sess, a)
+	return c.arrange(ctx, a)
 }
 
-func (c *Commands) arrange(ctx context.Context, sess *watchsession.Session, a apps.Arrangement) error {
-	res, err := c.Actions.Arrange.Run(ctx, sess, a)
+func layoutFlag(line *clix.Line) *string {
+	return line.String("layout", apps.LayoutRegistry, "`LAYOUT` of IN.BIN: registry or request")
+}
+
+func (c *Commands) arrange(ctx context.Context, a apps.Arrangement) error {
+	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*apps.ArrangeResult, error) {
+		return c.Actions.Arrange.Run(ctx, sess, a)
+	})
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, res)
-	}
+	return c.Print(res, func() {
+		c.Out.Printf("queued in GARMIN/Apps/IN.BIN, %s layout (copy of the registry: %s); the watch applies it when you unplug it\n", res.Layout, res.Backup)
+		c.Out.Printf("%s order: %s\n", res.Kind, strings.Join(res.Order, ", "))
 
-	c.Out.Printf("queued in GARMIN/Apps/IN.BIN, %s layout (copy of the registry: %s); the watch applies it when you unplug it\n", res.Layout, res.Backup)
-	c.Out.Printf("%s order: %s\n", res.Kind, strings.Join(res.Order, ", "))
-
-	if len(res.Favourite) > 0 {
-		c.Out.Printf("favourites: %s\n", strings.Join(res.Favourite, ", "))
-	}
-
-	return nil
+		if len(res.Favourite) > 0 {
+			c.Out.Printf("favourites: %s\n", strings.Join(res.Favourite, ", "))
+		}
+	})
 }
 
-// Pending prints queued registry changes.
-func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	ch, err := c.Actions.Pending.Run(ctx, sess)
+func (c *Commands) pending(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	ch, err := c.Manager.Use(ctx, c.Actions.Pending.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, ch)
-	}
+	return c.Print(ch, func() { c.printPending(ch) })
+}
 
+func (c *Commands) printPending(ch *apps.PendingChanges) {
 	for _, x := range ch.Entries {
 		var will []string
 		if x.Hidden != nil {
@@ -193,17 +209,17 @@ func (c *Commands) Pending(ctx context.Context, sess *watchsession.Session, _ []
 	if len(ch.Entries)+len(ch.Order) == 0 {
 		c.Out.Println("no app-list changes waiting")
 	}
-
-	return nil
 }
 
-// Remove deletes app files and prints the existing unplug note.
-func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: app-rm APP")
+func (c *Commands) remove(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
 	}
 
-	removed, err := c.Actions.Remove.Run(ctx, sess, args[0])
+	removed, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]string, error) {
+		return c.Actions.Remove.Run(ctx, sess, words[0])
+	})
 	if err != nil {
 		return err
 	}
@@ -217,25 +233,23 @@ func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args 
 	return nil
 }
 
-// Settings reads app settings or dispatches a settings edit.
-func (c *Commands) Settings(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) >= 2 && args[0] == "set" {
-		return c.setSettings(ctx, sess, args[1], args[2:])
-	}
-
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: app-settings APP | app-settings set APP key=value [...]")
-	}
-
-	as, err := c.Actions.ReadSettings.Run(ctx, sess, args[0])
+func (c *Commands) settings(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, as)
+	as, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*apps.AppSettings, error) {
+		return c.Actions.ReadSettings.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(as, func() { c.printSettings(as) })
+}
+
+func (c *Commands) printSettings(as *apps.AppSettings) {
 	c.Out.Printf("%s (%s, %s)\n", as.App.Name, as.App.TypeName, as.Path)
 
 	if as.SchemaError != "" {
@@ -259,85 +273,81 @@ func (c *Commands) Settings(ctx context.Context, sess *watchsession.Session, arg
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", it.Key, val, it.Type, label)
 	}
 
-	return tw.Flush()
+	_ = tw.Flush() // Out keeps the error
 }
 
-func (c *Commands) setSettings(ctx context.Context, sess *watchsession.Session, app string, kvs []string) error {
-	updates := map[string]any{}
-
-	for _, kv := range kvs {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok {
-			return fmt.Errorf("expected key=value, got %q", kv)
-		}
-
-		updates[k] = v
-	}
-
-	if len(updates) == 0 {
-		return clix.UsageErrorf("usage: app-settings set APP key=value [...]")
-	}
-
-	as, err := c.Actions.ApplySettings.Run(ctx, sess, app, updates)
+func (c *Commands) setSettings(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(2, clix.Any)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, as)
-	}
-
-	c.Out.Printf("updated %s (%s)\n", as.App.Name, as.Path)
-
-	for _, it := range as.Items {
-		if _, changed := updates[it.Key]; !changed {
-			continue
-		}
-
-		if it.ValueLabel != "" {
-			c.Out.Printf("  %s = %v (%s)\n", it.Key, it.Value, it.ValueLabel)
-		} else {
-			c.Out.Printf("  %s = %v\n", it.Key, it.Value)
-		}
-	}
-
-	return nil
-}
-
-// Schema prints the app settings schema and optional key filter.
-func (c *Commands) Schema(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) < 1 {
-		return clix.UsageErrorf("usage: app-schema APP [KEY]")
-	}
-
-	sc, err := c.Actions.Schema.Run(ctx, sess, args[0])
+	updates, err := clix.Pairs(words[1:], func(value string) any { return value })
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, sc)
+	as, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*apps.AppSettings, error) {
+		return c.Actions.ApplySettings.Run(ctx, sess, words[0], updates)
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(as, func() {
+		c.Out.Printf("updated %s (%s)\n", as.App.Name, as.Path)
+
+		for _, it := range as.Items {
+			if _, changed := updates[it.Key]; !changed {
+				continue
+			}
+
+			if it.ValueLabel != "" {
+				c.Out.Printf("  %s = %v (%s)\n", it.Key, it.Value, it.ValueLabel)
+			} else {
+				c.Out.Printf("  %s = %v\n", it.Key, it.Value)
+			}
+		}
+	})
+}
+
+func (c *Commands) schema(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 2)
+	if err != nil {
+		return err
+	}
+
+	sc, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*ciqstore.Schema, error) {
+		return c.Actions.Schema.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(sc, func() { c.printSchema(sc, words[0], strings.Join(words[1:], "")) })
+}
+
+// printSchema prints the settings of app, or only the one named key with all its
+// options.
+func (c *Commands) printSchema(sc *ciqstore.Schema, app, key string) {
 	c.Out.Printf("source: %s\n", sc.Source)
 
 	for _, st := range sc.Settings {
-		if len(args) > 1 && st.Key != args[1] {
+		if key != "" && st.Key != key {
 			continue
 		}
 
 		c.Out.Printf("%s  [%s]  %s\n", st.Key, st.Type, st.Label)
 
-		if len(args) > 1 || len(st.Options) <= 6 {
-			for _, o := range st.Options {
-				c.Out.Printf("    %s = %s\n", o.Value, o.Label)
-			}
-		} else {
-			c.Out.Printf("    %d options (app-schema %s %s to list)\n", len(st.Options), args[0], st.Key)
+		if key == "" && len(st.Options) > 6 {
+			c.Out.Printf("    %d options (app-schema %s %s to list)\n", len(st.Options), app, st.Key)
+			continue
+		}
+
+		for _, o := range st.Options {
+			c.Out.Printf("    %s = %s\n", o.Value, o.Label)
 		}
 	}
-
-	return nil
 }
 
 func onOff(b bool, yes, no string) string {

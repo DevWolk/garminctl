@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/app"
@@ -11,13 +10,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
 )
 
-func (c *cli) serve(ctx context.Context, args []string) error {
-	fs := c.flagSet("serve")
-	addr := fs.String("addr", "127.0.0.1:8787", "listen address")
-	autoSync := fs.Bool("autosync", true, "sync, check updates and notify when a watch connects")
-	tools, readOnly := toolFlags(fs)
+func (c *cli) serve(ctx context.Context, line *clix.Line) error {
+	addr := line.String("addr", "127.0.0.1:8787", "`ADDRESS` to listen on")
+	autoSync := line.Bool("autosync", true, "sync, check updates and notify when a watch connects")
+	tools, readOnly := toolFlags(line)
 
-	if err := clix.ParseFlags(fs, args); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -32,11 +30,10 @@ func (c *cli) serve(ctx context.Context, args []string) error {
 	return errors.Join(err, host.Close())
 }
 
-func (c *cli) mcp(ctx context.Context, args []string) error {
-	fs := c.flagSet("mcp")
-	tools, readOnly := toolFlags(fs)
+func (c *cli) mcp(ctx context.Context, line *clix.Line) error {
+	tools, readOnly := toolFlags(line)
 
-	if err := clix.ParseFlags(fs, args); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -51,10 +48,10 @@ func (c *cli) mcp(ctx context.Context, args []string) error {
 	return errors.Join(err, host.Close())
 }
 
-// toolFlags adds the MCP tool selection options to a flag set.
-func toolFlags(fs *flag.FlagSet) (tools *string, readOnly *bool) {
-	tools = fs.String("tools", "", "MCP tool profiles to offer, comma-separated: "+strings.Join(app.ToolProfiles, ", ")+" (default all)")
-	readOnly = fs.Bool("read-only", false, "offer only MCP tools that change nothing; the HTTP API still writes")
+// toolFlags adds the MCP tool selection options to a line.
+func toolFlags(line *clix.Line) (tools *string, readOnly *bool) {
+	tools = line.String("tools", "", "MCP tool `PROFILES` to offer, comma-separated: "+strings.Join(app.ToolProfiles, ", ")+" (default all)")
+	readOnly = line.Bool("read-only", false, "offer only MCP tools that change nothing; the HTTP API still writes")
 
 	return tools, readOnly
 }

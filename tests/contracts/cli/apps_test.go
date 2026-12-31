@@ -78,7 +78,7 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 		{[]string{"app-hide", "activity:Walk"}, true, "queued in GARMIN/Apps/IN.BIN"},
 		{[]string{"app-pending"}, true, "activity   Walk                         -> hidden, favourite\nactivity order: Bike, Yoga, Walk, Run,"},
 		{[]string{"app-favourite", "-layout", "request", activityKind, "Walk"}, false, "cannot be added"},
-		{[]string{"app-order", activityKind}, false, "usage: app-order"},
+		{[]string{"app-order", activityKind}, false, "usage: garminctl app-order"},
 	} {
 		var out, diagnostics bytes.Buffer
 

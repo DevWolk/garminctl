@@ -34,9 +34,9 @@ func TestStatusCLIPrintsTheLastInstallationResult(t *testing.T) {
 			packages := new(recoveryStore)
 			ports := recoveryPorts(packages)
 			ports.LastInstallation = func(context.Context) (*application.InstallationOutcome, error) { return tc.outcome, nil }
-			command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), Actions: application.New(ports)}
+			command := &Commands{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), Actions: application.New(ports)}
 
-			if err := command.Run(t.Context(), []string{statusCommand}); err != nil {
+			if err := dispatch(t, command, statusCommand); err != nil {
 				t.Fatal(err)
 			}
 
@@ -47,7 +47,7 @@ func TestStatusCLIPrintsTheLastInstallationResult(t *testing.T) {
 			out.Reset()
 
 			command.JSON = true
-			if err := command.Run(t.Context(), []string{statusCommand}); err != nil {
+			if err := dispatch(t, command, statusCommand); err != nil {
 				t.Fatal(err)
 			}
 
@@ -74,20 +74,20 @@ func TestStatusCLIReportsUnreadableRecordAndRejectsArguments(t *testing.T) {
 
 	failure := errors.New("record is damaged")
 	output := clix.Output{Out: clix.NewPrinter(new(bytes.Buffer)), ErrOut: clix.NewPrinter(new(bytes.Buffer))}
-	command := &Command{Output: output, Actions: application.New(application.Ports{LastInstallation: func(context.Context) (*application.InstallationOutcome, error) {
+	command := &Commands{Output: output, Actions: application.New(application.Ports{LastInstallation: func(context.Context) (*application.InstallationOutcome, error) {
 		return nil, failure
 	}})}
 
-	if err := command.Run(t.Context(), []string{statusCommand}); !errors.Is(err, failure) {
+	if err := dispatch(t, command, statusCommand); !errors.Is(err, failure) {
 		t.Fatalf("unreadable record=%v", err)
 	}
 
-	if err := command.Run(t.Context(), []string{statusCommand, "unexpected"}); clix.ExitCode(err) != 2 {
+	if err := dispatch(t, command, statusCommand, "unexpected"); clix.ExitCode(err) != 2 {
 		t.Fatalf("status with an argument=%v", err)
 	}
 
 	command.Actions = application.New(application.Ports{})
-	if err := command.Run(t.Context(), []string{statusCommand}); err == nil {
+	if err := dispatch(t, command, statusCommand); err == nil {
 		t.Fatal("unconfigured status succeeded")
 	}
 }

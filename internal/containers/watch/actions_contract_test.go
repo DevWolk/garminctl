@@ -101,7 +101,7 @@ func TestSummaryOptionalFailuresAndReadOrder(t *testing.T) {
 
 			t.Cleanup(func() { _ = sess.Close() })
 
-			sum, err := watch.New(fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess)
+			sum, err := watch.New(nil, fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess)
 			if test.metadata != nil {
 				if !errors.Is(err, failure) || sum != nil || !reflect.DeepEqual(dev.steps, []string{"metadata"}) {
 					t.Fatalf("required metadata result=%+v error=%v steps=%v", sum, err, dev.steps)
@@ -161,7 +161,7 @@ func TestSummaryReportsALostWatch(t *testing.T) {
 
 			t.Cleanup(func() { _ = sess.Close() })
 
-			if sum, err := watch.New(fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess); !errors.Is(err, tc.want) || sum != nil {
+			if sum, err := watch.New(nil, fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess); !errors.Is(err, tc.want) || sum != nil {
 				t.Fatalf("summary=%+v error=%v", sum, err)
 			}
 		})
@@ -183,7 +183,7 @@ func TestSummaryZeroJSONAndDecodeErrorContract(t *testing.T) {
 
 	t.Cleanup(func() { _ = sess.Close() })
 
-	if out, err := watch.New(fit.MustProfile(), nil, nil, nil).Decode.Run(t.Context(), sess, "GARMIN/sample.bin"); err == nil || out != nil || !strings.HasPrefix(err.Error(), "GARMIN/sample.bin: ") {
+	if out, err := watch.New(nil, fit.MustProfile(), nil, nil, nil).Decode.Run(t.Context(), sess, "GARMIN/sample.bin"); err == nil || out != nil || !strings.HasPrefix(err.Error(), "GARMIN/sample.bin: ") {
 		t.Fatalf("decode result=%v error=%v", out, err)
 	}
 }

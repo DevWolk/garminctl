@@ -26,9 +26,9 @@ func Feature(r *di.Registry) {
 	})
 }
 
-// CLI adds the command of the feature to a command line.
+// CLI adds the commands of the feature to a command line.
 func CLI(r *di.Registry) {
-	di.Provide(r, func(r *di.Resolver) (*cli.Command, error) {
-		return &cli.Command{Output: di.Need[clix.Output](r), Actions: di.Need[workouts.Actions](r)}, nil
+	di.Provide(r, func(r *di.Resolver) (*cli.Commands, error) {
+		return &cli.Commands{Output: di.Need[clix.Output](r), Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[workouts.Actions](r)}, nil
 	})
 }

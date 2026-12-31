@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"strings"
 	"testing"
 
@@ -89,7 +87,9 @@ func TestExitCode(t *testing.T) {
 		{name: "no command", args: nil, expected: 2},
 		{name: "unknown command", args: []string{"bogus"}, expected: 2},
 		{name: "missing argument", args: []string{rootFlag, root, "cat"}, expected: 2},
+		{name: "bad global flag", args: []string{"-bogus"}, expected: 2},
 		{name: "bad flag", args: []string{rootFlag, root, "activities", "-bogus"}, expected: 2},
+		{name: "unknown mode", args: []string{"autostart", "sometimes"}, expected: 2},
 		{name: "help", args: []string{"-h"}, expected: 0},
 		{name: "subcommand help", args: []string{rootFlag, root, "cat", "-h"}, expected: 0},
 		{name: "missing file", args: []string{rootFlag, root, "cat", "GARMIN/nope.fit"}, expected: 1},
@@ -112,9 +112,5 @@ func TestExitCode(t *testing.T) {
 
 	if clix.ExitCode(context.Canceled) != 130 {
 		t.Fatal("an interrupted run should exit with 130")
-	}
-
-	if !errors.Is(clix.ParseFlags(flag.NewFlagSet("x", flag.ContinueOnError), []string{"-h"}), flag.ErrHelp) {
-		t.Fatal("-h must surface flag.ErrHelp")
 	}
 }

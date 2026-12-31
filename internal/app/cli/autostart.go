@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -16,28 +17,32 @@ import (
 
 // autostart manages a Startup shortcut for the hidden Windows server.
 // Its binary copy in %LOCALAPPDATA%\garminctl does not depend on this checkout.
-func (c *cli) autostart(ctx context.Context, args []string) error {
+func (c *cli) autostart(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(0, 1)
+	if err != nil {
+		return err
+	}
+
+	mode := "status"
+	if len(words) > 0 {
+		mode = words[0]
+	}
+
+	if !slices.Contains([]string{"on", "off", "status"}, mode) {
+		return clix.UsageErrorf("autostart is on, off or status, not %q", mode)
+	}
+
 	ps := hostexec.PowerShellPath()
 	if ps == "" {
 		return errors.New("autostart needs Windows (or WSL with powershell.exe reachable)")
 	}
 
-	mode := "status"
-	if len(args) > 0 {
-		mode = args[0]
-	}
-
 	var src string
 
-	switch mode {
-	case "status", "off":
-	case "on":
-		var err error
+	if mode == "on" {
 		if src, err = autostartSource(ctx); err != nil {
 			return err
 		}
-	default:
-		return clix.UsageErrorf("usage: autostart on|off|status")
 	}
 
 	script := autostartScript(mode, src)

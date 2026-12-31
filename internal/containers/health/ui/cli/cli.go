@@ -1,9 +1,8 @@
-// Package cli adapts health Actions to existing CLI flags, output and errors.
+// Package cli offers activities, health and training analysis on the command line.
 package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -14,12 +13,45 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command writes to the entry point's output. Activities and Analyze take their
-// own leases; the rest uses the entry point's leased Session.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions health.Actions
+}
+
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "activities", Args: "[-n N] [-wait]", Help: "list activities; -wait finishes decoding all files", Run: (*Commands).activities},
+		{Name: "activity", Args: "[-export gpx|tcx|csv] [-o OUT] FILE", Help: "one activity with laps and a downsampled track; -export writes the whole track", Run: (*Commands).activity},
+		{Name: "analyze history", Args: "[-from DAY] [-to DAY] [-sport SPORT] [-n N] [-connect]", Help: "activities on the watch, kept after deletion, and from Connect", Run: (*Commands).analyzeHistory},
+		{Name: "analyze compare", Args: "FILE1 FILE2...", Help: "compare 2 to 5 activities (connect:ID for Connect ones)", Run: (*Commands).analyzeCompare},
+		{Name: "analyze similar", Args: "[-n N] [-connect] FILE", Help: "activities of the same sport, distance and duration", Run: (*Commands).analyzeSimilar},
+		{Name: "analyze volume", Args: "[-period week|month|range] [-from DAY] [-to DAY] [-count N] [-connect]", Help: "training volume per period with the change from the one before", Run: (*Commands).analyzeVolume},
+		{Name: "analyze load", Args: "[-days N] [-rest BPM] [-max BPM] [-threshold BPM] [-connect]", Help: "fitness, fatigue and form from heart-rate training stress", Run: (*Commands).analyzeLoad},
+		{Name: "analyze effort", Args: "FILE", Help: "cardiac drift and climbs of a watch activity", Run: (*Commands).analyzeEffort},
+		{Name: "analyze strength", Args: "[-exercise NAME] [-connect]", Help: "sets, estimated one-rep max and next weight per exercise", Run: (*Commands).analyzeStrength},
+		{Name: "health", Args: "[-days N]", Help: "daily health from Garmin Connect", Run: (*Commands).daily},
+		{Name: "health day", Args: "DAY", Help: "intraday heart rate, stress, body battery, SpO2, respiration, steps, sleep and water", Run: (*Commands).day},
+		{Name: "health history", Args: "[DAYS]", Help: "health history for up to a year", Run: (*Commands).history},
+		{Name: "health extras", Help: "fitness metrics, records, badges and weight history", Run: (*Commands).extras},
+		{Name: "health weight", Args: "KG", Help: "log a weigh-in in Garmin Connect", Run: (*Commands).weight},
+		{Name: "health weigh-ins", Args: "DAY", Help: "a day's weight entries with their ids", Run: (*Commands).weighIns},
+		{Name: "health rm-weight", Args: "DAY ID", Help: "delete a weight entry from Garmin Connect", Run: (*Commands).removeWeight},
+		{Name: "health water", Args: "ML [DAY]", Help: "add water to a day's intake (negative takes it away)", Run: (*Commands).water},
+		{Name: "health activities", Args: "[-n N] [-start N] [-from DAY] [-to DAY] [-type KEY] [-search WORDS]", Help: "activities stored in Garmin Connect", Run: (*Commands).connectActivities},
+		{Name: "health activity", Args: "ID", Help: "one Connect activity with effort, laps, zones, weather and sets", Run: (*Commands).connectActivity},
+		{Name: "health edit", Args: "[-name TEXT] [-description TEXT] [-type KEY] [-rpe EFFORT] [-feel FEEL] ID", Help: "change the given fields of a Connect activity", Run: (*Commands).edit},
+		{Name: "health sets", Args: "ID SETS.json", Help: "replace the strength sets of a Connect activity with a JSON list of {category, exercise, reps, weightKg, type, durationSec}", Run: (*Commands).sets},
+		{Name: "health rm-activity", Args: "ID", Help: "delete an activity from Garmin Connect", Run: (*Commands).removeActivity},
+		{Name: "health import", Args: "FILE", Help: "import a FIT, GPX or TCX file into Garmin Connect", Run: (*Commands).importFile},
+		{Name: "health goals", Args: "[STATUS]", Help: "Connect goals: active, future or past", Run: (*Commands).goals},
+		{Name: "health challenges", Help: "badge, ad hoc and virtual challenges", Run: (*Commands).challenges},
+		{Name: "health gear", Help: "gear with distance and activity totals", Run: (*Commands).gear},
+		{Name: "health gear-link", Args: "[-unlink] GEAR ACTIVITY", Help: "add gear to an activity, or remove it", Run: (*Commands).linkGear},
+	}
 }
 
 const (
@@ -28,14 +60,11 @@ const (
 	maxBadgesShown    = 10
 )
 
-// Activities lists the activities on the watch.
-func (c *Command) Activities(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("activities", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	n := fs.Int("n", defaultActivities, "how many to show")
-	wait := fs.Bool("wait", false, "decode every file before answering")
+func (c *Commands) activities(ctx context.Context, line *clix.Line) error {
+	n := line.Int("n", defaultActivities, "how many to show")
+	wait := line.Bool("wait", false, "decode every file before answering")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -44,66 +73,60 @@ func (c *Command) Activities(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, list)
-	}
+	return c.Print(list, func() {
+		for i, a := range list.Activities {
+			if i >= *n {
+				break
+			}
 
-	for i, a := range list.Activities {
-		if i >= *n {
-			break
+			c.Out.Printf("%-28s %-16s %-10s %7.2f km %8s %4d kcal  HR %3d/%3d\n", a.File, a.Start.Local().Format("2006-01-02 15:04"), a.Sport, a.Distance/1000, health.FormatDuration(a.Timer), a.Calories, a.AvgHR, a.MaxHR)
 		}
 
-		c.Out.Printf("%-28s %-16s %-10s %7.2f km %8s %4d kcal  HR %3d/%3d\n", a.File, a.Start.Local().Format("2006-01-02 15:04"), a.Sport, a.Distance/1000, health.FormatDuration(a.Timer), a.Calories, a.AvgHR, a.MaxHR)
-	}
-
-	if list.Pending > 0 {
-		c.Out.Printf("%d of %d files still being decoded in the background; run again (or use -wait)\n", list.Pending, list.Total)
-	}
-
-	return nil
+		if list.Pending > 0 {
+			c.Out.Printf("%d of %d files still being decoded in the background; run again (or use -wait)\n", list.Pending, list.Total)
+		}
+	})
 }
 
-// Activity decodes within an existing operation lease; with -export it writes
-// the whole track as GPX, TCX or CSV to -o or standard output.
-func (c *Command) Activity(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := flag.NewFlagSet("activity", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	format := fs.String("export", "", "write the activity as gpx, tcx or csv")
-	out := fs.String("o", "", "with -export: write to this file instead of standard output")
+func (c *Commands) activity(ctx context.Context, line *clix.Line) error {
+	format := line.String("export", "", "write the activity as gpx, tcx or csv")
+	out := line.String("o", "", "with -export: write to `OUT` instead of standard output")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
-		return err
-	}
-
-	if fs.NArg() != 1 || (*out != "" && *format == "") {
-		return clix.UsageErrorf("usage: activity [-export gpx|tcx|csv [-o FILE]] FILE")
-	}
-
-	if *format != "" {
-		return c.exportActivity(ctx, sess, fs.Arg(0), *format, *out)
-	}
-
-	d, err := c.Actions.ReadActivity.Run(ctx, sess, fs.Arg(0), 0) // default track resolution
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, d)
+	if *format != "" {
+		return c.export(ctx, words[0], *format, *out)
 	}
 
-	c.Out.Printf("%s %s %s: %.2f km in %s, %d kcal, HR %d avg / %d max, %d m up, %d points, %d laps\n",
-		d.File, d.Start.Local().Format("2006-01-02 15:04"), d.Sport, d.Distance/1000, health.FormatDuration(d.Timer), d.Calories, d.AvgHR, d.MaxHR, d.Ascent, len(d.Points), len(d.Laps))
-
-	for i, l := range d.Laps {
-		c.Out.Printf("  lap %2d  %8s  %6.2f km  HR %3d\n", i+1, health.FormatDuration(l.Elapsed), l.Distance/1000, l.AvgHR)
+	if *out != "" {
+		return clix.UsageErrorf("-o needs -export")
 	}
 
-	return nil
+	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.ActivityDetail, error) {
+		return c.Actions.ReadActivity.Run(ctx, sess, words[0], 0) // default track resolution
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(d, func() {
+		c.Out.Printf("%s %s %s: %.2f km in %s, %d kcal, HR %d avg / %d max, %d m up, %d points, %d laps\n",
+			d.File, d.Start.Local().Format("2006-01-02 15:04"), d.Sport, d.Distance/1000, health.FormatDuration(d.Timer), d.Calories, d.AvgHR, d.MaxHR, d.Ascent, len(d.Points), len(d.Laps))
+
+		for i, l := range d.Laps {
+			c.Out.Printf("  lap %2d  %8s  %6.2f km  HR %3d\n", i+1, health.FormatDuration(l.Elapsed), l.Distance/1000, l.AvgHR)
+		}
+	})
 }
 
-func (c *Command) exportActivity(ctx context.Context, sess *watchsession.Session, name, format, out string) error {
-	exp, err := c.Actions.ExportActivity.Run(ctx, sess, name, format)
+// export writes the whole track to a file or to standard output.
+func (c *Commands) export(ctx context.Context, name, format, out string) error {
+	exp, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.ExportedActivity, error) {
+		return c.Actions.ExportActivity.Run(ctx, sess, name, format)
+	})
 	if err != nil {
 		return err
 	}
@@ -122,62 +145,20 @@ func (c *Command) exportActivity(ctx context.Context, sess *watchsession.Session
 	return nil
 }
 
-// Health preserves subcommand dispatch and account error ordering.
-func (c *Command) Health(ctx context.Context, sess *watchsession.Session, args []string) error {
-	sub := ""
-	if len(args) > 0 {
-		sub = args[0]
+func (c *Commands) extras(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
 	}
 
-	switch sub {
-	case "extras":
-		return c.healthExtras(ctx, sess)
-	case "weight":
-		if len(args) < 2 {
-			return clix.UsageErrorf("usage: health weight KG")
-		}
-
-		return c.healthWeight(ctx, sess, args[1])
-	case "history":
-		n := defaultHistory
-
-		if len(args) >= 2 {
-			var err error
-
-			n, err = strconv.Atoi(args[1])
-			if err != nil || n <= 0 {
-				return clix.UsageErrorf("usage: health history [DAYS]  (DAYS is a positive number, got %q)", args[1])
-			}
-		}
-
-		return c.healthHistory(ctx, sess, n)
-	case "day":
-		if len(args) < 2 {
-			return clix.UsageErrorf("usage: health day YYYY-MM-DD")
-		}
-
-		return c.healthDay(ctx, sess, args[1])
-	}
-
-	if sub != "" {
-		if ok, err := c.connect(ctx, sess, sub, args[1:]); ok {
-			return err
-		}
-	}
-
-	return c.healthDaily(ctx, dailyReader{actions: c.Actions, sess: sess}, args)
-}
-
-func (c *Command) healthExtras(ctx context.Context, sess *watchsession.Session) error {
-	x, err := c.Actions.Extras.Run(ctx, sess)
+	x, err := c.Manager.Use(ctx, c.Actions.Extras.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, x)
-	}
+	return c.Print(x, func() { c.printExtras(x) })
+}
 
+func (c *Commands) printExtras(x *health.Extras) {
 	if x.VO2Max > 0 {
 		c.Out.Printf("VO2 max %.1f (%s)\n", x.VO2Max, x.VO2MaxDate)
 	}
@@ -210,17 +191,23 @@ func (c *Command) healthExtras(ctx context.Context, sess *watchsession.Session) 
 	for _, e := range x.Errors {
 		c.Out.Println("error:", e)
 	}
-
-	return nil
 }
 
-func (c *Command) healthWeight(ctx context.Context, sess *watchsession.Session, arg string) error {
-	kg, err := strconv.ParseFloat(arg, 64)
+func (c *Commands) weight(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
-		return fmt.Errorf("weight: %w", err)
+		return err
 	}
 
-	if err := c.Actions.LogWeight.Run(ctx, sess, kg, time.Time{}); err != nil {
+	kg, err := strconv.ParseFloat(words[0], 64)
+	if err != nil {
+		return clix.UsageErrorf("%q is not a number of kilograms", words[0])
+	}
+
+	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, c.Actions.LogWeight.Run(ctx, sess, kg, time.Time{})
+	})
+	if err != nil {
 		return err
 	}
 
@@ -229,21 +216,33 @@ func (c *Command) healthWeight(ctx context.Context, sess *watchsession.Session, 
 	return nil
 }
 
-func (c *Command) healthHistory(ctx context.Context, sess *watchsession.Session, days int) error {
-	rows, err := c.Actions.History.Run(ctx, sess, days)
+func (c *Commands) history(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(0, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, rows)
+	days := defaultHistory
+
+	if len(words) > 0 {
+		days, err = strconv.Atoi(words[0])
+		if err != nil || days <= 0 {
+			return clix.UsageErrorf("%q is not a number of days", words[0])
+		}
 	}
 
-	for _, r := range rows {
-		c.Out.Printf("%s\n", historyLine(r))
+	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]health.DailyHealth, error) {
+		return c.Actions.History.Run(ctx, sess, days)
+	})
+	if err != nil {
+		return err
 	}
 
-	return nil
+	return c.Print(rows, func() {
+		for _, r := range rows {
+			c.Out.Printf("%s\n", historyLine(r))
+		}
+	})
 }
 
 // historyLine formats one history row; a field the source did not provide
@@ -291,16 +290,23 @@ func healthInt(d health.DailyHealth, field string, value int) string {
 	return healthCell(d, field, strconv.Itoa(value))
 }
 
-func (c *Command) healthDay(ctx context.Context, sess *watchsession.Session, date string) error {
-	d, err := c.Actions.Day.Run(ctx, sess, date)
+func (c *Commands) day(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, d)
+	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.DayDetail, error) {
+		return c.Actions.Day.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(d, func() { c.printDay(d) })
+}
+
+func (c *Commands) printDay(d *health.DayDetail) {
 	c.Out.Printf("%s: %d heart-rate samples, %d stress samples, %d body-battery samples\n", d.Date, len(d.HeartRate), len(d.Stress), len(d.BodyBattery))
 
 	if s := d.Sleep; s != nil {
@@ -332,60 +338,33 @@ func (c *Command) healthDay(ctx context.Context, sess *watchsession.Session, dat
 	for _, e := range d.Errors {
 		c.Out.Println("warning:", e)
 	}
-
-	return nil
 }
 
-type dailyHealthReader interface {
-	Daily(context.Context, int) ([]health.DailyHealth, error)
-	History(context.Context, int) ([]health.DailyHealth, error)
-}
+// daily shows the summaries of the last days, or the history when there are more.
+func (c *Commands) daily(ctx context.Context, line *clix.Line) error {
+	days := line.Int("days", health.DefaultDays, "days to show")
 
-func (c *Command) healthDaily(ctx context.Context, cloud dailyHealthReader, args []string) error {
-	fs := flag.NewFlagSet("health", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	days := fs.Int("days", health.DefaultDays, "days to show")
-
-	if err := clix.ParseFlags(fs, args); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	var (
-		rows []health.DailyHealth
-		err  error
-	)
+	read := c.Actions.Daily.Run
 	if *days > health.DefaultDays {
-		rows, err = cloud.History(ctx, *days)
-	} else {
-		rows, err = cloud.Daily(ctx, *days)
+		read = c.Actions.History.Run
 	}
 
+	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]health.DailyHealth, error) {
+		return read(ctx, sess, *days)
+	})
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, rows)
-	}
+	return c.Print(rows, func() {
+		c.Out.Printf("%-10s %6s %5s %4s %6s %8s %7s %5s\n", "date", "steps", "goal", "rHR", "stress", "battery", "sleep", "kcal")
 
-	c.Out.Printf("%-10s %6s %5s %4s %6s %8s %7s %5s\n", "date", "steps", "goal", "rHR", "stress", "battery", "sleep", "kcal")
-
-	for _, d := range rows {
-		c.Out.Printf("%s\n", dailyLine(d))
-	}
-
-	return nil
-}
-
-type dailyReader struct {
-	actions health.Actions
-	sess    *watchsession.Session
-}
-
-func (r dailyReader) Daily(ctx context.Context, days int) ([]health.DailyHealth, error) {
-	return r.actions.Daily.Run(ctx, r.sess, days)
-}
-
-func (r dailyReader) History(ctx context.Context, days int) ([]health.DailyHealth, error) {
-	return r.actions.History.Run(ctx, r.sess, days)
+		for _, d := range rows {
+			c.Out.Printf("%s\n", dailyLine(d))
+		}
+	})
 }

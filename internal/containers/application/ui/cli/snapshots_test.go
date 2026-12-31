@@ -47,7 +47,7 @@ func TestSnapshotCLISeparatesListingVerificationAndCompatibility(t *testing.T) {
 				args = append(args, store.row.ID)
 			}
 
-			if err := command.Run(t.Context(), args); err != nil {
+			if err := dispatch(t, command, args...); err != nil {
 				t.Fatal(err)
 			}
 
@@ -115,7 +115,7 @@ func TestSnapshotCLIWarnsAboutSkippedBackupsAndRemovesOne(t *testing.T) {
 	ports.Backups = store
 	command.Actions = application.New(ports)
 
-	if err := command.Run(t.Context(), []string{recoveryCommand, snapshotsCommand}); err != nil {
+	if err := dispatch(t, command, recoveryCommand, snapshotsCommand); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,7 +125,7 @@ func TestSnapshotCLIWarnsAboutSkippedBackupsAndRemovesOne(t *testing.T) {
 
 	out.Reset()
 
-	if err := command.Run(t.Context(), []string{recoveryCommand, removeSnapshotCommand, skipped}); err != nil || len(store.removed) != 1 || store.removed[0] != skipped || !strings.Contains(out.String(), skipped) {
+	if err := dispatch(t, command, recoveryCommand, removeSnapshotCommand, skipped); err != nil || len(store.removed) != 1 || store.removed[0] != skipped || !strings.Contains(out.String(), skipped) {
 		t.Fatalf("removed=%v out=%q error=%v", store.removed, out, err)
 	}
 

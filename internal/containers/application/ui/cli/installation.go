@@ -7,14 +7,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
-const (
-	statusCommand = "status"
-	statusUsage   = "application status"
-)
-
 // status prints what the installer helper recorded for the last installation
 // handed over by the application. It starts nothing and verifies no package.
-func (c *Command) status(ctx context.Context) error {
+func (c *Commands) status(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
 	outcome, err := c.Actions.ReadLastResult.Run(ctx)
 	if err != nil {
 		return err
@@ -32,5 +31,5 @@ func (c *Command) status(ctx context.Context) error {
 		c.Out.Println(outcome.Summary())
 	}
 
-	return c.Out.Err()
+	return nil
 }

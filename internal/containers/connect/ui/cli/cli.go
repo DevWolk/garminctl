@@ -1,4 +1,4 @@
-// Package cli adapts Connect account and sync workflows to CLI input/output.
+// Package cli offers the Garmin Connect account and its sync on the command line.
 package cli
 
 import (
@@ -7,68 +7,72 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 
+	"golang.org/x/term"
+
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
-
-	"golang.org/x/term"
 )
 
-// Command writes to the entry point's output. Account needs no watch, Run uses
-// a leased Session and Sync runs a job of its own.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions connect.Actions
 }
 
-func (c *Command) flagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-
-	return fs
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "cloud login", Args: "[-email EMAIL]", Help: "sign in and enter a verification code when prompted, or use GARMIN_EMAIL and GARMIN_PASSWORD for credentials", Run: (*Commands).login},
+		{Name: "cloud mfa", Args: "CODE", Help: "finish a pending sign-in from cloud login", Run: (*Commands).mfa},
+		{Name: "cloud status", Help: "show account status", Run: (*Commands).status},
+		{Name: "cloud logout", Help: "sign out", Run: (*Commands).logout},
+		{Name: "cloud sync", Args: "[-no-upload] [-no-download]", Help: "upload recorded files and download queued items", Run: (*Commands).sync},
+		{Name: "cloud messages", Help: "what Garmin Connect has queued for the watch", Run: (*Commands).messages},
+		{Name: "cloud settings", Help: "device settings kept by Garmin Connect", Run: (*Commands).settings},
+		{Name: "cloud settings set", Args: "K=V...", Help: "save settings in Connect and fetch queued changes", Run: (*Commands).setSettings},
+		{Name: "cloud get", Args: "PATH", Help: "call a Connect API", Run: get(false)},
+		{Name: "cloud post", Args: "PATH [BODY]", Help: "send JSON to a Connect API", Run: post(false)},
+		{Name: "cloud get1", Args: "URL", Help: "cloud get with OAuth1", Run: get(true)},
+		{Name: "cloud post1", Args: "URL [BODY]", Help: "cloud post with OAuth1", Run: post(true)},
+	}
 }
 
-// Account handles sign-in/out without acquiring a watch.
-func (c *Command) Account(ctx context.Context, args []string) error {
-	switch args[0] {
-	case "logout":
-		if err := c.Actions.Logout.Run(ctx); err != nil {
-			return err
-		}
-
-		c.Out.Println("signed out")
-
-		return nil
-	case "mfa":
-		if len(args) < 2 {
-			return clix.UsageErrorf("usage: cloud mfa CODE")
-		}
-
-		if err := c.Actions.VerifyCode.Run(ctx, args[1]); err != nil {
-			return err
-		}
-
-		c.Out.Println("signed in as", c.Actions.Account.Run().Email)
-
-		return nil
+func (c *Commands) logout(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
 	}
 
-	return c.cloudLogin(ctx, args[1:])
+	if err := c.Actions.Logout.Run(ctx); err != nil {
+		return err
+	}
+
+	c.Out.Println("signed out")
+
+	return nil
 }
 
-func (c *Command) cloudLogin(ctx context.Context, args []string) error {
-	fs := c.flagSet("cloud login")
-	email := fs.String("email", os.Getenv("GARMIN_EMAIL"), "Garmin account email")
+func (c *Commands) mfa(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
+	}
 
-	if err := clix.ParseFlags(fs, args); err != nil {
+	return c.finishLogin(ctx, words[0])
+}
+
+func (c *Commands) login(ctx context.Context, line *clix.Line) error {
+	email := line.String("email", os.Getenv("GARMIN_EMAIL"), "`EMAIL` of the Garmin account")
+
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -92,7 +96,7 @@ func (c *Command) cloudLogin(ctx context.Context, args []string) error {
 	}
 
 	if res.NeedsMFA {
-		return c.cloudVerification(ctx, res.MFAMethod)
+		return c.verify(ctx, res.MFAMethod)
 	}
 
 	c.Out.Println("signed in as", c.Actions.Account.Run().Email)
@@ -100,7 +104,17 @@ func (c *Command) cloudLogin(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (c *Command) cloudVerification(ctx context.Context, method string) error {
+func (c *Commands) finishLogin(ctx context.Context, code string) error {
+	if err := c.Actions.VerifyCode.Run(ctx, code); err != nil {
+		return err
+	}
+
+	c.Out.Println("signed in as", c.Actions.Account.Run().Email)
+
+	return nil
+}
+
+func (c *Commands) verify(ctx context.Context, method string) error {
 	code := ""
 
 	if term.IsTerminal(int(os.Stdin.Fd())) {
@@ -119,13 +133,7 @@ func (c *Command) cloudVerification(ctx context.Context, method string) error {
 		return nil
 	}
 
-	if err := c.Actions.VerifyCode.Run(ctx, code); err != nil {
-		return err
-	}
-
-	c.Out.Println("signed in as", c.Actions.Account.Run().Email)
-
-	return nil
+	return c.finishLogin(ctx, code)
 }
 
 func readVerificationCode(ctx context.Context, input io.ReadCloser) (string, error) {
@@ -159,7 +167,7 @@ func readVerificationCode(ctx context.Context, input io.ReadCloser) (string, err
 }
 
 // prompt reads one trimmed line from stdin.
-func (c *Command) prompt(label string) string {
+func (c *Commands) prompt(label string) string {
 	c.ErrOut.Print(label)
 
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -168,7 +176,7 @@ func (c *Command) prompt(label string) string {
 }
 
 // promptPassword reads a password without echo on a terminal.
-func (c *Command) promptPassword() (string, error) {
+func (c *Commands) promptPassword() (string, error) {
 	c.ErrOut.Print("Password: ")
 
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
@@ -187,46 +195,35 @@ func (c *Command) promptPassword() (string, error) {
 	return string(b), nil
 }
 
-// Run handles the commands that use the leased Session.
-func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) == 0 {
-		return clix.UsageErrorf("usage: cloud status|sync|messages|settings")
-	}
-
-	switch args[0] {
-	case "get", "post", "get1", "post1":
-		if len(args) < 2 {
-			return clix.UsageErrorf("usage: cloud get|post|get1|post1 URL [BODY]")
+// get and post use bearer authentication, or OAuth1.
+func get(oauth1 bool) func(*Commands, context.Context, *clix.Line) error {
+	return func(c *Commands, ctx context.Context, line *clix.Line) error {
+		words, err := line.Read(1, 1)
+		if err != nil {
+			return err
 		}
 
-		return c.cloudRaw(ctx, args)
-	case "status":
-		return c.cloudStatus(ctx, sess)
-	case "messages":
-		return c.cloudMessages(ctx, sess)
-	case "settings":
-		if len(args) >= 2 && args[1] == "set" {
-			return c.cloudSettingsSet(ctx, sess, args[2:])
-		}
-
-		return c.cloudSettings(ctx, sess)
+		return c.request(ctx, connect.Request{Method: http.MethodGet, URL: words[0], OAuth1: oauth1})
 	}
-
-	return clix.UsageErrorf("unknown cloud command %q", args[0])
 }
 
-// cloudRaw uses bearer authentication for get/post and OAuth1 for get1/post1.
-func (c *Command) cloudRaw(ctx context.Context, args []string) error {
-	request := connect.Request{Method: http.MethodGet, URL: args[1], OAuth1: strings.HasSuffix(args[0], "1")}
-
-	if strings.HasPrefix(args[0], "post") {
-		request.Method, request.ContentType = http.MethodPost, "application/json"
-
-		if len(args) > 2 {
-			request.Body = []byte(args[2])
+func post(oauth1 bool) func(*Commands, context.Context, *clix.Line) error {
+	return func(c *Commands, ctx context.Context, line *clix.Line) error {
+		words, err := line.Read(1, 2)
+		if err != nil {
+			return err
 		}
-	}
 
+		request := connect.Request{Method: http.MethodPost, URL: words[0], ContentType: "application/json", OAuth1: oauth1}
+		if len(words) > 1 {
+			request.Body = []byte(words[1])
+		}
+
+		return c.request(ctx, request)
+	}
+}
+
+func (c *Commands) request(ctx context.Context, request connect.Request) error {
 	st, b, err := c.Actions.Request.Run(ctx, request)
 	if err != nil {
 		return err
@@ -248,20 +245,29 @@ func (c *Command) cloudRaw(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (c *Command) cloudStatus(ctx context.Context, sess *watchsession.Session) error {
-	st := c.Actions.Status.Run(ctx, sess)
-	if c.JSON {
-		return clix.PrintJSON(c.Out, st)
+func (c *Commands) status(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
 	}
 
+	st, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*connect.CloudStatus, error) {
+		return c.Actions.Status.Run(ctx, sess), nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if !c.JSON && !st.LoggedIn && st.Error != "" {
+		return fmt.Errorf("garmin connect: %s", st.Error)
+	}
+
+	return c.Print(st, func() { c.printStatus(st) })
+}
+
+func (c *Commands) printStatus(st *connect.CloudStatus) {
 	if !st.LoggedIn {
-		if st.Error != "" {
-			return fmt.Errorf("garmin connect: %s", st.Error)
-		}
-
 		c.Out.Println("not signed in (garminctl cloud login)")
-
-		return nil
+		return
 	}
 
 	name := st.Email
@@ -280,24 +286,25 @@ func (c *Command) cloudStatus(ctx context.Context, sess *watchsession.Session) e
 	if st.Error != "" {
 		c.Out.Println("warning:", st.Error)
 	}
-
-	return nil
 }
 
-// Sync runs one sync on the watch connection epoch and waits for it. It holds
-// no lease: the job takes its own.
-func (c *Command) Sync(ctx context.Context, epoch watchsession.ConnectionEpoch, args []string) error {
-	fs := c.flagSet("cloud sync")
-	noUp := fs.Bool("no-upload", false, "skip uploading recorded files")
-	noDown := fs.Bool("no-download", false, "skip pulling queued messages")
+// sync waits for one sync, which borrows the watch itself, step by step.
+func (c *Commands) sync(ctx context.Context, line *clix.Line) error {
+	noUp := line.Bool("no-upload", false, "skip uploading recorded files")
+	noDown := line.Bool("no-download", false, "skip pulling queued messages")
 
-	if err := clix.ParseFlags(fs, args); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	progress := func(line string) {
+	epoch, err := c.Manager.Connect(ctx)
+	if err != nil {
+		return err
+	}
+
+	progress := func(text string) {
 		if !c.JSON {
-			c.Out.Println(" ", line)
+			c.Out.Println(" ", text)
 		}
 	}
 
@@ -315,7 +322,7 @@ func (c *Command) Sync(ctx context.Context, epoch watchsession.ConnectionEpoch, 
 }
 
 // reportSync prints the counts and fails when something was not synced.
-func (c *Command) reportSync(res *connect.SyncResult) error {
+func (c *Commands) reportSync(res *connect.SyncResult) error {
 	if c.JSON {
 		return errors.Join(clix.PrintJSON(c.Out, res), syncFailure(res))
 	}
@@ -351,67 +358,62 @@ func syncFailure(res *connect.SyncResult) error {
 	return errors.Join(errs...)
 }
 
-func (c *Command) cloudMessages(ctx context.Context, sess *watchsession.Session) error {
-	msgs, err := c.Actions.Messages.Run(ctx, sess)
+func (c *Commands) messages(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	msgs, err := c.Manager.Use(ctx, c.Actions.Messages.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, msgs)
-	}
-
-	if len(msgs) == 0 {
-		c.Out.Println("nothing queued")
-	}
-
-	for _, m := range msgs {
-		c.Out.Printf("%-10d %-18s %-8s %s\n", m.MessageID, m.MessageType, m.MessageStatus, m.MetaData.MessageName)
-	}
-
-	return nil
-}
-
-func (c *Command) cloudSettings(ctx context.Context, sess *watchsession.Session) error {
-	items, err := c.Actions.Settings.Run(ctx, sess)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, items)
-	}
-
-	for _, it := range items {
-		v, _ := json.Marshal(it.Value)
-		c.Out.Printf("%-28s %s\n", it.Key, v)
-	}
-
-	return nil
-}
-
-func (c *Command) cloudSettingsSet(ctx context.Context, sess *watchsession.Session, kvs []string) error {
-	changes := map[string]any{}
-
-	for _, kv := range kvs {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok {
-			return fmt.Errorf("expected key=value, got %q", kv)
+	return c.Print(msgs, func() {
+		if len(msgs) == 0 {
+			c.Out.Println("nothing queued")
 		}
 
-		changes[k] = clix.ParseScalar(v)
+		for _, m := range msgs {
+			c.Out.Printf("%-10d %-18s %-8s %s\n", m.MessageID, m.MessageType, m.MessageStatus, m.MetaData.MessageName)
+		}
+	})
+}
+
+func (c *Commands) settings(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
 	}
 
-	res, err := c.Actions.ApplySettings.Run(ctx, sess, changes)
+	items, err := c.Manager.Use(ctx, c.Actions.Settings.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, res)
+	return c.Print(items, func() {
+		for _, it := range items {
+			v, _ := json.Marshal(it.Value)
+			c.Out.Printf("%-28s %s\n", it.Key, v)
+		}
+	})
+}
+
+func (c *Commands) setSettings(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, clix.Any)
+	if err != nil {
+		return err
 	}
 
-	c.Out.Println(res.Note)
+	changes, err := clix.Pairs(words, clix.ParseScalar)
+	if err != nil {
+		return err
+	}
 
-	return nil
+	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*connect.CloudApplyResult, error) {
+		return c.Actions.ApplySettings.Run(ctx, sess, changes)
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(res, func() { c.Out.Println(res.Note) })
 }

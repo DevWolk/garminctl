@@ -65,15 +65,32 @@ func (d *diagnosticDevice) MtpRead(_ context.Context, opcode uint32, params []ui
 	return []byte{0xaa}, 0x2001, []uint32{7}, nil
 }
 
+func (*diagnosticDevice) Close() error { return nil }
+
+// overDevice returns the commands over dev and what they print.
+func overDevice(t *testing.T, dev device.Device) (*Commands, *bytes.Buffer) {
+	t.Helper()
+
+	manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return dev, nil })
+
+	t.Cleanup(func() {
+		if err := manager.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+
+	out := new(bytes.Buffer)
+
+	return &Commands{Out: clix.NewPrinter(out), Manager: manager}, out
+}
+
 func TestHiddenUsesOptionalDiagnostics(t *testing.T) {
 	t.Parallel()
 
 	d := &diagnosticDevice{}
 
-	var out bytes.Buffer
-
-	c := &Commands{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&bytes.Buffer{})}
-	if err := c.Hidden(t.Context(), watchsession.New(d), []string{"GARMIN/APPS/MEDIA"}); err != nil {
+	c, out := overDevice(t, d)
+	if err := dispatch(t, c, "hidden", "GARMIN/APPS/MEDIA"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -93,9 +110,8 @@ func TestHiddenWriteDiagnosticsUseTheSameHandles(t *testing.T) {
 
 	d := &diagnosticDevice{}
 
-	c := &Commands{Out: clix.NewPrinter(&bytes.Buffer{})}
-
-	if err := c.Hidden(t.Context(), watchsession.New(d), []string{"-write-test", "GARMIN/APPS/MEDIA"}); err != nil {
+	c, _ := overDevice(t, d)
+	if err := dispatch(t, c, "hidden", "-write-test", "GARMIN/APPS/MEDIA"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,10 +126,8 @@ func TestMTPUsesOptionalReader(t *testing.T) {
 
 	d := &diagnosticDevice{}
 
-	var out bytes.Buffer
-
-	c := &Commands{Out: clix.NewPrinter(&out)}
-	if err := c.MTP(t.Context(), watchsession.New(d), []string{"0x1009", "AB"}); err != nil {
+	c, out := overDevice(t, d)
+	if err := dispatch(t, c, "mtp", "0x1009", "AB"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,19 +153,16 @@ func (*hiddenOnlyDevice) DeleteHidden(context.Context, string, string) error {
 
 var _ device.HiddenFS = (*hiddenOnlyDevice)(nil)
 
+func (*hiddenOnlyDevice) Close() error { return nil }
+
 func TestHiddenFSDoesNotAdvertiseRawDiagnostics(t *testing.T) {
 	t.Parallel()
 
-	c := &Commands{Out: clix.NewPrinter(&bytes.Buffer{}), ErrOut: clix.NewPrinter(&bytes.Buffer{})}
+	c, _ := overDevice(t, &hiddenOnlyDevice{})
 
-	svc := watchsession.New(&hiddenOnlyDevice{})
-	if err := c.Hidden(t.Context(), svc, []string{"GARMIN"}); err == nil || clix.ExitCode(err) != 1 {
-		t.Fatalf("unsupported handle diagnostics = %v", err)
-	}
-
-	for _, args := range [][]string{{"1009"}, {"not-hex"}, nil} {
-		if err := c.MTP(t.Context(), svc, args); err == nil || clix.ExitCode(err) != 2 {
-			t.Fatalf("unsupported raw operation %q = %v", args, err)
+	for command, argument := range map[string]string{"hidden": "GARMIN", "mtp": "1009"} {
+		if err := dispatch(t, c, command, argument); clix.ExitCode(err) != 1 || err.Error() != command+" requires the Windows MTP bridge" {
+			t.Errorf("%s = %v", command, err)
 		}
 	}
 }

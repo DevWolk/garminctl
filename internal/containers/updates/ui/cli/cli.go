@@ -1,10 +1,9 @@
-// Package cli adapts watch update Actions to CLI output and exit errors.
+// Package cli offers the updates of the watch on the command line.
 package cli
 
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/containers/updates"
@@ -12,58 +11,41 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command uses the entry point's leased Session.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions updates.Actions
 }
 
-const updatesUsage = "updates [install PART | rm PART]"
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "updates", Help: "check Garmin for firmware/data updates and app updates", Run: (*Commands).check},
+		{Name: "updates install", Args: "PART", Help: "download and queue a part number from updates", Run: (*Commands).install},
+		{Name: "updates rm", Args: "PART", Help: "delete an update file the watch kept after an unplug", Run: (*Commands).removeFile},
+		{Name: "software", Help: "installed software components (device.fit)", Run: (*Commands).software},
+	}
+}
 
-// Updates preserves check/install dispatch and partial-check exit behavior.
-// Arguments are checked first: the check sends the watch's device description
-// to the update service, so help or a mistyped command must not start it.
-func (c *Command) Updates(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := flag.NewFlagSet("updates", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	fs.Usage = func() { c.ErrOut.Println("Usage: garminctl [-json] " + updatesUsage) }
-
-	if err := clix.ParseFlags(fs, args); err != nil {
+// check keeps the results of one check when the other fails, and fails then.
+func (c *Commands) check(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	args = fs.Args()
-	if len(args) != 0 && (len(args) != 2 || args[0] != "install" && args[0] != "rm") {
-		return clix.UsageErrorf("usage: %s", updatesUsage)
-	}
+	_, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		sw, swErr := c.Actions.CheckSoftware.Run(ctx, sess)
+		apps, appErr := c.Actions.CheckApps.Run(ctx, sess)
 
-	if len(args) == 2 && args[0] == "rm" {
-		return c.removeFile(ctx, sess, args[1])
-	}
+		return nil, errors.Join(c.reportUpdates(sw, swErr, apps, appErr), ctx.Err())
+	})
 
-	if len(args) == 2 {
-		res, err := c.Actions.InstallSoftware.Run(ctx, sess, args[1])
-		if err != nil {
-			return err
-		}
-
-		if c.JSON {
-			return clix.PrintJSON(c.Out, res)
-		}
-
-		c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note)
-
-		return nil
-	}
-
-	sw, swErr := c.Actions.CheckSoftware.Run(ctx, sess)
-	apps, appErr := c.Actions.CheckApps.Run(ctx, sess)
-
-	return errors.Join(c.reportUpdates(sw, swErr, apps, appErr), ctx.Err())
+	return err
 }
 
-func (c *Command) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps []updates.AppUpdate, appErr error) error {
+func (c *Commands) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps []updates.AppUpdate, appErr error) error {
 	checkErrors, checkErr := updateCheckErrors(swErr, appErr, apps)
 	if c.JSON {
 		out := map[string]any{"software": sw, "apps": apps}
@@ -119,22 +101,53 @@ func (c *Command) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps [
 	return checkErr
 }
 
-// Software prints the installed software inventory.
-func (c *Command) Software(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	parts, err := c.Actions.Inventory.Run(ctx, sess)
+func (c *Commands) install(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, parts)
+	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*updates.InstallResult, error) {
+		return c.Actions.InstallSoftware.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
 	}
 
-	for _, p := range parts {
-		c.Out.Printf("%s\t%.2f\n", p.PartNumber, p.Version)
+	return c.Print(res, func() { c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note) })
+}
+
+func (c *Commands) removeFile(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
 	}
 
-	return nil
+	r, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*updates.RemovedUpdateFile, error) {
+		return c.Actions.RemoveUpdateFile.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(r, func() { c.Out.Printf("removed %s (%d bytes)\n", r.Path, r.Bytes) })
+}
+
+func (c *Commands) software(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	parts, err := c.Manager.Use(ctx, c.Actions.Inventory.Run)
+	if err != nil {
+		return err
+	}
+
+	return c.Print(parts, func() {
+		for _, p := range parts {
+			c.Out.Printf("%s\t%.2f\n", p.PartNumber, p.Version)
+		}
+	})
 }
 
 func updateCheckErrors(swErr, appErr error, apps []updates.AppUpdate) (map[string]string, error) {
@@ -159,20 +172,4 @@ func updateCheckErrors(swErr, appErr error, apps []updates.AppUpdate) (map[strin
 	}
 
 	return out, errors.Join(checks...)
-}
-
-// removeFile deletes an offered update's file that stayed on the watch.
-func (c *Command) removeFile(ctx context.Context, sess *watchsession.Session, part string) error {
-	r, err := c.Actions.RemoveUpdateFile.Run(ctx, sess, part)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
-	}
-
-	c.Out.Printf("removed %s (%d bytes)\n", r.Path, r.Bytes)
-
-	return nil
 }

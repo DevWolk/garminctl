@@ -59,8 +59,8 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) { //nolint:paralleltest 
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
 
-			c := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&errOut), Actions: actions}
-			if err := c.Analyze(t.Context(), append([]string{name, "-connect"}, args...)); err != nil {
+			c := &Commands{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&errOut), Actions: actions}
+			if err := clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"analyze", name, "-connect"}, args...), c.ErrOut); err != nil {
 				t.Fatal(err)
 			}
 

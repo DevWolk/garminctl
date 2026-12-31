@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/app"
-	"github.com/DevWolk/garminctl/internal/app/process"
+	watchcli "github.com/DevWolk/garminctl/internal/containers/watch/ui/cli"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -21,6 +21,36 @@ const (
 	watchStorageDir = "GARMIN"
 	watchCatCommand = "cat"
 )
+
+// watchCommand runs a command of the watch feature over dev, built as a command
+// line builds it, and returns what it printed.
+func watchCommand(t *testing.T, dev device.Device, asJSON bool, args ...string) string {
+	t.Helper()
+
+	runtime := app.NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return dev, nil })
+
+	var out, diagnostics bytes.Buffer
+
+	services, err := app.NewCommandContainer(runtime, clix.Output{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON}, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commands, err := di.Get[*watchcli.Commands](services)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := clix.Dispatch(t.Context(), program, watchcli.Table(), commands, args, clix.NewPrinter(&diagnostics)); err != nil || diagnostics.Len() != 0 {
+		t.Fatalf("%q: error=%v diagnostics=%s", args, err, &diagnostics)
+	}
+
+	if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+
+	return out.String()
+}
 
 func TestWatchCLIReadContracts(t *testing.T) {
 	t.Parallel()
@@ -45,22 +75,8 @@ func TestWatchCLIReadContracts(t *testing.T) {
 			t.Parallel()
 
 			dev, _ := testdump.Watch(t)
-			sess := watchsession.New(dev)
-
-			t.Cleanup(func() { _ = sess.Close() })
-
-			var out, diagnostics bytes.Buffer
-
-			c := &cli{asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
-			if err := c.bind(newTestRuntime(t)); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := c.sessionCommands()[test.cmd](t.Context(), sess, test.args); err != nil || diagnostics.Len() != 0 {
-				t.Fatalf("command error=%v diagnostics=%s", err, &diagnostics)
-			}
-
-			testdump.CheckDigest(t, out.Bytes(), test.hash)
+			out := watchCommand(t, dev, test.json, append([]string{test.cmd}, test.args...)...)
+			testdump.CheckDigest(t, []byte(out), test.hash)
 		})
 	}
 }
@@ -80,36 +96,10 @@ func TestWatchCLIBackupContracts(t *testing.T) {
 			t.Parallel()
 
 			dev, _ := testdump.Watch(t)
-			runtime := app.NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return dev, nil })
-			t.Cleanup(func() {
-				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 3*time.Second)
-				defer cancel()
-
-				if err := runtime.Close(ctx); err != nil {
-					t.Error(err)
-				}
-			})
-
-			epoch, err := runtime.Manager().Connect(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-
 			dest := t.TempDir()
+			out := watchCommand(t, dev, test.json, "backup", dest)
 
-			var out, diagnostics bytes.Buffer
-
-			c := &cli{epoch: epoch, asJSON: test.json, out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
-			if err := c.bind(runtime); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := c.runDeviceJob(t.Context(), "backup", c.jobCommands()["backup"], []string{dest}); err != nil || diagnostics.Len() != 0 {
-				t.Fatalf("backup error=%v diagnostics=%s", err, &diagnostics)
-			}
-
-			data := []byte(strings.ReplaceAll(out.String(), dest, "<backup>"))
-			testdump.CheckDigest(t, data, test.hash)
+			testdump.CheckDigest(t, []byte(strings.ReplaceAll(out, dest, "<backup>")), test.hash)
 
 			for _, path := range []string{"Music/song.mp3", "Podcasts/episode.mp3", "Audiobooks/chapter.mp3"} {
 				if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(path))); !os.IsNotExist(err) {
@@ -134,18 +124,7 @@ func TestWatchCLIBackupContracts(t *testing.T) {
 func TestWatchCLIMutationsAndExportPreserveBytes(t *testing.T) {
 	t.Parallel()
 
-	dev, _ := testdump.Watch(t)
-	sess := watchsession.New(dev)
-
-	t.Cleanup(func() { _ = sess.Close() })
-
-	var out, diagnostics bytes.Buffer
-
-	c := &cli{out: clix.NewPrinter(&out), errOut: clix.NewPrinter(&diagnostics)}
-	if err := c.bind(newTestRuntime(t)); err != nil {
-		t.Fatal(err)
-	}
-
+	_, root := testdump.Watch(t)
 	input, exported := filepath.Join(t.TempDir(), "input"), filepath.Join(t.TempDir(), "exported")
 
 	data := []byte{0, 0xff, 0x7f, 1}
@@ -153,47 +132,32 @@ func TestWatchCLIMutationsAndExportPreserveBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, test := range []struct {
-		cmd  string
-		args []string
-	}{
-		{cmd: "mkdir", args: []string{"GARMIN/export"}},
-		{cmd: "put", args: []string{input, "GARMIN/export/file.bin"}},
-		{cmd: watchCatCommand, args: []string{"-o", exported, "GARMIN/export/file.bin"}},
-		{cmd: "rm", args: []string{"GARMIN/export/file.bin"}},
+	var printed strings.Builder
+
+	for _, args := range [][]string{
+		{"mkdir", "GARMIN/export"},
+		{"put", input, "GARMIN/export/file.bin"},
+		{watchCatCommand, "-o", exported, "GARMIN/export/file.bin"},
+		{"rm", "GARMIN/export/file.bin"},
 	} {
-		if err := c.sessionCommands()[test.cmd](context.Background(), sess, test.args); err != nil {
-			t.Fatalf("%s: %v", test.cmd, err)
+		dev, err := testdump.OpenWatch(root)
+		if err != nil {
+			t.Fatal(err)
 		}
+
+		printed.WriteString(watchCommand(t, dev, false, args...))
 	}
 
-	export, err := os.OpenRoot(filepath.Dir(exported))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer export.Close()
-
-	back, err := export.ReadFile("exported")
+	back, err := os.ReadFile(exported)
 	if err != nil || !bytes.Equal(back, data) {
 		t.Fatalf("export changed bytes=%x error=%v", back, err)
 	}
 
-	if out.String() != "wrote 4 bytes to GARMIN/export/file.bin\n" || diagnostics.Len() != 0 {
-		t.Fatalf("mutation output=%q diagnostics=%s", &out, &diagnostics)
+	if _, err := os.Stat(filepath.Join(root, "GARMIN", "export", "file.bin")); !os.IsNotExist(err) {
+		t.Fatalf("the deleted file is still there: %v", err)
 	}
-}
 
-// newTestRuntime has no watch to open.
-func newTestRuntime(t *testing.T) *process.Runtime {
-	t.Helper()
-
-	runtime := app.NewRuntime(t.Context(), nil)
-
-	t.Cleanup(func() {
-		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-
-	return runtime
+	if printed.String() != "wrote 4 bytes to GARMIN/export/file.bin\n" {
+		t.Fatalf("mutation output=%q", &printed)
+	}
 }

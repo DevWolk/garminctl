@@ -1,118 +1,119 @@
-// Package cli adapts upkeep Actions to the upkeep command.
+// Package cli offers the upkeep of the watch on the command line.
 package cli
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"strconv"
-	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command receives output writers from the entry point.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions upkeep.Actions
 }
 
-const usage = "usage: upkeep crashes | upkeep storage | upkeep free-space [-dry-run] | upkeep satellite [update]"
-
-// Run handles the upkeep subcommands within an already held Session.
-func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	switch strings.Join(args, " ") {
-	case "crashes":
-		return c.crashes(ctx, sess)
-	case "storage":
-		return c.storage(ctx, sess)
-	case "free-space":
-		return c.freeSpace(ctx, sess)
-	case "free-space -dry-run":
-		return c.dumps(ctx, sess)
-	case "satellite":
-		return c.satellite(ctx, sess)
-	case "satellite update":
-		return c.satelliteUpdate(ctx, sess)
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "upkeep crashes", Help: "the watch's error log and the files in Garmin/Debug", Run: (*Commands).crashes},
+		{Name: "upkeep storage", Help: "space by kind of file, capacity and memory dumps", Run: (*Commands).storage},
+		{Name: "upkeep free-space", Args: "[-dry-run]", Help: "copy old memory dumps to the computer, then remove them", Run: (*Commands).freeSpace},
+		{Name: "upkeep satellite", Help: "satellite data the watch holds", Run: (*Commands).satellite},
+		{Name: "upkeep satellite update", Help: "download fresh satellite data", Run: (*Commands).satelliteUpdate},
 	}
-
-	return clix.UsageErrorf(usage)
 }
 
-func (c *Command) crashes(ctx context.Context, sess *watchsession.Session) error {
-	r, err := c.Actions.Crashes.Run(ctx, sess)
+func (c *Commands) crashes(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	r, err := c.Manager.Use(ctx, c.Actions.Crashes.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
-	}
-
-	if len(r.Crashes) == 0 {
-		c.Out.Println("The error log is empty.")
-	}
-
-	for _, x := range r.Crashes {
-		t := x.Time
-		if t == "" {
-			t = "time unknown"
+	return c.Print(r, func() {
+		if len(r.Crashes) == 0 {
+			c.Out.Println("The error log is empty.")
 		}
 
-		c.Out.Printf("%-20s %-24s software %-8s x%d\n", t, x.Cause, x.SoftwareVersion, x.Count)
-	}
+		for _, x := range r.Crashes {
+			c.Out.Printf("%-20s %-24s software %-8s x%d\n", cmp.Or(x.Time, "time unknown"), x.Cause, x.SoftwareVersion, x.Count)
+		}
 
-	for _, f := range r.Files {
-		c.Out.Printf("file  %-48s %10d  %s\n", f.Path, f.Size, f.Kind)
-	}
+		for _, f := range r.Files {
+			c.Out.Printf("file  %-48s %10d  %s\n", f.Path, f.Size, f.Kind)
+		}
 
-	c.notes(r.Notes)
-
-	return nil
+		c.notes(r.Notes)
+	})
 }
 
-func (c *Command) storage(ctx context.Context, sess *watchsession.Session) error {
-	st, err := c.Actions.Storage.Run(ctx, sess)
+func (c *Commands) storage(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	st, err := c.Manager.Use(ctx, c.Actions.Storage.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, st)
-	}
+	return c.Print(st, func() {
+		if st.CapacityBytes > 0 {
+			c.Out.Printf("capacity %s, free %s\n", mib(int64(st.CapacityBytes)), mib(int64(st.FreeBytes))) //nolint:gosec // watch capacities are far below 2^63
+		}
 
-	if st.CapacityBytes > 0 {
-		c.Out.Printf("capacity %s, free %s\n", mib(int64(st.CapacityBytes)), mib(int64(st.FreeBytes))) //nolint:gosec // watch capacities are far below 2^63
-	}
+		for _, k := range st.Kinds {
+			c.Out.Printf("%-11s %10s  %d files\n", k.Kind, mib(k.Bytes), k.Files)
+		}
 
-	for _, k := range st.Kinds {
-		c.Out.Printf("%-11s %10s  %d files\n", k.Kind, mib(k.Bytes), k.Files)
-	}
-
-	c.printDumps(st.Dumps, st.RemovableBytes)
-	c.notes(st.Notes)
-
-	return nil
+		c.printDumps(st.Dumps, st.RemovableBytes)
+		c.notes(st.Notes)
+	})
 }
 
-func (c *Command) dumps(ctx context.Context, sess *watchsession.Session) error {
-	d, err := c.Actions.FreeSpace.Preview(ctx, sess)
+func (c *Commands) freeSpace(ctx context.Context, line *clix.Line) error {
+	dryRun := line.Bool("dry-run", false, "only list the memory dumps")
+
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	if *dryRun {
+		return c.dumps(ctx)
+	}
+
+	freed, err := c.Manager.Use(ctx, c.Actions.FreeSpace.Run)
+	if freed == nil {
+		return err
+	}
+
+	return errors.Join(c.Print(freed, func() { c.printFreed(freed) }), err) // some may be gone before the error
+}
+
+func (c *Commands) dumps(ctx context.Context) error {
+	d, err := c.Manager.Use(ctx, c.Actions.FreeSpace.Preview)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, d)
-	}
-
-	c.printDumps(d.Dumps, d.RemovableBytes)
-	c.notes(d.Notes)
-
-	return nil
+	return c.Print(d, func() {
+		c.printDumps(d.Dumps, d.RemovableBytes)
+		c.notes(d.Notes)
+	})
 }
 
-func (c *Command) printDumps(dumps []upkeep.Dump, removable int64) {
+func (c *Commands) printDumps(dumps []upkeep.Dump, removable int64) {
 	for _, d := range dumps {
 		state := "kept"
 
@@ -131,20 +132,7 @@ func (c *Command) printDumps(dumps []upkeep.Dump, removable int64) {
 	}
 }
 
-func (c *Command) freeSpace(ctx context.Context, sess *watchsession.Session) error {
-	freed, err := c.Actions.FreeSpace.Run(ctx, sess)
-	if freed == nil {
-		return err
-	}
-
-	if c.JSON {
-		if perr := clix.PrintJSON(c.Out, freed); perr != nil {
-			return perr
-		}
-
-		return err
-	}
-
+func (c *Commands) printFreed(freed *upkeep.Freed) {
 	for _, d := range freed.Removed {
 		c.Out.Printf("removed %s (%s)\n", d.Path, mib(d.Size))
 	}
@@ -156,67 +144,65 @@ func (c *Command) freeSpace(ctx context.Context, sess *watchsession.Session) err
 	}
 
 	c.notes(freed.Notes)
-
-	return err
 }
 
-func (c *Command) satellite(ctx context.Context, sess *watchsession.Session) error {
-	st, err := c.Actions.SatelliteStatus.Run(ctx, sess)
+func (c *Commands) satellite(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	st, err := c.Manager.Use(ctx, c.Actions.SatelliteStatus.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, st)
-	}
+	return c.Print(st, func() {
+		for _, f := range st.Files {
+			age := ""
+			if f.Created != "" {
+				age = "  from " + f.Created
+			}
 
-	for _, f := range st.Files {
-		age := ""
-		if f.Created != "" {
-			age = "  from " + f.Created
+			if f.Outdated {
+				age += ", out of date"
+			}
+
+			c.Out.Printf("%s/%s  %d bytes%s\n", st.Folder, f.Name, f.Size, age)
 		}
 
-		if f.Outdated {
-			age += ", out of date"
+		if st.BlockedUntil != "" {
+			c.Out.Printf("Garmin's service asked to wait until %s.\n", st.BlockedUntil)
 		}
 
-		c.Out.Printf("%s/%s  %d bytes%s\n", st.Folder, f.Name, f.Size, age)
-	}
-
-	if st.BlockedUntil != "" {
-		c.Out.Printf("Garmin's service asked to wait until %s.\n", st.BlockedUntil)
-	}
-
-	c.Out.Println(st.Note)
-
-	return nil
+		c.Out.Println(st.Note)
+	})
 }
 
-func (c *Command) satelliteUpdate(ctx context.Context, sess *watchsession.Session) error {
-	up, err := c.Actions.SatelliteUpdate.Run(ctx, sess)
+func (c *Commands) satelliteUpdate(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	up, err := c.Manager.Use(ctx, c.Actions.SatelliteUpdate.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, up)
-	}
+	return c.Print(up, func() {
+		for _, f := range up.Files {
+			state := "already current"
+			if f.Changed {
+				state = "written and read back"
+			}
 
-	for _, f := range up.Files {
-		state := "already current"
-		if f.Changed {
-			state = "written and read back"
+			c.Out.Printf("%s  %d bytes, %s, %s\n", f.Name, f.Bytes, f.Source, state)
 		}
 
-		c.Out.Printf("%s  %d bytes, %s, %s\n", f.Name, f.Bytes, f.Source, state)
-	}
-
-	c.Out.Println(up.Note)
-
-	return nil
+		c.Out.Println(up.Note)
+	})
 }
 
-func (c *Command) notes(notes []string) {
+func (c *Commands) notes(notes []string) {
 	for _, n := range notes {
 		c.Out.Println(n)
 	}

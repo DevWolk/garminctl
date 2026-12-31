@@ -1,114 +1,113 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Devices prints what the computer sees without opening a Session.
-func (c *Commands) Devices(ctx context.Context, _ []string) error {
+func (c *Commands) devices(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
 	devs, err := c.Actions.ListDevices.Run(ctx)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, devs)
-	}
-
-	if len(devs) == 0 {
-		c.Out.Println("no devices found")
-		return nil
-	}
-
-	for _, d := range devs {
-		c.Out.Printf("%s\t%s\t%s\n", d.Name, d.Manufacturer, d.ID)
-	}
-
-	return nil
-}
-
-// Info prints the connected watch summary.
-func (c *Commands) Info(ctx context.Context, sess *watchsession.Session, _ []string) error {
-	sum, err := c.Actions.Summary.Run(ctx, sess)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, sum)
-	}
-
-	c.Out.Printf("Device:     %s (%s)\n", sum.Model, sum.Device.Name)
-	c.Out.Printf("Part:       %s   Unit ID: %d\n", sum.PartNumber, sum.UnitID)
-	c.Out.Printf("Software:   %s\n", sum.Software)
-	c.Out.Printf("Apps:       %d installed entries\n", sum.AppCount)
-	c.Out.Printf("NewFiles:   %d pending\n", sum.NewFiles)
-
-	if sum.Storage != nil {
-		c.Out.Printf("Storage:    %.2f GB free of %.2f GB\n", float64(sum.Storage.FreeBytes)/1e9, float64(sum.Storage.CapacityBytes)/1e9)
-	}
-
-	return nil
-}
-
-// List formats a directory listing; JSON retains transport order.
-func (c *Commands) List(ctx context.Context, sess *watchsession.Session, args []string) error {
-	p := ""
-	if len(args) > 0 {
-		p = args[0]
-	}
-
-	entries, err := c.Actions.ListFiles.Run(ctx, sess, p)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, entries)
-	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Dir != entries[j].Dir {
-			return entries[i].Dir
+	return c.Print(devs, func() {
+		if len(devs) == 0 {
+			c.Out.Println("no devices found")
 		}
 
-		return entries[i].Name < entries[j].Name
+		for _, d := range devs {
+			c.Out.Printf("%s\t%s\t%s\n", d.Name, d.Manufacturer, d.ID)
+		}
 	})
-
-	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
-
-	for _, e := range entries {
-		if e.Dir {
-			fmt.Fprintf(tw, "%s/\t\t%s\n", e.Name, e.Modified)
-		} else {
-			fmt.Fprintf(tw, "%s\t%d\t%s\n", e.Name, e.Size, e.Modified)
-		}
-	}
-
-	return tw.Flush()
 }
 
-// Cat prints text, describes binary data or saves it to a local file.
-func (c *Commands) Cat(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := c.flagSet("cat")
-	out := fs.String("o", "", "write to file")
-
-	if err := clix.ParseFlags(fs, args); err != nil {
+func (c *Commands) info(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	if fs.NArg() != 1 {
-		return clix.UsageErrorf("usage: cat [-o FILE] PATH")
+	sum, err := c.Manager.Use(ctx, c.Actions.Summary.Run)
+	if err != nil {
+		return err
 	}
 
-	data, err := c.Actions.ReadFile.Run(ctx, sess, fs.Arg(0))
+	return c.Print(sum, func() {
+		c.Out.Printf("Device:     %s (%s)\n", sum.Model, sum.Device.Name)
+		c.Out.Printf("Part:       %s   Unit ID: %d\n", sum.PartNumber, sum.UnitID)
+		c.Out.Printf("Software:   %s\n", sum.Software)
+		c.Out.Printf("Apps:       %d installed entries\n", sum.AppCount)
+		c.Out.Printf("NewFiles:   %d pending\n", sum.NewFiles)
+
+		if sum.Storage != nil {
+			c.Out.Printf("Storage:    %.2f GB free of %.2f GB\n", float64(sum.Storage.FreeBytes)/1e9, float64(sum.Storage.CapacityBytes)/1e9)
+		}
+	})
+}
+
+// list sorts what it prints; JSON keeps the order of the watch.
+func (c *Commands) list(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(0, 1)
+	if err != nil {
+		return err
+	}
+
+	entries, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
+		return c.Actions.ListFiles.Run(ctx, sess, strings.Join(words, ""))
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(entries, func() {
+		sort.Slice(entries, func(i, j int) bool {
+			if entries[i].Dir != entries[j].Dir {
+				return entries[i].Dir
+			}
+
+			return entries[i].Name < entries[j].Name
+		})
+
+		tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
+
+		for _, e := range entries {
+			if e.Dir {
+				fmt.Fprintf(tw, "%s/\t\t%s\n", e.Name, e.Modified)
+			} else {
+				fmt.Fprintf(tw, "%s\t%d\t%s\n", e.Name, e.Size, e.Modified)
+			}
+		}
+
+		_ = tw.Flush() // Out keeps the error
+	})
+}
+
+// cat prints text, describes binary data or saves it to a local file.
+func (c *Commands) cat(ctx context.Context, line *clix.Line) error {
+	out := line.String("o", "", "write to this `FILE`")
+
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
+	}
+
+	data, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
+		return c.Actions.ReadFile.Run(ctx, sess, words[0])
+	})
 	if err != nil {
 		return err
 	}
@@ -137,82 +136,79 @@ func isText(b []byte) bool {
 	return true
 }
 
-// Put writes a local file to the supplied watch path.
-func (c *Commands) Put(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 2 {
-		return clix.UsageErrorf("usage: put FILE PATH")
-	}
-
-	data, err := os.ReadFile(args[0])
+func (c *Commands) put(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(2, 2)
 	if err != nil {
 		return err
 	}
 
-	if err := c.Actions.WriteFile.Run(ctx, sess, args[1], data); err != nil {
-		return err
-	}
-
-	c.Out.Printf("wrote %d bytes to %s\n", len(data), args[1])
-
-	return nil
-}
-
-// Remove deletes one watch path.
-func (c *Commands) Remove(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: rm PATH")
-	}
-
-	return c.Actions.DeleteFile.Run(ctx, sess, args[0])
-}
-
-// Mkdir creates one watch directory.
-func (c *Commands) Mkdir(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: mkdir PATH")
-	}
-
-	return c.Actions.MakeDirectory.Run(ctx, sess, args[0])
-}
-
-// Decode prints FIT records with their profile names.
-func (c *Commands) Decode(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) != 1 {
-		return clix.UsageErrorf("usage: decode PATH")
-	}
-
-	msgs, err := c.Actions.Decode.Run(ctx, sess, args[0])
+	data, err := os.ReadFile(words[0])
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, msgs)
+	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, c.Actions.WriteFile.Run(ctx, sess, words[1], data)
+	})
+	if err != nil {
+		return err
 	}
 
-	for _, m := range msgs {
-		name := m.Name
-		if name == "" {
-			name = fmt.Sprintf("mesg%d", m.Num)
-		}
-
-		c.Out.Printf("%s[%d]:", name, m.Index)
-
-		for _, f := range m.Fields {
-			if f.Value == nil {
-				continue
-			}
-
-			fn := f.Name
-			if fn == "" {
-				fn = fmt.Sprintf("f%d", f.Num)
-			}
-
-			c.Out.Printf(" %s=%v", fn, f.Value)
-		}
-
-		c.Out.Println()
-	}
+	c.Out.Printf("wrote %d bytes to %s\n", len(data), words[1])
 
 	return nil
+}
+
+func (c *Commands) remove(ctx context.Context, line *clix.Line) error {
+	return c.change(ctx, line, c.Actions.DeleteFile.Run)
+}
+
+func (c *Commands) mkdir(ctx context.Context, line *clix.Line) error {
+	return c.change(ctx, line, c.Actions.MakeDirectory.Run)
+}
+
+func (c *Commands) change(ctx context.Context, line *clix.Line, run func(context.Context, *watchsession.Session, string) error) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, run(ctx, sess, words[0])
+	})
+
+	return err
+}
+
+// decode prints FIT records with their profile names.
+func (c *Commands) decode(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
+	}
+
+	msgs, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]fit.NamedMessage, error) {
+		return c.Actions.Decode.Run(ctx, sess, words[0])
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(msgs, func() {
+		for _, m := range msgs {
+			c.printMessage(m)
+		}
+	})
+}
+
+func (c *Commands) printMessage(m fit.NamedMessage) {
+	c.Out.Printf("%s[%d]:", cmp.Or(m.Name, fmt.Sprintf("mesg%d", m.Num)), m.Index)
+
+	for _, f := range m.Fields {
+		if f.Value != nil {
+			c.Out.Printf(" %s=%v", cmp.Or(f.Name, fmt.Sprintf("f%d", f.Num)), f.Value)
+		}
+	}
+
+	c.Out.Println()
 }

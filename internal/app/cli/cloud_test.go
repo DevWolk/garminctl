@@ -102,7 +102,7 @@ func runCloudAuthProcess(t *testing.T, server, config string, args ...string) st
 	command := append([]string{"-test.run=^TestCloudAuthProcess$", "--"}, args...)
 	cmd := exec.CommandContext(t.Context(), executable, command...)
 
-	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_SSO_URL="+server, "HOME="+config,
+	cmd.Env = append(os.Environ(), ssoURL+"="+server, "HOME="+config,
 		"XDG_CONFIG_HOME="+config, "APPDATA="+config, "GARMIN_PASSWORD=test-password")
 	cmd.Stdin = strings.NewReader("")
 
@@ -115,7 +115,7 @@ func runCloudAuthProcess(t *testing.T, server, config string, args ...string) st
 }
 
 func TestCloudAuthProcess(t *testing.T) { //nolint:paralleltest // isolated subprocess changes its HTTP transport and command input
-	endpoint := os.Getenv("GARMINCTL_TEST_SSO_URL")
+	endpoint := os.Getenv(ssoURL)
 	if endpoint == "" {
 		t.Skip("only run as the fake-SSO CLI subprocess")
 	}

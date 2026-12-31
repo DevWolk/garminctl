@@ -68,8 +68,8 @@ var architectureAdapterCalls = map[string][]string{
 	"settings": {"settings.ParseChangeSpec"},
 	// The watch's model, which the store filters by.
 	"store": {"watchsession.Session.DeviceXML"},
-	// Whether the connection reads raw operations, and the kind of an object.
-	"watch": {"watchsession.Session.SupportsRawMTP", "device.MTPObject.IsDir"},
+	// The kind of an object.
+	"watch": {"device.MTPObject.IsDir"},
 	// Wording and counts of a result.
 	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"},
 }
@@ -609,7 +609,7 @@ func architectureOwnerViolation(caller, pkg, name string) string {
 // architectureLeaseCall allows borrowing the watch for an action, not ending the
 // connection others share.
 func architectureLeaseCall(receiver, name string) bool {
-	return receiver == "Manager" && slices.Contains([]string{"Use", "UseCurrent", "Connect", "Gate"}, name)
+	return receiver == "Manager" && slices.Contains([]string{"Use", "UseAt", "UseCurrent", "Job", "Connect", "Gate"}, name)
 }
 
 // architectureAdapterCallViolation reports a function or method an adapter may

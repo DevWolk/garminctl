@@ -70,8 +70,14 @@ func withHidden(ctx context.Context, sess *watchsession.Session, path string, ob
 
 		return next(dev, storage, handle)
 	})
+
+	return bridgeOnly("hidden", err)
+}
+
+// bridgeOnly names the command of an operation that other connections lack.
+func bridgeOnly(command string, err error) error {
 	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
-		return errors.New("hidden requires the Windows MTP bridge")
+		return fmt.Errorf("%s requires the Windows MTP bridge", command)
 	}
 
 	return err
@@ -156,7 +162,7 @@ type ReadMTPAction struct{}
 func (ReadMTPAction) Run(ctx context.Context, sess *watchsession.Session, operation uint32, params []uint32) (*MTPReply, error) {
 	data, code, answer, err := sess.RawMTPRead(ctx, operation, params)
 	if err != nil {
-		return nil, err
+		return nil, bridgeOnly("mtp", err)
 	}
 
 	return &MTPReply{Code: code, Params: answer, Data: data}, nil

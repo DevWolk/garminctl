@@ -27,12 +27,12 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "settings text apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, hash: "c0109f16638214290322ab8e8884d2ae205cf973294796cff32991e1165dc761"},
 		{name: "settings JSON apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, json: true, normalize: true, hash: "765330f9cc4769b03011af8656a2c33c987f2de1fdd7152f0da97587aa1b2d8d"},
 		{name: "settings partial", args: []string{settingsContractCommand, setSubcommand, "language=2"}, mode: "queue failure", hash: "135d5afeee804e6dc9dbdfee7e068346e1923f63bd623cec125c5e736e18e7c1"},
-		{name: "malformed change", args: []string{settingsContractCommand, setSubcommand, "bad"}, code: 1, hash: "570ec686e839800e48bc3bc66fea1be04b93ca267e41b4c045eddf1a61aebf0a"},
+		{name: "malformed change", args: []string{settingsContractCommand, setSubcommand, "bad"}, code: 2, hash: "0bad0593d85181fa5dbbdbd2163c0e0904ee58e0b188b2983c3ab1d0aa3c3406"},
 		{name: "sync text", args: []string{"sync"}, normalize: true, hash: "376f6eb01da8b3f05c70bf63bbfa18cc167053fc76764a0dd7ececb30c1e0218"},
 		{name: "sync JSON", args: []string{"sync"}, json: true, normalize: true, hash: "3936a231b82af731faa149fbe46a308dfd6c0f437ce7e4290e5875f5f3670492"},
 		{name: "sync disabled", args: []string{"sync", "-no-upload", "-no-download"}, json: true, hash: "19e03c8e8bf38e91072bac82a807ad66a9dec52654c5bac50f4cee8f7cde2d3d"},
 		{name: "raw GET JSON", args: []string{"get", testdump.ConnectRawPath}, hash: "3b1999da618be700c53eb3428f3a7c6b2ab3458ca260cdb66dd24bd120e6163a"},
-		{name: "unknown cloud verb", args: []string{"other"}, code: 2, hash: "b42cd5de68120836a2ac71c2ae0ca120aaebf277f8610a3791936e965f2d8b9c"},
+		{name: "unknown cloud verb", args: []string{"other"}, code: 2, hash: "1a5a9e33684c960f579c3f8947047991831a8d4fe3601c7f1fbbfc85bd73ef63"},
 		{name: "logout account", args: []string{"logout"}, hash: "872651e5cf8ba1c07b1cf0106d089b4b48a479674646bcfec0ff2e5d33885f06"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
