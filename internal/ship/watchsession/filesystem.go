@@ -23,7 +23,9 @@ func (s *Session) List(ctx context.Context, p string) ([]device.Entry, error) {
 		return nil, err
 	}
 
-	return s.dev.List(ctx, p)
+	entries, err := s.dev.List(ctx, p)
+
+	return entries, s.notice(err)
 }
 
 // Stat reads device metadata within the caller's current lease.
@@ -32,7 +34,9 @@ func (s *Session) Stat(ctx context.Context, p string) (device.Entry, error) {
 		return device.Entry{}, err
 	}
 
-	return s.dev.Stat(ctx, p)
+	entry, err := s.dev.Stat(ctx, p)
+
+	return entry, s.notice(err)
 }
 
 // ReadFile returns fresh bytes without looking up or populating the raw cache.
@@ -42,7 +46,9 @@ func (s *Session) ReadFile(ctx context.Context, p string) ([]byte, error) {
 		return nil, err
 	}
 
-	return s.dev.Read(ctx, p)
+	data, err := s.dev.Read(ctx, p)
+
+	return data, s.notice(err)
 }
 
 // ReadCached returns defensively copied bytes from the generation-aware cache.
@@ -62,7 +68,7 @@ func (s *Session) mutate(ctx context.Context, run func() error) error {
 	s.Refresh()
 	defer s.Refresh()
 
-	return run()
+	return s.notice(run())
 }
 
 // WriteFile invalidates raw caches before and after a write attempt, including
@@ -124,7 +130,7 @@ func (s *Session) StorageInfo(ctx context.Context) (*device.Storage, error) {
 
 	storage, err := reporter.Storage(ctx)
 	if err != nil {
-		return nil, err
+		return nil, s.notice(err)
 	}
 
 	return &storage, nil
@@ -141,7 +147,9 @@ func (s *Session) ListHidden(ctx context.Context, dir string) ([]device.Entry, e
 		return nil, err
 	}
 
-	return hidden.ListHidden(ctx, dir)
+	entries, err := hidden.ListHidden(ctx, dir)
+
+	return entries, s.notice(err)
 }
 
 // ReadHidden reads a file that the ordinary listing may hide.
@@ -155,7 +163,9 @@ func (s *Session) ReadHidden(ctx context.Context, dir, name string) ([]byte, err
 		return nil, err
 	}
 
-	return hidden.ReadHidden(ctx, dir, name)
+	data, err := hidden.ReadHidden(ctx, dir, name)
+
+	return data, s.notice(err)
 }
 
 // WriteHidden invalidates raw caches around a hidden-file write attempt.
@@ -193,7 +203,9 @@ func (s *Session) RawMTPRead(ctx context.Context, opcode uint32, params []uint32
 	s.Refresh()
 	defer s.Refresh()
 
-	return raw.MtpRead(ctx, opcode, params)
+	data, code, answer, err := raw.MtpRead(ctx, opcode, params)
+
+	return data, code, answer, s.notice(err)
 }
 
 // SupportsRawMTP reports availability without exposing or invoking the device.

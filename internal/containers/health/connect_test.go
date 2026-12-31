@@ -34,7 +34,7 @@ type sentRequest struct {
 
 // accountActions are the actions over access, whatever the watch session.
 func accountActions(access AccountAccess) Actions {
-	return New(nil, nil, func(*watchsession.Session) AccountAccess { return access }, false, nil)
+	return New(nil, new(ActivityCoordinator), func(*watchsession.Session) AccountAccess { return access }, false, nil)
 }
 
 // connectAccess returns fixture account access that records every request.

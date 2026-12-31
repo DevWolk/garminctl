@@ -62,12 +62,7 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	lease, err := runtime.Manager().Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = lease.Release() }()
+	sess, _ := testdump.Borrow(t, runtime.Manager())
 
 	client := testdump.HealthClient(t, "")
 	delegate := client.HTTP.Transport
@@ -81,10 +76,10 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 
 		return delegate.RoundTrip(req)
 	})
-	cache := runtime.AppSchemaCacheFor(lease.Session())
+	cache := runtime.AppSchemaCacheFor(sess)
 	accessFor := resolve[health.AccessFor](t, testServices(t, runtime, client))
 
-	access := accessFor(lease.Session())
+	access := accessFor(sess)
 	if access.Client != client {
 		t.Fatal("health access replaced the shared account")
 	}
@@ -99,7 +94,7 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 		t.Fatalf("one caller fetched %d profiles", profiles.Load())
 	}
 
-	if _, err := accessFor(lease.Session()).DisplayName(ctx); err != nil || profiles.Load() != 2 {
+	if _, err := accessFor(sess).DisplayName(ctx); err != nil || profiles.Load() != 2 {
 		t.Fatalf("next caller reused the previous caller's profile: calls=%d error=%v", profiles.Load(), err)
 	}
 
@@ -107,7 +102,7 @@ func TestHealthAccessBorrowsLeasedSessionAndKeepsIdentityPerCaller(t *testing.T)
 		t.Fatalf("scoped metadata=%+v error=%v", dx, err)
 	}
 
-	if opens.Load() != 1 || runtime.AppSchemaCacheFor(lease.Session()) != cache {
+	if opens.Load() != 1 || runtime.AppSchemaCacheFor(sess) != cache {
 		t.Fatalf("health access reopened the watch or replaced its schema cache: opens=%d", opens.Load())
 	}
 }
@@ -128,12 +123,7 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	lease, err := runtime.Manager().Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = lease.Release() }()
+	sess, _ := testdump.Borrow(t, runtime.Manager())
 
 	var requests []string
 
@@ -143,11 +133,11 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
 	})
-	cache := runtime.AppSchemaCacheFor(lease.Session())
+	cache := runtime.AppSchemaCacheFor(sess)
 
 	services := testServices(t, runtime, account)
 
-	queue := resolve[workouts.DeliveryFor](t, services)(lease.Session())
+	queue := resolve[workouts.DeliveryFor](t, services)(sess)
 	shared := resolve[workouts.Account](t, services)
 
 	var out map[string]any
@@ -163,7 +153,7 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 		t.Fatalf("borrowed metadata=%+v error=%v", dx, err)
 	}
 
-	if opens.Load() != 1 || runtime.AppSchemaCacheFor(lease.Session()) != cache {
+	if opens.Load() != 1 || runtime.AppSchemaCacheFor(sess) != cache {
 		t.Fatalf("workout delivery reopened the watch or replaced its schema cache: opens=%d", opens.Load())
 	}
 }
@@ -221,14 +211,9 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 	})
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
-	lease, err := runtime.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess, _ := testdump.Borrow(t, runtime.Manager())
 
-	defer func() { _ = lease.Release() }()
-
-	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), lease.Session(), 42, "Fixture workout")
+	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), sess, 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("pulled=%+v error=%v queue=%d downloads=%d opens=%d", pulled, err, queued.Load(), downloads.Load(), opens.Load())
 	}

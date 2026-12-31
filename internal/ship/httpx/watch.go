@@ -2,11 +2,9 @@ package httpx
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -14,59 +12,6 @@ import (
 // RouteRegistrar mounts feature API handlers before the shell applies guards.
 type RouteRegistrar interface {
 	RegisterRoutes(*http.ServeMux)
-}
-
-// WatchLease is the lifetime contract of a watch lease.
-type WatchLease interface {
-	Context() context.Context
-	Epoch() watchsession.ConnectionEpoch
-	Release() error
-}
-
-// WatchOwner admits operation groups and retires a matching broken connection.
-type WatchOwner[L WatchLease] interface {
-	Acquire(context.Context) (L, error)
-	DropAt(watchsession.ConnectionEpoch) error
-}
-
-// CurrentWatchOwner borrows an already open watch or admits watch-free work.
-type CurrentWatchOwner[L interface {
-	WatchLease
-	comparable
-}] interface {
-	AcquireCurrent(context.Context) (L, error)
-	DropAt(watchsession.ConnectionEpoch) error
-	Gate() *lifecycle.Gate
-}
-
-// WithCurrentWatch never opens a watch. A zero lease means no current Session;
-// body still holds an admission permit and must not retain or release its lease.
-func WithCurrentWatch[L interface {
-	WatchLease
-	comparable
-}](ctx context.Context, owner CurrentWatchOwner[L], body func(context.Context, L) (any, error)) (any, error) {
-	lease, err := owner.AcquireCurrent(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var empty L
-	if lease == empty {
-		release, err := owner.Gate().Enter(ctx)
-		if err != nil {
-			return nil, err
-		}
-		defer release()
-
-		return body(ctx, empty)
-	}
-
-	out, err := body(lease.Context(), lease)
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, owner.DropAt(lease.Epoch()))
-	}
-
-	return out, errors.Join(err, lease.Release())
 }
 
 // Download is an answer that the browser saves as a file instead of reading it.
@@ -83,31 +28,29 @@ func writeDownload(w http.ResponseWriter, file Download) {
 	_, _ = w.Write(file.Data)
 }
 
-// WriteNoWatch answers that there is no watch to work with.
-func WriteNoWatch(w http.ResponseWriter, err error) {
+// writeNoWatch answers that there is no watch to work with.
+func writeNoWatch(w http.ResponseWriter, err error) {
 	WriteJSON(w, ErrorStatus(err, http.StatusServiceUnavailable), struct {
 		Connected bool   `json:"connected"`
 		Error     string `json:"error,omitempty"`
 	}{Error: err.Error()})
 }
 
-// WithWatch scopes a response to one watch lease: what body returns becomes the
-// JSON answer, a Download becomes a file. An error of opening the watch goes
-// through WriteNoWatch, one of body or of the release through WriteErr.
-// body must use its supplied context and must not retain or release the lease.
-func WithWatch[L WatchLease](w http.ResponseWriter, r *http.Request, owner WatchOwner[L], body func(context.Context, L) (any, error)) {
-	lease, err := owner.Acquire(r.Context())
-	if err != nil {
-		WriteNoWatch(w, err)
-		return
-	}
+// WithWatch answers with what body returns while the watch is lent to it: a
+// Download as a file, anything else as JSON. An error goes through WriteErr.
+func WithWatch(w http.ResponseWriter, r *http.Request, watch *watchsession.Manager, body func(context.Context, *watchsession.Session) (any, error)) {
+	value, err := watch.Use(r.Context(), body)
+	writeResult(w, value, err)
+}
 
-	value, err := body(lease.Context(), lease)
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, owner.DropAt(lease.Epoch()))
-	}
+// WithCurrentWatch is WithWatch for an answer that the watch only adds to: body
+// gets no session when no watch is open.
+func WithCurrentWatch(w http.ResponseWriter, r *http.Request, watch *watchsession.Manager, body func(context.Context, *watchsession.Session) (any, error)) {
+	value, err := watch.UseCurrent(r.Context(), body)
+	writeResult(w, value, err)
+}
 
-	err = errors.Join(err, lease.Release())
+func writeResult(w http.ResponseWriter, value any, err error) {
 	if err != nil {
 		WriteErr(w, err)
 		return

@@ -52,8 +52,8 @@ func (r *Runtime) MessageClaims() *connect.MessageClaims { return &r.claims }
 // holds a Manager lease for it; a retired Session gets a cache of its own that
 // cannot replace the current connection's.
 func (r *Runtime) AppSchemaCacheFor(session *watchsession.Session) *apps.SchemaCache {
-	current, epoch := r.manager.Snapshot()
-	if current != session {
+	epoch := session.Epoch()
+	if epoch != r.manager.CurrentEpoch() {
 		epoch = 0
 	}
 

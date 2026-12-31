@@ -88,7 +88,7 @@ func (s *Session) ReadThrough(ctx context.Context, p string, allowCached bool) (
 
 	data, err := s.dev.Read(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", p, err)
+		return nil, fmt.Errorf("read %s: %w", p, s.notice(err))
 	}
 
 	after := s.deviceReconnectCount()

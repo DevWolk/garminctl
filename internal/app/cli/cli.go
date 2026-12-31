@@ -276,13 +276,8 @@ func (c *cli) runFeature(ctx context.Context, cmd string, args []string) (err er
 		return c.runSession(runtime.Context(), command, args)
 	}
 
-	lease, err := runtime.Manager().Acquire(runtime.Context())
+	c.epoch, err = runtime.Manager().Connect(runtime.Context())
 	if err != nil {
-		return err
-	}
-
-	c.epoch = lease.Epoch()
-	if err := lease.Release(); err != nil {
 		return err
 	}
 

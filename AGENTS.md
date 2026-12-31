@@ -220,8 +220,7 @@ Module map:
   registered route patterns.
 - `internal/ship/mcpx` owns Streamable HTTP tracking/protocol close, generic
   watch lease handlers (`WithWatch`; `WithAccount` for Connect-only tools that
-  enter the gate without a lease), tool registration and annotation helpers. Its narrow
-  owner/lease contracts accept the Session Manager directly. `mcpx.Server`
+  enter the gate without a lease), tool registration and annotation helpers. `mcpx.Server`
   collects each feature's tools, prompts and resources under a `Policy`
   (`-tools` profiles, `-read-only`; a tool is read-only when its annotation
   says so) before the protocol server exists, and installs the 80 KB result
@@ -233,9 +232,12 @@ Module map:
   capabilities, scoped diagnostics, watch paths and metadata reads.
   `Session.WriteFile` and `DeleteFile` refuse the files the watch maintains
   (`Protected`: Settings.fit, GarminDevice.xml, Device.fit, Apps/OUT.BIN), and
-  `DeleteFile` refuses folders. Its Manager
-  owns leases/epochs/probe/retirement/close. The process runtime builds the one
-  Manager; adapters use it directly and construct no second owner.
+  `DeleteFile` refuses folders. Every device call goes through `notice`, which
+  remembers a lost watch; a new call must do the same. Its Manager
+  owns leases/epochs/probe/retirement/close. A lease is private to the package:
+  everything else borrows the watch through `use.go`, and a lease that ends with
+  a lost watch ends the connection. The process runtime builds the one Manager;
+  adapters use it directly and construct no second owner.
 - `internal/containers/settings` owns settings models, read/apply/schema Actions,
   private resolver/read tasks, FIT patch encoding (`BuildChangeFile`) and
   immutable settings Knowledge (`knowledge/device_settings.json`). Actions use
@@ -307,8 +309,8 @@ Module map:
   `analysis.go` holds the pure analysis (compare, similar, volume, hrTSS load,
   drift, climbs, strength); `history_source.go` the history that merges the
   activity cache (which keeps summaries of deleted files) with Connect;
-  `analyst.go` the analysis Actions over the shared `historyTask`, which take
-  their leases through the ActivityCoordinator. Import uses
+  `analyst.go` the analysis Actions over the shared `historyTask`, which borrow
+  the watch themselves. Import uses
   the client's Upload through a type assertion. AccountAccess borrows protocol,
   caller-owned Connect identity/metadata, cache path and the profile id. The
   process runtime builds the one ActivityCoordinator; no second

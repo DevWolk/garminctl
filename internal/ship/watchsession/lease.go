@@ -9,9 +9,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 )
 
-// Lease owns one bounded exclusive operation group. Session and Context are
-// valid only until Release; a background job acquires its own subsequent lease.
-type Lease struct {
+// lease owns one bounded exclusive operation group. Its session and context are
+// valid only until release; a background job takes a lease for every step.
+type lease struct {
 	owner            *Manager
 	session          *Session
 	epoch            ConnectionEpoch
@@ -22,23 +22,19 @@ type Lease struct {
 	err              error
 }
 
-// Session returns the session for this group; never retain it after Release.
-func (l *Lease) Session() *Session { return l.session }
-
-// Context is cancelled by the caller, Release or manager Close/Drop. Device I/O
-// in the group must use it so shutdown can interrupt an admitted transaction.
-func (l *Lease) Context() context.Context { return l.ctx }
-
-// Epoch binds later job groups to this exact connection.
-func (l *Lease) Epoch() ConnectionEpoch { return l.epoch }
-
-// Release ends ownership, closes any retired connection and releases admission.
-// Concurrent or repeated calls return the same cleanup result.
-func (l *Lease) Release() error {
+// release ends ownership, closes any retired connection and releases admission.
+// A connection whose watch is gone ends here, before anyone else can get the
+// slot: the next operation opens the watch again. Concurrent or repeated calls
+// return the same cleanup result.
+func (l *lease) release() error {
 	l.once.Do(func() {
+		owner := l.owner
+		if l.session != nil && l.session.lost.Load() {
+			owner.dropAt(l.epoch)
+		}
+
 		l.cancel()
 
-		owner := l.owner
 		for {
 			l.err = errors.Join(l.err, owner.closeRetired())
 			owner.mu.Lock()
@@ -65,12 +61,10 @@ func (l *Lease) Release() error {
 	return l.err
 }
 
-// Acquire waits cancellably for one operation group, opening lazily if needed.
-func (l *Manager) Acquire(ctx context.Context) (*Lease, error) { return l.AcquireAt(ctx, 0) }
-
-// AcquireCurrent scopes optional watch access without opening a new connection.
-// A nil lease means no watch was open; a retired epoch is never replaced here.
-func (l *Manager) AcquireCurrent(ctx context.Context) (*Lease, error) {
+// acquireCurrent scopes optional watch access without opening a new connection.
+// A nil lease means that no watch is open, also when the one that was open ended
+// while the caller waited for it.
+func (l *Manager) acquireCurrent(ctx context.Context) (*lease, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -87,12 +81,18 @@ func (l *Manager) AcquireCurrent(ctx context.Context) (*Lease, error) {
 		return nil, nil
 	}
 
-	return l.AcquireAt(ctx, epoch)
+	held, err := l.acquireAt(ctx, epoch)
+	if errors.Is(err, ErrSessionChanged) {
+		return nil, nil
+	}
+
+	return held, err
 }
 
-// AcquireAt rejects a missing/changed expected connection without reopening.
-// An expected epoch of zero permits an independent operation to open lazily.
-func (l *Manager) AcquireAt(ctx context.Context, expected ConnectionEpoch) (*Lease, error) {
+// acquireAt waits until the watch is free. It rejects a missing or changed
+// expected connection without reopening; an expected epoch of zero takes any
+// connection and opens one if needed.
+func (l *Manager) acquireAt(ctx context.Context, expected ConnectionEpoch) (*lease, error) {
 	release, err := l.gate.Enter(ctx)
 	if err != nil {
 		return nil, err
@@ -112,11 +112,11 @@ func (l *Manager) AcquireAt(ctx context.Context, expected ConnectionEpoch) (*Lea
 }
 
 // acquireReserved consumes one reserved admission permit and the held slot.
-func (l *Manager) acquireReserved(ctx context.Context, expected ConnectionEpoch, release func()) (*Lease, error) {
+func (l *Manager) acquireReserved(ctx context.Context, expected ConnectionEpoch, release func()) (*lease, error) {
 	// Bound one operation group independently of a long sync/decode job.
-	// A shorter request/job deadline still wins. Release never cancels its parent.
+	// A shorter request/job deadline still wins. A release never cancels its parent.
 	groupCtx, cancel := context.WithTimeout(ctx, l.operationLimit)
-	lease := &Lease{owner: l, ctx: groupCtx, cancel: cancel, releaseAdmission: release}
+	held := &lease{owner: l, ctx: groupCtx, cancel: cancel, releaseAdmission: release}
 	l.mu.Lock()
 	if l.closed || ctx.Err() != nil {
 		var stopped error
@@ -125,32 +125,32 @@ func (l *Manager) acquireReserved(ctx context.Context, expected ConnectionEpoch,
 		}
 		l.mu.Unlock()
 
-		// Release closes a transport retired while this slot was held and
-		// frees the slot under mu, so a concurrent DropAt sees either this
+		// The release closes a transport retired while this slot was held and
+		// frees the slot under mu, so a concurrent dropAt sees either this
 		// holder or a free slot and the retired transport is never left open.
-		return nil, errors.Join(stopped, ctx.Err(), lease.Release())
+		return nil, errors.Join(stopped, ctx.Err(), held.release())
 	}
 
-	l.active = lease
+	l.active = held
 	l.mu.Unlock()
 
 	session, epoch, err := l.connection(groupCtx, expected)
 	if err != nil {
-		return nil, errors.Join(err, lease.Release())
+		return nil, errors.Join(err, held.release())
 	}
 
-	if err := l.bindLease(lease, session, epoch); err != nil {
-		return nil, errors.Join(err, lease.Release())
+	if err := l.bindLease(held, session, epoch); err != nil {
+		return nil, errors.Join(err, held.release())
 	}
 
-	return lease, nil
+	return held, nil
 }
 
-func (l *Manager) bindLease(lease *Lease, session *Session, epoch ConnectionEpoch) error {
+func (l *Manager) bindLease(held *lease, session *Session, epoch ConnectionEpoch) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if l.closed || lease.ctx.Err() != nil || l.session != session || l.epoch != epoch {
+	if l.closed || held.ctx.Err() != nil || l.session != session || l.epoch != epoch {
 		var stopped error
 		if l.closed {
 			stopped = lifecycle.ErrStopped
@@ -160,10 +160,10 @@ func (l *Manager) bindLease(lease *Lease, session *Session, epoch ConnectionEpoc
 			stopped = errors.Join(stopped, ErrSessionChanged)
 		}
 
-		return errors.Join(stopped, lease.ctx.Err())
+		return errors.Join(stopped, held.ctx.Err())
 	}
 
-	lease.session, lease.epoch = session, epoch
+	held.session, held.epoch = session, epoch
 
 	return nil
 }

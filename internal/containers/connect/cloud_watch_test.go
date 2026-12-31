@@ -76,10 +76,9 @@ func openedTestCloud(t *testing.T, open watchsession.Opener, transport syncTrans
 	l := watchsession.NewManager(open)
 
 	t.Cleanup(func() { closeOwner(t, l) })
-	lease := acquireLease(t, l)
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
+	epoch, err := l.Connect(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -155,16 +154,9 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 
 	awaitSyncStage(t, entered, job)
 
-	lease, err := l.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := lease.Session().Stat(lease.Context(), "GARMIN"); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := lease.Release(); err != nil {
+	if _, err := l.Use(t.Context(), func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {
+		return sess.Stat(ctx, "GARMIN")
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -246,9 +238,7 @@ func TestManagedSyncDropCancelsNetworkBeforeAnyDeliveryOrAck(t *testing.T) {
 
 	<-entered
 
-	if err := l.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	l.Drop()
 
 	select {
 	case err := <-done:
@@ -267,9 +257,8 @@ func TestManagedSyncDropCancelsNetworkBeforeAnyDeliveryOrAck(t *testing.T) {
 		t.Fatalf("cancelled job wrote pending data: %v", err)
 	}
 
-	lease := acquireLease(t, l)
-	if lease.Epoch() == epoch {
-		t.Fatal("reopened connection reused old epoch")
+	if next, err := l.Connect(t.Context()); err != nil || next == epoch {
+		t.Fatalf("reopened connection = %d after %d, %v", next, epoch, err)
 	}
 }
 
@@ -458,12 +447,7 @@ func TestManagedUploadReleasesReadLeaseBeforeNetwork(t *testing.T) {
 
 	awaitSyncStage(t, transport.entered, job)
 
-	lease, err := l.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := lease.Release(); err != nil {
+	if _, err := l.Connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -549,10 +533,9 @@ func TestManagedPullDoesNotAckFailedWrite(t *testing.T) {
 	})
 
 	t.Cleanup(func() { closeOwner(t, l) })
-	lease := acquireLease(t, l)
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
+	epoch, err := l.Connect(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
 

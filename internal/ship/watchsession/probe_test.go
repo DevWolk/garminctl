@@ -46,7 +46,7 @@ func TestIdleProbeSkipsHeldLeaseWithoutTouchingDevice(t *testing.T) {
 		}
 	}
 
-	if manager.Current() != lease.Session() || dev.closes.Load() != 0 {
+	if manager.session != lease.session || dev.closes.Load() != 0 {
 		t.Fatal("busy probe dropped live connection")
 	}
 }
@@ -67,7 +67,7 @@ func TestIdleProbeDoesNotOpenOrInventConnectionDuringRecentWork(t *testing.T) {
 	}
 
 	lease := acquireManagerLease(t, manager)
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,7 +103,7 @@ func TestIdleProbeClassifiesErrorsAndClosesOnlyBrokenEpoch(t *testing.T) {
 			t.Cleanup(func() { closeManager(t, manager) })
 
 			lease := acquireManagerLease(t, manager)
-			if err := lease.Release(); err != nil {
+			if err := lease.release(); err != nil {
 				t.Fatal(err)
 			}
 
@@ -124,7 +124,7 @@ func TestIdleProbeSkipsMaintenanceButMayObserveBetweenJobOperations(t *testing.T
 	t.Cleanup(func() { closeManager(t, manager) })
 
 	lease := acquireManagerLease(t, manager)
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,8 +160,8 @@ func TestIdleProbeDoesNotConfirmEpochDroppedDuringStat(t *testing.T) {
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
+	epoch := lease.epoch
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -171,9 +171,7 @@ func TestIdleProbeDoesNotConfirmEpochDroppedDuringStat(t *testing.T) {
 
 	<-entered
 
-	if err := manager.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	manager.dropAt(epoch)
 
 	close(release)
 

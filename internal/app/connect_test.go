@@ -31,23 +31,17 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	// taken before another pull's acknowledgement would.
 	services := testServices(t, watch, testdump.ConnectClient(t, ""))
 
-	lease, err := watch.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess, giveBack := testdump.Borrow(t, watch.Manager())
 
 	for i := range 2 {
-		if _, err := (connect.PullTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, services)(lease.Session())); err != nil {
+		if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.CloudFor](t, services)(sess)); err != nil {
 			t.Fatalf("bounded pull %d: %v", i, err)
 		}
 	}
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
+	giveBack()
 
-	if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.JobFor](t, services)(epoch)); err != nil {
+	if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.JobFor](t, services)(sess.Epoch())); err != nil {
 		t.Fatalf("job pull: %v", err)
 	}
 

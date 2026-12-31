@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -75,31 +76,12 @@ func (managedSchemaDevice) Close() error { return nil }
 // managedSchemasFor looks a cache up the way connection owners do: with the
 // Manager's epoch when session is its current connection, and zero otherwise.
 func managedSchemasFor(manager *watchsession.Manager, schemas *SessionSchemas, session *watchsession.Session) *SchemaCache {
-	current, epoch := manager.Snapshot()
-	if current != session {
+	epoch := session.Epoch()
+	if epoch != manager.CurrentEpoch() {
 		epoch = 0
 	}
 
 	return schemas.For(session, epoch)
-}
-
-func acquireManaged(t *testing.T, manager *watchsession.Manager) *watchsession.Lease {
-	t.Helper()
-
-	lease, err := manager.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return lease
-}
-
-func releaseManaged(t *testing.T, lease *watchsession.Lease) {
-	t.Helper()
-
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestSessionSchemasFollowManagerReconnect(t *testing.T) {
@@ -109,22 +91,17 @@ func TestSessionSchemasFollowManagerReconnect(t *testing.T) {
 
 	manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return managedSchemaDevice{}, nil })
 
-	first := acquireManaged(t, manager)
-	firstSession, firstEpoch := first.Session(), first.Epoch()
+	firstSession, giveBack := testdump.Borrow(t, manager)
 
 	cache := managedSchemasFor(manager, &schemas, firstSession)
 	if managedSchemasFor(manager, &schemas, firstSession) != cache {
 		t.Fatal("one Manager connection got two caches")
 	}
 
-	releaseManaged(t, first)
+	giveBack()
+	manager.Drop()
 
-	if err := manager.DropAt(firstEpoch); err != nil {
-		t.Fatal(err)
-	}
-
-	next := acquireManaged(t, manager)
-	nextSession, nextEpoch := next.Session(), next.Epoch()
+	nextSession, giveBack := testdump.Borrow(t, manager)
 
 	fresh := managedSchemasFor(manager, &schemas, nextSession)
 	if nextSession == firstSession || fresh == cache || managedSchemasFor(manager, &schemas, nextSession) != fresh {
@@ -137,7 +114,7 @@ func TestSessionSchemasFollowManagerReconnect(t *testing.T) {
 		t.Fatal("a late retired-Session lookup displaced or shared the current cache")
 	}
 
-	releaseManaged(t, next)
+	giveBack()
 
 	if err := manager.Close(t.Context()); err != nil {
 		t.Fatal(err)
@@ -145,8 +122,8 @@ func TestSessionSchemasFollowManagerReconnect(t *testing.T) {
 
 	schemas.Close()
 
-	_ = schemas.For(firstSession, firstEpoch)
-	_ = schemas.For(nextSession, nextEpoch)
+	_ = schemas.For(firstSession, firstSession.Epoch())
+	_ = schemas.For(nextSession, nextSession.Epoch())
 
 	if schemas.source != nil || schemas.cache != nil {
 		t.Fatal("a closed owner retained or republished a cache")

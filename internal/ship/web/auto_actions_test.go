@@ -34,13 +34,8 @@ func TestAutoActionsNotifySyncAndUpdates(t *testing.T) {
 			manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 			t.Cleanup(manager.Drop)
 
-			lease, err := manager.Acquire(t.Context())
+			epoch, err := manager.Connect(t.Context())
 			if err != nil {
-				t.Fatal(err)
-			}
-
-			epoch := lease.Epoch()
-			if err := lease.Release(); err != nil {
 				t.Fatal(err)
 			}
 
@@ -80,28 +75,18 @@ func TestUpdateNotesDropOnlyDisconnectedWatch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			root := t.TempDir()
-			manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-			t.Cleanup(manager.Drop)
-
-			lease, err := manager.Acquire(t.Context())
-			if err != nil {
-				t.Fatal(err)
+			s, _ := probeService(t, func(context.Context) error { return tt.err })
+			epoch := s.manager.CurrentEpoch()
+			s.features.SoftwareUpdates = func(ctx context.Context, sess *watchsession.Session) ([]string, error) {
+				_, err := sess.Stat(ctx, "GARMIN")
+				return []string{"ignored"}, err
 			}
-
-			epoch := lease.Epoch()
-			if err := lease.Release(); err != nil {
-				t.Fatal(err)
-			}
-
-			s := &Server{manager: manager}
-			s.features.SoftwareUpdates = func(context.Context, *watchsession.Session) ([]string, error) { return []string{"ignored"}, tt.err }
 
 			if notes := s.updateNotes(t.Context(), epoch); notes != nil {
 				t.Fatalf("failed update check produced notes %q", notes)
 			}
 
-			if dropped := manager.CurrentEpoch() != epoch; dropped != tt.drop {
+			if dropped := s.manager.CurrentEpoch() != epoch; dropped != tt.drop {
 				t.Fatalf("dropped=%t, want %t", dropped, tt.drop)
 			}
 		})

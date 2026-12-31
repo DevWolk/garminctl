@@ -25,8 +25,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.List.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.List.Run(ctx, sess)
 	})
 }
 
@@ -36,14 +36,14 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.AddTrack.Run(ctx, lease.Session(), r.URL.Query().Get("folder"), r.URL.Query().Get("name"), data)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.AddTrack.Run(ctx, sess, r.URL.Query().Get("folder"), r.URL.Query().Get("name"), data)
 	})
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return map[string]any{"ok": true}, h.Actions.RemoveTrack.Run(ctx, lease.Session(), r.URL.Query().Get("path"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return map[string]any{"ok": true}, h.Actions.RemoveTrack.Run(ctx, sess, r.URL.Query().Get("path"))
 	})
 }
 
@@ -55,7 +55,7 @@ func (h *Handler) playlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.WritePlaylist.Run(ctx, lease.Session(), r.PathValue("name"), body.Tracks)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.WritePlaylist.Run(ctx, sess, r.PathValue("name"), body.Tracks)
 	})
 }

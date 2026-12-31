@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -27,10 +28,25 @@ func analysisWithoutConnect(t *testing.T) (historyTask, *[]sentRequest) {
 		jobs:      jobs,
 		wait:      true,
 		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
-			return fn(ctx, nil)
-		},
+		watch:     emptyWatch(t, nil),
 	}, sent
+}
+
+// emptyWatch lends a watch without files, or fails to open one.
+func emptyWatch(t *testing.T, failure error) *watchsession.Manager {
+	t.Helper()
+
+	root := t.TempDir()
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) {
+		if failure != nil {
+			return nil, failure
+		}
+
+		return device.NewDirFS(root)
+	})
+	t.Cleanup(watch.Drop)
+
+	return watch
 }
 
 func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
@@ -170,9 +186,7 @@ func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 	access, sent := connectAccess(t, "", nil)
 	a := StrengthAction{history: historyTask{
 		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
-			return fn(ctx, nil)
-		},
+		watch:     emptyWatch(t, nil),
 	}}
 
 	entry := HistoryEntry{Sport: sportTraining, SubSport: subStrength, Source: "connect", ConnectID: 1001}

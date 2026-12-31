@@ -34,6 +34,11 @@ import (
 type closeTrackedDevice struct {
 	device.Device
 	closes *int
+	stat   error
+}
+
+func (d closeTrackedDevice) Stat(context.Context, string) (device.Entry, error) {
+	return device.Entry{}, d.stat
 }
 
 func (d closeTrackedDevice) Close() error {
@@ -69,20 +74,19 @@ func TestWithServiceDropsOnlyDisconnectedSessions(t *testing.T) {
 
 				d, err := device.NewDirFS(root)
 
-				return closeTrackedDevice{Device: d, closes: &closes}, err
+				return closeTrackedDevice{Device: d, closes: &closes, stat: tt.err}, err
 			})
 			t.Cleanup(manager.Drop)
 
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/files", nil)
-			httpx.WithWatch(w, r, manager, func(context.Context, *watchsession.Lease) (any, error) { return nil, tt.err })
+			httpx.WithWatch(w, r, manager, func(ctx context.Context, sess *watchsession.Session) (any, error) { return sess.Stat(ctx, "GARMIN") })
 
 			if w.Code != tt.status || w.Body.String() != "{\n "+tt.body+"\n}\n" || (closes == 1) != tt.drop {
 				t.Fatalf("response status=%d, closes=%d, body=%s", w.Code, closes, w.Body)
 			}
 
-			lease, err := manager.Acquire(t.Context())
-			if err := errors.Join(err, lease.Release()); err != nil {
+			if _, err := manager.Connect(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 

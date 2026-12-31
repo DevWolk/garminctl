@@ -27,16 +27,16 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.ListFiles.Run(ctx, lease.Session(), r.URL.Query().Get("path"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.ListFiles.Run(ctx, sess, r.URL.Query().Get("path"))
 	})
 }
 
 func (h *Handler) fileGet(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		p := r.URL.Query().Get("path")
 
-		data, err := h.Actions.ReadFile.Run(ctx, lease.Session(), p)
+		data, err := h.Actions.ReadFile.Run(ctx, sess, p)
 		if err != nil {
 			return nil, err
 		}
@@ -51,9 +51,9 @@ func (h *Handler) filePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		p := r.URL.Query().Get("path")
-		if err := h.Actions.WriteFile.Run(ctx, lease.Session(), p, data); err != nil {
+		if err := h.Actions.WriteFile.Run(ctx, sess, p, data); err != nil {
 			return nil, err
 		}
 
@@ -62,9 +62,9 @@ func (h *Handler) filePut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) fileDelete(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		p := r.URL.Query().Get("path")
-		if err := h.Actions.DeleteFile.Run(ctx, lease.Session(), p); err != nil {
+		if err := h.Actions.DeleteFile.Run(ctx, sess, p); err != nil {
 			return nil, err
 		}
 
@@ -73,7 +73,7 @@ func (h *Handler) fileDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) decode(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Decode.Run(ctx, lease.Session(), r.URL.Query().Get("path"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Decode.Run(ctx, sess, r.URL.Query().Get("path"))
 	})
 }

@@ -1,7 +1,6 @@
 package health
 
 import (
-	"context"
 	"errors"
 	"math"
 	"testing"
@@ -369,9 +368,7 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 	access, sent := connectAccess(t, "", nil)
 	a := StrengthAction{history: historyTask{
 		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		lease: func(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
-			return fn(ctx, nil)
-		},
+		watch:     emptyWatch(t, nil),
 	}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
@@ -399,7 +396,7 @@ func TestEffortNamesTheFileOnlyWhenItCannotBeRead(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("no watch connected")
-	a := EffortAction{lease: func(context.Context, func(context.Context, *watchsession.Session) error) error { return failure }}
+	a := EffortAction{watch: emptyWatch(t, failure)}
 
 	if _, err := a.Run(t.Context(), "RIDE.FIT"); err == nil || err.Error() != failure.Error() {
 		t.Fatalf("error=%v", err)

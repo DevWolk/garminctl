@@ -60,9 +60,8 @@ var architectureAdapterCalls = map[string][]string{
 	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary", "application.PreparedRollback.View", "application.PreparedRollback.Close"},
 	// One field of a returned schema.
 	architectureAppsFeature: {"ciqstore.Schema.Get"},
-	// The end of a started sync, counts in its result, and the admission of a
-	// status request without a watch.
-	"connect": {"connect.SyncJob.Wait", "connect.Written", "lifecycle.Gate.Enter"},
+	// The end of a started sync and counts in its result.
+	"connect": {"connect.SyncJob.Wait", "connect.Written"},
 	// Input, wording, and where an exported file goes.
 	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks"},
 	// Input.
@@ -528,7 +527,7 @@ func architectureHTTPRole(name string) bool {
 // architectureLeased are the types that live as long as a lease or a connection,
 // not as long as the process. A graph holds the function that makes one.
 var architectureLeased = []string{
-	"watchsession.Session", "watchsession.Lease", "watchsession.ConnectionEpoch",
+	"watchsession.Session", "watchsession.ConnectionEpoch",
 	"connect.Cloud", "apps.SchemaCache", "health.AccountAccess", "workouts.Delivery",
 }
 
@@ -607,10 +606,10 @@ func architectureOwnerViolation(caller, pkg, name string) string {
 	return ""
 }
 
-// architectureLeaseCall allows taking a lease for an action and giving it back,
-// not ending the connection others share.
+// architectureLeaseCall allows borrowing the watch for an action, not ending the
+// connection others share.
 func architectureLeaseCall(receiver, name string) bool {
-	return receiver == "Lease" || receiver == "Manager" && slices.Contains([]string{"Acquire", "Gate", "DropAt"}, name)
+	return receiver == "Manager" && slices.Contains([]string{"Use", "UseCurrent", "Connect", "Gate"}, name)
 }
 
 // architectureAdapterCallViolation reports a function or method an adapter may

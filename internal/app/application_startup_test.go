@@ -31,7 +31,7 @@ func TestApplicationStartupMCPProbeUsesExistingRuntimeWithoutWatch(t *testing.T)
 		t.Fatal(err)
 	}
 
-	if f.runtime.Manager().Current() != nil {
+	if f.runtime.Manager().CurrentEpoch() != 0 {
 		t.Fatal("startup MCP probe opened a watch")
 	}
 }

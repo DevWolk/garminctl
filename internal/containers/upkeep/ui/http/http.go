@@ -26,31 +26,31 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) crashes(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Crashes.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Crashes.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) storage(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Storage.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Storage.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) freeSpace(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.FreeSpace.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.FreeSpace.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) satellite(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SatelliteStatus.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SatelliteStatus.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) satelliteUpdate(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SatelliteUpdate.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SatelliteUpdate.Run(ctx, sess)
 	})
 }

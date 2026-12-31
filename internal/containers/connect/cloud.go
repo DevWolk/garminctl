@@ -15,8 +15,8 @@ import (
 type OpenAccount func() *gc.Client
 
 // Cloud joins the account with one leased watch session, or with the connection
-// of a job, which leases the watch for one group of files at a time. The actions
-// and tasks work through it. See docs/formats.md for the endpoints.
+// of a job, which leases the watch for one file at a time. The actions and tasks
+// work through it. See docs/formats.md for the endpoints.
 type Cloud struct {
 	session     *watchsession.Session
 	gc          *gc.Client

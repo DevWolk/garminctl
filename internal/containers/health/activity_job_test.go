@@ -86,15 +86,11 @@ func TestManagedActivitiesYieldBetweenFiles(t *testing.T) { //nolint:paralleltes
 	done := make(chan error, 1)
 
 	go func() {
-		lease, err := c.watch.Acquire(t.Context())
-		if err != nil {
-			done <- err
-			return
-		}
-
-		dev.trace <- "independent operation"
-
-		done <- lease.Release()
+		_, err := c.watch.Use(t.Context(), func(context.Context, *watchsession.Session) (any, error) {
+			dev.trace <- "independent operation"
+			return nil, nil
+		})
+		done <- err
 	}()
 
 	waitActivityOperations(t, c.watch, 2)
@@ -173,24 +169,15 @@ func TestManagedActivitiesStopOnEpochChange(t *testing.T) { //nolint:paralleltes
 	defer close(gate)
 
 	job := blockedActivityJob(t, c, dev, entries[0], gate)
-	c.mu.Lock()
 
-	var epoch watchsession.ConnectionEpoch
-	for key := range c.jobs {
-		epoch = key.epoch
-	}
-	c.mu.Unlock()
-
-	if err := c.watch.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	c.watch.Drop()
 
 	err := activityJobError(t, job)
 	if !errors.Is(err, device.ErrDisconnected) || strings.Count(err.Error(), watchsession.ErrSessionChanged.Error()) != 1 {
 		t.Fatalf("changed epoch was not reported once: %v", err)
 	}
 
-	if c.watch.Current() != nil {
+	if c.watch.CurrentEpoch() != 0 {
 		t.Fatal("decoder opened a replacement connection")
 	}
 }

@@ -35,14 +35,8 @@ func TestRunSessionSharesRuntimeOwnerAndAdmission(t *testing.T) {
 		}
 	})
 
-	first, err := runtime.Manager().Acquire(t.Context())
+	epoch, err := runtime.Manager().Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	expected, epoch := runtime.Manager().Snapshot()
-
-	if err := first.Release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,7 +49,7 @@ func TestRunSessionSharesRuntimeOwnerAndAdmission(t *testing.T) {
 	err = c.runSession(t.Context(), func(ctx context.Context, sess *watchsession.Session, _ []string) error {
 		released = ctx.Done()
 
-		if sess != expected || runtime.Manager().CurrentEpoch() != epoch {
+		if sess.Epoch() != epoch {
 			t.Fatal("extracted command acquired a different connection")
 		}
 
@@ -85,40 +79,4 @@ func TestRunSessionSharesRuntimeOwnerAndAdmission(t *testing.T) {
 	}
 
 	resume()
-}
-
-func TestRunSessionRetiresDisconnectedConnection(t *testing.T) {
-	t.Parallel()
-
-	dev, err := device.NewDirFS(testdump.Root(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runtime := app.NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return dev, nil })
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-
-		if err := runtime.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	})
-
-	c := &cli{runtime: runtime}
-
-	err = c.runSession(t.Context(), func(context.Context, *watchsession.Session, []string) error {
-		return device.ErrDisconnected
-	}, nil)
-	if !errors.Is(err, device.ErrDisconnected) {
-		t.Fatalf("disconnect cause lost: %v", err)
-	}
-
-	if sess, _ := runtime.Manager().Snapshot(); sess != nil {
-		t.Fatal("disconnected Session remained current")
-	}
-
-	if _, err := dev.Stat(t.Context(), "GARMIN"); err == nil {
-		t.Fatal("command returned before the retired transport closed")
-	}
 }

@@ -17,23 +17,6 @@ func statusOf(t *testing.T, cloud *Cloud) *CloudStatus {
 
 func quiet(string) {}
 
-func acquireLease(t *testing.T, manager *watchsession.Manager) *watchsession.Lease {
-	t.Helper()
-
-	lease, err := manager.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		if err := lease.Release(); err != nil {
-			t.Error(err)
-		}
-	})
-
-	return lease
-}
-
 func closeOwner(t *testing.T, manager *watchsession.Manager) {
 	t.Helper()
 

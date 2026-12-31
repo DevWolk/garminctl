@@ -74,13 +74,13 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "activity_detail",
 		Description: "One activity with laps and a downsampled track (time, lat/lon, heart rate, speed, altitude).",
 		Annotations: mcpx.ReadOnly("Activity detail", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in actIn) (*health.ActivityDetail, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in actIn) (*health.ActivityDetail, error) {
 		n := in.Points
 		if n == 0 {
 			n = defaultPoints
 		}
 
-		d, err := t.Actions.ReadActivity.Run(ctx, lease.Session(), in.File, n)
+		d, err := t.Actions.ReadActivity.Run(ctx, sess, in.File, n)
 		if err != nil {
 			return nil, err
 		}
@@ -100,8 +100,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "health_daily",
 		Description: "Read daily health from Garmin Connect, including steps, heart rate, stress, sleep and calories. Makes one request per day; use health_history for longer ranges. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Daily health", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in daysIn) (daysResult, error) {
-		days, err := t.Actions.Daily.Run(ctx, lease.Session(), in.Days)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in daysIn) (daysResult, error) {
+		days, err := t.Actions.Daily.Run(ctx, sess, in.Days)
 		return daysResult{Days: days}, err
 	}))
 
@@ -109,8 +109,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "health_history",
 		Description: "Read up to a year of daily steps, distance, resting heart rate, stress, body battery and sleep from Garmin Connect. Excludes calories and intensity minutes. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Health history", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in daysIn) (daysResult, error) {
-		days, err := t.Actions.History.Run(ctx, lease.Session(), in.Days)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in daysIn) (daysResult, error) {
+		days, err := t.Actions.History.Run(ctx, sess, in.Days)
 		return daysResult{Days: days}, err
 	}))
 
@@ -118,16 +118,16 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "health_extras",
 		Description: "Read VO2 max, fitness age, HRV, records, badges and weight history from Garmin Connect. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Fitness metrics", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*health.Extras, error) {
-		return t.Actions.Extras.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (*health.Extras, error) {
+		return t.Actions.Extras.Run(ctx, sess)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_log_weight",
 		Description: "Record a manual weigh-in (kg, now) in Garmin Connect. Each call adds one entry.",
 		Annotations: mcpx.Writes("Log weight", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in weightIn) (weightResult, error) {
-		if err := t.Actions.LogWeight.Run(ctx, lease.Session(), in.Kg, time.Time{}); err != nil {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in weightIn) (weightResult, error) {
+		if err := t.Actions.LogWeight.Run(ctx, sess, in.Kg, time.Time{}); err != nil {
 			return weightResult{}, err
 		}
 
@@ -138,8 +138,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "health_day",
 		Description: "Read one day's heart rate, stress, body battery, SpO2, respiration and 15-minute step series ([Unix ms, value]), sleep stages, sleep score and water intake from Garmin Connect. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Intraday health", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in dayIn) (*health.DayDetail, error) {
-		return t.Actions.Day.Run(ctx, lease.Session(), in.Date)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in dayIn) (*health.DayDetail, error) {
+		return t.Actions.Day.Run(ctx, sess, in.Date)
 	}))
 }
 
@@ -189,8 +189,8 @@ func (t *Tools) RegisterResources(srv *mcpx.Server) {
 		Title:       "Today's health",
 		Description: "Today's steps, heart rate, stress, sleep and calories from Garmin Connect, as health_daily returns them for one day. Sign-in required.",
 		MIMEType:    "application/json",
-	}, mcpx.ResourceWithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return t.Actions.Daily.Run(ctx, lease.Session(), 1)
+	}, mcpx.ResourceWithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return t.Actions.Daily.Run(ctx, sess, 1)
 	}))
 }
 

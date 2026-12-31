@@ -55,13 +55,8 @@ func TestHTTPSyncConflictsAndMCPWaiterSharesRuntimeJob(t *testing.T) {
 	client, transport := signedInSyncClient(t)
 	s, ts, _ := newTestBackend(t, client)
 
-	lease, err := s.manager.Acquire(t.Context())
+	epoch, err := s.manager.Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
 

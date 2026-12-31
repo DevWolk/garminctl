@@ -3,6 +3,7 @@ package contracts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -61,6 +62,58 @@ func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates p
 			}
 
 			testdump.CheckDigest(t, data, test.hash)
+		})
+	}
+}
+
+// lostWatch is a connection whose watch was unplugged.
+type lostWatch struct{ device.Device }
+
+func (lostWatch) Read(context.Context, string) ([]byte, error) { return nil, device.ErrDisconnected }
+
+// The status describes a watch it cannot read and fails for none of that.
+func TestConnectStatusNeedsNoWatch(t *testing.T) { //nolint:paralleltest // isolates process account paths
+	for _, test := range []struct { //nolint:paralleltest // cases isolate process account paths
+		name       string
+		open       func(device.Device) (device.Device, error) // the first time; later the watch is there
+		registered []bool                                     // in the answers one after the other
+		opens      int
+	}{
+		{name: "no watch", open: func(device.Device) (device.Device, error) { return nil, errors.New("synthetic missing watch") }, registered: []bool{false, true}, opens: 2},
+		{name: "lost watch", open: func(dev device.Device) (device.Device, error) { return lostWatch{dev}, nil }, registered: []bool{false, true}, opens: 2},
+		{name: "watch", open: func(dev device.Device) (device.Device, error) { return dev, nil }, registered: []bool{true, true}, opens: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testdump.HealthEnvironment(t)
+			testdump.ConnectCLIEnvironment(t, "")
+
+			root, opens := testdump.ConnectRoot(t), 0
+			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) {
+				opens++
+
+				dev, err := device.NewDirFS(root)
+				if err != nil || opens > 1 {
+					return dev, err
+				}
+
+				return test.open(dev)
+			})
+
+			for i, registered := range test.registered {
+				result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: connectStatusTool, Arguments: json.RawMessage(`{}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				status, _ := result.StructuredContent.(map[string]any)
+				if result.IsError || status["loggedIn"] != true || (status["deviceRegistered"] == true) != registered {
+					t.Fatalf("answer %d = %+v", i+1, status)
+				}
+			}
+
+			if opens != test.opens {
+				t.Fatalf("the watch was opened %d times", opens)
+			}
 		})
 	}
 }

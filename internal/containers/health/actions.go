@@ -77,7 +77,7 @@ type Actions struct {
 // of the watch in the background, accessFor reaches Garmin Connect and exports is
 // where files go that nobody chose a place for.
 func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, decodeFirst DecodeFirst, exports ExportDir) Actions {
-	history := historyTask{jobs: jobs, lease: jobs.withLease, accessFor: accessFor, wait: bool(decodeFirst)}
+	history := historyTask{jobs: jobs, watch: jobs.watch, accessFor: accessFor, wait: bool(decodeFirst)}
 
 	return Actions{
 		ListActivities: ListActivitiesAction{jobs},
@@ -111,7 +111,7 @@ func New(profile *fit.Profile, jobs *ActivityCoordinator, accessFor AccessFor, d
 		SimilarActivities: SimilarActivitiesAction{history},
 		TrainingVolume:    TrainingVolumeAction{history},
 		TrainingLoad:      TrainingLoadAction{history},
-		Effort:            EffortAction{profile: profile, lease: jobs.withLease},
+		Effort:            EffortAction{profile: profile, watch: jobs.watch},
 		Strength:          StrengthAction{history: history, profile: profile},
 	}
 }
