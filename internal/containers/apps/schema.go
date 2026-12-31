@@ -19,7 +19,7 @@ func (c *SchemaCache) Load(ctx context.Context, sess *watchsession.Session, app 
 		return nil, fmt.Errorf("%s is not a Connect IQ store app", app.Name)
 	}
 
-	generation, cacheable := sess.CacheGeneration()
+	generation := sess.CacheGeneration()
 
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
@@ -27,14 +27,12 @@ func (c *SchemaCache) Load(ctx context.Context, sess *watchsession.Session, app 
 	}
 
 	key := appSchemaKey{appID: strings.ToLower(app.ID), version: app.Version, partNumber: dx.PartNumber, unit: dx.UnitID}
-	if cacheable {
-		if sc := c.cached(sess, key, generation); sc != nil {
-			return sc, nil
-		}
+	if sc := c.cached(sess, key, generation); sc != nil {
+		return sc, nil
 	}
 
 	sc, err := loadAppSchema(ctx, app, dx.PartNumber)
-	if err == nil && cacheable {
+	if err == nil {
 		c.remember(sess, key, generation, sc)
 	}
 
@@ -48,10 +46,7 @@ func (c *SchemaCache) Retain(ctx context.Context, sess *watchsession.Session, ap
 		return
 	}
 
-	generation, cacheable := sess.CacheGeneration()
-	if !cacheable {
-		return
-	}
+	generation := sess.CacheGeneration()
 
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {

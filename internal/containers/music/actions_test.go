@@ -126,7 +126,7 @@ func TestInvalidAudioDoesNotInvalidateOrWrite(t *testing.T) {
 	sess := watchsession.New(dev)
 	_, err = (AddTrackAction{}).Run(t.Context(), sess, "Music", "input.txt", []byte("not audio"))
 
-	gen, _ := sess.CacheGeneration()
+	gen := sess.CacheGeneration()
 	if err == nil || !strings.Contains(err.Error(), "not an audio format") || gen != 0 {
 		t.Fatalf("error=%v generation=%d", err, gen)
 	}

@@ -14,19 +14,18 @@ import (
 )
 
 type leaseDevice struct {
-	reads         atomic.Int32
-	closes        atomic.Int32
-	aborts        atomic.Int32
-	autoReconnect atomic.Bool
-	closeErr      error
-	readErr       error
-	closing       func()
-	readEntered   chan struct{}
-	aborted       chan struct{}
-	readOnce      sync.Once
-	abortOnce     sync.Once
-	closeEntered  chan struct{}
-	closeRelease  chan struct{}
+	reads        atomic.Int32
+	closes       atomic.Int32
+	aborts       atomic.Int32
+	closeErr     error
+	readErr      error
+	closing      func()
+	readEntered  chan struct{}
+	aborted      chan struct{}
+	readOnce     sync.Once
+	abortOnce    sync.Once
+	closeEntered chan struct{}
+	closeRelease chan struct{}
 }
 
 func (*leaseDevice) Info() device.Info                                    { return device.Info{ID: "lease-test"} }
@@ -75,7 +74,7 @@ func (d *leaseDevice) Close() error {
 
 	return d.closeErr
 }
-func (d *leaseDevice) SetAutoReconnect(enabled bool) { d.autoReconnect.Store(enabled) }
+
 func (d *leaseDevice) Abort() {
 	d.aborts.Add(1)
 
@@ -109,10 +108,6 @@ func TestLeaseQueueCancellationPreservesConnectionAndAdmission(t *testing.T) {
 
 	if dev.closes.Load() != 0 || dev.reads.Load() != 0 || opens.Load() != 1 {
 		t.Fatal("cancelled waiter touched the transport")
-	}
-
-	if dev.autoReconnect.Load() {
-		t.Fatal("managed connection permits mid-group reconnect")
 	}
 
 	epoch, session := first.epoch, first.session

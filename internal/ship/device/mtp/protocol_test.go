@@ -12,13 +12,14 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 )
 
 func TestProtocolPreCancelledRequestKeepsSession(t *testing.T) {
 	t.Parallel()
 
-	w := &testWire{packets: [][]byte{packet(containerResponse, responseOK, 0, nil)}}
-	p := protocol{wire: w}
+	w := &testWire{packets: [][]byte{packet(containerResponse, ptp.OK, 0, nil)}}
+	p := protocol{wire: w, lifetime: t.Context()}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -56,8 +57,8 @@ func TestProtocolFinishesARequestWhoseCallerLeft(t *testing.T) {
 	defer cancel()
 
 	w := &departingWire{leave: cancel}
-	w.packets = [][]byte{packet(containerResponse, responseOK, 0, nil), packet(containerResponse, responseOK, 1, nil)}
-	p := protocol{wire: w}
+	w.packets = [][]byte{packet(containerResponse, ptp.OK, 0, nil), packet(containerResponse, ptp.OK, 1, nil)}
+	p := protocol{wire: w, lifetime: t.Context()}
 
 	if _, _, err := p.exchange(ctx, 0x1009, nil, nil); err != nil || p.broken {
 		t.Fatalf("request whose caller left = %v, broken=%t", err, p.broken)
@@ -76,7 +77,7 @@ func TestProtocolUnansweredRequestOfADepartedCallerBreaksTheSession(t *testing.T
 		defer cancel()
 
 		w := &departingWire{leave: cancel, stall: true}
-		p := protocol{wire: w}
+		p := protocol{wire: w, lifetime: t.Context()}
 		start := time.Now()
 
 		if _, _, err := p.exchange(ctx, 0x100d, nil, []byte("test")); !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) || !p.broken {
@@ -91,47 +92,6 @@ func TestProtocolUnansweredRequestOfADepartedCallerBreaksTheSession(t *testing.T
 			t.Fatal("test must exercise zero reported bytes after transport admission")
 		}
 	})
-}
-
-func TestProtocolResponseClassification(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name   string
-		code   uint16
-		want   error
-		broken bool
-	}{
-		{name: "busy", code: 0x2019, want: device.ErrBusy},
-		{name: "already open", code: 0x201e, want: device.ErrBusy},
-		{name: "missing object", code: 0x2009, want: device.ErrNotFound},
-		{name: "invalid parameter", code: 0x201d, want: device.ErrInvalidArgument},
-		{name: "lost session", code: 0x2003, want: device.ErrDisconnected, broken: true},
-		{name: "invalid transaction", code: 0x2004, want: device.ErrDisconnected, broken: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			w := &testWire{packets: [][]byte{packet(containerResponse, tt.code, 0, nil), packet(containerResponse, responseOK, 1, nil)}}
-			p := protocol{wire: w}
-
-			_, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
-			if !errors.Is(err, tt.want) || p.broken != tt.broken {
-				t.Fatalf("response = %v, broken=%t", err, p.broken)
-			}
-
-			writes := len(w.writes)
-
-			_, _, err = p.exchange(t.Context(), 0x1009, nil, nil)
-			if tt.broken {
-				if !errors.Is(err, device.ErrDisconnected) || len(w.writes) != writes {
-					t.Fatal("broken session continued I/O")
-				}
-			} else if err != nil {
-				t.Fatalf("recoverable response damaged the session: %v", err)
-			}
-		})
-	}
 }
 
 type testWire struct {
@@ -188,7 +148,7 @@ func TestProtocolRead(t *testing.T) {
 	payload := bytes.Repeat([]byte("Garmin"), 20000)
 	data := packet(containerData, 0x1009, 7, payload)
 
-	response := packet(containerResponse, responseOK, 7, nil)
+	response := packet(containerResponse, ptp.OK, 7, nil)
 	for _, packets := range [][][]byte{
 		{append(bytes.Clone(data), response...)},
 		{data[:6], data[6:12], data[12:], {}, response},
@@ -197,7 +157,7 @@ func TestProtocolRead(t *testing.T) {
 			t.Parallel()
 
 			w := &testWire{packets: packets}
-			p := protocol{wire: w, transaction: 7}
+			p := protocol{wire: w, transaction: 7, lifetime: t.Context()}
 
 			got, _, err := p.exchange(t.Context(), 0x1009, []uint32{123}, nil)
 			if err != nil || !bytes.Equal(got, payload) {
@@ -214,11 +174,11 @@ func TestProtocolRead(t *testing.T) {
 func TestProtocolRejectsBrokenStream(t *testing.T) {
 	t.Parallel()
 
-	badLength := packet(containerResponse, responseOK, 0, nil)
+	badLength := packet(containerResponse, ptp.OK, 0, nil)
 	binary.LittleEndian.PutUint32(badLength, maxContainer+1)
 
 	for name, reply := range map[string][]byte{
-		"wrong transaction": packet(containerResponse, responseOK, 99, nil),
+		"wrong transaction": packet(containerResponse, ptp.OK, 99, nil),
 		"wrong opcode":      packet(containerData, 0x1008, 0, nil),
 		"too large":         badLength,
 		"truncated":         {12, 0, 0},
@@ -228,7 +188,7 @@ func TestProtocolRejectsBrokenStream(t *testing.T) {
 
 			w := &testWire{packets: [][]byte{reply}}
 
-			p := protocol{wire: w}
+			p := protocol{wire: w, lifetime: t.Context()}
 			if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); err == nil {
 				t.Fatal("accepted invalid response")
 			}
@@ -244,12 +204,11 @@ func TestProtocolRejectsBrokenStream(t *testing.T) {
 func TestProtocolResponseErrorAllowsNextOperation(t *testing.T) {
 	t.Parallel()
 
-	w := &testWire{packets: [][]byte{packet(containerResponse, 0x2005, 0, nil), packet(containerResponse, responseOK, 1, nil)}}
-	p := protocol{wire: w}
+	w := &testWire{packets: [][]byte{packet(containerResponse, 0x2005, 0, nil), packet(containerResponse, ptp.OK, 1, nil)}}
+	p := protocol{wire: w, lifetime: t.Context()}
 	_, _, err := p.exchange(t.Context(), 0x9002, nil, nil)
 
-	var code responseError
-	if !errors.As(err, &code) || code != 0x2005 {
+	if !errors.Is(err, ptp.Error{Op: 0x9002, Code: 0x2005}) {
 		t.Fatalf("got %v", err)
 	}
 
@@ -266,9 +225,9 @@ func TestProtocolWriteEmptyAndPacketMultiple(t *testing.T) {
 			t.Parallel()
 
 			payload := bytes.Repeat([]byte{0x42}, size)
-			w := &testWire{packets: [][]byte{packet(containerResponse, responseOK, 0, nil)}}
+			w := &testWire{packets: [][]byte{packet(containerResponse, ptp.OK, 0, nil)}}
 
-			p := protocol{wire: w}
+			p := protocol{wire: w, lifetime: t.Context()}
 			if _, _, err := p.exchange(t.Context(), 0x100d, nil, payload); err != nil {
 				t.Fatal(err)
 			}
@@ -316,7 +275,7 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 		payload := bytes.Repeat([]byte{0x42}, 40*64)
 		data := packet(containerData, 0x1009, 0, payload)
 
-		w := &slowWire{delay: 5 * time.Millisecond}
+		w := &slowWire{delay: transferTimeout / 20}
 
 		for len(data) > 0 {
 			n := min(64, len(data))
@@ -324,10 +283,10 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 			data = data[n:]
 		}
 
-		w.packets = append(w.packets, packet(containerResponse, responseOK, 0, nil))
+		w.packets = append(w.packets, packet(containerResponse, ptp.OK, 0, nil))
 
 		// The whole exchange takes longer than one transfer may.
-		p := protocol{wire: w, timeout: 100 * time.Millisecond}
+		p := protocol{wire: w, lifetime: t.Context()}
 
 		got, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
 		if err != nil || !bytes.Equal(got, payload) {
@@ -341,7 +300,7 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 		}
 
 		stalled := &slowWire{stall: true}
-		p = protocol{wire: stalled, timeout: 10 * time.Millisecond}
+		p = protocol{wire: stalled, lifetime: t.Context()}
 
 		if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, device.ErrDisconnected) {
 			t.Fatalf("stalled transfer = %v", err)

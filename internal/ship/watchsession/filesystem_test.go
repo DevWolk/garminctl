@@ -6,19 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"testing/synctest"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 )
 
 type mutationTestDevice struct {
 	*cacheTestDevice
-	failure      error
-	writeEntered chan struct{}
-	writeGate    <-chan struct{}
-	handleReads  atomic.Int32
+	failure error
 }
 
 func (*mutationTestDevice) Stat(_ context.Context, p string) (device.Entry, error) {
@@ -26,17 +21,17 @@ func (*mutationTestDevice) Stat(_ context.Context, p string) (device.Entry, erro
 }
 
 func (d *mutationTestDevice) Write(context.Context, string, []byte) error {
-	d.replace("changed", false)
+	d.replace("changed")
 	return d.failure
 }
 
 func (d *mutationTestDevice) Delete(context.Context, string) error {
-	d.replace("changed", false)
+	d.replace("changed")
 	return d.failure
 }
 
 func (d *mutationTestDevice) Mkdir(context.Context, string) error {
-	d.replace("changed", false)
+	d.replace("changed")
 	return d.failure
 }
 
@@ -53,46 +48,8 @@ func (d *mutationTestDevice) DeleteHidden(ctx context.Context, dir, name string)
 }
 
 func (d *mutationTestDevice) MtpRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
-	d.replace("changed", false)
+	d.replace("changed")
 	return nil, 0x2001, nil, d.failure
-}
-
-func (*mutationTestDevice) Handles(context.Context, string) (uint32, uint32, error) {
-	return 1, 2, nil
-}
-
-func (*mutationTestDevice) AllChildren(context.Context, uint32, uint32) ([]device.MTPObject, error) {
-	return []device.MTPObject{{Handle: 3, Name: "hidden.PRG"}}, nil
-}
-
-func (*mutationTestDevice) FindChild(context.Context, uint32, uint32, string) (device.MTPObject, bool, error) {
-	return device.MTPObject{Handle: 3, Name: "hidden.PRG"}, true, nil
-}
-
-func (d *mutationTestDevice) SendFile(ctx context.Context, _, _ uint32, _ string, _ []byte) (uint32, error) {
-	if d.writeEntered != nil {
-		close(d.writeEntered)
-
-		select {
-		case <-d.writeGate:
-		case <-ctx.Done():
-			return 0, errors.Join(ctx.Err(), d.failure)
-		}
-	}
-
-	d.replace("changed", false)
-
-	return 3, d.failure
-}
-
-func (d *mutationTestDevice) ReadHandle(ctx context.Context, _ uint32) ([]byte, error) {
-	d.handleReads.Add(1)
-	return d.Read(ctx, "raw handle")
-}
-
-func (d *mutationTestDevice) DeleteHandle(context.Context, uint32) error {
-	d.replace("changed", false)
-	return d.failure
 }
 
 func TestFailedMutationInvalidatesRawCache(t *testing.T) {
@@ -109,12 +66,6 @@ func TestFailedMutationInvalidatesRawCache(t *testing.T) {
 		"raw opcode": func(ctx context.Context, s *Session) error {
 			_, _, _, err := s.RawMTPRead(ctx, 0x9999, nil)
 			return err
-		},
-		"handle write": func(ctx context.Context, s *Session) error {
-			return s.WithDiagnostics(ctx, func(d *Diagnostics) error { _, err := d.SendFile(1, 2, "file", nil); return err })
-		},
-		"handle delete": func(ctx context.Context, s *Session) error {
-			return s.WithDiagnostics(ctx, func(d *Diagnostics) error { return d.DeleteHandle(3) })
 		},
 	}
 	for name, operation := range operations {
@@ -180,20 +131,14 @@ func TestOptionalCapabilitiesAreExplicitlyUnsupported(t *testing.T) {
 	_, storageErr := sess.StorageInfo(t.Context())
 	_, listErr := sess.ListHidden(t.Context(), "dir")
 	_, _, _, rawErr := sess.RawMTPRead(t.Context(), 0x9999, nil)
-	callbackCalled := false
 
-	diagnosticErr := sess.WithDiagnostics(t.Context(), func(*Diagnostics) error { callbackCalled = true; return nil })
 	for _, err := range []error{
-		storageErr, listErr, rawErr, diagnosticErr,
+		storageErr, listErr, rawErr,
 		sess.WriteHidden(t.Context(), "dir", "file", nil), sess.DeleteHidden(t.Context(), "dir", "file"),
 	} {
 		if !errors.Is(err, ErrCapabilityUnavailable) {
 			t.Fatalf("unsupported capability error = %v", err)
 		}
-	}
-
-	if callbackCalled {
-		t.Fatal("unsupported diagnostics callback ran")
 	}
 }
 
@@ -216,13 +161,13 @@ func TestReadFilePreservesDirectReadCachePolicy(t *testing.T) {
 		t.Fatalf("fresh read copied the transport's buffer or changed it: %q", first)
 	}
 
-	d.replace("cached snapshot", false)
+	d.replace("cached snapshot")
 
 	if got, err := sess.ReadCached(t.Context(), "file"); err != nil || string(got) != "cached snapshot" {
 		t.Fatalf("fresh read unexpectedly populated the cache: %q, %v", got, err)
 	}
 
-	d.replace("new source", false)
+	d.replace("new source")
 
 	if got, err := sess.ReadFile(t.Context(), "file"); err != nil || string(got) != "new source" {
 		t.Fatalf("fresh read used cached bytes: %q, %v", got, err)
@@ -294,113 +239,6 @@ func TestLateReadCannotRefillCacheAfterFailedWrite(t *testing.T) {
 	if got, err := sess.ReadCached(ctx, "file"); err != nil || string(got) != "changed" || d.readCount() != 2 {
 		t.Fatalf("late read replaced post-write cache: %q, %v, reads=%d", got, err, d.readCount())
 	}
-}
-
-func TestDiagnosticsCannotOutliveCallback(t *testing.T) {
-	t.Parallel()
-
-	d := &mutationTestDevice{cacheTestDevice: &cacheTestDevice{data: []byte("data")}}
-	sess := New(d)
-
-	var borrowed *Diagnostics
-
-	if err := sess.WithDiagnostics(t.Context(), func(scope *Diagnostics) error { borrowed = scope; return nil }); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, _, err := borrowed.Handles("GARMIN"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("escaped diagnostics scope still works: %v", err)
-	}
-
-	if _, err := borrowed.SendFile(1, 2, "file", nil); !errors.Is(err, context.Canceled) {
-		t.Fatalf("escaped mutation scope still works: %v", err)
-	}
-
-	if got := readCachedTestValue(t, sess, true); string(got) != "data" {
-		t.Fatalf("escaped mutation changed storage: %q", got)
-	}
-}
-
-func TestDiagnosticsCancelsAndJoinsAdmittedOperation(t *testing.T) {
-	t.Parallel()
-
-	d := &mutationTestDevice{
-		cacheTestDevice: &cacheTestDevice{data: []byte("data")}, failure: device.ErrDisconnected,
-		writeEntered: make(chan struct{}), writeGate: make(chan struct{}),
-	}
-	result := make(chan error, 1)
-
-	err := New(d).WithDiagnostics(t.Context(), func(scope *Diagnostics) error {
-		go func() { _, err := scope.SendFile(1, 2, "file", nil); result <- err }()
-
-		<-d.writeEntered
-
-		return nil
-	})
-	if !errors.Is(err, device.ErrDisconnected) {
-		t.Fatalf("ignored child disconnect escaped the owner: %v", err)
-	}
-
-	if childErr := <-result; !errors.Is(childErr, context.Canceled) {
-		t.Fatalf("admitted operation did not unwind: %v", childErr)
-	}
-}
-
-func TestDiagnosticDisconnectStopsFurtherCommands(t *testing.T) {
-	t.Parallel()
-
-	d := &mutationTestDevice{cacheTestDevice: &cacheTestDevice{data: []byte("data")}, failure: device.ErrDisconnected}
-
-	err := New(d).WithDiagnostics(t.Context(), func(scope *Diagnostics) error {
-		if _, err := scope.SendFile(1, 2, "file", nil); !errors.Is(err, device.ErrDisconnected) {
-			t.Fatalf("write error = %v", err)
-		}
-
-		if _, err := scope.ReadHandle(3); !errors.Is(err, device.ErrDisconnected) {
-			t.Fatalf("subsequent operation lost the disconnect cause: %v", err)
-		}
-
-		return nil // ignoring the callback's error must not hide a broken transport
-	})
-	if !errors.Is(err, device.ErrDisconnected) || d.handleReads.Load() != 0 {
-		t.Fatalf("broken scope sent more commands: error=%v reads=%d", err, d.handleReads.Load())
-	}
-}
-
-func TestDiagnosticsSerializesCompleteOperations(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		gate := make(chan struct{})
-		d := &mutationTestDevice{
-			cacheTestDevice: &cacheTestDevice{data: []byte("data")},
-			writeEntered:    make(chan struct{}), writeGate: gate,
-		}
-
-		err := New(d).WithDiagnostics(t.Context(), func(scope *Diagnostics) error {
-			write := make(chan error, 1)
-			read := make(chan error, 1)
-
-			go func() { _, err := scope.SendFile(1, 2, "file", nil); write <- err }()
-
-			<-d.writeEntered
-
-			go func() { _, err := scope.ReadHandle(3); read <- err }()
-
-			synctest.Wait()
-
-			if d.handleReads.Load() != 0 {
-				t.Error("read interleaved with a multi-command write")
-			}
-
-			close(gate)
-
-			return errors.Join(<-write, <-read)
-		})
-		if err != nil || d.handleReads.Load() != 1 {
-			t.Fatalf("serialized operations error=%v reads=%d", err, d.handleReads.Load())
-		}
-	})
 }
 
 func TestProtectedPaths(t *testing.T) {

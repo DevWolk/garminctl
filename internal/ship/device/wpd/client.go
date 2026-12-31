@@ -4,7 +4,6 @@
 package wpd
 
 import (
-	"bufio"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -12,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,8 +20,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 )
@@ -33,15 +34,13 @@ var script string
 
 // Bridge is a running PowerShell bridge process.
 type Bridge struct {
-	cmd         *exec.Cmd
 	stdin       io.WriteCloser
 	stdout      io.ReadCloser
-	out         *bufio.Reader
 	stderr      *bridgeDiagnostics
+	kill        func() error
 	mu          sync.Mutex
 	nextID      int
 	closed      atomic.Bool
-	workers     sync.Once
 	stopOnce    sync.Once
 	closeOnce   sync.Once
 	stop        chan struct{}
@@ -58,17 +57,16 @@ type response struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error"`
 	// NotFound marks the bridge's own finding that the path does not exist.
-	NotFound bool            `json:"notFound"`
-	Ready    bool            `json:"ready"`
-	Devices  []device.Info   `json:"devices"`
-	Entries  []device.Entry  `json:"entries"`
-	Entry    *device.Entry   `json:"entry"`
-	B64      string          `json:"b64"`
-	Code     uint32          `json:"code"`
-	Params   []uint32        `json:"params"`
-	Object   string          `json:"objectId"`
-	Storage  string          `json:"storage"`
-	Raw      json.RawMessage `json:"-"`
+	NotFound bool           `json:"notFound"`
+	Ready    bool           `json:"ready"`
+	Devices  []device.Info  `json:"devices"`
+	Entries  []device.Entry `json:"entries"`
+	Entry    *device.Entry  `json:"entry"`
+	B64      string         `json:"b64"`
+	Code     uint32         `json:"code"`
+	Params   []uint32       `json:"params"`
+	Object   string         `json:"objectId"`
+	Storage  string         `json:"storage"`
 }
 
 // Available reports whether the bridge can run on this host.
@@ -154,27 +152,25 @@ func Start(ctx context.Context) (*Bridge, error) {
 
 func asciiJSON(v any) ([]byte, error) {
 	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
 
-	var sb strings.Builder
-
-	for _, r := range string(data) {
-		if r < 128 {
-			sb.WriteRune(r)
+	for i := 0; i < len(data); {
+		if data[i] < utf8.RuneSelf {
+			i++
 			continue
 		}
 
-		if r > 0xFFFF {
-			r -= 0x10000
-			fmt.Fprintf(&sb, "\\u%04x\\u%04x", 0xD800+(r>>10), 0xDC00+(r&0x3FF))
-		} else {
-			fmt.Fprintf(&sb, "\\u%04x", r)
+		r, size := utf8.DecodeRune(data[i:])
+
+		var escaped []byte
+		for _, unit := range utf16.Encode([]rune{r}) {
+			escaped = fmt.Appendf(escaped, `\u%04x`, unit)
 		}
+
+		data = slices.Replace(data, i, i+size, escaped...)
+		i += len(escaped)
 	}
 
-	return []byte(sb.String()), nil
+	return data, err
 }
 
 // call sends one request and waits for its response.
@@ -213,8 +209,6 @@ func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error
 	if b.closed.Load() {
 		return nil, fmt.Errorf("%w: bridge closed", device.ErrDisconnected)
 	}
-
-	b.startWorkers()
 
 	ctx, cancel := device.Lingering(ctx)
 	defer cancel()
@@ -353,25 +347,16 @@ func trimInfo(list []device.Info) []device.Info {
 	return list
 }
 
-// Device is an opened MTP device.
+// Device is an opened MTP device. It ends with its bridge: a lost watch needs a
+// new one from the Host.
 type Device struct {
-	mu           sync.Mutex
-	bridge       *Bridge
-	info         device.Info
-	reconnects   int
-	open         func(context.Context, string) (*Device, error)
-	closed       bool
-	reopening    chan struct{}
-	cancelReopen context.CancelFunc
-	noReconnect  bool
+	bridge *Bridge
+	info   device.Info
 }
 
 var (
-	_ device.Device          = (*Device)(nil)
-	_ device.HiddenFS        = (*Device)(nil)
-	_ device.StorageReporter = (*Device)(nil)
-	_ device.Aborter         = (*Device)(nil)
-	_ device.ReconnectPolicy = (*Device)(nil)
+	_ device.Device  = (*Device)(nil)
+	_ device.Aborter = (*Device)(nil)
 )
 
 // pick chooses the device to open from what Windows lists. An explicit id
@@ -421,15 +406,6 @@ func describe(d device.Info) string {
 // Info implements device.Device.
 func (d *Device) Info() device.Info { return d.info }
 
-// Reconnects counts how often the device was reopened; callers use it to
-// drop caches after the watch was unplugged and plugged back in.
-func (d *Device) Reconnects() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	return d.reconnects
-}
-
 // isStale reports errors that mean the device object is gone: the watch was
 // unplugged (Windows shuts the object down) or the bridge process died.
 func isStale(err error) bool {
@@ -457,83 +433,17 @@ func staleHRESULT(message string) bool {
 	return false
 }
 
-// call permits one reopen/retry for independent reads addressed by path.
-// Mutations and raw handle/opcode diagnostics never replay an unknown outcome.
-func (d *Device) call(ctx context.Context, req map[string]any) (*response, error) {
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return nil, fmt.Errorf("%w: WPD device closed", device.ErrDisconnected)
-	}
-
-	b := d.bridge
-	noReconnect := d.noReconnect
-	d.mu.Unlock()
-
-	resp, err := b.call(ctx, cloneReq(req))
-	if !isStale(err) {
-		return resp, err
-	}
-
-	if noReconnect || !retryablePathRead(req) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return nil, err
-	}
-
-	b, oerr := d.reopen(ctx, b)
-	if oerr != nil {
-		return nil, fmt.Errorf("%w: the watch connection was lost and could not be reopened: %w", device.ErrDisconnected, errors.Join(err, oerr))
-	}
-
-	return b.call(ctx, cloneReq(req))
-}
-
-// SetAutoReconnect configures future calls. Managed operation groups disable it
-// before publishing a newly opened device so a read cannot cross into a new epoch.
-func (d *Device) SetAutoReconnect(enabled bool) {
-	d.mu.Lock()
-	d.noReconnect = !enabled
-	d.mu.Unlock()
-}
-
-// Abort interrupts a pipe exchange or reconnect startup without waiting for it.
-func (d *Device) Abort() {
-	d.mu.Lock()
-
-	d.closed = true
-	if d.cancelReopen != nil {
-		d.cancelReopen()
-	}
-
-	b := d.bridge
-	d.mu.Unlock()
-	b.abort()
-}
-
-func retryablePathRead(req map[string]any) bool {
-	op, _ := req["op"].(string)
-	switch op {
-	case "list", "stat", "read", "objectid":
-		return true
-	default:
-		return false
-	}
-}
+// Abort interrupts a request without waiting for it.
+func (d *Device) Abort() { d.bridge.abort() }
 
 // pathReq is a bridge request that names a path on the watch.
 func pathReq(op, path string) map[string]any {
 	return map[string]any{"op": op, "path": path}
 }
 
-func cloneReq(req map[string]any) map[string]any {
-	c := make(map[string]any, len(req)+1)
-	maps.Copy(c, req)
-
-	return c
-}
-
 // List implements device.Device.
 func (d *Device) List(ctx context.Context, path string) ([]device.Entry, error) {
-	resp, err := d.call(ctx, pathReq("list", path))
+	resp, err := d.bridge.call(ctx, pathReq("list", path))
 	if err != nil {
 		return nil, err
 	}
@@ -543,7 +453,7 @@ func (d *Device) List(ctx context.Context, path string) ([]device.Entry, error) 
 	// asked for, so such entries are dropped.
 	entries := make([]device.Entry, 0, len(resp.Entries))
 	for _, e := range resp.Entries {
-		if validName(e.Name) {
+		if ptp.ValidName(e.Name) {
 			entries = append(entries, e)
 		}
 	}
@@ -551,14 +461,9 @@ func (d *Device) List(ctx context.Context, path string) ([]device.Entry, error) 
 	return entries, nil
 }
 
-// validName accepts one path element as a device may report it.
-func validName(name string) bool {
-	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
-}
-
 // Stat implements device.Device.
 func (d *Device) Stat(ctx context.Context, path string) (device.Entry, error) {
-	resp, err := d.call(ctx, pathReq("stat", path))
+	resp, err := d.bridge.call(ctx, pathReq("stat", path))
 	if err != nil {
 		return device.Entry{}, err
 	}
@@ -572,7 +477,7 @@ func (d *Device) Stat(ctx context.Context, path string) (device.Entry, error) {
 
 // Read implements device.Device.
 func (d *Device) Read(ctx context.Context, path string) ([]byte, error) {
-	resp, err := d.call(ctx, pathReq("read", path))
+	resp, err := d.bridge.call(ctx, pathReq("read", path))
 	if err != nil {
 		return nil, err
 	}
@@ -594,100 +499,22 @@ func (d *Device) Write(ctx context.Context, path string, data []byte) error {
 	req := pathReq("write", path)
 	req["b64"] = base64.StdEncoding.EncodeToString(data)
 
-	_, err = d.call(ctx, req)
+	_, err = d.bridge.call(ctx, req)
 
 	return err
 }
 
 // Delete implements device.Device.
 func (d *Device) Delete(ctx context.Context, path string) error {
-	_, err := d.call(ctx, pathReq("delete", path))
+	_, err := d.bridge.call(ctx, pathReq("delete", path))
 	return err
 }
 
 // Mkdir implements device.Device.
 func (d *Device) Mkdir(ctx context.Context, path string) error {
-	_, err := d.call(ctx, pathReq("mkdir", path))
+	_, err := d.bridge.call(ctx, pathReq("mkdir", path))
 	return err
-}
-
-// ObjectID returns the WPD object id of a path and the storage id, as the
-// Windows MTP driver names them ("o<hex handle>", "s<hex storage id>").
-func (d *Device) ObjectID(ctx context.Context, path string) (object, storage string, err error) {
-	resp, err := d.call(ctx, pathReq("objectid", path))
-	if err != nil {
-		return "", "", err
-	}
-
-	return resp.Object, resp.Storage, nil
-}
-
-// ListByID enumerates the children of a raw WPD object id, bypassing path resolution.
-func (d *Device) ListByID(ctx context.Context, objectID string) ([]device.Entry, error) {
-	resp, err := d.call(ctx, map[string]any{"op": "listid", "objectId": objectID})
-	if err != nil {
-		return nil, err
-	}
-
-	return resp.Entries, nil
-}
-
-// MtpRead runs a raw MTP operation that answers with a data phase.
-func (d *Device) MtpRead(ctx context.Context, opcode uint32, params []uint32) (data []byte, code uint32, rparams []uint32, err error) {
-	resp, err := d.call(ctx, map[string]any{"op": "mtpread", "opcode": opcode, "params": params})
-	if err != nil {
-		return nil, 0, nil, err
-	}
-
-	b, err := base64.StdEncoding.DecodeString(resp.B64)
-
-	return b, resp.Code, resp.Params, errors.Join(err, ptpStatusError(resp.Code))
-}
-
-// MtpWrite runs a raw MTP operation that sends a data phase to the device.
-func (d *Device) MtpWrite(ctx context.Context, opcode uint32, params []uint32, data []byte) (code uint32, rparams []uint32, err error) {
-	resp, err := d.call(ctx, map[string]any{"op": "mtpwrite", "opcode": opcode, "params": params, "b64": base64.StdEncoding.EncodeToString(data)})
-	if err != nil {
-		return 0, nil, err
-	}
-
-	return resp.Code, resp.Params, ptpStatusError(resp.Code)
-}
-
-// MtpNoData runs a raw MTP operation without a data phase.
-func (d *Device) MtpNoData(ctx context.Context, opcode uint32, params []uint32) (code uint32, rparams []uint32, err error) {
-	resp, err := d.call(ctx, map[string]any{"op": "mtpnodata", "opcode": opcode, "params": params})
-	if err != nil {
-		return 0, nil, err
-	}
-
-	return resp.Code, resp.Params, ptpStatusError(resp.Code)
 }
 
 // Close implements device.Device.
-func (d *Device) Close() error {
-	d.mu.Lock()
-
-	d.closed = true
-	if d.cancelReopen != nil {
-		d.cancelReopen()
-	}
-
-	b, reopening := d.bridge, d.reopening
-	d.mu.Unlock()
-
-	err := b.Close()
-
-	if reopening != nil {
-		timer := time.NewTimer(bridgeCleanupTimeout)
-		defer timer.Stop()
-
-		select {
-		case <-reopening:
-		case <-timer.C:
-			err = errors.Join(err, errors.New("WPD reopen cleanup timed out"))
-		}
-	}
-
-	return err
-}
+func (d *Device) Close() error { return d.bridge.Close() }

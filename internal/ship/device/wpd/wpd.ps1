@@ -703,19 +703,16 @@ while ($true) {
         switch ($req.op) {
             'devices' { $resp.devices = @([GarminCtl.Wpd]::Devices() | ForEach-Object { @{ id = $_.Id; name = $_.Name; manufacturer = $_.Manufacturer; description = $_.Description } }) }
             'open'    { $wpd.Open($req.device) }
-            'close'   { $wpd.Close() }
             'list'    { $resp.entries = @($wpd.List($req.path) | ForEach-Object { @{ name = $_.Name; dir = $_.Dir; size = $_.Size; modified = $_.Modified } }) }
             'stat'    { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = 'not found'; $resp.notFound = $true } else { $resp.entry = @{ name = $e.Name; dir = $e.Dir; size = $e.Size; modified = $e.Modified } } }
             'read'    { $resp.b64 = [Convert]::ToBase64String($wpd.Read($req.path)) }
             'write'   { $wpd.Write($req.path, [Convert]::FromBase64String($req.b64)) }
             'delete'  { $wpd.Delete($req.path) }
             'mkdir'   { $wpd.Mkdir($req.path) | Out-Null }
-            'listid'  { $resp.entries = @($wpd.Children($req.objectId) | ForEach-Object { @{ name = $_.Name; dir = $_.Dir; size = $_.Size; modified = $_.Modified } }) }
             'objectid' { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = 'not found'; $resp.notFound = $true } else { $resp.objectId = $e.Id; $resp.storage = $wpd.StorageId } }
             'mtpread' { [uint32]$code = 0; [uint32[]]$rp = @(); $data = $wpd.MtpRead([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.b64 = [Convert]::ToBase64String($data); $resp.code = $code; $resp.params = @($rp) }
             'mtpwrite' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpWrite([uint32]$req.opcode, [uint32[]]@($req.params), [Convert]::FromBase64String($req.b64), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }
             'mtpnodata' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpNoData([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }
-            'quit'    { $wpd.Close(); Reply @{ id = $req.id; ok = $true }; exit 0 }
             default   { $resp.ok = $false; $resp.error = ('unknown op ' + $req.op) }
         }
         Reply $resp

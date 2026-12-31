@@ -18,7 +18,7 @@ func TestWatchDiagnosticDispatchRetainsUnsupportedErrors(t *testing.T) {
 		code    int
 		message string
 	}{
-		{name: "hidden", args: []string{"hidden", "GARMIN"}, code: 1, message: "hidden requires the Windows MTP bridge"},
+		{name: "hidden", args: []string{"hidden", "GARMIN"}, code: 1, message: "hidden needs a watch on USB"},
 		{name: "raw operation", args: []string{"mtp", "1009"}, code: 1, message: "mtp requires the Windows MTP bridge"},
 		{name: "hex before the watch", args: []string{"mtp", "not-hex"}, code: 2, message: "not-hex"},
 	} {

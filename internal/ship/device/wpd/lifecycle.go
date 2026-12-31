@@ -34,8 +34,8 @@ func startBridge(cmd *exec.Cmd) (*Bridge, error) {
 		return nil, err
 	}
 
-	b := &Bridge{cmd: cmd, stdin: stdin, stdout: stdout, out: bufio.NewReaderSize(stdout, 1<<20), stderr: &bridgeDiagnostics{}}
-	cmd.Stderr = b.stderr
+	stderr := new(bridgeDiagnostics)
+	cmd.Stderr = stderr
 	// Bound the exec-owned stderr copier if a descendant inherits its pipe.
 	cmd.WaitDelay = bridgeGracePeriod
 	if err := cmd.Start(); err != nil {
@@ -45,39 +45,41 @@ func startBridge(cmd *exec.Cmd) (*Bridge, error) {
 		return nil, err
 	}
 
-	b.startWorkers()
-
-	return b, nil
+	return newBridge(stdin, stdout, stderr, cmd.Process.Kill, cmd.Wait), nil
 }
 
-func (b *Bridge) startWorkers() {
-	b.workers.Do(func() {
-		b.stop = make(chan struct{})
+// newBridge talks to a process that already runs: kill ends it, and wait returns
+// when it has ended.
+func newBridge(stdin io.WriteCloser, stdout io.ReadCloser, stderr *bridgeDiagnostics, kill, wait func() error) *Bridge {
+	b := &Bridge{
+		stdin: stdin, stdout: stdout, stderr: stderr, kill: kill,
+		stop: make(chan struct{}),
 		// One pending response permits reading EOF without another caller.
-		b.responses = make(chan response, 1)
-		b.readerDone = make(chan struct{})
+		responses:  make(chan response, 1),
+		readerDone: make(chan struct{}), processDone: make(chan struct{}),
+	}
 
-		b.processDone = make(chan struct{})
-		go b.readLoop()
-		go func() {
-			// StdoutPipe must be drained or closed before Wait closes it.
-			<-b.readerDone
+	go b.readLoop()
+	go func() {
+		// StdoutPipe must be drained or closed before Wait closes it.
+		<-b.readerDone
 
-			if b.cmd != nil && b.cmd.Process != nil {
-				b.waitErr = b.cmd.Wait()
-			}
+		b.waitErr = wait()
 
-			close(b.processDone)
-		}()
-	})
+		close(b.processDone)
+	}()
+
+	return b
 }
 
 func (b *Bridge) readLoop() {
 	defer close(b.readerDone)
 	defer close(b.responses)
 
+	out := bufio.NewReaderSize(b.stdout, 1<<20)
+
 	for {
-		line, err := b.out.ReadBytes('\n')
+		line, err := out.ReadBytes('\n')
 		if err != nil {
 			if len(line) > 0 {
 				err = io.ErrUnexpectedEOF
@@ -103,8 +105,6 @@ func (b *Bridge) readLoop() {
 }
 
 func (b *Bridge) readResponse(ctx context.Context) (*response, error) {
-	b.startWorkers()
-
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -119,19 +119,12 @@ func (b *Bridge) readResponse(ctx context.Context) (*response, error) {
 
 // abort interrupts an admitted exchange without waiting for the call mutex.
 func (b *Bridge) abort() {
-	b.startWorkers()
 	b.closed.Store(true)
 	b.stopOnce.Do(func() {
 		close(b.stop)
 		// Kill first: this also releases a writer blocked in the child's stdin.
-		if b.cmd != nil && b.cmd.Process != nil {
-			_ = b.cmd.Process.Kill()
-		}
-
-		if b.stdout != nil {
-			_ = b.stdout.Close()
-		}
-
+		_ = b.kill()
+		_ = b.stdout.Close()
 		_ = b.stdin.Close()
 	})
 }
@@ -168,7 +161,6 @@ func (b *Bridge) awaitExit(timeout time.Duration) error {
 // Close is idempotent. Idle bridges receive EOF; busy or unresponsive bridges
 // are terminated. Neither path waits for an active call to release mu.
 func (b *Bridge) Close() error {
-	b.startWorkers()
 	b.closeOnce.Do(func() {
 		b.closed.Store(true)
 
@@ -207,10 +199,6 @@ func (d *bridgeDiagnostics) Write(p []byte) (int, error) {
 var bridgeErrorIdentifier = regexp.MustCompile(`(?i)\b(?:0x[0-9a-f]{8}|CS[0-9]{4}|ParserError|COMException|UnauthorizedAccessException|OutOfMemoryException)\b`)
 
 func (d *bridgeDiagnostics) summary() string {
-	if d == nil {
-		return ""
-	}
-
 	d.mu.Lock()
 	defer d.mu.Unlock()
 

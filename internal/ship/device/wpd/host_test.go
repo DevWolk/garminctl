@@ -60,7 +60,7 @@ func TestHostReplacesAnIdleBridgeWhoseProcessEnded(t *testing.T) {
 
 	starts.findNoWatch(h)
 
-	if err := starts.bridges[0].cmd.Process.Kill(); err != nil {
+	if err := starts.bridges[0].kill(); err != nil {
 		t.Fatal(err)
 	}
 

@@ -46,7 +46,7 @@ func TestInstallValidatesBeforeDeviceMutation(t *testing.T) { //nolint:parallelt
 
 			result, err := New(config, nil, func(*watchsession.Session) func(uint64) { return func(gen uint64) { invalidation = gen } }).InstallSoftware.Run(t.Context(), sess, testdump.UpdatePart)
 
-			generation, _ := sess.CacheGeneration()
+			generation := sess.CacheGeneration()
 			if mode != "" {
 				if err == nil || tracked.writes != 0 || tracked.mkdirs != 0 || generation != 0 || invalidation != 0 {
 					t.Fatalf("verification failure mutated device: err=%v writes=%d mkdirs=%d generation=%d", err, tracked.writes, tracked.mkdirs, generation)

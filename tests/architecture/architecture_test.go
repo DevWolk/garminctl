@@ -61,8 +61,6 @@ var architectureAdapterCalls = map[string][]string{
 	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks"},
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
-	// The kind of an object.
-	"watch": {"device.MTPObject.IsDir"},
 	// Wording and counts of a result.
 	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"},
 }

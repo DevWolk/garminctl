@@ -59,7 +59,6 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 	})
 }
 
-// list sorts what it prints; JSON keeps the order of the watch.
 func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 	words, err := line.Read(0, 1)
 	if err != nil {
@@ -73,6 +72,11 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
+	return c.printEntries(entries)
+}
+
+// printEntries sorts what it prints; JSON keeps the order of the watch.
+func (c *Commands) printEntries(entries []device.Entry) error {
 	return c.Print(entries, func() {
 		sort.Slice(entries, func(i, j int) bool {
 			if entries[i].Dir != entries[j].Dir {

@@ -1,7 +1,6 @@
 package wpd
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -10,13 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 )
 
 type bridgeInput struct {
@@ -33,90 +33,43 @@ func (*bridgeInput) Close() error { return nil }
 
 func scriptedBridge(reply string) (*Bridge, *bridgeInput) {
 	input := &bridgeInput{}
-	b := &Bridge{cmd: &exec.Cmd{}, stdin: input, out: bufio.NewReader(strings.NewReader(reply)), stderr: &bridgeDiagnostics{}}
 
-	return b, input
+	return bridgeOver(input, strings.NewReader(reply)), input
 }
 
-func TestDeviceDoesNotReplayMutationsOrRawDiagnostics(t *testing.T) {
-	t.Parallel()
+// bridgeOver is a bridge without a process: what it is sent goes to input, and
+// what it answers comes from replies.
+func bridgeOver(input io.WriteCloser, replies io.Reader) *Bridge {
+	nothing := func() error { return nil }
 
-	for _, op := range []string{"write", "delete", "mkdir", "mtpwrite", "mtpnodata", "mtpread", "listid"} {
-		t.Run(op, func(t *testing.T) {
-			t.Parallel()
-
-			b, input := scriptedBridge("{\"id\":1,\"ok\":false,\"error\":\"0x802A0002: Shutdown was already called\"}\n")
-			reopens := 0
-			d := &Device{bridge: b, open: func(context.Context, string) (*Device, error) {
-				reopens++
-				return nil, errors.New("unexpected reopen")
-			}}
-			req := map[string]any{"op": op, "path": "GARMIN/test.txt", "opcode": uint32(0x100b)}
-
-			_, err := d.call(t.Context(), req)
-			if !errors.Is(err, device.ErrDisconnected) || reopens != 0 || input.writes != 1 {
-				t.Fatalf("mutation/raw call: err=%v, reopens=%d, requests=%d", err, reopens, input.writes)
-			}
-
-			if _, changed := req["id"]; changed {
-				t.Fatal("call changed the caller's request")
-			}
-		})
-	}
+	return newBridge(input, io.NopCloser(replies), new(bridgeDiagnostics), nothing, nothing)
 }
 
-func TestIndependentPathReadRetriesOnlyOnce(t *testing.T) {
+func TestALostWatchIsAskedOnce(t *testing.T) {
 	t.Parallel()
 
-	old, oldInput := scriptedBridge("{\"id\":1,\"ok\":false,\"error\":\"0x802A0002\"}\n")
-	fresh, freshInput := scriptedBridge("{\"id\":1,\"ok\":true,\"b64\":\"c2FtcGxl\"}\n")
-	opens := 0
-	d := &Device{bridge: old, info: device.Info{ID: "test-watch"}, open: func(_ context.Context, id string) (*Device, error) {
-		opens++
+	b, input := scriptedBridge("{\"id\":1,\"ok\":false,\"error\":\"0x802A0002: Shutdown was already called\"}\n")
+	d := &Device{bridge: b}
 
-		if id != "test-watch" {
-			t.Error("reopened a different device")
+	for range 2 {
+		if _, err := d.Read(t.Context(), "GARMIN/test.txt"); !errors.Is(err, device.ErrDisconnected) || input.writes != 1 {
+			t.Fatalf("read = %v after %d requests", err, input.writes)
 		}
-
-		return &Device{bridge: fresh}, nil
-	}}
-
-	data, err := d.Read(t.Context(), "GARMIN/test.txt")
-	if err != nil || string(data) != "sample" || opens != 1 || freshInput.writes != 1 || oldInput.writes != 1 || d.Reconnects() != 1 {
-		t.Fatalf("independent read: data=%q, err=%v, opens=%d", data, err, opens)
 	}
 }
 
-func TestManagedPathReadDoesNotReconnectInsideGroup(t *testing.T) {
-	t.Parallel()
-
-	b, input := scriptedBridge("{\"id\":1,\"ok\":false,\"error\":\"0x802A0002\"}\n")
-	opens := 0
-	d := &Device{bridge: b, open: func(context.Context, string) (*Device, error) { opens++; return nil, errors.New("unexpected reopen") }}
-	d.SetAutoReconnect(false)
-
-	if _, err := d.Read(t.Context(), "GARMIN/test"); !errors.Is(err, device.ErrDisconnected) || opens != 0 || input.writes != 1 {
-		t.Fatalf("managed read: err=%v opens=%d writes=%d", err, opens, input.writes)
-	}
-}
-
-func TestClosedDeviceDoesNotReopenFromRetainedReference(t *testing.T) {
+func TestAClosedDeviceAsksNothing(t *testing.T) {
 	t.Parallel()
 
 	b, input := scriptedBridge("{\"id\":1,\"ok\":true}\n")
-	opens := 0
+	d := &Device{bridge: b}
 
-	d := &Device{bridge: b, open: func(context.Context, string) (*Device, error) {
-		opens++
-		return nil, errors.New("unexpected reopen")
-	}}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	writes := input.writes
-	if _, err := d.Read(t.Context(), "GARMIN/test.txt"); !errors.Is(err, device.ErrDisconnected) || opens != 0 || input.writes != writes {
-		t.Fatalf("closed reference: err=%v, opens=%d, requests=%d", err, opens, input.writes)
+	if _, err := d.Read(t.Context(), "GARMIN/test.txt"); !errors.Is(err, device.ErrDisconnected) || input.writes != 0 {
+		t.Fatalf("read = %v after %d requests", err, input.writes)
 	}
 }
 
@@ -272,41 +225,36 @@ func TestBridgeCancelledAfterWriteIsDisconnected(t *testing.T) {
 
 	reader, writer := io.Pipe()
 
-	t.Cleanup(func() { _ = reader.Close(); _ = writer.Close() })
+	t.Cleanup(func() { _ = writer.Close() })
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	b := &Bridge{stdin: cancelInput{cancel: cancel}, out: bufio.NewReader(reader), stdout: reader}
+	b := newBridge(cancelInput{cancel: cancel}, reader, new(bridgeDiagnostics), reader.Close, func() error { return nil })
 	if _, err := b.call(ctx, pathReq("read", "GARMIN/test.txt")); !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) {
 		t.Fatalf("in-flight cancellation = %v", err)
 	}
 }
 
-func TestRawStatusIsClassifiedWithoutReplayingOpcode(t *testing.T) {
+// So it does not matter in which encoding PowerShell reads its input.
+func TestRequestsAreASCII(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range []struct {
-		name string
-		code uint32
-		want error
-	}{
-		{name: "busy", code: 0x2019, want: device.ErrBusy},
-		{name: "session lost", code: 0x2003, want: device.ErrDisconnected},
-		{name: "missing handle", code: 0x2009, want: device.ErrNotFound},
-		{name: "invalid parameter", code: 0x201d, want: device.ErrInvalidArgument},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	b, input := scriptedBridge("{\"id\":1,\"ok\":true}\n")
+	d := &Device{bridge: b}
 
-			b, input := scriptedBridge(fmt.Sprintf("{\"id\":1,\"ok\":true,\"code\":%d}\n", tt.code))
-			d := &Device{bridge: b}
+	const path = "GARMIN/Музыка 😀.mp3"
+	if err := d.Write(t.Context(), path, []byte("data")); err != nil {
+		t.Fatal(err)
+	}
 
-			code, _, err := d.MtpNoData(t.Context(), 0x100b, []uint32{42, 0})
-			if !errors.Is(err, tt.want) || code != tt.code || input.writes != 1 {
-				t.Fatalf("raw response code=%04x, err=%v, requests=%d", code, err, input.writes)
-			}
-		})
+	if bytes.ContainsFunc(input.Bytes(), func(r rune) bool { return r >= utf8.RuneSelf }) {
+		t.Fatalf("sent %q", input.String())
+	}
+
+	var req struct{ Path, B64 string }
+	if err := json.Unmarshal(input.Bytes(), &req); err != nil || req.Path != path || req.B64 != "ZGF0YQ==" {
+		t.Fatalf("request = %+v, %v", req, err)
 	}
 }
 
@@ -412,7 +360,7 @@ func TestWriteFinishesAfterCallerCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	b := &Bridge{cmd: &exec.Cmd{}, stdin: cancelInput{cancel: cancel}, out: bufio.NewReader(strings.NewReader("{\"id\":1,\"ok\":true}\n")), stderr: &bridgeDiagnostics{}}
+	b := bridgeOver(cancelInput{cancel: cancel}, strings.NewReader("{\"id\":1,\"ok\":true}\n"))
 	d := &Device{bridge: b}
 
 	if err := d.Write(ctx, "GARMIN/Music/book.mp3", []byte("audio")); err != nil {
@@ -431,30 +379,13 @@ func TestWriteFinishesAfterCallerCancellation(t *testing.T) {
 	}
 }
 
-// cancelOnWrite cancels the caller when the bridge receives request number at.
-type cancelOnWrite struct {
-	bridgeInput
-
-	at     int
-	cancel context.CancelFunc
-}
-
-func (w *cancelOnWrite) Write(data []byte) (int, error) {
-	n, err := w.bridgeInput.Write(data)
-	if w.writes == w.at {
-		w.cancel()
-	}
-
-	return n, err
-}
-
 func mtpReply(id int, data []byte, params ...uint32) string {
 	p, _ := json.Marshal(params)
 	if params == nil {
 		p = []byte("[]")
 	}
 
-	return fmt.Sprintf("{\"id\":%d,\"ok\":true,\"code\":%d,\"params\":%s,\"b64\":%q}\n", id, ptpOK, p, base64.StdEncoding.EncodeToString(data))
+	return fmt.Sprintf("{\"id\":%d,\"ok\":true,\"code\":%d,\"params\":%s,\"b64\":%q}\n", id, ptp.OK, p, base64.StdEncoding.EncodeToString(data))
 }
 
 func handleList(handles ...uint32) []byte {
@@ -464,66 +395,4 @@ func handleList(handles ...uint32) []byte {
 	}
 
 	return b
-}
-
-func TestWriteHiddenIsCancelledOnlyBeforeItsFirstChange(t *testing.T) {
-	t.Parallel()
-
-	const name = "APP.PRG"
-
-	oldInfo, err := objectInfoDataset(0x10001, 1, name, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	newInfo, err := objectInfoDataset(0x10001, 1, name, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// SendObjectInfo and SendObject, then the lookup of what the watch lists.
-	written := func(id int) string {
-		return mtpReply(id, nil, 0x10001, 1, 6) + mtpReply(id+1, nil) + mtpReply(id+2, handleList(6)) + mtpReply(id+3, newInfo) + mtpReply(id+4, handleList(6))
-	}
-
-	const folder = `{"id":1,"ok":true,"objectId":"o1","storage":"s10001"}` + "\n"
-
-	replace := folder + mtpReply(2, handleList(5)) + mtpReply(3, oldInfo) + mtpReply(4, handleList(5)) + mtpReply(5, nil) + written(6)
-	create := folder + mtpReply(2, handleList()) + mtpReply(3, handleList()) + written(4)
-
-	for _, tc := range []struct {
-		name, replies      string
-		cancelAt, requests int
-		err                error
-	}{
-		{name: "replace, at the delete", replies: replace, cancelAt: 5, requests: 10},
-		{name: "replace, at the last lookup", replies: replace, cancelAt: 4, requests: 4, err: context.Canceled},
-		{name: "new file, at its announcement", replies: create, cancelAt: 4, requests: 8},
-		{name: "new file, at the last lookup", replies: create, cancelAt: 3, requests: 3, err: context.Canceled},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-
-			input := &cancelOnWrite{at: tc.cancelAt, cancel: cancel}
-			d := &Device{bridge: &Bridge{cmd: &exec.Cmd{}, stdin: input, out: bufio.NewReader(strings.NewReader(tc.replies)), stderr: &bridgeDiagnostics{}}}
-
-			if err := d.WriteHidden(ctx, "GARMIN", name, []byte("new app!")); !errors.Is(err, tc.err) || input.writes != tc.requests {
-				t.Fatalf("%d requests, want %d: %v", input.writes, tc.requests, err)
-			}
-		})
-	}
-}
-
-func TestStorageRejectsInfoWithoutDescription(t *testing.T) {
-	t.Parallel()
-
-	b, _ := scriptedBridge("{\"id\":1,\"ok\":true,\"objectId\":\"o1\",\"storage\":\"s10001\"}\n" + mtpReply(2, make([]byte, 26)))
-	d := &Device{bridge: b}
-
-	if _, err := d.Storage(t.Context()); err == nil {
-		t.Fatal("accepted a 26-byte StorageInfo")
-	}
 }

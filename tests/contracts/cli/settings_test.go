@@ -89,8 +89,8 @@ func TestSettingsCLIDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-func TestSettingsCLISnapshotDiffVerifyAndFind(t *testing.T) {
-	t.Parallel()
+func TestSettingsCLISnapshotDiffVerifyAndFind(t *testing.T) { //nolint:paralleltest // has the cache folder, with what others applied, to itself
+	testdump.HealthEnvironment(t)
 
 	root := testdump.Root(t)
 

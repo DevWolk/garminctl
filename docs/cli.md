@@ -127,7 +127,7 @@ rm PATH                         Delete a watch file; folders are refused.
 mkdir PATH                      Create a watch directory.
 decode PATH                     Decode a FIT file on the watch.
 backup [-skip FOLDERS] DIR      Copy the watch's storage to a directory.
-hidden [-write-test] PATH       List hidden entries.
+hidden [-write-test] PATH       List a folder with its hidden entries.
 mtp OPCODE [PARAM...]           Run a raw read operation; numbers are hexadecimal.
 ```
 
@@ -143,9 +143,9 @@ garminctl backup ./watch-backup
   later. It is not a complete image of the watch: entries that an ordinary
   listing does not show are not copied, a file that cannot be read is reported
   and skipped, and file times are not kept.
-- `hidden` and `mtp` are diagnostic commands that need WPD, so they work on
-  Windows and WSL only. `hidden -write-test` writes, reads and deletes a
-  temporary file.
+- `hidden` and `mtp` are diagnostic commands for a watch on USB. `mtp` needs
+  Windows or WSL. `hidden -write-test` first writes, reads and deletes a
+  temporary file in the folder.
 
 ## Settings and apps
 
