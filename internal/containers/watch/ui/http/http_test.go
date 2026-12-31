@@ -38,22 +38,17 @@ type unreadFileBody struct{ read bool }
 func (b *unreadFileBody) Read([]byte) (int, error) { b.read = true; return 0, io.EOF }
 func (*unreadFileBody) Close() error               { return nil }
 
-func TestFileMaintenanceRejectsBeforeReadingBody(t *testing.T) {
+func TestAStoppingServerRefusesAFileBeforeReadingIt(t *testing.T) {
 	t.Parallel()
 
 	manager, mux := testFileHandler(t)
-
-	resume, err := manager.Gate().TryMaintenance(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resume()
+	manager.Gate().Stop()
 
 	body := new(unreadFileBody)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/file?path=any", body))
 
-	if w.Code != http.StatusConflict || body.read {
-		t.Fatalf("maintenance status=%d body read=%v", w.Code, body.read)
+	if w.Code != http.StatusServiceUnavailable || body.read {
+		t.Fatalf("status=%d body read=%v", w.Code, body.read)
 	}
 }

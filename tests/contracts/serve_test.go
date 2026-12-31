@@ -24,6 +24,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
@@ -135,7 +136,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeListener(ctx, listener, open, "", false, "root-test")
+		serveErr = app.ServeListener(ctx, listener, open, "", false, "root-test", mcpx.Policy{})
 	}()
 
 	stop := sync.OnceFunc(func() {

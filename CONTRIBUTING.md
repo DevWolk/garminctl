@@ -53,7 +53,7 @@ there; CI runs the steps of `make check` that way, side by side.
 | `make all` | Linux/WSL and Windows CLIs, plus Linux and Windows desktop binaries in `bin/`. |
 | `make build-linux-usb` | Native libusb CLI at `bin/garminctl-linux`; the portable `bin/garminctl` has CGO disabled. |
 | `make package VERSION=v1.2.3` | Windows Setup and Linux amd64 DEB/RPM packages in `dist/`, using the chosen version. See [releases](docs/releases.md). |
-| `make check` | Module consistency, pinned linters including govet and reachable-vulnerability checks for Linux and Windows code, checks of the workflows and shell scripts, race tests, package-tool and package-runner tests, and UI tests. |
+| `make check` | Module consistency, pinned linters including govet and reachable-vulnerability checks for Linux and Windows code, checks of the workflows and shell scripts, race tests, package-runner tests and UI tests. |
 | `make test`, `make race` | Go tests, with race detection and shuffled order for `race`. |
 | `make cover` | How much of the code all tests together run; CI measures it weekly. |
 | `make lint-fix`, `make fmt` | Available linter fixes, or Go formatting. |

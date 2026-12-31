@@ -69,10 +69,6 @@ func TestSyncCoordinatorSharesHTTPConflictAndCompatibleMCPWaiter(t *testing.T) {
 		t.Fatal("waiter cancellation affected shared job or admission")
 	}
 
-	if _, err := gate.TryMaintenance(t.Context()); !errors.Is(err, lifecycle.ErrBusy) {
-		t.Fatalf("maintenance ignored active job: %v", err)
-	}
-
 	close(finish)
 
 	result, err := job.Wait(t.Context())
@@ -305,8 +301,8 @@ func TestSyncCoordinatorCloseTimeoutDoesNotReleaseRunningOwner(t *testing.T) {
 		t.Fatalf("unjoined job reported closed: %v", err)
 	}
 
-	if _, err := gate.TryMaintenance(t.Context()); !errors.Is(err, lifecycle.ErrBusy) {
-		t.Fatalf("timed-out join released job: %v", err)
+	if state := gate.Snapshot(); state.Jobs != 1 {
+		t.Fatalf("timed-out join released job: %+v", state)
 	}
 
 	close(finish)
@@ -328,17 +324,6 @@ func TestSyncCoordinatorRejectedStartsLeakNoAdmission(t *testing.T) {
 	t.Parallel()
 	c, gate := testSyncCoordinator(t.Context(), t)
 
-	resume, err := gate.TryMaintenance(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrMaintenance) {
-		t.Fatalf("start during maintenance: %v", err)
-	}
-
-	resume()
-
 	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); err == nil {
 		t.Fatal("nil runner accepted")
 	}
@@ -350,7 +335,13 @@ func TestSyncCoordinatorRejectedStartsLeakNoAdmission(t *testing.T) {
 		t.Fatalf("cancelled start: %v", err)
 	}
 
-	if state := gate.Snapshot(); state.Jobs != 0 || state.Operations != 0 {
+	gate.Stop()
+
+	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrStopped) {
+		t.Fatalf("start in a stopping process: %v", err)
+	}
+
+	if state := gate.Snapshot(); state != (lifecycle.Snapshot{State: lifecycle.Closed}) {
 		t.Fatalf("rejected start leaked permit: %+v", state)
 	}
 }

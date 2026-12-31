@@ -130,7 +130,7 @@ func cloneSyncResult(result *SyncResult) *SyncResult {
 }
 
 // SyncCoordinator owns the single sync slot in one runtime. It shares admission
-// with watch operations and maintenance; construction belongs to the runtime.
+// with watch operations; construction belongs to the runtime.
 type SyncCoordinator struct {
 	ctx     context.Context //nolint:containedctx // The coordinator owns this derived lifetime and cancels/joins it at Close.
 	cancel  context.CancelFunc

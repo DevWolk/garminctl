@@ -51,7 +51,7 @@ type Manager struct {
 // through NewManagerWithGate.
 func NewManager(open Opener) *Manager { return NewManagerWithGate(open, new(lifecycle.Gate)) }
 
-// NewManagerWithGate shares operation/job/maintenance admission with the runtime.
+// NewManagerWithGate shares the admission of operations and jobs with the runtime.
 func NewManagerWithGate(open Opener, gate *lifecycle.Gate) *Manager {
 	return &Manager{
 		open: open, gate: gate,

@@ -41,9 +41,7 @@ Terms used in the garminctl guides. The internal terms of the code are in
 
 | Term | Meaning |
 | --- | --- |
-| Backend | The name the **Application** tab uses for the local server. |
 | CLI | Command-line interface: the `garminctl` command in a terminal. |
-| Data backup, snapshot | A copy of garminctl's own data, saved before an update or rollback. The CLI calls it a snapshot. |
 | Directory copy, dump | A folder on the computer that contains the watch's `GARMIN/` tree. Used with `-root DIR` for offline work. |
 | Local server | The web server inside garminctl. The desktop window, a browser and an AI assistant all talk to it. |
 | Loopback address | An address, such as `127.0.0.1`, that only programs on the same computer can reach. |
@@ -54,6 +52,6 @@ Terms used in the garminctl guides. The internal terms of the code are in
 | Safety copy | A copy of a watch file that garminctl saves on the computer before it changes the file. |
 | Stdio | Standard input and output: how an assistant talks to a program that it starts itself. |
 | Terminal | A window for typing commands: PowerShell on Windows, a shell on Linux. |
-| Update key | The public key built into release builds. garminctl uses it to check that a downloaded package is genuine. |
+| Update key | The public key built into release builds. `garminctl self-update` uses it to check that a downloaded archive is genuine. |
 | WPD | Windows Portable Devices: the part of Windows that garminctl uses to reach the watch. |
 | WSL | Windows Subsystem for Linux. |

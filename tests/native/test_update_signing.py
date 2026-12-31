@@ -11,12 +11,14 @@ import unittest
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-PAYLOADS = (
+ARCHIVES = (
+    'garminctl_1.2.0_linux_amd64.tar.gz',
+    'garminctl_1.2.0_linux_arm64.tar.gz',
+)
+PAYLOADS = ARCHIVES + (
     'garminctl_v1.2.0_windows_amd64_setup.exe',
     'garminctl_1.2.0_linux_amd64.deb',
     'garminctl_1.2.0_linux_amd64.rpm',
-    'garminctl_1.2.0_linux_amd64.tar.gz',
-    'garminctl_1.2.0_linux_arm64.tar.gz',
     'garminctl_1.2.0_windows_amd64.zip',
     'garminctl_1.2.0_windows_arm64.zip',
 )
@@ -66,50 +68,24 @@ class UpdateSigningTests(unittest.TestCase):
             self.environment.pop(name, None)
         self.environment.update(WINDOWS_SIGNING_MODE='certificate', WINDOWS_SIGNING_DIR=str(self.signing))
 
-    def run_signer(self, operation='sign', native_fixture=False):
-        args = ['bash', str(self.root / 'scripts' / 'sign-update-packages.sh'), operation, str(self.assets)]
-        if native_fixture:
-            args.append('--native-fixtures')
+    def run_signer(self, operation='sign'):
         return subprocess.run(
-            args,
+            ['bash', str(self.root / 'scripts' / 'sign-update-packages.sh'), operation, str(self.assets)],
             cwd=self.root, env=self.environment, capture_output=True, text=True, timeout=30)
 
     def sign_successfully(self):
         result = self.run_signer()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(list(self.assets.glob('*.sig'))), len(PAYLOADS))
-        for filename in PAYLOADS:
-            self.assertEqual((self.assets / (filename + '.sig')).stat().st_size, 384)
+        self.assertEqual({path.name: path.stat().st_size for path in self.assets.glob('*.sig')},
+                         {filename + '.sig': 384 for filename in ARCHIVES})
 
-    def test_same_pfx_signs_all_payloads_and_public_only_verification_works(self):
+    def test_same_pfx_signs_the_archives_and_public_only_verification_works(self):
         self.sign_successfully()
         shutil.rmtree(self.signing)
         self.environment['WINDOWS_SIGNING_MODE'] = 'none'
         result = self.run_signer('verify')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(list(self.assets.glob('.updater-sign-*')), [])
-
-    def test_previous_native_fixtures_use_same_pin_without_relaxing_release_completeness(self):
-        for name in PAYLOADS[3:]:
-            (self.assets / name).unlink()
-        self.environment['GITHUB_ACTIONS'] = 'true'
-        result = self.run_signer(native_fixture=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('Native fixture payload signatures verified', result.stdout)
-        self.assertEqual({p.name for p in self.assets.glob('*.sig')}, {name + '.sig' for name in PAYLOADS[:3]})
-        self.assertNotEqual(self.run_signer('verify').returncode, 0, 'Release verification accepted only three native fixtures')
-        shutil.rmtree(self.signing)
-        self.environment['WINDOWS_SIGNING_MODE'] = 'none'
-        result = self.run_signer('verify', native_fixture=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(list(self.assets.glob('.updater-sign-*')), [])
-
-    def test_native_fixture_flag_requires_explicit_ci_context(self):
-        self.environment.pop('GITHUB_ACTIONS', None)
-        result = self.run_signer(native_fixture=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('native fixtures are restricted to CI', result.stderr)
-        self.assertEqual(list(self.assets.glob('*.sig')), [])
 
     def test_certificate_mode_is_required_without_generating_an_identity(self):
         for mode in ['none', 'self-signed']:
@@ -142,6 +118,11 @@ class UpdateSigningTests(unittest.TestCase):
         (self.assets / 'unexpected-payload.bin').write_bytes(b'synthetic')
         self.assertNotEqual(self.run_signer().returncode, 0)
 
+    def test_a_signature_that_nobody_reads_is_rejected(self):
+        self.sign_successfully()
+        (self.assets / (PAYLOADS[-1] + '.sig')).write_bytes(bytes(384))
+        self.assertIn('unexpected signature', self.run_signer('verify').stderr)
+
     def test_zero_and_oversized_payloads_are_rejected(self):
         target = self.assets / PAYLOADS[0]
         for size in [0, (512 << 20) + 1]:
@@ -160,13 +141,16 @@ class UpdateSigningTests(unittest.TestCase):
 
     def test_payload_tampering_and_invalid_signature_length_fail_offline(self):
         self.sign_successfully()
-        target = self.assets / PAYLOADS[0]
-        original = target.read_bytes()
-        target.write_bytes(bytes([original[0] ^ 1]) + original[1:])
-        self.assertNotEqual(self.run_signer('verify').returncode, 0)
-        target.write_bytes(original)
-        (self.assets / (PAYLOADS[0] + '.sig')).write_bytes(bytes(64))
-        self.assertNotEqual(self.run_signer('verify').returncode, 0)
+        for filename in ARCHIVES:
+            with self.subTest(filename=filename):
+                target, signature = self.assets / filename, self.assets / (filename + '.sig')
+                original, signed = target.read_bytes(), signature.read_bytes()
+                target.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                self.assertNotEqual(self.run_signer('verify').returncode, 0)
+                target.write_bytes(original)
+                signature.write_bytes(bytes(64))
+                self.assertNotEqual(self.run_signer('verify').returncode, 0)
+                signature.write_bytes(signed)
 
     def test_missing_signature_and_asset_supplied_certificate_do_not_grant_trust(self):
         self.assertNotEqual(self.run_signer('verify').returncode, 0)
@@ -177,7 +161,7 @@ class UpdateSigningTests(unittest.TestCase):
         self.assertNotEqual(self.run_signer('verify').returncode, 0)
 
     def test_mixed_versions_cannot_be_signed_as_one_release(self):
-        archive = self.assets / PAYLOADS[3]
+        archive = self.assets / ARCHIVES[0]
         archive.rename(self.assets / archive.name.replace('1.2.0', '1.3.0'))
         self.assertNotEqual(self.run_signer().returncode, 0)
         self.assertEqual(list(self.assets.glob('*.sig')), [])
@@ -192,7 +176,7 @@ class UpdateSigningTests(unittest.TestCase):
             #!/usr/bin/env python3
             import os,sys
             from pathlib import Path
-            if '-sign' in sys.argv and sys.argv[-1].endswith('.rpm'):
+            if '-sign' in sys.argv and sys.argv[-1].endswith('arm64.tar.gz'):
                 print('synthetic late signing failure', file=sys.stderr)
                 sys.exit(89)
             os.execv(os.environ['SYNTHETIC_REAL_OPENSSL'], ['openssl']+sys.argv[1:])

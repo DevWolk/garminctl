@@ -46,12 +46,12 @@ func Table() []clix.Command[*Commands] {
 	}
 }
 
-func (c *Commands) logout(ctx context.Context, line *clix.Line) error {
+func (c *Commands) logout(_ context.Context, line *clix.Line) error {
 	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	if err := c.Actions.Logout.Run(ctx); err != nil {
+	if err := c.Actions.Logout.Run(); err != nil {
 		return err
 	}
 

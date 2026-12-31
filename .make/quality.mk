@@ -1,4 +1,4 @@
-.PHONY: test race cover test-integration test-ui test-package-runner test-windows lint lint-windows lint-scripts lint-fix fmt vet vuln vuln-windows tidy check quality ci tools-update
+.PHONY: test race cover test-ui test-package-runner test-windows lint lint-windows lint-scripts lint-fix fmt vet vuln vuln-windows tidy check quality ci tools-update
 
 test: up ## Run all Go tests, including the desktop packages
 	$(GO) test -tags $(DESKTOP_TAGS) ./...
@@ -11,16 +11,12 @@ cover: up ## Measure how much of the code all tests together run
 	$(GO) test -tags $(DESKTOP_TAGS) -coverpkg=github.com/DevWolk/garminctl/... -coverprofile=.cache/cover.out ./...
 	$(GO) tool cover -func=.cache/cover.out | tail -n 1
 
-# The package-manager tests bound real dpkg calls to seconds, so they run apart from the loaded race pass.
-test-integration: up ## Run the tests that need the real Linux package tools
-	$(GO) test -tags $(GATE_TAGS) ./internal/ship/updatetransport
-
 test-windows: up ## Compile in Docker and execute all test packages on the Windows host
 	$(DOCKER_EXEC) bash scripts/build-windows-tests.sh
 	bash scripts/test-windows.sh
 
 lint: up ## Run pinned linters and go vet over CLI and desktop code
-	$(TOOL) golangci-lint run --build-tags $(GATE_TAGS) ./...
+	$(TOOL) golangci-lint run --build-tags $(DESKTOP_TAGS) ./...
 
 # go tool builds for the target platform, so resolve the Linux binary first.
 lint-windows: up ## Lint the Windows-only code from the Linux toolchain
@@ -55,7 +51,7 @@ test-package-runner: up ## Check installed-package process cleanup
 test-ui: up ## Check Application UI behavior without a browser or native window
 	$(DOCKER_EXEC) node --test tests/ui/*.cjs
 
-check: tidy lint lint-windows lint-scripts race test-integration test-ui test-package-runner vuln vuln-windows ## Run the complete required quality gate
+check: tidy lint lint-windows lint-scripts race test-ui test-package-runner vuln vuln-windows ## Run the complete required quality gate
 
 quality: check ## Alias for the complete quality gate
 

@@ -45,7 +45,7 @@ be reread. Unplugging the watch drops them.
 | Music | Upload and delete audio, create playlists, and see how much streaming apps have cached. |
 | Store | Browse Connect IQ listings, details, permissions and reviews, filtered for the connected watch. |
 | Updates | Check for and install watch software and data, compare app versions, sideload `.PRG` files, and list installed components. |
-| Application | See the server's version and a link to GitHub Releases. In the desktop app: local versions, installation type, release history, and [updating garminctl](updating.md#update-from-the-app). |
+| Application | See the version of the server, in the desktop app also of the window, and a link to GitHub Releases. See [updating garminctl](updating.md). |
 | Garmin Connect | Sign in, sync, see queued files, and edit the settings that Connect manages. |
 | Files | Browse, upload, download and delete files; decode FIT files and download the result as JSON. |
 | AI & MCP | Copy the connection instructions for an assistant and see its sessions and tool calls. |

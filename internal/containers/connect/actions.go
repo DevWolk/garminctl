@@ -3,7 +3,6 @@ package connect
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -28,19 +27,15 @@ type Actions struct {
 	AutoSync  AutoSyncAction
 }
 
-// ForgetCopies deletes the copies of the saved session that are kept outside
-// the account store, such as application data backups.
-type ForgetCopies func(context.Context) error
-
 // New builds the actions over one account and the runtime's one sync slot.
-func New(account OpenAccount, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator, forget ForgetCopies) Actions {
+func New(account OpenAccount, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator) Actions {
 	sync := SyncSubAction{jobs: jobs, jobFor: jobFor}
 
 	return Actions{
 		Account:    AccountAction{account},
 		Login:      LoginAction{account},
 		VerifyCode: VerifyCodeAction{account},
-		Logout:     LogoutAction{account: account, forget: forget},
+		Logout:     LogoutAction{account},
 		Request:    RequestAction{account},
 
 		Status:        StatusAction{cloudFor},
@@ -87,17 +82,11 @@ func (a VerifyCodeAction) Run(ctx context.Context, code string) error {
 	return a.account().ResumeMFA(ctx, code)
 }
 
-// LogoutAction clears the account client's owned state and its copies.
-type LogoutAction struct {
-	account OpenAccount
-	forget  ForgetCopies
-}
+// LogoutAction clears the account client's owned state.
+type LogoutAction struct{ account OpenAccount }
 
-// Run retains account-store protection and cleanup errors. Copies are deleted
-// even when the store itself could not be cleared, and both failures are reported.
-func (a LogoutAction) Run(ctx context.Context) error {
-	return errors.Join(a.account().Logout(), a.forget(ctx))
-}
+// Run retains account-store protection and cleanup errors.
+func (a LogoutAction) Run() error { return a.account().Logout() }
 
 // Request is one call of a Connect API that garminctl has no action for.
 type Request struct {

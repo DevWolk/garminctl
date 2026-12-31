@@ -414,22 +414,3 @@ table.files td.chk { width: 28px; }
   .hero-watch { width: 64px; height: 64px; }
   .actionbar { left: 50%; }
 }
-
-/* Application metadata stays readable even with long release notes or paths. */
-#application-inventory dd { overflow-wrap: anywhere; }
-#application-native { min-inline-size: 0; }
-#application-release, #application-install-package, #application-install-rollback-package { display: block; inline-size: 100%; }
-#application-browser { margin-bottom: 16px; }
-#application-install-rollback-section { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
-#application-install-rollback-section > label { display: flex; align-items: center; gap: 8px; }
-#application-install-rollback-section > .btn { align-self: flex-start; }
-#application-install-rollback-section > p:empty { display: none; }
-.application-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 28rem; overflow: auto; }
-.application-notes:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-
-#application-download-progress { inline-size: min(100%, 24rem); }
-#application-download-status { overflow-wrap: anywhere; }
-
-#application-install-review-files, #application-install-unusable-list { max-block-size: 35vh; overflow: auto; overflow-wrap: anywhere; }
-#application-install-unusable-list { margin: 0; padding-inline-start: 20px; }
-#application-install-review-backups { overflow-wrap: anywhere; }

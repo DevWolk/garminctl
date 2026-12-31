@@ -23,6 +23,8 @@ builds:
       - -s -w
       # Same string as the Make-built package binaries, which keep the tag's v.
       - -X main.version={{ .Env.PACKAGE_VERSION }}
+      # Lets the program update itself. The Make-built ones do not get it: a package
+      # is updated by a newer package, and a build of a commit is no release.
       - -X main.updatePublicKey={{ .Env.APPLICATION_UPDATE_PUBLIC_KEY }}
       - -X github.com/DevWolk/garminctl/internal/ship/gc.buildConsumerKey={{ envOrDefault "GARMIN_OAUTH_CONSUMER_KEY" "" }}
       - -X github.com/DevWolk/garminctl/internal/ship/gc.buildConsumerSecret={{ envOrDefault "GARMIN_OAUTH_CONSUMER_SECRET" "" }}
@@ -33,7 +35,7 @@ builds:
 archives:
   - formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    # The application's staging accepts an archive with exactly one top-level entry.
+    # "garminctl self-update" takes the program from the folder named like the archive.
     wrap_in_directory: true
     format_overrides:
       - goos: windows

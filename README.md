@@ -132,7 +132,7 @@ After Windows Setup the `garminctl` command is not on `PATH`; see
   [settings that Connect manages](docs/cloud-sync.md#settings-that-connect-manages).
 - garminctl goes online only for the features that need it: Garmin Connect,
   the Connect IQ store, Garmin's update service, map tiles, and GitHub when you
-  check for a garminctl update. The list is in
+  run `garminctl self-update`. The list is in
   [online services](docs/architecture.md#online-services).
 
 ## Build from source
@@ -161,7 +161,7 @@ Using garminctl:
 - [CLI](docs/cli.md): every command, with the workout format.
 - [MCP](docs/mcp.md): connect an AI assistant; the tool list.
 - [Garmin Connect](docs/cloud-sync.md): sign-in, manual and automatic sync.
-- [Updating garminctl](docs/updating.md): updates, going back to an older version, recovery.
+- [Updating garminctl](docs/updating.md): packages, and `garminctl self-update` for the Linux CLI.
 - [Troubleshooting](docs/troubleshooting.md): messages and what to do about them.
 - [Glossary](docs/glossary.md): the terms used here.
 - [Alternatives](docs/alternatives.md): Garmin Express and other open-source tools, compared.

@@ -99,7 +99,7 @@ func ErrorStatus(err error, fallback int) int {
 		return http.StatusServiceUnavailable
 	case errors.Is(err, lifecycle.ErrStopped):
 		return http.StatusServiceUnavailable
-	case errors.Is(err, lifecycle.ErrMaintenance), errors.Is(err, lifecycle.ErrBusy), errors.Is(err, device.ErrBusy):
+	case errors.Is(err, device.ErrBusy):
 		return http.StatusConflict
 	case errors.Is(err, device.ErrNotFound):
 		return http.StatusNotFound

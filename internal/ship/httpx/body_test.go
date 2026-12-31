@@ -107,8 +107,6 @@ func TestErrorStatusKeepsContextDeviceAndAdmissionPriority(t *testing.T) {
 		{name: "cancelled", err: context.Canceled, status: http.StatusRequestTimeout},
 		{name: "disconnected", err: device.ErrDisconnected, status: http.StatusServiceUnavailable},
 		{name: "stopped", err: lifecycle.ErrStopped, status: http.StatusServiceUnavailable},
-		{name: "maintenance", err: lifecycle.ErrMaintenance, status: http.StatusConflict},
-		{name: "busy", err: lifecycle.ErrBusy, status: http.StatusConflict},
 		{name: "missing file", err: device.ErrNotFound, status: http.StatusNotFound},
 		{name: "invalid argument", err: device.ErrInvalidArgument, status: http.StatusBadRequest},
 		{name: "fallback", err: io.ErrUnexpectedEOF, status: http.StatusTeapot},

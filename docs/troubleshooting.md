@@ -43,7 +43,7 @@ hardware; see [USB access](desktop.md#usb-access).
 
 [When changes take effect](cli.md#when-changes-take-effect) lists every case.
 
-## The desktop app does not start or update
+## The desktop app does not start
 
 | Message or symptom | Cause | What to do |
 | --- | --- | --- |
@@ -51,9 +51,7 @@ hardware; see [USB access](desktop.md#usb-access).
 | `desktop server address must be a loopback IP and port` | `-addr` is not a loopback address. | Use an address such as `127.0.0.1:8791`. |
 | New launch options have no effect. | The app was already open. | Quit the app, then start it with the options. |
 | `Could not load the desktop page. Restart the garminctl backend and reopen the desktop app.` | The server that the window uses is not answering. | Start the server again if you ran it yourself, then reopen the app. |
-| On Windows the CLI does not start, or the **Application** tab reports a blocked helper. | Smart App Control blocks `garminctl.exe`. | See [Smart App Control](desktop.md#smart-app-control). |
-| **Application** will not download or install a release. | One of the conditions is not met. | See [when the app refuses](updating.md#when-the-app-refuses). |
-| An update did not complete. | The system installer failed or was interrupted, the authorization was not given, or the new version did not open. | `garminctl application status` prints the result with the log directory. **Application** shows it too until both programs have the new version. Then see [update from the app](updating.md#update-from-the-app). |
+| On Windows the CLI does not start. | Smart App Control blocks `garminctl.exe`. | See [Smart App Control](desktop.md#smart-app-control). |
 
 ## Garmin Connect
 
@@ -76,7 +74,6 @@ hardware; see [USB access](desktop.md#usb-access).
 | `forbidden: cross-origin request` or `forbidden: cross-site request` | Another website tried to call the server. | Nothing: the request was blocked. Open the UI from its own address. |
 | `garminctl serve` cannot listen on its address (`address already in use`; on Windows, `Only one usage of each socket address`). | A server or another program already uses the port. | Use the running server, stop it, or choose another port with `-addr`. |
 | The installed browser app shows an error page. | The server is not running. | Start the desktop app or `garminctl serve`. |
-| `application maintenance is in progress` or `application has active operations or jobs` | An application update and other work exclude each other. | Wait until the other work ends. |
 
 ## An AI assistant cannot use garminctl
 
@@ -92,7 +89,6 @@ hardware; see [USB access](desktop.md#usb-access).
 
 - `garminctl serve` writes its log to the terminal it runs in, with one line
   for each API call.
-- `garminctl application status` names the directory of the installer's logs.
 - `garminctl -h` lists every command.
 
 ## Report a problem

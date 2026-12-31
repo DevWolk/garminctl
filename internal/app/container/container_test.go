@@ -11,7 +11,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
-	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
@@ -35,9 +34,8 @@ func newTestHost(t *testing.T) Host {
 	t.Helper()
 
 	return Host{
-		Account:      func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
-		Snapshots:    &settings.SnapshotStore{Dir: t.TempDir()},
-		ForgetCopies: func(context.Context) error { return nil },
+		Account:   func() *gc.Client { return gc.New(t.TempDir() + "/account.json") },
+		Snapshots: &settings.SnapshotStore{Dir: t.TempDir()},
 	}
 }
 
@@ -46,8 +44,7 @@ func newTestHost(t *testing.T) Host {
 func TestEveryServiceOfACommandLineBuilds(t *testing.T) {
 	t.Parallel()
 
-	command := Command{Output: clix.Output{}, Application: func() application.Ports { return application.Ports{} }}
-	if _, err := di.New(commandModules(newTestRuntime(t), newTestHost(t), command)...); err != nil {
+	if _, err := di.New(commandModules(newTestRuntime(t), newTestHost(t), Command{})...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -59,7 +56,7 @@ func TestACommandOpensTheAccountOnlyWhenItNeedsIt(t *testing.T) {
 	host := newTestHost(t)
 	host.Account = func() *gc.Client { opened++; return gc.New(t.TempDir() + "/account.json") }
 
-	services, err := NewCommand(newTestRuntime(t), host, Command{Application: func() application.Ports { return application.Ports{} }})
+	services, err := NewCommand(newTestRuntime(t), host, Command{})
 	if err != nil {
 		t.Fatal(err)
 	}

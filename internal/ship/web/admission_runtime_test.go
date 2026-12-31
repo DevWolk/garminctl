@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 )
 
 type blockedUpload struct {
@@ -52,12 +51,8 @@ func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 		t.Fatal("upload body did not start")
 	}
 
-	if resume, err := s.manager.Gate().TryMaintenance(t.Context()); !errors.Is(err, lifecycle.ErrBusy) {
-		if resume != nil {
-			resume()
-		}
-
-		t.Fatalf("maintenance started while reading upload: %v", err)
+	if state := s.manager.Gate().Snapshot(); state.Operations != 1 {
+		t.Fatalf("while the upload is read = %+v", state)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

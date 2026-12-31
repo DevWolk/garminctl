@@ -34,7 +34,6 @@ func Feature(r *di.Registry) {
 			di.Need[connect.CloudFor](r),
 			di.Need[connect.JobFor](r),
 			di.Need[*connect.SyncCoordinator](r),
-			di.Need[connect.ForgetCopies](r),
 		), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {

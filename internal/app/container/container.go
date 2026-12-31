@@ -52,21 +52,19 @@ type Host struct {
 	Account func() *gc.Client
 	// Snapshots keeps the watch settings saved before a change.
 	Snapshots *settings.SnapshotStore
-	// ForgetCopies deletes the copies of the saved session at sign-out.
-	ForgetCopies connect.ForgetCopies
 }
 
 // Command is what one command line supplies beside its Host.
 type Command struct {
 	// Output takes what the command prints.
 	Output clix.Output
-	// Application supplies the ports of the application commands.
-	Application func() application.Ports
+	// Build is the running program.
+	Build application.Build
 }
 
 // NewServer builds every feature over the process owners in runtime. The
-// application feature is left out, so nothing a server offers can reach an
-// installation. shell registers what the shell itself asks of the features.
+// application feature is left out, so nothing a server offers can replace the
+// program. shell registers what the shell itself asks of the features.
 //
 // The graph owns nothing: runtime opens and closes the watch and its jobs.
 func NewServer(runtime *process.Runtime, host Host, shell ...di.Module) (*di.Container, error) {
@@ -95,7 +93,8 @@ func commandModules(runtime *process.Runtime, host Host, command Command) []di.M
 	return append(modules, func(r *di.Registry) {
 		di.Value(r, command.Output)
 		di.Value(r, health.DecodeFirst(true)) // the process ends with its answer
-		di.Provide(r, func(*di.Resolver) (application.Ports, error) { return command.Application(), nil })
+		di.Value(r, application.GitHub())
+		di.Value(r, command.Build)
 	})
 }
 
@@ -110,6 +109,5 @@ func shared(runtime *process.Runtime, host Host) []di.Module {
 		di.Value(r, runtime)
 		di.Value(r, connect.OpenAccount(sync.OnceValue(host.Account)))
 		di.Value(r, host.Snapshots)
-		di.Value(r, host.ForgetCopies)
 	})
 }

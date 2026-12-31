@@ -52,9 +52,8 @@ AI assistant ── stdio MCP ──┘
 | CLI | `garminctl COMMAND` | Its own connection, closed when the command ends. |
 | MCP over stdio | `garminctl mcp` | Its own connection, for as long as the assistant keeps it running. |
 
-The desktop app adds what a browser page cannot do: a Save dialog, a guard for
-unsaved edits, and installing garminctl updates. See
-[the desktop app](#the-desktop-app).
+The desktop app adds what a browser page cannot do: a Save dialog and a guard for
+unsaved edits. See [the desktop app](#the-desktop-app).
 
 **Why several front ends over one implementation.** A feature such as
 "change a watch setting" is written once, as an action. The CLI command, the
@@ -122,8 +121,7 @@ one object owns the watch: the
   and files not yet written stay in Garmin Connect's queue.
 - **Admission gate.** One [gate](../internal/ship/lifecycle/gate.go) admits
   operations and jobs. Shutdown closes the gate, then waits for the admitted
-  work to end. An application update needs the gate to itself and is refused
-  while other work is active.
+  work to end.
 
 Separate garminctl processes do not coordinate with each other. Each has its
 own connection, and all of them read the same saved sign-in.
@@ -186,9 +184,8 @@ tools/                 icon generation and the Garmin Express release monitor
 The features are `watch`, `settings`, `apps`, `health`, `workouts`,
 `navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
 `application`. `navigation` holds GPX files, courses and saved locations;
-`upkeep` holds crash reports, storage and satellite data. `application` is the
-update of garminctl itself; it has a CLI adapter and a `ui/native` adapter for
-the desktop window instead of HTTP and MCP adapters.
+`upkeep` holds crash reports, storage and satellite data. `application` is
+`garminctl self-update`; it has a CLI adapter only.
 
 ### Terms used on this page
 
@@ -201,7 +198,7 @@ the desktop window instead of HTTP and MCP adapters.
 | Sub-action | A sequence of tasks that several actions share: a type `…SubAction`. |
 | Port | A named type for what a core needs from outside, such as `apps.SchemaCacheFor`. The core declares it, and the container binds it. |
 | Provider | The `provider` package of a feature. Its `Feature` registers the actions, routes and tools in the service graph, its `CLI` the command. |
-| Adapter | A `ui/cli`, `ui/http`, `ui/mcp` or `ui/native` package that turns one interface's input and output into calls to actions. |
+| Adapter | A `ui/cli`, `ui/http` or `ui/mcp` package that turns one interface's input and output into calls to actions. |
 | Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |
 | Process runtime | The object in [`internal/app/process`](../internal/app/process/runtime.go) that owns the watch owner and the long-running jobs of one process. |
 | Watch owner | The `watchsession.Manager`. It lends the watch, one lease at a time. |
@@ -256,8 +253,6 @@ are connected.
 
 `ship/di` is a small wrapper over
 [samber/do](https://github.com/samber/do), and the only package that imports it.
-The desktop window builds the actions of `application` itself, because it knows
-its server only after it has started.
 
 ### Rules
 
@@ -273,11 +268,11 @@ fails when the code breaks one of these rules:
 | An action uses no other action. A sub-action holds tasks and the ports they share, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
 | Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |
 | Nothing bound to a lease or a connection is registered in the graph. | Such an object would outlive the watch connection it belongs to. |
-| An HTTP route that is not a `GET` has `httpx.Admit` around its handler. An MCP tool that changes something has `mcpx.WithWatch` or `mcpx.WithAccount`. | Nothing changes the watch or the account while garminctl is being updated or stops. |
+| An HTTP route that is not a `GET` has `httpx.Admit` around its handler. An MCP tool that changes something has `mcpx.WithWatch` or `mcpx.WithAccount`. | Nothing changes the watch or the account while garminctl stops. |
 | Features import each other only through four declared edges: `connect`, `store` and `updates` use `apps`; `workouts` uses `connect`. | A new dependency between features is a reviewed decision. |
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
 | Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` builds the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
-| The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program or restore data; that starts only in the native window, after a confirmation. |
+| The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program; a person does that on the command line. |
 | A third-party library in a core, a provider or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
 
 The linter `exhaustruct_v5` adds one more: production code that builds an adapter
@@ -354,9 +349,6 @@ Wails. The window loads the UI through a proxy that accepts requests from the
 window's own origin only, and forwards them to the local server. On Windows it
 uses WebView2; on Linux, GTK 3 with WebKitGTK 4.1.
 
-The window talks to the `application` feature through native calls, not through
-the server. That is how it can install updates although the server cannot.
-
 ## Online services
 
 | Service | Used for | Sign-in |
@@ -365,7 +357,7 @@ the server. That is how it can install updates although the server cannot.
 | Connect IQ store | Store browsing, app details, labels of app settings | No |
 | Garmin's update service | Watch software and data updates. The request carries the watch's `GarminDevice.xml`. | No |
 | Garmin's satellite data service (`api.gcs.garmin.com`) | Satellite prediction data for the watch's GPS, only when you ask for it. Nothing about the watch is sent. | No |
-| GitHub Releases | Updates of garminctl itself, only when you check or download | No |
+| GitHub Releases | The newest version of garminctl itself, only when you run `garminctl self-update` | No |
 | OpenStreetMap | Map tiles, when an activity map is shown | No |
 | `thegarth.s3.amazonaws.com` | The key pair that Garmin Connect sign-in needs, in builds that do not have it built in. Local builds are such builds; see [releases](releases.md#configure-the-garmin-connect-key). | No |
 
@@ -381,32 +373,18 @@ defines each request.
 
 ## Updating garminctl itself
 
-The **Application** tab of the desktop app can download and install a newer
-release, or return to an older one. The design assumes that every step can
-fail:
+Setup and the packages of Ubuntu and Fedora are installed by hand. The CLI from the
+Linux archive replaces itself with `garminctl self-update`:
 
-- **Signed packages.** Each release package has a signature. The public key is
-  compiled into the binaries; no flag, environment variable or request can
-  choose another key.
-- **Download is separate from installation.** A download verifies the package
-  and saves it. Installation starts only after you confirm; it verifies the
-  package again and saves a backup of your garminctl data before anything is
-  replaced.
-- **A helper does the installation.** The app starts a helper process, stops
-  its server and exits. The helper waits for that, verifies the package once
-  more, and runs Windows Setup or the system package manager. On Linux the
-  package manager step asks for authorization once. Then the helper starts the
-  app again.
-- **Native window only.** The HTTP API and MCP have no route or tool for it.
-- **A handoff is not proof.** After the system installer takes over, the app
-  reports what it can observe, and shows the installer's own result on the next
-  start.
+- The signature covers the whole archive. The public key is compiled into the
+  program; no flag, environment variable or request can choose another one.
+- The program comes from the folder of the archive that carries the version, so an
+  older signed archive under the name of the newest release is refused.
+- The new file is complete on the disk before it takes the place of the old one,
+  which stays beside it.
 
-Policy (which release, which channel, what to keep) is in
-[`containers/application`](../internal/containers/application); downloading,
-verifying and installing are in
-[`ship/updatetransport`](../internal/ship/updatetransport). The user's view is
-in [updating garminctl](updating.md).
+The code is in [`containers/application`](../internal/containers/application), the
+user's view in [updating garminctl](updating.md).
 
 ## Build and tests
 
@@ -439,6 +417,6 @@ Physical USB behavior is not covered by automated tests.
 | Change files in `NewFiles` | Uses the watch's own input folder instead of editing its settings record. | Changes appear only after you unplug the watch. |
 | Codecs keep unknown data | Rewritten files keep every byte that was not edited. | Models hold raw records as well as decoded values. |
 | Local server guarded by request checks, not a login | A single-user tool on one computer; the checks stop other websites. | Unsafe on a non-loopback address: there is no second barrier. |
-| No application updates over HTTP or MCP | Replacing the program needs a person's confirmation in the native window. | The browser UI can only link to Releases. |
+| garminctl replaces itself only on Linux and only by a command | An installer needs a helper, a way back and its own tests on every system; Setup and the package managers do that work already. | On Windows a new version is installed by hand. |
 | Rules checked by tests | Boundaries hold without relying on review. | New edges and libraries need a change in the tests. |
 | A service graph instead of wiring by hand | A feature is wired in its own provider, and one line in the container adds its routes, tools, command and services. | A missing dependency is found when the graph is built, not by the compiler; tests build every graph. |

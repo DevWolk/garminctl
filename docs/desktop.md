@@ -71,17 +71,9 @@ a single app.
 
 Microsoft's page, linked above, explains how to see whether it is on.
 
-**With Smart App Control on, Windows can block `garminctl.exe`.** The CLI does
-not start, the Application tab cannot check the installation or saved
-packages, and in-app update and rollback report that the helper program was
-blocked and change nothing. The desktop app itself may still run.
-
-What this means in practice:
-
-- Use the app's tabs. Commands in these guides that start with `garminctl` do
-  not run.
-- To update garminctl, install each release by hand with the Setup from
-  [GitHub Releases](https://github.com/DevWolk/garminctl/releases/latest).
+**With Smart App Control on, Windows can block `garminctl.exe`.** The commands in
+these guides that start with `garminctl` then do not run. The desktop app itself
+may still run; use its tabs.
 
 **Turning Smart App Control off is not recommended.**
 
@@ -213,14 +205,10 @@ settings changes:
 folder, without music, podcasts and audiobooks unless asked. Nothing removes
 backups automatically.
 
-The files kept for updating garminctl are listed in
-[what garminctl keeps for updates](updating.md#what-garminctl-keeps-for-updates).
-
 ## Update
 
-See [updating garminctl](updating.md): updating by hand, updating from the
-**Application** tab, and returning to an older version. The **Updates** tab is
-for watch software and watch apps.
+See [updating garminctl](updating.md). The **Updates** tab is for watch software
+and watch apps.
 
 ## Uninstall
 
@@ -238,7 +226,7 @@ created; a server that is still running keeps its copy until it exits.
 To remove everything:
 
 1. In the **Garmin Connect** tab, choose **Sign out**. This deletes the saved
-   sign-in and its copies in the data backups.
+   sign-in.
 2. Uninstall as above.
 3. Delete the `<config>` and `<cache>` directories from
    [the table above](#where-garminctl-keeps-its-data).

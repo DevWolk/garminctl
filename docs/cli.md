@@ -39,7 +39,7 @@ A source build with native Linux USB needs CGO, `pkg-config` and the libusb
 development headers (`libusb-1.0-0-dev` on Ubuntu).
 
 To replace an installed CLI with a newer one, see
-[update a standalone CLI](updating.md#update-a-standalone-cli).
+[updating garminctl](updating.md).
 
 ## Global options
 
@@ -544,21 +544,14 @@ autostart [on|off|status]       Manage the background server at Windows sign-in;
 [automatic USB sync](cloud-sync.md#automatic-usb-sync). The desktop executable
 has its own [launch options](desktop.md#launch-options).
 
-## Application recovery
-
-These commands inspect what garminctl saved for its own updates. They need
-neither a watch nor a running app, and are described in
-[recovery commands](updating.md#recovery-commands).
+## The program
 
 ```text
-application status
-application recovery list
-application recovery export ID
-application recovery remove-package ID
-application recovery snapshots
-application recovery inspect ID
-application recovery remove-snapshot ID
+self-update                     Replace this program with the newest release; Linux archive only.
+version                         Show the version.
 ```
+
+See [updating garminctl](updating.md).
 
 Sources: [global flags](../internal/app/cli/cli.go),
 [command table](../internal/app/cli/commands.go), each feature's `ui/cli`

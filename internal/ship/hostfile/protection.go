@@ -1,5 +1,5 @@
 // Package hostfile provides private host-file permissions and replacement.
-// It owns no application data format, account or update policy.
+// It owns no application data format and no account.
 package hostfile
 
 import "errors"
