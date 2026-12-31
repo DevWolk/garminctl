@@ -16,7 +16,7 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 
 	bound, release, err := manager.BindEpoch(t.Context(), epoch)
 	if err != nil {
@@ -24,7 +24,7 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 	}
 	defer release()
 
-	lease.session.Refresh()
+	lease.conn.Refresh()
 
 	if err := lease.release(); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestEpochErrorNamesOneReason(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 
 	if err := lease.release(); err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestEpochErrorNamesOneReason(t *testing.T) {
 	}
 }
 
-func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
+func TestEndOfAnEpochBindingLeavesTheCaller(t *testing.T) {
 	t.Parallel()
 
 	manager := NewManager(func(context.Context) (device.Device, error) { return &leaseDevice{}, nil })
@@ -92,7 +92,7 @@ func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
 
-	bound, release, err := manager.BindEpoch(t.Context(), lease.epoch)
+	bound, release, err := manager.BindEpoch(t.Context(), lease.conn.epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
 	release()
 
 	if !errors.Is(bound.Err(), context.Canceled) || t.Context().Err() != nil {
-		t.Fatal("binding release cancelled parent or left worker scope alive")
+		t.Fatalf("bound context = %v, that of the caller = %v", bound.Err(), t.Context().Err())
 	}
 
 	if err := lease.release(); err != nil {

@@ -47,7 +47,7 @@ func TestIdleProbeSkipsHeldLeaseWithoutTouchingDevice(t *testing.T) {
 		}
 	}
 
-	if manager.session != lease.session || dev.closes.Load() != 0 {
+	if manager.current != lease.conn || dev.closes.Load() != 0 {
 		t.Fatal("busy probe dropped live connection")
 	}
 }
@@ -156,7 +156,7 @@ func TestIdleProbeDoesNotConfirmEpochDroppedDuringStat(t *testing.T) {
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
 
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}

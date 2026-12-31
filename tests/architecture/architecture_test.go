@@ -81,7 +81,7 @@ const (
 
 var architectureOwners = []architectureOwner{
 	{pkg: ownerProcess, names: []string{architectureNew}, callers: []string{ownerApp}},
-	{pkg: "internal/ship/watchsession", names: []string{"NewManager", "NewManagerWithGate"}, callers: []string{ownerProcess}},
+	{pkg: "internal/ship/watchsession", names: []string{"NewManager"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/connect", names: []string{"NewSyncCoordinator"}, callers: []string{ownerProcess}},
 	{pkg: "internal/containers/health", names: []string{"NewActivityCoordinator"}, callers: []string{ownerProcess}},
 	{pkg: "internal/ship/gc", names: []string{architectureNew}, callers: []string{ownerApp, "internal/ship/testdump"}},

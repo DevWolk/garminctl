@@ -3,8 +3,10 @@ package watchsession
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -17,13 +19,22 @@ type deadlineDevice struct {
 
 func (d *deadlineDevice) Close() error { d.closes.Add(1); return nil }
 
-func acquireManagerLease(t *testing.T, manager *Manager) *lease {
+// testLease may be released before the test ends.
+type testLease struct {
+	*lease
+
+	release func() error
+}
+
+func acquireManagerLease(t *testing.T, manager *Manager) testLease {
 	t.Helper()
 
-	lease, err := manager.acquireAt(t.Context(), 0)
+	held, err := manager.acquireAt(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	lease := testLease{lease: held, release: sync.OnceValue(held.release)}
 
 	t.Cleanup(func() {
 		if err := lease.release(); err != nil {
@@ -45,52 +56,26 @@ func closeManager(t *testing.T, manager *Manager) {
 	}
 }
 
-func TestLeaseGroupDeadlineDoesNotCancelParentOrDropUnusedSession(t *testing.T) {
+func TestALeaseLastsTenMinutesAndItsConnectionLonger(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		manager, opens := useManager(t, &leaseDevice{})
+		t.Cleanup(func() { closeManager(t, manager) })
 
-	dev := &deadlineDevice{}
-	l := NewManager(func(context.Context) (device.Device, error) { return dev, nil })
+		start := time.Now()
 
-	warm := acquireManagerLease(t, l)
-	if err := warm.release(); err != nil {
-		t.Fatal(err)
-	}
+		_, err := manager.Use(t.Context(), func(ctx context.Context, _ *Session) (any, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != operationLimit {
+			t.Fatalf("Use = %v after %v", err, time.Since(start))
+		}
 
-	l.operationLimit = 50 * time.Millisecond
-
-	t.Cleanup(func() { closeManager(t, l) })
-
-	parent, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	lease, err := l.acquireAt(parent, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	epoch := lease.epoch
-	select {
-	case <-lease.ctx.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("group deadline did not expire")
-	}
-
-	if !errors.Is(lease.ctx.Err(), context.DeadlineExceeded) || parent.Err() != nil {
-		t.Fatal("group limit failed or cancelled parent")
-	}
-
-	if dev.closes.Load() != 0 || l.session != lease.session {
-		t.Fatal("pre-I/O deadline dropped unused healthy session")
-	}
-
-	if err := lease.release(); err != nil {
-		t.Fatal(err)
-	}
-
-	next := acquireManagerLease(t, l)
-	if next.epoch != epoch {
-		t.Fatal("unused group deadline replaced connection")
-	}
+		if _, err := manager.Connect(t.Context()); err != nil || opens.Load() != 1 {
+			t.Fatalf("Connect = %v after %d openings", err, opens.Load())
+		}
+	})
 }
 
 func TestCancelledAcquisitionClosesSessionRetiredMeanwhile(t *testing.T) {
@@ -106,7 +91,7 @@ func TestCancelledAcquisitionClosesSessionRetiredMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +105,8 @@ func TestCancelledAcquisitionClosesSessionRetiredMeanwhile(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, err := manager.acquireReserved(ctx, 0, func() {}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("acquireReserved error = %v, want context.Canceled", err)
+	if _, err := manager.lend(ctx, 0, func() {}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("lend error = %v, want context.Canceled", err)
 	}
 
 	if closes := dev.closes.Load(); closes != 1 {

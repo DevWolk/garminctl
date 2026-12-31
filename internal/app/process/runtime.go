@@ -11,7 +11,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
-	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -30,7 +29,7 @@ type Runtime struct {
 // New constructs one admission gate for all watch operations and jobs.
 func New(parent context.Context, open watchsession.Opener) *Runtime {
 	ctx, cancel := context.WithCancel(parent)
-	manager := watchsession.NewManagerWithGate(open, new(lifecycle.Gate))
+	manager := watchsession.NewManager(open)
 
 	return &Runtime{
 		manager:    manager,
