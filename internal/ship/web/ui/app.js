@@ -139,7 +139,7 @@ async function applyRoute() {
   }
   if (r.tab === 'store') {
     const q = r.params.get('q') || '';
-    if (q !== state.store.q) { state.store.q = q; $('#store-q').value = q; if (state.store.loaded) loadStore(); }
+    if (q !== state.store.q) { state.store.q = q; $('#store-q').value = q; state.store.loaded = false; } // showTab searches
     if (r.item && r.item !== state.store.selected) showStoreApp(r.item);
     else if (!r.item) { state.store.selected = null; $('#store-detail').hidden = true; document.querySelectorAll('.store-card').forEach((c) => c.classList.remove('active')); }
   }
@@ -1104,13 +1104,19 @@ function seriesChart(series, opts) {
   g += `<text class="lbl" x="2" y="10">${max}</text><text class="lbl" x="2" y="${H - pad}">${min}</text>`;
   return svgChart(W, H, g);
 }
+const healthDays = () => Number($('#health-days').value) || 14;
 async function loadHealth() {
   if (!state.connected) return;
-  const days = Number($('#health-days').value) || 14;
+  const days = healthDays();
   if (!state.health.daily || state.health.loadedDays !== days) {
     $('#health-status').textContent = 'Loading from Garmin Connect…';
-    try { state.health.daily = await api('GET', '/api/health/daily?days=' + days); state.health.loadedDays = days; $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : ''; loadExtras(); }
-    catch (e) { $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    try {
+      const daily = await api('GET', '/api/health/daily?days=' + days);
+      if (days !== healthDays()) return; // another range was chosen meanwhile
+      state.health.daily = daily; state.health.loadedDays = days;
+      $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '';
+      loadExtras();
+    } catch (e) { if (days !== healthDays()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
   }
   if (state.health.daily) renderDaily();
   loadActivities();
@@ -1530,7 +1536,7 @@ function storeConnectionChanged() {
   const st = state.store;
   st.generation++; st.turn++;
   st.loaded = false; st.page = 0; st.apps = []; st.total = -1;
-  if (state.tab === 'store') loadStore();
+  if (state.tab === 'store' && !state.connected) loadStore(); // a connected page loads its tab after this
   if (st.selected) showStoreApp(st.selected);
 }
 function fmtCount(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
@@ -1540,7 +1546,7 @@ async function loadStore(more) {
   const turn = ++st.turn; // the newest request wins; an earlier answer is dropped
   const page = more ? st.page + 1 : 0;
   $('#store-more').disabled = true;
-  if (!more) { st.apps = []; $('#store-more').hidden = true; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
+  if (!more) { st.loaded = false; st.apps = []; $('#store-count').textContent = $('#store-filtered').textContent = ''; $('#store-more').hidden = true; $('#store-grid').innerHTML = '<p class="muted">Searching the store…</p>'; setRoute('store', st.selected, storeParams(), true); }
   try {
     const params = new URLSearchParams({ q: st.q, type: st.q ? st.type : (st.type || 'watchface'), sort: st.sort, page });
     const view = await api('GET', '/api/store?' + params.toString());
@@ -1548,8 +1554,8 @@ async function loadStore(more) {
     st.loaded = true; st.page = page;
     if (!st.typesRendered) { renderStoreControls(view); st.typesRendered = true; }
     st.apps = st.apps.concat(view.apps); st.total = view.total;
-    renderStore();
     $('#store-more').hidden = !view.more;
+    renderStore();
     $('#store-count').textContent = st.total >= 0 ? `${st.apps.length} of ${st.total} results` : `${st.apps.length} shown`;
   } catch (e) {
     if (turn !== st.turn) return;
@@ -1597,8 +1603,9 @@ function renderStore() {
     card.onclick = () => showStoreApp(a.id);
     grid.appendChild(card);
   }
-  if (!state.store.apps.length) grid.innerHTML = '<p class="muted">No apps found. Try another search or app type.</p>';
-  else if (!shown.length) grid.innerHTML = '<p class="muted">No loaded apps match. Change the filters or select Show more.</p>';
+  if (shown.length) return;
+  const others = state.store.apps.length || !$('#store-more').hidden; // the filters or the next page may show some
+  grid.innerHTML = `<p class="muted">${others ? 'No loaded apps match. Change the filters or select Show more.' : 'No apps found. Try another search or app type.'}</p>`;
 }
 document.querySelectorAll('#store-filters select, #store-filters input').forEach((x) => x.addEventListener('change', () => { if (state.store.loaded) renderStore(); }));
 async function showStoreApp(id) {

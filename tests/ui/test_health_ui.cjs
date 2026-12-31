@@ -18,7 +18,7 @@ function healthPage() {
   };
   const answers = new Map();
   const context = {
-    $: element, esc: String, humanize: String, setRoute() {}, renderDaily() {}, renderActivities() {}, drawMap() {},
+    $: element, esc: String, humanize: String, setRoute() {}, renderDaily() {}, renderActivities() {}, loadExtras() {}, loadActivities() {}, drawMap() {},
     seriesChart: () => '', seriesChartT: () => '',
     api: (method, url) => new Promise((resolve, reject) => answers.set(url.split(/[/=]/).pop(), {resolve, reject})),
     state: {health: {selDay: null, selAct: null}},
@@ -27,7 +27,8 @@ function healthPage() {
     between('function fmtDur(sec)', "$('#health-days').value = "),
     between('function pace(spd)', 'state.health.actsShown'),
     between('async function showActivity(file)', 'function seriesChartT('),
-    'Object.assign(this, {fmtDur, fmtHM, pace, showDay, showActivity});',
+    between('const healthDays = ', 'function renderDaily()'),
+    'Object.assign(this, {fmtDur, fmtHM, pace, showDay, showActivity, loadHealth});',
   ].join('\n'), context);
   const settle = async (key, how, value) => { answers.get(key)[how](value); await new Promise(setImmediate); };
   return {...context, element, answer: (key, value) => settle(key, 'resolve', value), fail: (key, text) => settle(key, 'reject', new Error(text))};
@@ -86,4 +87,22 @@ test('the chosen day and activity show why they cannot be read', async () => {
   await page.fail('first.fit', 'no such file');
   assert.match(page.element('#day-detail').innerHTML, /no such day/);
   assert.match(page.element('#act-detail').innerHTML, /no such file/);
+});
+
+test('the range chosen last is shown, whatever order the answers come in', async () => {
+  const page = healthPage();
+  page.state.connected = true;
+  const choose = days => { page.element('#health-days').value = days; page.state.health.daily = null; page.loadHealth(); };
+  choose('90');
+  choose('7');
+  await page.answer('7', 'one week');
+  await page.answer('90', 'ninety days');
+  assert.deepEqual([page.state.health.loadedDays, page.state.health.daily], [7, 'one week']);
+
+  choose('30');
+  choose('14');
+  await page.answer('14', 'two weeks');
+  await page.fail('30', 'cannot be read');
+  assert.equal(page.state.health.daily, 'two weeks');
+  assert.doesNotMatch(page.element('#health-charts').innerHTML, /cannot be read/);
 });
