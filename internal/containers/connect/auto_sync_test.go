@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
@@ -142,7 +141,7 @@ func TestASecondSyncDoesNotWaitForTheWatch(t *testing.T) {
 			return nil, err
 		}
 
-		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		ctx, cancel := context.WithTimeout(ctx, testdump.Patience)
 		defer cancel()
 
 		second := testSync(t, jobs, c)

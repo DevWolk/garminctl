@@ -69,7 +69,7 @@ func TestWatchBackupNamesItsFolder(t *testing.T) {
 
 	host := contractHost(t)
 
-	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	result, err := newMCPContractClientForRoot(t, host, testdump.Root(t)).CallTool(ctx, &mcp.CallToolParams{Name: watchBackupTool, Arguments: map[string]any{}})

@@ -221,7 +221,7 @@ type borrowingStore struct {
 }
 
 func (s borrowingStore) RoundTrip(req *http.Request) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(req.Context(), testdump.Patience)
 	defer cancel()
 
 	free := func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {

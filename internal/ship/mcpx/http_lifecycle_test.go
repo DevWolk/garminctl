@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestHTTPMCPCloseDrainsProtocolSessions(t *testing.T) {
@@ -72,7 +74,7 @@ func TestHTTPMCPCloseRetainsIncompleteRequest(t *testing.T) {
 
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("request did not enter handler")
 	}
 

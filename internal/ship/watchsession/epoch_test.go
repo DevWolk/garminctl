@@ -38,7 +38,7 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 
 	select {
 	case <-bound.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("Drop did not cancel network/job scope")
 	}
 

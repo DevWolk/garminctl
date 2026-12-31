@@ -245,7 +245,7 @@ func TestManagedSyncDropCancelsNetworkBeforeAnyDeliveryOrAck(t *testing.T) {
 		if !errors.Is(err, watchsession.ErrSessionChanged) || !errors.Is(err, device.ErrDisconnected) {
 			t.Fatalf("dropped job cause: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("Drop did not cancel network stage")
 	}
 
@@ -463,7 +463,7 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 	t.Helper()
 	coordinator := NewSyncCoordinator(t.Context(), l.Gate())
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
 		defer cancel()
 
 		if err := coordinator.Close(ctx); err != nil {
@@ -500,7 +500,7 @@ func awaitSyncStage(t *testing.T, entered <-chan struct{}, job *SyncJob) {
 	case <-job.Done():
 		result, err := job.Wait(t.Context())
 		t.Fatalf("job ended before controlled network stage: result=%+v err=%v", result, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("job did not reach controlled network stage")
 	}
 }

@@ -15,6 +15,7 @@ import zipfile
 REPOSITORY = Path(__file__).resolve().parents[2]
 MODULE = 'github.com/DevWolk/garminctl'
 VERSIONS = ('v0.0.0-cli-test.1', 'v0.0.0-cli-test.2')
+PATIENCE = 60  # seconds; ends a command that hangs, not one that waits for a busy disk
 
 
 class StandaloneCLIInstallationTests(unittest.TestCase):
@@ -27,7 +28,7 @@ class StandaloneCLIInstallationTests(unittest.TestCase):
         if not cls.go:
             raise RuntimeError('the Docker Go toolchain is required')
         original_cache = Path(subprocess.check_output(
-            [cls.go, 'env', 'GOMODCACHE'], text=True, timeout=10).strip())
+            [cls.go, 'env', 'GOMODCACHE'], text=True, timeout=PATIENCE).strip())
         cls.proxy = cls.root / 'proxy'
         escaped = ''.join('!' + c.lower() if c.isupper() else c for c in MODULE)
         versions = cls.proxy / escaped / '@v'
@@ -93,10 +94,10 @@ class StandaloneCLIInstallationTests(unittest.TestCase):
 
     def assert_version(self, path, version):
         output = subprocess.check_output(
-            [str(path), 'version'], env=self.environment, text=True, timeout=5)
+            [str(path), 'version'], env=self.environment, text=True, timeout=PATIENCE)
         self.assertEqual(output.strip(), 'garminctl ' + version)
         build = subprocess.check_output(
-            [self.go, 'version', '-m', str(path)], text=True, timeout=5)
+            [self.go, 'version', '-m', str(path)], text=True, timeout=PATIENCE)
         self.assertIn('\tmod\t' + MODULE + '\t' + version + '\t', build)
 
     def test_go_install_replaces_only_explicit_gobin_and_retains_previous(self):
@@ -145,15 +146,15 @@ class StandaloneCLIInstallationTests(unittest.TestCase):
             archive.extractall(unpacked, filter='data')
         candidate = destination / 'garminctl.new'
         subprocess.run(['install', '-m', '0755', str(unpacked / 'garminctl'),
-                        str(candidate)], check=True, timeout=5)
+                        str(candidate)], check=True, timeout=PATIENCE)
         self.assert_version(candidate, new)
         previous = destination / 'garminctl.previous'
         shutil.copy2(target, previous)
-        subprocess.run(['mv', '-f', str(candidate), str(target)], check=True, timeout=5)
+        subprocess.run(['mv', '-f', str(candidate), str(target)], check=True, timeout=PATIENCE)
         self.assert_version(target, new)
         self.assert_version(previous, old)
         shutil.copy2(previous, candidate)
-        subprocess.run(['mv', '-f', str(candidate), str(target)], check=True, timeout=5)
+        subprocess.run(['mv', '-f', str(candidate), str(target)], check=True, timeout=PATIENCE)
         self.assert_version(target, old)
         self.assert_managed_untouched()
 

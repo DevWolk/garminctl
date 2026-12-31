@@ -45,6 +45,8 @@ func TestStartBackend(t *testing.T) {
 		}
 	})
 
+	serverVersion(t, backend.URL.String()) // a server that still starts may answer too late
+
 	other, err := StartBackend(t.Context(), backend.URL.Host, "", serve)
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +130,8 @@ func TestStartBackendReusesOnlyAServerForTheSameSource(t *testing.T) {
 			t.Error(err)
 		}
 	})
+
+	serverVersion(t, running.URL.String()) // a server that still starts may answer too late
 
 	dump := app.WatchSource(root, "")
 

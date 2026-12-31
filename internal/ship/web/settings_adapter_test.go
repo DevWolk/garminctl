@@ -8,10 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 const settingsApplyPath = "/api/settings/apply"
@@ -130,7 +130,7 @@ func TestSettingsAdapterAdmitsBeforeReadingBody(t *testing.T) {
 func closeSettingsTestRuntime(t *testing.T, s *Server) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
 	defer cancel()
 
 	if err := s.runtime.Close(ctx); err != nil {

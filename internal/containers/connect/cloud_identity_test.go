@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -241,7 +241,7 @@ func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
 	client := syncTestClient(t, func(req *http.Request) (*http.Response, error) {
 		requests++
 
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 		defer cancel()
 
 		if _, err := manager.UseCurrent(ctx, func(context.Context, *watchsession.Session) (any, error) { return nil, nil }); err != nil {

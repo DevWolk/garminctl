@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -199,7 +198,7 @@ func serveTest(t *testing.T, s *Server) *httptest.Server {
 		s.runtime.Stop()
 		ts.Close()
 
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 		defer cancel()
 
 		if err := errors.Join(s.runtime.Close(ctx), s.mcp.Close(ctx)); err != nil {

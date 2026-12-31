@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -68,37 +69,42 @@ func TestACallBelongsToTheProcess(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			process, end := context.WithCancel(t.Context())
-			defer end()
+			synctest.Test(t, func(t *testing.T) {
+				process, end := context.WithCancel(t.Context())
+				defer end()
 
-			watch, tools, answer := watchsession.NewManager(nil), waitTools{started: make(chan struct{})}, make(chan string, 1)
-			client, gate := connectTo(t, process, watch, Policy{}, tools), watch.Gate()
+				watch, tools, answer := watchsession.NewManager(nil), waitTools{started: make(chan struct{})}, make(chan string, 1)
+				client, gate := connectTo(t, process, watch, Policy{}, tools), watch.Gate()
 
-			go func() { answer <- call(t.Context(), client) }()
+				go func() { answer <- call(t.Context(), client) }()
 
-			<-tools.started
+				<-tools.started
 
-			if state := gate.Snapshot(); state != (lifecycle.Snapshot{State: lifecycle.Running, Jobs: 1}) {
-				t.Fatalf("a running call holds %+v", state)
-			}
+				if state := gate.Snapshot(); state != (lifecycle.Snapshot{State: lifecycle.Running, Jobs: 1}) {
+					t.Fatalf("a running call holds %+v", state)
+				}
 
-			gate.Stop()
-			end()
+				ended := time.Now()
 
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
+				gate.Stop()
+				end()
 
-			if err := gate.Wait(ctx); err != nil {
-				t.Fatalf("the call outlives the process: %v", err)
-			}
+				if err := gate.Wait(t.Context()); err != nil {
+					t.Fatal(err)
+				}
 
-			if got := <-answer; !strings.HasSuffix(got, context.Canceled.Error()) {
-				t.Errorf("a call that the shutdown ended answers %q", got)
-			}
+				if late := time.Since(ended); late != 0 {
+					t.Fatalf("the call outlives the process by %v", late)
+				}
 
-			if got := call(t.Context(), client); !strings.HasSuffix(got, lifecycle.ErrStopped.Error()) {
-				t.Errorf("a call after the shutdown answers %q", got)
-			}
+				if got := <-answer; !strings.HasSuffix(got, context.Canceled.Error()) {
+					t.Errorf("a call that the shutdown ended answers %q", got)
+				}
+
+				if got := call(t.Context(), client); !strings.HasSuffix(got, lifecycle.ErrStopped.Error()) {
+					t.Errorf("a call after the shutdown answers %q", got)
+				}
+			})
 		})
 	}
 }

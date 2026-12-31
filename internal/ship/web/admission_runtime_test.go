@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 type blockedUpload struct {
@@ -47,7 +48,7 @@ func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 
 	select {
 	case <-body.entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("upload body did not start")
 	}
 
@@ -55,7 +56,7 @@ func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 		t.Fatalf("while the upload is read = %+v", state)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	if err := s.runtime.Close(ctx); err != nil {

@@ -491,7 +491,7 @@ func TestLeaseKeepsReadModifyWriteTogetherAgainstQueuedMutation(t *testing.T) {
 		done <- errors.Join(err, second.release())
 	}()
 
-	deadline := time.NewTimer(5 * time.Second)
+	deadline := time.NewTimer(patience)
 	defer deadline.Stop()
 
 	tick := time.NewTicker(time.Millisecond)

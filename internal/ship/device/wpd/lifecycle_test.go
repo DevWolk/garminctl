@@ -16,6 +16,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestBridgeProcessHelper(t *testing.T) {
@@ -108,7 +109,7 @@ func testProcessBridge(t *testing.T, mode string) *Bridge {
 		assertBridgeStopped(t, b)
 	})
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	ready, err := b.readResponse(ctx)
@@ -147,7 +148,7 @@ func TestBridgeProcessFailuresJoinWorkersAndOmitPayload(t *testing.T) {
 			t.Parallel()
 			b := testProcessBridge(t, "normal")
 
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 			defer cancel()
 
 			_, err := b.call(ctx, map[string]any{"op": tt.op})
@@ -199,7 +200,7 @@ func TestBridgeCancellationInterruptsReadAndBlockedWrite(t *testing.T) {
 
 			select {
 			case <-input.entered:
-			case <-time.After(10 * time.Second):
+			case <-time.After(testdump.Patience):
 				t.Fatal("call never reached pipe write")
 			}
 			// The child either reads and withholds its response, or never reads
@@ -217,7 +218,7 @@ func TestBridgeCancellationInterruptsReadAndBlockedWrite(t *testing.T) {
 				if !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) {
 					t.Fatalf("in-flight cancellation: %v", err)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(testdump.Patience):
 				t.Fatal("cancel did not interrupt pipe operation")
 			}
 
@@ -279,7 +280,7 @@ func TestBridgeCloseInterruptsCallAndIsConcurrentSafe(t *testing.T) {
 		if !errors.Is(err, device.ErrDisconnected) {
 			t.Fatalf("closed call: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("Close left call blocked")
 	}
 
@@ -319,7 +320,7 @@ func TestBridgeCloseKillsIdleUnresponsiveProcess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("idle unresponsive child blocked Close")
 	}
 
@@ -356,7 +357,7 @@ func TestDeviceAbortInterruptsUncancelledRead(t *testing.T) {
 		if !errors.Is(err, device.ErrDisconnected) {
 			t.Fatalf("aborted read = %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("Abort did not interrupt read")
 	}
 

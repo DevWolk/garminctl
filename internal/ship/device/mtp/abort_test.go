@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 type abortWire struct {
@@ -51,7 +52,7 @@ func TestAbortInterruptsMTPWithoutTransactionLockOrHandleClose(t *testing.T) {
 		if !errors.Is(err, device.ErrDisconnected) || !errors.Is(err, context.Canceled) {
 			t.Fatalf("aborted transaction: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("Abort waited for transaction mutex")
 	}
 
