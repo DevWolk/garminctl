@@ -1,0 +1,46 @@
+import { esc } from './format.js';
+
+export const $ = (s) => document.querySelector(s);
+// Use default preferences when browser storage is unavailable.
+export const prefs = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} },
+};
+export const state = {
+  connected: false, summary: null,
+  rows: [], pending: new Map(),
+  apps: [], app: null, appPending: new Map(), installed: { type: 'all', visibility: 'all', busy: false, sort: prefs.get('instSort', 'watch') },
+  path: '', decodePath: '', tab: 'overview',
+  // Goes up whenever data read from the watch and the edits made to it are dropped,
+  // so a save confirmed before that does not write edits the user no longer sees.
+  epoch: 0,
+  preview: { screen: 1, aod: false, timer: null },
+  updates: { software: null, apps: null, inventory: null, checkedAt: null, busy: false },
+  health: { daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null, actsShown: 40, sport: 'all', actsSort: prefs.get('actsSort', 'date') },
+  store: { loaded: false, q: '', type: prefs.get('storeType', 'watchface'), sort: prefs.get('storeSort', 'mostPopular'), page: 0, apps: [], total: -1, selected: null, turn: 0, generation: 0 },
+  cloudPending: new Map(),
+};
+
+export async function api(method, url, body, raw) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    if (raw) opts.body = body; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
+  return data;
+}
+export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+export function toast(msg, kind) {
+  const t = el(`<div class="toast ${kind || ''}" role="status">${esc(msg)}</div>`);
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), kind === 'bad' ? 9000 : 5000);
+}
+
+export function setConn(kind, text) {
+  const c = $('#conn');
+  c.className = 'conn ' + kind;
+  $('#conn-text').textContent = text;
+}

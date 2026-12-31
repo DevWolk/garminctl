@@ -1,6 +1,5 @@
-'use strict';
 // Easy+ preview uses the app's settings, sample metrics and the current time.
-window.EasyFace = (() => {
+export const EasyFace = (() => {
   const APP_ID = '7c993e2b-70b3-459a-bbe0-db48a89af5a8';
   const W = 390, C = 195;
 

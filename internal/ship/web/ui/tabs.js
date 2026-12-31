@@ -1,0 +1,103 @@
+import { $, state } from './page.js';
+import { appAddress, findApp, parseRoute, setRoute, storeParams } from './routes.js';
+import { updateActionBar } from './actionbar.js';
+import { applySettings, loadSettings, renderSettings } from './settings.js';
+import { applyAppChanges, loadApps, renderAppSettings, renderPreview, selectApp } from './apps.js';
+import { loadInstalled } from './installed.js';
+import { loadFiles } from './files.js';
+import { loadUpdates } from './updates.js';
+import { loadHealth } from './health.js';
+import { renderActivities, showActivity } from './activities.js';
+import { loadWorkouts } from './workouts.js';
+import { loadMusic } from './music.js';
+import { loadStore, showStoreApp } from './store.js';
+import { applyCloudChanges, loadCloud, renderCloudSettings } from './cloud.js';
+import { showServerVersion } from './application.js';
+import { loadMCP } from './mcp.js';
+
+// These have something to show without the watch too.
+const tabsWithoutWatch = new Set(['cloud', 'store', 'health', 'training']);
+export function showTab(tab, fromRoute) {
+  state.tab = tab;
+  document.querySelectorAll('.nav-item').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + tab));
+  if (!fromRoute) { const [item, params] = tabRoute(tab); setRoute(tab, item, params); }
+  if (state.connected || tabsWithoutWatch.has(tab)) loadTab(tab);
+  if (tab === 'application') showServerVersion();
+  if (tab === 'ai') loadMCP();
+  updateActionBar();
+}
+function loadTab(tab) {
+  if (tab === 'settings' && !state.rows.length) loadSettings();
+  if (tab === 'apps' && !$('#apps-list').querySelector('.app-item')) loadApps();
+  if (tab === 'installed') loadInstalled();
+  if (tab === 'files') loadFiles(state.path, state.decodePath);
+  if (tab === 'updates' && !state.updates.checkedAt) loadUpdates();
+  if (tab === 'cloud') loadCloud();
+  if (tab === 'store' && !state.store.loaded) loadStore();
+  if (tab === 'health') loadHealth();
+  if (tab === 'training') loadWorkouts();
+  if (tab === 'music') loadMusic();
+}
+
+function tabRoute(tab) {
+  if (tab === 'apps') return [state.app ? appAddress(state.app) : ''];
+  if (tab === 'store') return [state.store.selected || '', storeParams()];
+  if (tab === 'health') return [state.health.selAct || ''];
+  if (tab === 'files') return [state.decodePath || state.path, state.decodePath ? new URLSearchParams({ view: 'decode' }) : null];
+  return [''];
+}
+// Loaders resolve route items whose data has not arrived yet.
+let routeTurn = 0;
+export async function applyRoute() {
+  const turn = ++routeTurn;
+  const r = parseRoute();
+  if (r.tab === 'apps' && r.item && $('#apps-list .app-item')) {
+    const a = findApp(r.item);
+    if (a && !await selectApp(a, true)) return;
+    if (turn !== routeTurn) return;
+  }
+  if (r.tab === 'health') {
+    state.health.selAct = r.item || null;
+    if (!r.item) { $('#act-detail').hidden = true; if (state.health.acts) renderActivities(); } else if (state.connected) showActivity(r.item);
+  }
+  if (r.tab === 'files') {
+    state.decodePath = r.params.get('view') === 'decode' ? r.item : '';
+    state.path = state.decodePath ? r.item.slice(0, Math.max(0, r.item.lastIndexOf('/'))) : r.item;
+  }
+  if (r.tab === 'store') {
+    const q = r.params.get('q') || '';
+    if (q !== state.store.q) { state.store.q = q; $('#store-q').value = q; state.store.loaded = false; } // showTab searches
+    if (r.item && r.item !== state.store.selected) showStoreApp(r.item);
+    else if (!r.item) { state.store.selected = null; $('#store-detail').hidden = true; document.querySelectorAll('.store-card').forEach((c) => c.classList.remove('active')); }
+  }
+  showTab(r.tab, true);
+}
+
+export function start() {
+  document.querySelectorAll('.nav-item[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  window.addEventListener('popstate', applyRoute);
+  window.addEventListener('reload-tab', () => loadTab(state.tab));
+  // Ask before reloading or closing with unsaved edits.
+  window.addEventListener('beforeunload', (ev) => {
+    if (state.pending.size || state.appPending.size || state.cloudPending.size) { ev.preventDefault(); ev.returnValue = true; }
+  });
+
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer((params) => {
+      if (!params.targetURL) return;
+      const u = new URL(params.targetURL);
+      if (u.origin !== location.origin || (u.pathname === '/' && !u.search)) return;
+      const p = u.pathname + u.search;
+      if (p === location.pathname + location.search) return;
+      history.pushState(null, '', p);
+      applyRoute();
+    });
+  }
+
+  $('#btn-discard').onclick = () => {
+    if (state.tab === 'apps') { state.appPending.clear(); renderAppSettings(); renderPreview(); } else if (state.tab === 'cloud') { state.cloudPending.clear(); renderCloudSettings(); } else { state.pending.clear(); renderSettings(); }
+    updateActionBar();
+  };
+  $('#btn-review').onclick = () => (state.tab === 'apps' ? applyAppChanges() : state.tab === 'cloud' ? applyCloudChanges() : applySettings());
+}

@@ -14,7 +14,7 @@ the code nor a guide says.
 ## Checking a change
 
 - `make check` needs Docker. Without it, `TZ=UTC CGO_ENABLED=0 go test ./internal/... ./tests/...`
-  and `node --test tests/ui/*.cjs` run everything except the desktop window, the native
+  and `node --test tests/ui/test_*.mjs` run everything except the desktop window, the native
   USB transport, the race detector and the linters. The pinned answers hold local times.
 - `tests/contracts` pins whole answers and tool definitions by SHA-256. A failing test
   prints the new JSON and its digest. Read the JSON; take the digest when every

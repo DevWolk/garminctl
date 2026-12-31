@@ -1,0 +1,195 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {loadCloud, pollSync} from '../../internal/ship/web/ui/cloud.js';
+import {pollStatus} from '../../internal/ship/web/ui/connection.js';
+import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
+import {state} from '../../internal/ship/web/ui/page.js';
+import {navigate, reloadTab} from '../../internal/ship/web/ui/routes.js';
+import {showTab, start} from '../../internal/ship/web/ui/tabs.js';
+import {createWorkout, loadWorkouts} from '../../internal/ship/web/ui/workouts.js';
+import {openAnswers, settled} from './page.mjs';
+
+const daily = '/api/health/daily?days=14', extras = '/api/health/extras', newFiles = '/api/files?path=GARMIN%2FNewFiles';
+
+test('without the watch the tabs that do not need it fill themselves, the others wait', () => {
+  const asks = (tab, connected) => {
+    const page = openAnswers();
+    page.element('#apps-list').querySelector = () => null;
+    state.connected = connected;
+    showTab(tab, true);
+    return page.open();
+  };
+  const store = ['GET /api/store?q=&type=watchface&sort=mostPopular&page=0'], cloud = ['GET /api/cloud/status'], workouts = ['GET /api/workouts'];
+  for (const [tab, without, connected] of [
+    ['settings', [], ['GET /api/settings']], ['apps', [], ['GET /api/apps']], ['installed', [], ['GET /api/apps']], ['files', [], ['GET /api/files?path=']],
+    ['updates', [], ['GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
+    ['cloud', cloud, cloud], ['store', store, store], ['training', workouts, workouts],
+    ['health', ['GET ' + daily], ['GET /api/health/activities', 'GET ' + daily]],
+  ]) assert.deepEqual([asks(tab, false), asks(tab, true)], [without, connected], tab);
+});
+
+test('a link of the page changes the address and opens its tab once', () => {
+  const page = openAnswers(), kinds = [];
+  for (const kind of ['pushState', 'replaceState']) { const go = history[kind]; history[kind] = (...entry) => { kinds.push(kind); go(...entry); }; }
+  start();
+  navigate('training', '');
+  assert.deepEqual([location.pathname, state.tab, page.open()], ['/training', 'training', ['GET /api/workouts']]);
+  navigate('mcp', '', null, true);
+  assert.deepEqual(kinds, ['pushState', 'replaceState']);
+});
+
+test('the open tab is filled again when a part of the page asks for it', () => {
+  const page = openAnswers();
+  start();
+  state.tab = 'training';
+  reloadTab();
+  assert.deepEqual(page.open(), ['GET /api/workouts']);
+});
+
+test('health comes without the watch, its activities with it, and nothing is asked twice', async () => {
+  const page = openAnswers(), table = page.element('#acts-table tbody');
+  loadHealth();
+  assert.deepEqual(page.open(), ['GET ' + daily]);
+  assert.match(table.innerHTML, /Connect the watch to see its activities/);
+
+  // The watch is found while Garmin Connect still answers.
+  state.connected = true;
+  loadHealth();
+  assert.deepEqual(page.open(), ['GET ' + daily, 'GET /api/health/activities']);
+  assert.match(table.innerHTML, /Loading…/);
+  await page.answer(daily, [{date: '2026-12-01', steps: 100}]);
+  assert.deepEqual(page.open(), ['GET /api/health/activities', 'GET ' + extras]);
+  assert.match(page.element('#health-charts').innerHTML, /today 100/);
+
+  // Unplugged, the tab keeps the list it has.
+  state.connected = false;
+  state.health.acts = {activities: []};
+  table.innerHTML = 'the list';
+  loadHealth();
+  assert.deepEqual([table.innerHTML, page.open().length], ['the list', 2]);
+});
+
+test('a range chosen while another one loads is asked for once', async () => {
+  const page = openAnswers();
+  loadHealth();
+  page.element('#health-days').value = '30';
+  loadHealth();
+  await page.answer(daily, []);
+  loadHealth();
+  assert.deepEqual(page.open(), ['GET /api/health/daily?days=30']);
+});
+
+test('after a sync health is read again, at once when it is shown', async () => {
+  const page = openAnswers();
+  const read = async () => { loadHealth(); await page.answer(daily, []); await page.answer(extras, {}); };
+  await read();
+  state.tab = 'files';
+  healthChanged();
+  assert.deepEqual([page.open(), state.health.extras], [[], null]);
+  await read();
+  state.tab = 'health';
+  healthChanged();
+  assert.deepEqual(page.open(), ['GET ' + daily]);
+});
+
+test('what health asked for before a sync is not shown after it', async () => {
+  const page = openAnswers();
+  state.tab = 'health';
+  loadHealth();
+  healthChanged();
+  assert.deepEqual(page.open(), ['GET ' + daily, 'GET ' + daily]);
+  await page.answer(daily, [{date: 'before the sync'}]);
+  assert.equal(state.health.daily, null);
+  await page.answer(daily, [{date: 'after the sync'}]);
+  assert.deepEqual([state.health.daily, page.open()], [[{date: 'after the sync'}], ['GET ' + extras]]);
+
+  state.tab = 'files';
+  healthChanged();
+  await page.answer(extras, {vo2max: 50});
+  assert.deepEqual([state.health.extras, page.open()], [null, []]);
+});
+
+test('a finished sync lets health be read again, also when it failed in the end', async () => {
+  // What the page says, whether health is forgotten and what is asked for.
+  const poll = async (ask, url, job) => {
+    const page = openAnswers();
+    state.health.daily = [];
+    ask();
+    await page.answer(url, job);
+    return [page.element('#sync-status').textContent, state.health.daily === null, page.open()];
+  };
+  const sync = job => poll(pollSync, '/api/cloud/sync', job), read = ['GET /api/cloud/messages', 'GET ' + newFiles];
+  const unplugged = {endedAt: '2026-12-01T10:00:00Z', error: 'watch disconnected', result: {upload: {uploaded: 3}}};
+  assert.deepEqual(await sync(unplugged), ['Failed: watch disconnected', true, read]);
+  assert.deepEqual(await sync(unplugged), ['Failed: watch disconnected', false, []]);
+  assert.deepEqual(await sync({endedAt: '2026-12-01T10:05:00Z', error: 'not signed in'}), ['Failed: not signed in', false, []]);
+  assert.deepEqual((await sync({endedAt: '2026-12-01T10:10:00Z', result: {}})).slice(1), [true, read]);
+
+  // On the watch; there, but Connect was not told; not there; not a file for the watch.
+  const pulled = [{path: 'GARMIN/NewFiles/1.FIT'}, {path: 'GARMIN/NewFiles/2.FIT', error: 'HTTP 503'}, {error: 'too large'}, {skipped: 'unknown type'}];
+  assert.match((await sync({endedAt: '2026-12-01T10:15:00Z', result: {pulled}}))[0], /: 1 item written to the watch$/);
+
+  const seen = {connected: false, auto: {events: [{at: '2999-12-01T10:00:00Z', kind: 'synced', text: 'Synced'}]}};
+  assert.deepEqual(await poll(pollStatus, '/api/status', seen), ['', true, ['GET ' + newFiles]]);
+});
+
+test('a day can be chosen while the range is being read again', () => {
+  const page = openAnswers();
+  showDay('2026-12-01');
+  state.health.daily = [];
+  showDay('2026-12-02');
+  assert.deepEqual(page.open(), ['GET /api/health/day?date=2026-12-01', 'GET /api/health/day?date=2026-12-02']);
+  assert.match(page.element('#health-charts').innerHTML, /No health data available/);
+});
+
+test('health that could not be read is asked for again', async () => {
+  const page = openAnswers();
+  loadHealth();
+  await page.fail(daily, 'not signed in to Garmin Connect', 401);
+  assert.match(page.element('#health-charts').innerHTML, /not signed in to Garmin Connect \(sign in on the Garmin Connect tab\)/);
+  loadHealth();
+  assert.deepEqual(page.open(), ['GET ' + daily]);
+});
+
+test('a workout is saved in Connect without the watch, and sent when it is there', async () => {
+  const unwritten = openAnswers();
+  unwritten.element('#wk-spec').value = 'no JSON yet';
+  loadWorkouts();
+  assert.deepEqual(unwritten.open(), ['GET /api/workouts']);
+
+  const written = {path: 'GARMIN/NewFiles/1.FIT'};
+  // Returns whether a watch was looked for, what was asked and the last message.
+  const save = async ({connected = false, pluggedIn = false, local = false}, note, pulled) => {
+    const page = openAnswers(), buttons = () => [page.element('#wk-create').disabled, page.element('#wk-local').disabled];
+    state.connected = connected;
+    page.element('#wk-spec').value = '{"name":"Run"}';
+    createWorkout(local);
+    assert.deepEqual(buttons(), [true, true]);
+    const looked = page.open().includes('POST /api/connect');
+    if (looked) await (pluggedIn ? page.answer('/api/connect', {connection: 1, summary: {model: 'Watch'}}) : page.fail('/api/connect', 'no watch found'));
+    const {spec, ...asked} = page.waiting.find(request => request.method === 'POST' && request.url === '/api/workouts').body;
+    assert.deepEqual(spec, {name: 'Run'});
+    await page.answer('/api/workouts', {note, pulled});
+    assert.deepEqual(buttons(), [false, false]);
+    return [looked, asked, page.toasts().at(-1)];
+  };
+  const sent = {send: true, local: false};
+  assert.deepEqual(await save({}, 'Saved.'), [true, {send: false, local: false}, ['Saved. Connect the watch and use “Send to watch” to put it there.', 'warn']]);
+  assert.deepEqual(await save({connected: true}, 'Saved and written.', [written]), [false, sent, ['Saved and written.', '']]);
+  assert.deepEqual(await save({connected: true}, 'Saved, half written.', [written, {error: 'unplugged'}]), [false, sent, ['Saved, half written.', 'warn']]);
+  assert.deepEqual(await save({connected: true}, 'Saved and queued.', null), [false, sent, ['Saved and queued.', 'warn']]);
+  assert.deepEqual(await save({pluggedIn: true}, 'Saved and written.', [written]), [true, sent, ['Saved and written.', '']]); // nobody had opened it
+  assert.deepEqual(await save({local: true}, 'Written.'), [false, {send: false, local: true}, ['Written.', '']]); // the route opens the watch
+});
+
+test('the account tab claims nothing about a watch that nobody asked', async () => {
+  const who = async status => {
+    const page = openAnswers();
+    loadCloud();
+    await page.answer('/api/cloud/status', {loggedIn: true, email: 'a@example.com', ...status});
+    return page.element('#cloud-who').innerHTML;
+  };
+  assert.equal(await who({}), 'Signed in as <b>a@example.com</b> <span class="hint"></span>');
+  assert.equal(await who({deviceRegistered: false}), 'Signed in as <b>a@example.com</b> <span class="hint">· this watch is not on the account</span>');
+  assert.equal(await who({deviceRegistered: true, deviceName: 'Watch', error: 'late'}), 'Signed in as <b>a@example.com</b> <span class="hint">· watch registered as “Watch” · late</span>');
+});

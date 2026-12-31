@@ -255,7 +255,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/server", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{
 			"application": "garminctl", "version": s.options.Version, "source": s.options.Source,
-			"desktopAPI": "2", // goes up when the page and the window can no longer work with an older other side
+			"desktopAPI": "3", // goes up when the page and the window can no longer work with an older other side
 		})
 	})
 	mux.HandleFunc("GET /api/status", s.status)

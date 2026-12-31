@@ -1,0 +1,124 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {state} from '../../internal/ship/web/ui/page.js';
+import {loadStore, start, storeConnectionChanged} from '../../internal/ship/web/ui/store.js';
+import {applyRoute, showTab} from '../../internal/ship/web/ui/tabs.js';
+import {openAnswers} from './page.mjs';
+
+// The tab of the store. The searches are answered by their number, in any order.
+function storePage() {
+  const page = openAnswers();
+  state.tab = 'store';
+  start();
+  const url = number => page.requests[number].url;
+  return {
+    element: page.element, toasts: page.toasts, more: page.element('#store-more'),
+    asked: name => page.requests.map(request => new URL(request.url, 'http://page').searchParams.get(name)),
+    found: (number, names, more) => page.answer(url(number), {types: [], sorts: [], total: -1, more, apps: names.map(name => ({id: name, name}))}),
+    fail: number => page.fail(url(number), 'store is busy'),
+    search: text => { state.store.q = text; loadStore(); },
+    visit: q => { page.goTo('/store?q=' + q); return applyRoute(); },
+  };
+}
+const shown = () => state.store.apps.map(app => app.name);
+test('the last search wins, whatever order the answers come in', async () => {
+  const page = storePage();
+  page.search('wea');
+  page.search('weather');
+  assert.deepEqual(page.asked('q'), ['wea', 'weather']);
+  await page.found(1, ['Weather face'], false);
+  await page.found(0, ['Weak app'], true);
+  assert.deepEqual(shown(), ['Weather face']);
+  assert.equal(page.more.hidden, true);
+});
+
+test('show more asks for the next page once and keeps the list', async () => {
+  const page = storePage();
+  page.search('sun');
+  assert.equal(page.more.disabled, true);
+  await page.found(0, ['A'], true);
+  assert.equal(page.more.hidden, false);
+  assert.equal(page.more.disabled, false);
+
+  page.more.onclick();
+  assert.equal(page.more.disabled, true);
+  await page.found(1, ['B'], true);
+  page.more.onclick();
+  await page.found(2, ['C'], false);
+
+  assert.deepEqual(page.asked('page'), ['0', '1', '2']);
+  assert.deepEqual(shown(), ['A', 'B', 'C']);
+  assert.equal(page.more.hidden, true);
+
+  page.search('moon');
+  assert.equal(page.asked('page')[3], '0');
+});
+
+test('a page that failed to load is asked for again and the list stays', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.found(0, ['A'], true);
+  page.more.onclick();
+  await page.fail(1);
+  assert.deepEqual(page.toasts(), [['store is busy', 'bad']]);
+  assert.deepEqual(shown(), ['A']);
+  assert.equal(page.more.disabled, false);
+
+  page.more.onclick();
+  assert.equal(page.asked('page')[2], '1');
+});
+
+test('a search that failed leaves nothing of the one before', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.found(0, ['A'], true);
+  assert.equal(page.element('#store-count').textContent, '1 shown');
+  page.search('moon');
+  await page.fail(1);
+  assert.match(page.element('#store-grid').innerHTML, /store is busy/);
+  assert.equal(page.element('#store-count').textContent, '');
+  assert.equal(page.more.hidden, true);
+  assert.equal(state.store.loaded, false);
+});
+
+test('an empty page before the last one points to the next', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.found(0, [], true);
+  assert.match(page.element('#store-grid').innerHTML, /select Show more/);
+  page.more.onclick();
+  await page.found(1, [], false);
+  assert.match(page.element('#store-grid').innerHTML, /No apps found/);
+});
+
+test('Back and Forward start one search, and none when it is the same', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.found(0, ['A'], false);
+  await page.visit('sun');
+  assert.equal(page.asked('q').length, 1);
+  await page.visit('moon');
+  assert.deepEqual(page.asked('q'), ['sun', 'moon']);
+});
+
+test('a watch that connects or leaves starts one search', () => {
+  const page = storePage();
+  state.connected = true;
+  storeConnectionChanged();
+  showTab('store', true);
+  assert.equal(page.asked('q').length, 1);
+
+  state.connected = false;
+  storeConnectionChanged();
+  assert.equal(page.asked('q').length, 2);
+});
+
+test('an answer for the previous watch does not fill the list', async () => {
+  const page = storePage();
+  page.search('sun');
+  state.tab = 'health';
+  storeConnectionChanged();
+  await page.found(0, ['A'], true);
+  assert.deepEqual(shown(), []);
+  assert.equal(state.store.loaded, false);
+});
