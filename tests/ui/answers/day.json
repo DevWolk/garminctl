@@ -1,0 +1,123 @@
+{
+ "date": "2000-01-02",
+ "heartRate": {
+  "lowest": 60,
+  "highest": 62,
+  "average": 61
+ },
+ "stress": {
+  "lowest": 15,
+  "highest": 20,
+  "average": 18
+ },
+ "bodyBattery": {
+  "lowest": 75,
+  "highest": 80,
+  "average": 78
+ },
+ "steps": 120,
+ "sleep": {
+  "startMs": 946764000000,
+  "endMs": 946789200000,
+  "totalSec": 25200,
+  "deepSec": 3600,
+  "lightSec": 14400,
+  "remSec": 7200,
+  "awakeSec": 300,
+  "score": 85,
+  "quality": "GOOD"
+ },
+ "spo2": {
+  "average": 95,
+  "lowest": 89,
+  "latest": 96,
+  "sleepAverage": 94
+ },
+ "respiration": {
+  "lowest": 11,
+  "highest": 19,
+  "wakingAverage": 15,
+  "sleepAverage": 13
+ },
+ "hydration": {
+  "date": "2000-01-02",
+  "ml": 750,
+  "goalMl": 2000
+ },
+ "samples": {
+  "bodyBattery": [
+   [
+    946771200000,
+    80
+   ],
+   [
+    946771260000,
+    75
+   ]
+  ],
+  "heartRate": [
+   [
+    946771200000,
+    60
+   ],
+   [
+    946771260000,
+    62
+   ]
+  ],
+  "respiration": [
+   [
+    946771200000,
+    14
+   ],
+   [
+    946771440000,
+    15
+   ]
+  ],
+  "sleep": [
+   [
+    946764000000,
+    0
+   ],
+   [
+    946767600000,
+    1
+   ],
+   [
+    946782000000,
+    2
+   ]
+  ],
+  "spo2": [
+   [
+    946771200000,
+    95
+   ],
+   [
+    946774800000,
+    94
+   ]
+  ],
+  "steps": [
+   [
+    946800000000,
+    120
+   ],
+   [
+    946800900000,
+    0
+   ]
+  ],
+  "stress": [
+   [
+    946771200000,
+    15
+   ],
+   [
+    946771260000,
+    20
+   ]
+  ]
+ }
+}

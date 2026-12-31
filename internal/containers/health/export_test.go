@@ -17,10 +17,10 @@ func exportDetail() *ActivityDetail {
 		File: "2026-07-03-12-42-32.fit", Sport: sportRunning, Start: time.Date(2026, 7, 3, 12, 42, 32, 0, time.UTC),
 		Elapsed: 120, Distance: 400, Calories: 30, AvgHR: 140, MaxHR: 160,
 		Points: []TrackPoint{
-			{T: 0, Lat: 40.7812, Lon: -73.9666, HR: 120, Alt: 40, Dist: 0, Spd: 3, Cad: 80},
-			{T: 30, Lat: 40.783, Lon: -73.9652, HR: 135, Alt: 41.25, Dist: 100, Spd: 3.3, Cad: 82},
-			{T: 60, HR: 150, Dist: 200},
-			{T: 90.5, Lat: 40.7851, Lon: -73.9683, HR: 158, Alt: 42, Dist: 300, Spd: 3.4},
+			{T: 0, Lat: 40.7812, Lon: -73.9666, HR: 120, Alt: new(40.0), Dist: new(0.0), Spd: new(3.0), Cad: new(80)},
+			{T: 30, Lat: 40.783, Lon: -73.9652, HR: 135, Alt: new(41.25), Dist: new(100.0), Spd: new(3.3), Cad: new(82)},
+			{T: 60, HR: 150, Dist: new(200.0)},
+			{T: 90.5, Lat: 40.7851, Lon: -73.9683, HR: 158, Alt: new(42.0), Dist: new(300.0), Spd: new(3.4)},
 		},
 		Laps: []LapSummary{
 			{Start: 0, Elapsed: 60, Distance: 200, Calories: 14, AvgHR: 130, MaxHR: 150},
@@ -160,7 +160,7 @@ func TestExportCSV(t *testing.T) {
 		t.Fatalf("rows = %v", rows)
 	}
 
-	if want := []string{"2026-07-03T12:43:32Z", "60", "", "", "0.0", "200.00", "0.000", "150", ""}; strings.Join(rows[3], ",") != strings.Join(want, ",") {
+	if want := []string{"2026-07-03T12:43:32Z", "60", "", "", "", "200.00", "", "150", ""}; strings.Join(rows[3], ",") != strings.Join(want, ",") {
 		t.Fatalf("row without position = %v, want %v", rows[3], want)
 	}
 }

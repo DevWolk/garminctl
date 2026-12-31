@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
@@ -69,7 +70,7 @@ func (c *Commands) activities(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	list, err := c.Actions.ListActivities.Run(ctx, *wait)
+	list, err := c.Actions.ListActivities.Run(ctx, health.ListQuery{Wait: *wait})
 	if err != nil {
 		return err
 	}
@@ -80,7 +81,7 @@ func (c *Commands) activities(ctx context.Context, line *clix.Line) error {
 				break
 			}
 
-			c.Out.Printf("%-28s %-16s %-10s %7.2f km %8s %4d kcal  HR %3d/%3d\n", a.File, a.Start.Local().Format("2006-01-02 15:04"), a.Sport, a.Distance/1000, health.FormatDuration(a.Timer), a.Calories, a.AvgHR, a.MaxHR)
+			c.Out.Printf("%-28s %-16s %-10s %10s %8s %9s  HR %3s/%3s\n", a.File, startText(a), a.Sport, km(a.Distance), duration(a.Timer), measured(float64(a.Calories), " kcal"), beats(a.AvgHR), beats(a.MaxHR))
 		}
 
 		if list.Pending > 0 {
@@ -107,18 +108,18 @@ func (c *Commands) activity(ctx context.Context, line *clix.Line) error {
 	}
 
 	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.ActivityDetail, error) {
-		return c.Actions.ReadActivity.Run(ctx, sess, words[0], 0) // default track resolution
+		return c.Actions.ReadActivity.Run(ctx, sess, words[0], health.PagePoints)
 	})
 	if err != nil {
 		return err
 	}
 
 	return c.Print(d, func() {
-		c.Out.Printf("%s %s %s: %.2f km in %s, %d kcal, HR %d avg / %d max, %d m up, %d points, %d laps\n",
-			d.File, d.Start.Local().Format("2006-01-02 15:04"), d.Sport, d.Distance/1000, health.FormatDuration(d.Timer), d.Calories, d.AvgHR, d.MaxHR, d.Ascent, len(d.Points), len(d.Laps))
+		c.Out.Printf("%s %s %s: %s in %s, %s, HR %s avg / %s max, %s up, %d points, %d laps\n",
+			d.File, startText(d.ActivitySummary), d.Sport, km(d.Distance), duration(d.Timer), measured(float64(d.Calories), " kcal"), beats(d.AvgHR), beats(d.MaxHR), measured(float64(d.Ascent), " m"), len(d.Points), len(d.Laps))
 
 		for i, l := range d.Laps {
-			c.Out.Printf("  lap %2d  %8s  %6.2f km  HR %3d\n", i+1, health.FormatDuration(l.Elapsed), l.Distance/1000, l.AvgHR)
+			c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", i+1, duration(l.Elapsed), km(l.Distance), beats(l.AvgHR))
 		}
 	})
 }
@@ -151,7 +152,7 @@ func (c *Commands) extras(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	x, err := c.Actions.Extras.Run(ctx)
+	x, err := c.Actions.Extras.Run(ctx, health.AllExtras...)
 	if err != nil {
 		return err
 	}
@@ -165,11 +166,11 @@ func (c *Commands) printExtras(x *health.Extras) {
 	}
 
 	if x.FitnessAge > 0 {
-		c.Out.Printf("fitness age %.0f (chronological %d)\n", x.FitnessAge, x.ChronologicalA)
+		c.Out.Printf("fitness age %.0f (chronological %s)\n", x.FitnessAge, measured(float64(x.ChronologicalA), ""))
 	}
 
 	if x.HRV != nil {
-		c.Out.Printf("HRV last night %d ms, weekly %d ms, %s\n", x.HRV.LastNight, x.HRV.WeeklyAvg, x.HRV.Status)
+		c.Out.Printf("HRV last night %s, weekly %s, %s\n", measured(float64(x.HRV.LastNight), " ms"), measured(float64(x.HRV.WeeklyAvg), " ms"), x.HRV.Status)
 	}
 
 	for _, r := range x.Records {
@@ -241,36 +242,43 @@ func (c *Commands) history(ctx context.Context, line *clix.Line) error {
 	})
 }
 
-// historyLine formats one history row; a field the source did not provide
-// prints as "-" and a day without data prints its error.
+// historyLine formats one history row; a field without a value prints as "-", and
+// what could not be read follows the values.
 func historyLine(r health.DailyHealth) string {
-	if r.Error != "" {
-		return r.Date + " " + r.Error
-	}
+	line := fmt.Sprintf("%s steps %6s  rhr %3s  stress %3s  bb %s  sleep %s  %s", r.Date, cell(r.Steps), cell(r.RestingHR), cell(r.AvgStress), battery(r, "%3d-%3d"), clock(r.SleepSec), r.Error)
 
-	battery := fmt.Sprintf("%3d-%3d", r.BodyBatteryLow, r.BodyBatteryHigh)
-
-	return fmt.Sprintf("%s steps %6s  rhr %3s  stress %3s  bb %s  sleep %s", r.Date, healthInt(r, "steps", r.Steps), healthInt(r, "restingHr", r.RestingHR), healthInt(r, "avgStress", r.AvgStress), healthCell(r, "bodyBatteryHigh", battery), healthCell(r, "sleepSec", health.FormatDuration(float64(r.SleepSec))))
+	return strings.TrimRight(line, " ")
 }
 
 // dailyLine formats one row of the daily table with the same rules.
 func dailyLine(d health.DailyHealth) string {
-	if d.Error != "" {
-		return fmt.Sprintf("%-10s %s", d.Date, d.Error)
-	}
+	line := fmt.Sprintf("%-10s %6s %5s %4s %6s %7s %7s %5s  %s", d.Date, cell(d.Steps), cell(d.StepGoal), cell(d.RestingHR), cell(d.AvgStress), battery(d, "%3d-%-3d"), clock(d.SleepSec), cell(d.Calories), d.Error)
 
-	battery := fmt.Sprintf("%3d-%-3d", d.BodyBatteryLow, d.BodyBatteryHigh)
-
-	return fmt.Sprintf("%-10s %6s %5s %4s %6s %7s %7s %5s", d.Date, healthInt(d, "steps", d.Steps), healthInt(d, "stepGoal", d.StepGoal), healthInt(d, "restingHr", d.RestingHR), healthInt(d, "avgStress", d.AvgStress), healthCell(d, "bodyBatteryHigh", battery), healthCell(d, "sleepSec", health.FormatDuration(float64(d.SleepSec))), healthInt(d, "calories", d.Calories))
+	return strings.TrimRight(line, " ")
 }
 
-// healthCell returns value, or "-" when the row lacks the named JSON field.
-func healthCell(d health.DailyHealth, field, value string) string {
-	if d.Lacks(field) {
+func cell(value *int) string {
+	if value == nil {
 		return "-"
 	}
 
-	return value
+	return strconv.Itoa(*value)
+}
+
+func battery(d health.DailyHealth, format string) string {
+	if d.BodyBatteryLow == nil || d.BodyBatteryHigh == nil {
+		return "-"
+	}
+
+	return fmt.Sprintf(format, *d.BodyBatteryLow, *d.BodyBatteryHigh)
+}
+
+func clock(sec *int) string {
+	if sec == nil {
+		return "-"
+	}
+
+	return health.FormatDuration(float64(*sec))
 }
 
 // measured shows a value that is 0 when Connect has none.
@@ -282,8 +290,30 @@ func measured(value float64, unit string) string {
 	return fmt.Sprintf("%.0f%s", value, unit)
 }
 
-func healthInt(d health.DailyHealth, field string, value int) string {
-	return healthCell(d, field, strconv.Itoa(value))
+func beats(bpm int) string { return measured(float64(bpm), "") }
+
+func km(meters float64) string {
+	if meters == 0 {
+		return "-"
+	}
+
+	return fmt.Sprintf("%.2f km", meters/1000)
+}
+
+func kg(weight float64) string {
+	if weight == 0 {
+		return "-"
+	}
+
+	return fmt.Sprintf("%.1f kg", weight)
+}
+
+func duration(sec float64) string {
+	if sec == 0 {
+		return "-"
+	}
+
+	return health.FormatDuration(sec)
 }
 
 func (c *Commands) day(ctx context.Context, line *clix.Line) error {
@@ -292,7 +322,7 @@ func (c *Commands) day(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	d, err := c.Actions.Day.Run(ctx, words[0])
+	d, err := c.Actions.Day.Run(ctx, words[0], health.AllMeasures...)
 	if err != nil {
 		return err
 	}
@@ -300,12 +330,11 @@ func (c *Commands) day(ctx context.Context, line *clix.Line) error {
 	return c.Print(d, func() { c.printDay(d) })
 }
 
-func (c *Commands) printDay(d *health.DayDetail) {
-	c.Out.Printf("%s: %d heart-rate samples, %d stress samples, %d body-battery samples\n", d.Date, len(d.HeartRate), len(d.Stress), len(d.BodyBattery))
+func (c *Commands) printDay(d *health.Day) {
+	c.Out.Printf("%s: heart rate %s, stress %s, body battery %s\n", d.Date, span(d.HeartRate), span(d.Stress), span(d.BodyBattery))
 
 	if s := d.Sleep; s != nil {
-		c.Out.Printf("sleep: deep %s, light %s, REM %s, awake %s, score %d %s\n",
-			health.FormatDuration(float64(s.DeepSec)), health.FormatDuration(float64(s.LightSec)), health.FormatDuration(float64(s.RemSec)), health.FormatDuration(float64(s.AwakeSec)), s.Score, s.Quality)
+		c.Out.Printf("sleep %s: deep %s, light %s, REM %s, awake %s, score %s %s\n", clock(&s.TotalSec), clock(s.DeepSec), clock(s.LightSec), clock(s.RemSec), clock(s.AwakeSec), cell(s.Score), s.Quality)
 	}
 
 	if s := d.SpO2; s != nil {
@@ -313,25 +342,37 @@ func (c *Commands) printDay(d *health.DayDetail) {
 	}
 
 	if r := d.Respiration; r != nil {
-		c.Out.Printf("respiration: %.0f-%.0f breaths/min, waking %s, sleep %s\n", r.Lowest, r.Highest, measured(r.Waking, ""), measured(r.Sleep, ""))
+		c.Out.Printf("respiration: %s-%.0f breaths/min, waking %s, sleep %s\n", measured(r.Lowest, ""), r.Highest, measured(r.Waking, ""), measured(r.Sleep, ""))
 	}
 
-	if len(d.Steps) > 0 {
-		total := 0.0
-		for _, s := range d.Steps {
-			total += s[1]
-		}
-
-		c.Out.Printf("steps: %.0f in %d 15-minute blocks\n", total, len(d.Steps))
+	if d.Steps > 0 {
+		c.Out.Printf("steps: %d\n", d.Steps)
 	}
 
 	if h := d.Hydration; h != nil {
-		c.Out.Printf("water: %.0f ml of %.0f ml\n", h.ML, h.GoalML)
+		c.Out.Printf("water: %s\n", water(h))
 	}
 
 	for _, e := range d.Errors {
 		c.Out.Println("warning:", e)
 	}
+}
+
+func water(h *health.Hydration) string {
+	logged := "nothing logged"
+	if h.ML != nil {
+		logged = fmt.Sprintf("%.0f ml", *h.ML)
+	}
+
+	return logged + ", goal " + measured(h.GoalML, " ml")
+}
+
+func span(s *health.Span) string {
+	if s == nil {
+		return "-"
+	}
+
+	return fmt.Sprintf("%.0f-%.0f (average %.0f)", s.Lowest, s.Highest, s.Average)
 }
 
 // daily shows the summaries of the last days, or the history when there are more.

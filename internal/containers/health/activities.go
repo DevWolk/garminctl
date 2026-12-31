@@ -34,28 +34,35 @@ func newActivityReader(profile *fit.Profile, sess *watchsession.Session) *activi
 
 // ---------- activities from the files on the watch ----------
 
-// ActivitySummary is the session of one activity file.
+// ActivitySummary is the session of one activity file. A number that is missing in
+// JSON is 0 or was not measured, or Garmin Connect's list does not have it.
 type ActivitySummary struct {
 	File       string    `json:"file"`
 	Sport      string    `json:"sport"`
 	SubSport   string    `json:"subSport,omitempty"`
-	Start      time.Time `json:"start"`
-	Elapsed    float64   `json:"elapsedSec"`
-	Timer      float64   `json:"timerSec"`
-	Distance   float64   `json:"distanceM"`
-	Calories   int       `json:"calories"`
-	AvgHR      int       `json:"avgHr"`
-	MaxHR      int       `json:"maxHr"`
-	AvgSpeed   float64   `json:"avgSpeedMs"`
-	Ascent     int       `json:"ascentM"`
-	Descent    int       `json:"descentM"`
-	AvgCadence int       `json:"avgCadence"`
-	HasGPS     bool      `json:"hasGps"`
-	Size       int64     `json:"size"`
+	Start      time.Time `json:"start,omitzero"`
+	Elapsed    float64   `json:"elapsedSec,omitempty"`
+	Timer      float64   `json:"timerSec,omitempty"`
+	Distance   float64   `json:"distanceM,omitempty"`
+	Calories   int       `json:"calories,omitempty"`
+	AvgHR      int       `json:"avgHr,omitempty"`
+	MaxHR      int       `json:"maxHr,omitempty"`
+	AvgSpeed   float64   `json:"avgSpeedMs,omitempty"`
+	Ascent     int       `json:"ascentM,omitempty"`
+	Descent    int       `json:"descentM,omitempty"`
+	AvgCadence int       `json:"avgCadence,omitempty"`
+	HasGPS     bool      `json:"hasGps,omitempty"`
 }
 
+// activityCache keeps the summary of every file by its name.
 type activityCache struct {
-	Entries map[string]ActivitySummary `json:"entries"` // file -> summary (Size guards staleness)
+	Entries map[string]cachedActivity `json:"entries"`
+}
+
+type cachedActivity struct {
+	ActivitySummary
+
+	Size int64 `json:"size"` // of the file; another size means another recording
 }
 
 func num(v any) float64 {
@@ -121,13 +128,8 @@ func (s *activityReader) activityCachePath(unit uint64) string {
 	return filepath.Join(paths.Cache(), fmt.Sprintf("activities-%d.json", unit))
 }
 
-// summarize decodes the session of one activity file.
-func (s *activityReader) summarize(data []byte, name string) (ActivitySummary, error) {
-	f, err := fit.Decode(data)
-	if err != nil {
-		return ActivitySummary{}, err
-	}
-
+// summarize reads the session of one activity file.
+func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
 	sess := f.MessagesByNum(18)
 	if len(sess) == 0 {
 		return ActivitySummary{}, errors.New("no session message")
@@ -135,7 +137,7 @@ func (s *activityReader) summarize(data []byte, name string) (ActivitySummary, e
 
 	m := s.profile.DescribeMessage(sess[len(sess)-1])
 
-	a := ActivitySummary{File: name, Sport: fieldStr(&m, "sport"), SubSport: fieldStr(&m, "subSport"), Size: int64(len(data))}
+	a := ActivitySummary{File: name, Sport: fieldStr(&m, "sport"), SubSport: fieldStr(&m, "subSport")}
 	if a.SubSport == "generic" {
 		a.SubSport = ""
 	}
@@ -172,7 +174,7 @@ func (s *activityReader) summarize(data []byte, name string) (ActivitySummary, e
 type ActivityList struct {
 	Activities []ActivitySummary `json:"activities"`
 	Pending    int               `json:"pending"` // files not decoded yet
-	Total      int               `json:"total"`
+	Total      int               `json:"total"`   // files on the watch, or the matches of a range of days
 
 	cachePath string // the watch's summary cache, which also keeps deleted files
 }
@@ -184,7 +186,7 @@ var activityCacheMu sync.Mutex
 // loadActivityCache reads a cache file; a missing or damaged file is empty.
 // The caller holds activityCacheMu.
 func loadActivityCache(cp string) activityCache {
-	cache := activityCache{Entries: map[string]ActivitySummary{}}
+	cache := activityCache{Entries: map[string]cachedActivity{}}
 
 	b, err := os.ReadFile(cp) //nolint:gosec // path is inside garminctl's cache directory
 	if err == nil {
@@ -192,7 +194,7 @@ func loadActivityCache(cp string) activityCache {
 	}
 
 	if cache.Entries == nil {
-		cache.Entries = map[string]ActivitySummary{}
+		cache.Entries = map[string]cachedActivity{}
 	}
 
 	return cache
@@ -208,106 +210,36 @@ func saveActivityCache(cp string, cache activityCache) error {
 	return hostfile.WriteFile(cp, b)
 }
 
-// activityFlushInterval bounds how long decoded summaries stay in memory, so a
-// polling caller sees progress while the cache is not rewritten for every file.
-const activityFlushInterval = time.Second
-
-// mergeActivityCache adds decoded summaries to the current entries under one
-// lock and returns the merged cache; without summaries it only reads. The
-// caller has already finished device I/O and never holds this lock over USB.
-func mergeActivityCache(cp string, decoded []ActivitySummary) (activityCache, error) {
+// addToActivityCache adds a summary to what the cache holds now, which another
+// process may have changed since it was read.
+func addToActivityCache(cp string, a cachedActivity) error {
 	activityCacheMu.Lock()
 	defer activityCacheMu.Unlock()
 
 	cache := loadActivityCache(cp)
-	if len(decoded) == 0 {
-		return cache, nil
+	cache.Entries[a.File] = a
+
+	return saveActivityCache(cp, cache)
+}
+
+// decodeInto adds the summary of one activity file to the cache, unless a job
+// that ran since the folder was listed has done so.
+func (s *activityReader) decodeInto(ctx context.Context, cp string, entry device.Entry) error {
+	activityCacheMu.Lock()
+	known, ok := loadActivityCache(cp).Entries[entry.Name]
+	activityCacheMu.Unlock()
+
+	if ok && known.Size == entry.Size {
+		return nil
 	}
 
-	for _, a := range decoded {
-		cache.Entries[a.File] = a
-	}
-
-	return cache, saveActivityCache(cp, cache)
-}
-
-// activityBatch collects the summaries decoded since the cache was last written.
-type activityBatch struct {
-	path    string
-	known   map[string]ActivitySummary
-	pending []ActivitySummary
-	written time.Time
-}
-
-func (b *activityBatch) cached(entry device.Entry) bool {
-	a, ok := b.known[entry.Name]
-
-	return ok && a.Size == entry.Size
-}
-
-// flush merges the pending summaries into the latest cache, which may hold
-// entries another decoder wrote meanwhile, and keeps that cache for rechecks.
-func (b *activityBatch) flush() error {
-	pending := b.pending
-	b.pending, b.written = nil, time.Now()
-
-	cache, err := mergeActivityCache(b.path, pending)
-	if err != nil {
-		return fmt.Errorf("save activity cache: %w", err)
-	}
-
-	b.known = cache.Entries
-
-	return nil
-}
-
-// decodeActivities rechecks entries after obtaining decode ownership and merges
-// its results into the latest cache, including independent concurrent entries.
-// Summaries decoded before an error or cancellation are still saved.
-func (s *activityReader) decodeActivities(ctx context.Context, cp string, entries []device.Entry) (err error) {
-	batch := &activityBatch{path: cp}
-	if err := batch.flush(); err != nil {
+	a, err := s.decodeActivity(ctx, entry)
+	if err != nil || a == nil {
 		return err
 	}
 
-	defer func() {
-		if len(batch.pending) == 0 {
-			return
-		}
-
-		if flushErr := batch.flush(); err == nil {
-			err = flushErr
-		} else if flushErr != nil {
-			err = errors.Join(err, flushErr)
-		}
-	}()
-
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
-		if batch.cached(entry) {
-			continue
-		}
-
-		a, err := s.decodeActivity(ctx, entry)
-		if err != nil {
-			return err
-		}
-
-		if a == nil {
-			continue
-		}
-
-		batch.pending = append(batch.pending, *a)
-		if time.Since(batch.written) < activityFlushInterval {
-			continue
-		}
-
-		if err := batch.flush(); err != nil {
-			return err
-		}
+	if err := addToActivityCache(cp, *a); err != nil {
+		return fmt.Errorf("save activity cache: %w", err)
 	}
 
 	return nil
@@ -315,7 +247,7 @@ func (s *activityReader) decodeActivities(ctx context.Context, cp string, entrie
 
 // decodeActivity reads and summarises one file. A file that cannot be read is
 // skipped with a nil summary; only cancellation and a lost watch end the run.
-func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*ActivitySummary, error) {
+func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*cachedActivity, error) {
 	data, err := s.session.ReadFile(ctx, "GARMIN/Activity/"+entry.Name)
 	if lost := device.Lost(ctx, err); lost != nil {
 		return nil, lost
@@ -325,12 +257,18 @@ func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry)
 		return nil, nil //nolint:nilerr,nilnil // an unreadable file stays pending for the next run; the others are still decoded
 	}
 
-	a, err := s.summarize(data, entry.Name)
-	if err != nil {
-		a = ActivitySummary{File: entry.Name, Sport: "unreadable", Size: int64(len(data))}
+	var a ActivitySummary
+
+	f, err := fit.Decode(data)
+	if err == nil {
+		a, err = s.summarize(f, entry.Name)
 	}
 
-	return &a, nil
+	if err != nil {
+		a = ActivitySummary{File: entry.Name, Sport: "unreadable"}
+	}
+
+	return &cachedActivity{ActivitySummary: a, Size: int64(len(data))}, nil
 }
 
 type activityScan struct {
@@ -358,7 +296,7 @@ func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, err
 
 	var todo []device.Entry
 
-	out := &ActivityList{cachePath: cp}
+	out := &ActivityList{Activities: []ActivitySummary{}, cachePath: cp}
 
 	for _, e := range entries {
 		if e.Dir || !strings.EqualFold(path.Ext(e.Name), ".fit") {
@@ -367,7 +305,7 @@ func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, err
 
 		out.Total++
 		if c, ok := cache.Entries[e.Name]; ok && c.Size == e.Size {
-			out.Activities = append(out.Activities, c)
+			out.Activities = append(out.Activities, c.ActivitySummary)
 		} else {
 			todo = append(todo, e)
 		}
@@ -379,42 +317,46 @@ func (s *activityReader) scanActivities(ctx context.Context) (*activityScan, err
 	return &activityScan{list: out, cachePath: cp, todo: todo}, nil
 }
 
-// TrackPoint is one downsampled record of an activity.
+// TrackPoint is one downsampled record of an activity. A field is missing when the
+// record does not have it: standing still at the sea is speed 0 at altitude 0.
 type TrackPoint struct {
-	T    float64 `json:"t"` // seconds since start
-	Lat  float64 `json:"lat,omitempty"`
-	Lon  float64 `json:"lon,omitempty"`
-	HR   int     `json:"hr,omitempty"`
-	Spd  float64 `json:"spd,omitempty"` // m/s
-	Alt  float64 `json:"alt,omitempty"`
-	Dist float64 `json:"dist,omitempty"`
-	Cad  int     `json:"cad,omitempty"`
+	T    float64  `json:"t"` // seconds since start
+	Lat  float64  `json:"lat,omitempty"`
+	Lon  float64  `json:"lon,omitempty"`
+	HR   int      `json:"hr,omitempty"`
+	Spd  *float64 `json:"spd,omitempty"` // m/s
+	Alt  *float64 `json:"alt,omitempty"`
+	Dist *float64 `json:"dist,omitempty"`
+	Cad  *int     `json:"cad,omitempty"`
 }
 
-// LapSummary is one lap.
+// LapSummary is one lap; a number is missing as in ActivitySummary.
 type LapSummary struct {
 	Start    float64 `json:"startSec"`
-	Elapsed  float64 `json:"elapsedSec"`
-	Distance float64 `json:"distanceM"`
-	Calories int     `json:"calories"`
-	AvgHR    int     `json:"avgHr"`
-	MaxHR    int     `json:"maxHr"`
-	AvgSpeed float64 `json:"avgSpeedMs"`
+	Elapsed  float64 `json:"elapsedSec,omitempty"`
+	Distance float64 `json:"distanceM,omitempty"`
+	Calories int     `json:"calories,omitempty"`
+	AvgHR    int     `json:"avgHr,omitempty"`
+	MaxHR    int     `json:"maxHr,omitempty"`
+	AvgSpeed float64 `json:"avgSpeedMs,omitempty"`
 }
 
 // ActivityDetail is the summary plus track, laps and strength sets.
 type ActivityDetail struct {
 	ActivitySummary
-	Points []TrackPoint  `json:"points"`
+	Points []TrackPoint  `json:"points,omitzero"`
 	Laps   []LapSummary  `json:"laps"`
 	Sets   []StrengthSet `json:"sets,omitempty"`
 }
 
-// AllPoints asks Activity for every record of the track.
-const AllPoints = math.MaxInt
+// How much of the track Activity returns.
+const (
+	PagePoints = 1500 // enough for a chart and a map on a screen
+	AllPoints  = math.MaxInt
+)
 
-// Activity decodes one activity with its track, downsampled to maxPoints
-// (1500 when maxPoints is 0; AllPoints keeps every record).
+// Activity decodes one activity with its laps, sets and at most maxPoints of its
+// track, which is thinned out evenly.
 func (s *activityReader) Activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
 		return nil, refusal.Invalidf("bad activity name")
@@ -425,28 +367,27 @@ func (s *activityReader) Activity(ctx context.Context, name string, maxPoints in
 		return nil, err
 	}
 
-	sum, err := s.summarize(data, name)
+	f, err := fit.Decode(data)
 	if err != nil {
 		return nil, refusal.Unsupportedf("%w", err)
 	}
 
-	f, _ := fit.Decode(data)
+	sum, err := s.summarize(f, name)
+	if err != nil {
+		return nil, refusal.Unsupportedf("%w", err)
+	}
+
 	d := &ActivityDetail{ActivitySummary: sum}
 	start := float64(fit.Timestamp(sum.Start))
-	recs := f.MessagesByNum(20)
 
-	if maxPoints <= 0 {
-		maxPoints = 1500
-	}
+	if recs := f.MessagesByNum(20); maxPoints > 0 {
+		d.Points = []TrackPoint{}
 
-	step := 1
-	if len(recs) > maxPoints {
-		step = (len(recs) + maxPoints - 1) / maxPoints
-	}
-
-	for i := 0; i < len(recs); i += step {
-		m := s.profile.DescribeMessage(recs[i])
-		d.Points = append(d.Points, trackPoint(&m, start))
+		step := 1 + (len(recs)-1)/maxPoints // rounded up
+		for i := 0; i < len(recs); i += step {
+			m := s.profile.DescribeMessage(recs[i])
+			d.Points = append(d.Points, trackPoint(&m, start))
+		}
 	}
 
 	for _, lm := range f.MessagesByNum(19) {
@@ -470,6 +411,14 @@ func numOr(m *fit.NamedMessage, names ...string) (float64, bool) {
 	return 0, false
 }
 
+// round drops the digits that say nothing: those a scale leaves behind the ones of a
+// FIT file, and less than a centimetre of a coordinate.
+func round(v float64, digits int) float64 {
+	scale := math.Pow10(digits)
+
+	return math.Round(v*scale) / scale
+}
+
 // trackPoint reads one record message.
 func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 	p := TrackPoint{}
@@ -478,7 +427,7 @@ func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 	}
 
 	if lat, lon := fieldNum(m, "positionLat"), fieldNum(m, "positionLong"); !math.IsNaN(lat) && !math.IsNaN(lon) {
-		p.Lat, p.Lon = semicircles(lat), semicircles(lon)
+		p.Lat, p.Lon = round(semicircles(lat), 7), round(semicircles(lon), 7)
 	}
 
 	if v, ok := numOr(m, "heartRate"); ok {
@@ -486,19 +435,19 @@ func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 	}
 
 	if v, ok := numOr(m, "enhancedSpeed", "speed"); ok {
-		p.Spd = v
+		p.Spd = new(round(v, 3))
 	}
 
 	if v, ok := numOr(m, "enhancedAltitude", "altitude"); ok {
-		p.Alt = v
+		p.Alt = new(round(v, 1))
 	}
 
 	if v, ok := numOr(m, "distance"); ok {
-		p.Dist = v
+		p.Dist = new(round(v, 2))
 	}
 
 	if v, ok := numOr(m, "cadence"); ok {
-		p.Cad = int(v)
+		p.Cad = new(int(v))
 	}
 
 	return p

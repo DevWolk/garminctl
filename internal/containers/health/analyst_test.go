@@ -79,6 +79,33 @@ func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) { //nolint:parall
 	}
 }
 
+// failedDay is an account that cannot read one day.
+type failedDay struct {
+	Account
+
+	date string
+}
+
+func (a failedDay) GetJSON(ctx context.Context, path string, out any) error {
+	if strings.Contains(path, a.date) {
+		return errors.New("no answer")
+	}
+
+	return a.Account.GetJSON(ctx, path, out)
+}
+
+func TestARestingHeartRateNeedsNotEveryDay(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", nil)
+	access.Client = failedDay{access.Client, daysAgo(3)}
+
+	in, err := (TrainingLoadAction{history: historyTask{account: func() AccountAccess { return access }}}).inputs(t.Context(), LoadInputs{MaxHR: 180}, nil)
+	if want := (LoadInputs{RestHR: 55, MaxHR: 180, RestSource: "Garmin Connect, last 7 days", MaxSource: "given"}); err != nil || in != want {
+		t.Fatalf("inputs = %+v, %v, want %+v", in, err, want)
+	}
+}
+
 func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
 	history, _ := analysisWithoutConnect(t)
 	given := LoadInputs{RestHR: 50, MaxHR: 180}

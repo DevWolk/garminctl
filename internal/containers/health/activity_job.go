@@ -164,7 +164,7 @@ func (c *ActivityCoordinator) decode(ctx context.Context, key activityJobKey, en
 
 func (c *ActivityCoordinator) decodeFile(ctx context.Context, key activityJobKey, entry device.Entry) error {
 	_, err := c.watch.UseAt(ctx, key.epoch, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return nil, newActivityReader(c.profile, sess).decodeActivities(ctx, key.path, []device.Entry{entry})
+		return nil, newActivityReader(c.profile, sess).decodeInto(ctx, key.path, entry)
 	})
 
 	return err

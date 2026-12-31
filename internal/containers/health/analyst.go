@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -223,10 +224,13 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 	daily, err := dailyHealth(ctx, newAccountReader(a.history.account()), restHRDays)
 	in.RestHR = RestingHR(daily)
+	failed := slices.IndexFunc(daily, func(d DailyHealth) bool { return d.Error != "" })
 
 	switch {
 	case err != nil:
 		return in, fmt.Errorf("resting heart rate from Garmin Connect: %w; pass the resting heart rate", err)
+	case in.RestHR <= 0 && failed >= 0:
+		return in, fmt.Errorf("resting heart rate from Garmin Connect: %s; pass the resting heart rate", daily[failed].Error)
 	case in.RestHR <= 0:
 		return in, errors.New("no resting heart rate in Garmin Connect for the last 7 days; pass the resting heart rate")
 	}
@@ -314,7 +318,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 // ends the report, because the watch gives no other file either.
 func (a StrengthAction) watchSets(ctx context.Context, file string) (sets []StrengthSet, unread, err error) {
 	sets, err = a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
-		d, failure := newActivityReader(a.profile, sess).Activity(ctx, file, -1)
+		d, failure := newActivityReader(a.profile, sess).Activity(ctx, file, 0)
 		if failure != nil {
 			unread = failure
 			return nil, device.Lost(ctx, failure)

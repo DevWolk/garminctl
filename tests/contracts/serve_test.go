@@ -558,8 +558,8 @@ func checkRootHealth(ctx context.Context, t *testing.T, base string) {
 		}
 	}()
 
-	checkRootHealthTool(ctx, t, session, "activities_list", map[string]any{}, &list)
-	checkRootHealthTool(ctx, t, session, "activity_detail", map[string]any{"file": testdump.HealthActivity}, &detail)
+	checkRootHealthTool(ctx, t, session, activitiesTool, map[string]any{}, &list)
+	checkRootHealthTool(ctx, t, session, "activity_detail", map[string]any{"file": testdump.HealthActivity, "points": health.PagePoints}, &detail)
 }
 
 func checkRootHealthTool(ctx context.Context, t *testing.T, session *mcp.ClientSession, tool string, args map[string]any, want any) {

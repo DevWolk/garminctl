@@ -22,11 +22,11 @@ const (
 
 // MetricSpread is one metric across compared activities.
 type MetricSpread struct {
-	Metric    string    `json:"metric"`
-	Unit      string    `json:"unit"`
-	Values    []float64 `json:"values"` // in the order of the activities; 0 when missing
-	SpreadPct float64   `json:"spreadPct"`
-	Level     string    `json:"level"` // similar (<10 %), moderate (<25 %) or large
+	Metric    string     `json:"metric"`
+	Unit      string     `json:"unit"`
+	Values    []*float64 `json:"values"` // in the order of the activities; null for one without the metric, or with 0
+	SpreadPct float64    `json:"spreadPct"`
+	Level     string     `json:"level"` // similar (<10 %), moderate (<25 %) or large
 }
 
 // Comparison sets 2 to 5 activities side by side.
@@ -52,15 +52,20 @@ func Compare(acts []ActivitySummary) *Comparison {
 	out := &Comparison{Activities: acts}
 
 	for _, m := range metrics {
-		values := make([]float64, len(acts))
+		var present []float64
+
+		values := make([]*float64, len(acts))
 		for i, a := range acts {
-			values[i] = round2(m.value(a))
+			if v := round2(m.value(a)); v > 0 {
+				values[i], present = &v, append(present, v)
+			}
 		}
 
-		spread, ok := spreadPct(values)
-		if !ok {
+		if len(present) < 2 {
 			continue
 		}
+
+		spread := spreadPct(present)
 
 		out.Metrics = append(out.Metrics, MetricSpread{Metric: m.name, Unit: m.unit, Values: values, SpreadPct: round2(spread), Level: spreadLevel(spread)})
 	}
@@ -76,27 +81,14 @@ func pace(a ActivitySummary) float64 {
 	return a.Timer / (a.Distance / 1000)
 }
 
-// spreadPct is (max - min) / mean of the non-zero values, in percent; false
-// when fewer than two activities have the metric.
-func spreadPct(values []float64) (float64, bool) {
-	var present []float64
-
-	for _, v := range values {
-		if v > 0 {
-			present = append(present, v)
-		}
-	}
-
-	if len(present) < 2 {
-		return 0, false
-	}
-
+// spreadPct is (max - min) / mean of the values, in percent.
+func spreadPct(values []float64) float64 {
 	sum := 0.0
-	for _, v := range present {
+	for _, v := range values {
 		sum += v
 	}
 
-	return (slices.Max(present) - slices.Min(present)) / (sum / float64(len(present))) * 100, true
+	return (slices.Max(values) - slices.Min(values)) / (sum / float64(len(values))) * 100
 }
 
 func spreadLevel(pct float64) string {
@@ -469,7 +461,7 @@ func CardiacDrift(points []TrackPoint) (*Drift, error) {
 	var use []TrackPoint
 
 	for _, p := range points {
-		if p.HR > 0 && p.Spd > 0 {
+		if p.HR > 0 && p.Spd != nil && *p.Spd > 0 {
 			use = append(use, p)
 		}
 	}
@@ -484,7 +476,7 @@ func CardiacDrift(points []TrackPoint) (*Drift, error) {
 
 		for _, p := range use {
 			if (p.T < mid) == first {
-				spd += p.Spd
+				spd += *p.Spd
 				hr += float64(p.HR)
 			}
 		}
@@ -526,14 +518,21 @@ type Climb struct {
 	VAM       float64 `json:"vam"` // metres climbed per hour
 }
 
+// climbPoint is a point of the track with a distance and an altitude.
+type climbPoint struct{ t, dist, alt float64 }
+
 // Climbs finds stretches where the grade over 100 m stays at 3 % or more,
 // ending after 30 s below it, with at least 50 m gain and 120 s.
 func Climbs(points []TrackPoint) []Climb {
-	var pts []TrackPoint
+	var pts []climbPoint
 
 	for _, p := range points {
-		if p.Dist > 0 || len(pts) > 0 {
-			pts = append(pts, p)
+		if p.Dist == nil || p.Alt == nil {
+			continue
+		}
+
+		if *p.Dist > 0 || len(pts) > 0 {
+			pts = append(pts, climbPoint{p.T, *p.Dist, *p.Alt})
 		}
 	}
 
@@ -549,7 +548,7 @@ func Climbs(points []TrackPoint) []Climb {
 			start, lastUp = i, i
 		case up:
 			lastUp = i
-		case start >= 0 && pts[i].T-pts[lastUp].T >= climbEndSec:
+		case start >= 0 && pts[i].t-pts[lastUp].t >= climbEndSec:
 			out = appendClimb(out, pts, start, lastUp)
 			start = -1
 		}
@@ -563,38 +562,38 @@ func Climbs(points []TrackPoint) []Climb {
 }
 
 // grades is the grade from each point to the first point 100 m further on.
-func grades(pts []TrackPoint) []float64 {
+func grades(pts []climbPoint) []float64 {
 	g := make([]float64, len(pts))
 	j := 0
 
 	for i := range pts {
 		j = max(j, i)
-		for j < len(pts) && pts[j].Dist-pts[i].Dist < climbWindowM {
+		for j < len(pts) && pts[j].dist-pts[i].dist < climbWindowM {
 			j++
 		}
 
 		if j < len(pts) {
-			g[i] = (pts[j].Alt - pts[i].Alt) / (pts[j].Dist - pts[i].Dist)
+			g[i] = (pts[j].alt - pts[i].alt) / (pts[j].dist - pts[i].dist)
 		}
 	}
 
 	return g
 }
 
-func appendClimb(out []Climb, pts []TrackPoint, from, to int) []Climb {
+func appendClimb(out []Climb, pts []climbPoint, from, to int) []Climb {
 	end := to
-	for end+1 < len(pts) && pts[end+1].Dist-pts[to].Dist < climbWindowM {
+	for end+1 < len(pts) && pts[end+1].dist-pts[to].dist < climbWindowM {
 		end++
 	}
 
 	a, b := pts[from], pts[end]
-	gain, dist, sec := b.Alt-a.Alt, b.Dist-a.Dist, b.T-a.T
+	gain, dist, sec := b.alt-a.alt, b.dist-a.dist, b.t-a.t
 
 	if gain < climbMinGain || sec < climbMinSec || dist <= 0 {
 		return out
 	}
 
-	return append(out, Climb{StartSec: a.T, EndSec: b.T, DistanceM: round2(dist), GainM: round2(gain), GradePct: round2(gain / dist * 100), VAM: math.Round(gain / sec * 3600)})
+	return append(out, Climb{StartSec: a.t, EndSec: b.t, DistanceM: round2(dist), GainM: round2(gain), GradePct: round2(gain / dist * 100), VAM: math.Round(gain / sec * 3600)})
 }
 
 // ---------- strength ----------

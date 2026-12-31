@@ -141,12 +141,12 @@ description says otherwise.
 | `store_search` | Search the Connect IQ store for apps that fit the watch. Works without a watch: the apps are then for any watch, and `watchError` says why. | | |
 | `store_app` | App details, permissions and reviews. Works without a watch; whether the app is installed is then unknown. | | |
 | `activities_list` | List recorded activities from the watch; `from` and `to` limit the days. | | |
-| `activity_detail` | One activity with laps and a GPS track. | | |
+| `activity_detail` | One activity with its laps and strength sets; `points` adds the track. | | |
 | `activity_export` | Write every record of one activity as GPX, TCX or CSV to a file on the computer and return its path. | | |
 | `health_daily` | Daily health: steps, heart rate, stress, sleep, calories. Works without a watch. | | Yes |
 | `health_history` | Up to a year of daily health. Works without a watch. | | Yes |
-| `health_extras` | Fitness metrics, records, badges and weight history. Works without a watch. | | Yes |
-| `health_day` | One day's heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep stages and water. Works without a watch. | | Yes |
+| `health_extras` | VO2 max, fitness age and heart rate variability; `parts` asks for records, badges or a year of weigh-ins. Works without a watch. | | Yes |
+| `health_day` | One day: lowest, highest and average heart rate, stress and body battery, SpO2, respiration, steps, sleep stages and water; `samples` adds the series of a measure. Works without a watch. | | Yes |
 | `health_log_weight` | Add a weigh-in to Connect. Works without a watch. | Yes | Yes |
 | `health_delete_weight` | Delete a weight entry from Connect. Without `confirm` it lists the day's entries. Works without a watch. | Yes | Yes |
 | `health_log_hydration` | Add water to a day's intake; a negative amount takes it away. Works without a watch. | Yes | Yes |
@@ -160,7 +160,7 @@ description says otherwise.
 | `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. Works without a watch. | Yes | Yes |
 | `gear_list` | Gear with total distance, activity count and retirement distance. Works without a watch. | | Yes |
 | `gear_link` | Add gear to an activity, or remove it with `unlink`. Works without a watch. | Yes | Yes |
-| `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file, and with `connect` Connect's list. | | With `connect` |
+| `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file, and with `connect` Connect's list. Returns the newest 30 unless `limit` says otherwise. | | With `connect` |
 | `activity_compare` | Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each. | | With `connect:ID` |
 | `activity_similar` | Activities of the same sport whose distance and duration are within 20 % and ascent within 30 %. | | With `connect` |
 | `training_volume` | Count, time, distance, ascent and calories per ISO week, month or date range, per sport, with the change from the period before. | | With `connect` |
@@ -271,7 +271,7 @@ something always return their result.
 | Resource | Content |
 | --- | --- |
 | `garminctl://watch/summary` | The same summary as `watch_info`. |
-| `garminctl://health/today` | Today's health, as `health_daily` returns it. Needs sign-in, but no watch. |
+| `garminctl://health/today` | Today's health: one day of `health_daily`. Needs sign-in, but no watch. |
 
 ### For client developers
 

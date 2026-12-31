@@ -36,10 +36,10 @@ func (c *Commands) analyzeHistory(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(h, func() {
 		for _, e := range h.Activities {
-			c.Out.Printf("%-28s %-8s %-16s %-14s %7.2f km %8s  HR %3d/%3d\n", e.File, e.Source, startText(e.ActivitySummary), health.SportName(e.ActivitySummary), e.Distance/1000, health.FormatDuration(e.Timer), e.AvgHR, e.MaxHR)
+			c.Out.Printf("%-28s %-8s %-16s %-14s %10s %8s  HR %3s/%3s\n", e.File, e.Source, startText(e.ActivitySummary), health.SportName(e.ActivitySummary), km(e.Distance), duration(e.Timer), beats(e.AvgHR), beats(e.MaxHR))
 		}
 
-		c.Out.Printf("%d activities: %d on the watch, %d kept after the watch deleted the file, %d from Garmin Connect\n", len(h.Activities), h.OnWatch, h.Journal, h.Connect)
+		c.Out.Printf("%d of %d activities: %d on the watch, %d kept after the watch deleted the file, %d from Garmin Connect\n", len(h.Activities), h.Total, h.OnWatch, h.Journal, h.Connect)
 		c.notes(h.Pending, h.Errors)
 	})
 }
@@ -59,7 +59,7 @@ func (c *Commands) analyzeCompare(ctx context.Context, line *clix.Line) error {
 		c.Out.Printf("%-10s", "")
 
 		for _, act := range r.Activities {
-			c.Out.Printf(" %16s", act.Start.Local().Format("2006-01-02 15:04"))
+			c.Out.Printf(" %16s", startText(act))
 		}
 
 		c.Out.Println()
@@ -96,7 +96,7 @@ func (c *Commands) analyzeSimilar(ctx context.Context, line *clix.Line) error {
 		}
 
 		for _, s := range r.Similar {
-			c.Out.Printf("%.2f  %-28s %-16s %7.2f km %8s  HR %3d\n", s.Score, s.File, s.Start.Local().Format("2006-01-02 15:04"), s.Distance/1000, health.FormatDuration(s.Timer), s.AvgHR)
+			c.Out.Println(similarLine(s))
 		}
 
 		c.notes(r.Pending, r.Errors)
@@ -258,6 +258,10 @@ func (c *Commands) notes(pending int, errs []string) {
 	}
 }
 
+func similarLine(s health.Similar) string {
+	return fmt.Sprintf("%.2f  %-28s %-16s %10s %8s  HR %3s", s.Score, s.File, startText(s.ActivitySummary), km(s.Distance), duration(s.Timer), beats(s.AvgHR))
+}
+
 func startText(a health.ActivitySummary) string {
 	if a.Start.IsZero() {
 		return "-"
@@ -266,16 +270,16 @@ func startText(a health.ActivitySummary) string {
 	return a.Start.Local().Format("2006-01-02 15:04")
 }
 
-func metricValue(metric string, v float64) string {
+func metricValue(metric string, v *float64) string {
 	switch {
-	case v == 0:
+	case v == nil:
 		return "-"
 	case metric == "time" || metric == "pace":
-		return health.FormatDuration(v)
+		return health.FormatDuration(*v)
 	case metric == "distance":
-		return fmt.Sprintf("%.2f km", v/1000)
+		return km(*v)
 	default:
-		return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0")
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", *v), ".0")
 	}
 }
 

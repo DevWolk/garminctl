@@ -33,7 +33,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 // ---------- health ----------
 
 func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
-	out, err := h.Actions.ListActivities.Run(r.Context(), r.URL.Query().Get("wait") == "1")
+	out, err := h.Actions.ListActivities.Run(r.Context(), health.ListQuery{Wait: r.URL.Query().Get("wait") == "1"})
 	if err != nil {
 		httpx.WriteErr(w, err)
 		return
@@ -44,7 +44,7 @@ func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.ReadActivity.Run(ctx, sess, r.PathValue("name"), 0) // default track resolution
+		return h.Actions.ReadActivity.Run(ctx, sess, r.PathValue("name"), health.PagePoints)
 	})
 }
 
@@ -75,7 +75,7 @@ func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) healthExtras(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Extras.Run(ctx)
+		return h.Actions.Extras.Run(ctx, health.AllExtras...)
 	})
 }
 
@@ -99,6 +99,6 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) healthDay(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Day.Run(ctx, r.URL.Query().Get("date"))
+		return h.Actions.Day.Run(ctx, r.URL.Query().Get("date"), health.AllMeasures...)
 	})
 }

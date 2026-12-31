@@ -181,8 +181,8 @@ func healthActivitySession(tb testing.TB, b *fit.Builder, start uint32) {
 }
 
 // HealthClient supplies synthetic saved authentication and rejects unlisted HTTP.
-// Modes are success (also the default), empty, daily error, history error,
-// partial, partial day, partial extras, and missing profile.
+// Modes are success (also the default), empty, daily error, history error, connect
+// error, partial, partial day, partial extras, and missing profile.
 func HealthClient(tb testing.TB, mode string) *gc.Client {
 	tb.Helper()
 	client := workoutClient(tb, filepath.Join(tb.TempDir(), "account.json"), "")
@@ -295,7 +295,7 @@ func healthFails(mode, kind string) bool {
 	case "partial day":
 		return kind == "day stress"
 	case "partial extras":
-		return kind == "vo2" || kind == "records"
+		return kind == "vo2" || kind == "records" || kind == "badges" || kind == "weight"
 	default:
 		return false
 	}

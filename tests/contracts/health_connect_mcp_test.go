@@ -20,7 +20,7 @@ func TestHealthConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // 
 		"connect_activity_sets":   "fdc05e15d97da20b51a488b6975a436928717a791717c023eea0f1cd9fee0c37",
 		"connect_activity_delete": "55ce7a95e3a69b5a6dfd80fc8fa87fb6f34c6274b7ebaa2866cb10bac737c636",
 		"connect_import":          "af1ca8d9fda1f9b78b4d686a2a2cc2415424ada5c648f72c278fc6edfa9703f3",
-		"health_log_hydration":    "b872befeea3e0667c69e61ddda13448276072a72ae47b10d5a6a444237ecc2f1",
+		"health_log_hydration":    "890c35b8357e8aef364eb62326932ca6b3cba8386a4cbf508f7f5202fbcefcf2",
 		deleteWeightTool:          "c2e372e684e0407e831694e871a59f18c708619d4d46175e751ce5151c681759",
 		"health_goals":            "5654ee30ffa9ed5660cb821c218931d695c6db442d33dcd9798991233dea9b9a",
 		"health_challenges":       "71339254f868c65002047bd3a1b7a482842cefe1213c4b9dea1baa7d2f30cbf9",

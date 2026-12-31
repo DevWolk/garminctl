@@ -36,7 +36,7 @@ func TestConnectSportUsesTheWatchsNames(t *testing.T) {
 // sport, and types that FIT lacks or splits.
 var noWatchSport = []string{
 	"assistance", "backcountry_skiing_snowboarding_ws", "canicross", "fall_detected", "hunting_fishing", "incident_detected",
-	"overland", "resort_skiing_snowboarding_ws", "safety", "skijoring", "softball", stepsName, "stop_watch", "track_me",
+	"overland", "resort_skiing_snowboarding_ws", "safety", "skijoring", "softball", "steps", "stop_watch", "track_me",
 	"ultimate_disc", "whitewater_rafting_kayaking", "wind_kite_surfing",
 }
 

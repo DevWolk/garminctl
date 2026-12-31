@@ -274,10 +274,11 @@ async function loadToday() {
     const tile = (k, v, unit, sub, pct, teal) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div>${pct !== undefined ? `<div class="bar"><i class="${teal ? 'teal' : ''}" style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>` : ''}<div class="s">${sub}</div></div>`;
     // A value Connect has not reported yet is shown as missing, not as zero.
     const has = (...keys) => !keys.some((k) => lacks(d, k));
+    const before = (text) => text || (y.error ? 'the day before could not be read' : '');
     // A bar is drawn only for a reported value; an empty bar would read as zero.
     box.innerHTML = tile('Steps today', has('steps') ? d.steps.toLocaleString() : '–', '', has('stepGoal') ? `goal ${d.stepGoal.toLocaleString()}` : '', has('steps', 'stepGoal') ? d.steps / Math.max(1, d.stepGoal) * 100 : undefined)
-      + tile('Resting heart rate', d.restingHr || '–', d.restingHr ? 'bpm' : '',y.restingHr ? `yesterday ${y.restingHr}` : '')
-      + tile('Sleep', d.sleepSec ? fmtHM(d.sleepSec) : '–', '', y.sleepSec ? `night before ${fmtHM(y.sleepSec)}` : '')
+      + tile('Resting heart rate', d.restingHr || '–', d.restingHr ? 'bpm' : '', before(y.restingHr ? `yesterday ${y.restingHr}` : ''))
+      + tile('Sleep', d.sleepSec ? fmtHM(d.sleepSec) : '–', '', before(y.sleepSec ? `night before ${fmtHM(y.sleepSec)}` : ''))
       + tile('Body battery', has('bodyBatteryLow', 'bodyBatteryHigh') ? `${d.bodyBatteryLow}–${d.bodyBatteryHigh}` : '–', '', has('avgStress') ? `stress avg ${d.avgStress}` : '', has('bodyBatteryHigh') ? d.bodyBatteryHigh : undefined, true)
       + tile('Calories', has('calories') ? d.calories.toLocaleString() : '–', has('calories') ? 'kcal' : '', has('activeCalories') ? `${d.activeCalories.toLocaleString()} active` : '');
   } catch (e) {
@@ -291,7 +292,7 @@ async function loadRecentActs() {
     const acts = list.activities.slice(0, 5);
     ul.innerHTML = acts.length ? '' : `<li class="muted">${list.pending ? 'Decoding activities from the watch…' : 'No activities on the watch.'}</li>`;
     for (const a of acts) {
-      const li = el(`<li><span><span class="sport">${esc(humanize(a.sport))}</span> <span class="when">${esc(new Date(a.start).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${fmtDur(a.timerSec)}</span></li>`);
+      const li = el(`<li><span><span class="sport">${esc(humanize(a.sport))}</span> <span class="when">${a.start ? esc(new Date(a.start).toLocaleDateString([], { month: 'short', day: 'numeric' })) : ''}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</span></li>`);
       li.style.cursor = 'pointer';
       li.onclick = () => navigate('health', a.file);
       ul.appendChild(li);
@@ -1071,8 +1072,8 @@ $('#prg-file').addEventListener('change', async () => {
 // ---------- health & activities ----------
 state.health = { days: 14, daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null };
 function svgChart(w, h, inner) { return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`; }
-// Fields the source could not provide read zero; they are not measurements.
-const lacks = (row, key) => (row.unavailable || []).includes(key);
+// A row has no field for what Garmin Connect has no value of.
+const lacks = (row, key) => row[key] === undefined;
 function barChart(rows, key, opts) {
   const W = 400, H = 120, pad = 18, n = rows.length, bw = (W - pad) / n;
   const max = Math.max(opts.max || 0, ...rows.map((r) => r[key] || 0)) || 1;
@@ -1088,12 +1089,14 @@ function barChart(rows, key, opts) {
 }
 function lineChart(rows, keys, opts) {
   const W = 400, H = 120, pad = 18, n = rows.length;
-  const vals = rows.flatMap((r) => keys.map((k) => r[k] || 0)).filter((v) => v > 0);
+  const vals = rows.flatMap((r) => keys.filter((k) => !lacks(r, k)).map((k) => r[k]));
+  if (!vals.length) return '<p class="muted">No data.</p>';
   const max = Math.max(...vals, 1), min = opts.zero ? 0 : Math.min(...vals);
   const x = (i) => pad + i * (W - pad) / Math.max(1, n - 1), y = (v) => H - pad - (v - min) / Math.max(1, max - min) * (H - pad - 8);
   let g = '';
   keys.forEach((k, ki) => {
-    const pts = rows.map((r, i) => r[k] ? `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}` : null).filter(Boolean);
+    const pts = rows.map((r, i) => lacks(r, k) ? null : `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).filter(Boolean);
+    if (pts.length === 1) pts.push(pts[0]); // a line of one point is not drawn, a line of no length is a dot
     g += `<polyline class="line${ki ? ' teal' : ''}" points="${pts.join(' ')}"/>`;
   });
   rows.forEach((r, i) => { if (i % Math.ceil(n / 7) === 0) g += `<text class="lbl" x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="middle">${r.date.slice(5)}</text>`; });
@@ -1104,10 +1107,10 @@ function seriesChart(series, opts) {
   if (!series || !series.length) return '<p class="muted">No data.</p>';
   const W = 800, H = 120, pad = 18;
   const t0 = series[0][0], t1 = series[series.length - 1][0] || t0 + 1;
-  const vals = series.map((p) => p[1]).filter((v) => v >= 0);
+  const vals = series.map((p) => p[1]);
   const max = opts.max || Math.max(...vals, 1), min = opts.zero ? 0 : Math.min(...vals);
   const x = (t) => pad + (t - t0) / Math.max(1, t1 - t0) * (W - pad), y = (v) => H - pad - (v - min) / Math.max(1, max - min) * (H - pad - 8);
-  const pts = series.filter((p) => p[1] >= 0).map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
+  const pts = series.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
   let g = opts.area ? `<polygon class="area" points="${x(series[0][0]).toFixed(1)},${H - pad} ${pts.join(' ')} ${x(series[series.length - 1][0]).toFixed(1)},${H - pad}"/>` : '';
   g += `<polyline class="line${opts.teal ? ' teal' : ''}" points="${pts.join(' ')}"/>`;
   for (let h = 0; h <= 24; h += 6) { const t = new Date(t0); t.setHours(h, 0, 0, 0); if (t >= t0 && t <= t1) g += `<text class="lbl" x="${x(t.getTime()).toFixed(1)}" y="${H - 5}" text-anchor="middle">${h}:00</text>`; }
@@ -1115,11 +1118,14 @@ function seriesChart(series, opts) {
   return svgChart(W, H, g);
 }
 const healthDays = () => Number($('#health-days').value) || 14;
+// The requests that failed for some of the days, each named once.
+const failures = (rows) => [...new Set(rows.flatMap((r) => (r.error || '').split('; ')).filter(Boolean))].join('; ');
 // The activities come from the watch and everything else from Garmin Connect.
 async function loadHealth() {
   if (!state.health.acts) $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${state.connected ? 'Loading…' : 'Connect the watch to see its activities.'}</td></tr>`;
   if (state.connected) loadActivities();
-  const days = healthDays();
+  const days = healthDays(), today = new Date().toDateString();
+  if (state.health.readOn !== today) { state.health.readOn = today; state.health.daily = state.health.extras = null; } // their last day was today
   if (state.health.asked?.days === days) return; // the answer is on its way
   if (!state.health.daily || state.health.loadedDays !== days) {
     $('#health-status').textContent = 'Loading from Garmin Connect…';
@@ -1129,7 +1135,8 @@ async function loadHealth() {
       const daily = await api('GET', '/api/health/daily?days=' + days);
       if (outdated()) return;
       state.health.daily = daily; state.health.loadedDays = days;
-      $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '';
+      const failed = failures(daily);
+      $('#health-status').textContent = [days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '', failed ? `Some values are missing: ${failed}` : ''].filter(Boolean).join(' ');
       loadExtras();
     } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
     finally { if (!outdated()) state.health.asked = null; }
@@ -1142,10 +1149,10 @@ function healthChanged() {
   if (state.tab === 'health') loadHealth();
 }
 function renderDaily() {
-  const rows = state.health.daily.filter((r) => !r.error);
-  if (!rows.length) { $('#health-charts').innerHTML = '<p class="muted">No health data available for these days.</p>'; return; }
+  const rows = state.health.daily;
+  if (!rows.some((r) => Object.keys(r).some((k) => k !== 'date' && k !== 'error'))) { $('#health-charts').innerHTML = `<p class="muted">${failures(rows) ? 'Could not be read from Garmin Connect.' : 'No health data available for these days.'}</p>`; return; }
   const last = rows[rows.length - 1];
-  const goal = last.stepGoal;
+  const goal = rows.findLast((r) => r.stepGoal)?.stepGoal;
   // Each title shows the newest day Connect reported for that chart, named by its date
   // unless it is the last day of the range.
   const latest = (keys, text) => {
@@ -1157,7 +1164,7 @@ function renderDaily() {
   $('#health-charts').innerHTML = `
     <div class="chart"><h3>Steps · ${latest(['steps'], (r, today) => `${today ? 'today ' : ''}${r.steps.toLocaleString()}${r.stepGoal ? ` of ${r.stepGoal.toLocaleString()}` : ''}`)}</h3>${barChart(rows, 'steps', { goal, max: goal })}</div>
     <div class="chart"><h3>Resting heart rate · ${latest(['restingHr'], (r) => `${r.restingHr} bpm`)}</h3>${lineChart(rows, ['restingHr'], { unit: '' })}</div>
-    <div class="chart"><h3>Sleep · ${latest(['sleepSec'], (r, today) => `${fmtHM(r.sleepSec)}${today ? ' last night' : ''}`)}</h3>${barChart(rows.map((r) => ({ date: r.date, h: Math.round(r.sleepSec / 360) / 10, unavailable: lacks(r, 'sleepSec') ? ['h'] : [] })), 'h', { unit: 'h', max: 9 })}</div>
+    <div class="chart"><h3>Sleep · ${latest(['sleepSec'], (r, today) => `${fmtHM(r.sleepSec)}${today ? ' last night' : ''}`)}</h3>${barChart(rows.map((r) => ({ date: r.date, h: lacks(r, 'sleepSec') ? undefined : Math.round(r.sleepSec / 360) / 10 })), 'h', { unit: 'h', max: 9 })}</div>
     <div class="chart"><h3>Stress (avg) · ${latest(['avgStress'], (r) => r.avgStress)}</h3>${barChart(rows, 'avgStress', { max: 100 })}</div>
     <div class="chart"><h3>Body battery · ${latest(['bodyBatteryLow', 'bodyBatteryHigh'], (r) => `${r.bodyBatteryLow}–${r.bodyBatteryHigh}`)}</h3>${lineChart(rows, ['bodyBatteryHigh', 'bodyBatteryLow'], { zero: true })}</div>
     ${rows.some((r) => r.calories) ? `<div class="chart"><h3>Calories · ${latest(['calories'], (r) => `${r.calories.toLocaleString()} kcal`)}</h3>${barChart(rows, 'calories', {})}</div>` : ''}`;
@@ -1178,20 +1185,21 @@ function renderExtras() {
   const x = state.health.extras;
   const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   $('#extras-tiles').innerHTML = (x.vo2max ? tile('VO2 max', x.vo2max.toFixed(1), `as of ${esc(x.vo2maxDate)}`) : '')
-    + (x.fitnessAge ? tile('Fitness age', Math.round(x.fitnessAge), `you are ${x.chronologicalAge}`) : '')
+    + (x.fitnessAge ? tile('Fitness age', Math.round(x.fitnessAge), x.chronologicalAge ? `you are ${x.chronologicalAge}` : '') : '')
     + (x.hrv ? tile('HRV last night', x.hrv.lastNight ? `${x.hrv.lastNight}<small>ms</small>` : '–', [x.hrv.weeklyAvg ? `weekly ${x.hrv.weeklyAvg} ms` : '', x.hrv.status ? esc(humanize(x.hrv.status.toLowerCase())) : ''].filter(Boolean).join(' · ')) : '')
-    + (x.badges.length ? tile('Badges', x.badges.length, `${x.badges.reduce((a, b) => a + b.points, 0)} points`) : '');
+    + (x.badges?.length ? tile('Badges', x.badges.length, `${x.badges.reduce((a, b) => a + b.points, 0)} points`) : '');
+  const notRead = 'Could not be read from Garmin Connect.'; // the list is missing then
   const tb = $('#records-table tbody'); tb.replaceChildren();
-  for (const r of x.records) {
+  for (const r of x.records || []) {
     const tr = el(`<tr${r.activityId ? ' class="act"' : ''}><td>${esc(r.label)}</td><td class="num"><b>${esc(r.display)}</b></td><td>${esc(r.date)}</td></tr>`);
     if (r.activityId) tr.onclick = () => window.open(`https://connect.garmin.com/modern/activity/${r.activityId}`, 'garmin-connect');
     tb.appendChild(tr);
   }
-  if (!x.records.length) tb.innerHTML = '<tr><td colspan="3" class="muted">No personal records yet.</td></tr>';
-  const wl = $('#weight-list'); wl.innerHTML = x.weight.length ? '' : '<li class="muted">No weigh-ins in the last year. Log your weight above.</li>';
-  for (const w of x.weight.slice(-8).reverse()) wl.appendChild(el(`<li><span><span class="what">${w.kg.toFixed(1)} kg</span>${w.bmi ? ` <span class="meta">BMI ${w.bmi.toFixed(1)}</span>` : ''}</span><span class="meta">${esc(w.date)}</span></li>`));
-  const bl = $('#badges-list'); bl.innerHTML = x.badges.length ? '' : '<li class="muted">No badges yet.</li>';
-  for (const b of x.badges.slice(0, 8)) bl.appendChild(el(`<li><span><span class="what">${esc(b.name)}</span>${b.count > 1 ? ` <span class="tag">×${b.count}</span>` : ''}</span><span class="meta">${esc(b.date)} · ${b.points} pt</span></li>`));
+  if (!x.records?.length) tb.innerHTML = `<tr><td colspan="3" class="muted">${x.records ? 'No personal records yet.' : notRead}</td></tr>`;
+  const wl = $('#weight-list'); wl.innerHTML = x.weight?.length ? '' : `<li class="muted">${x.weight ? 'No weigh-ins in the last year. Log your weight above.' : notRead}</li>`;
+  for (const w of (x.weight || []).slice(-8).reverse()) wl.appendChild(el(`<li><span><span class="what">${w.kg.toFixed(1)} kg</span>${w.bmi ? ` <span class="meta">BMI ${w.bmi.toFixed(1)}</span>` : ''}</span><span class="meta">${esc(w.date)}</span></li>`));
+  const bl = $('#badges-list'); bl.innerHTML = x.badges?.length ? '' : `<li class="muted">${x.badges ? 'No badges yet.' : notRead}</li>`;
+  for (const b of (x.badges || []).slice(0, 8)) bl.appendChild(el(`<li><span><span class="what">${esc(b.name)}</span>${b.count > 1 ? ` <span class="tag">×${b.count}</span>` : ''}</span><span class="meta">${esc(b.date)} · ${b.points} pt</span></li>`));
   for (const e of x.errors || []) toast(e, 'warn');
 }
 $('#music-q').addEventListener('input', () => { if (state.music.lib) renderMusic(); });
@@ -1209,6 +1217,17 @@ $('#weight-form').addEventListener('submit', async (ev) => {
 function fmtDur(sec) { sec = Math.round(sec || 0); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; }
 function pad2(n) { return String(n).padStart(2, '0'); }
 function fmtHM(sec) { const min = Math.round(sec / 60), h = Math.floor(min / 60), m = min % 60; return h ? `${h}h ${pad2(m)}m` : `${m}m`; }
+// The stages of a night, each drawn from its time on, and how long they lasted.
+function nightChart(night, levels) {
+  const start = levels[0]?.[0], end = night.endMs, x = (t) => (t - start) / (end - start) * 800;
+  const bars = end ? levels.map(([from, level], i) => {
+    const stage = Math.min(3, Math.round(level)), y = [10, 6, 2, 0][stage];
+    return `<rect class="${['sleep-deep', 'sleep-light', 'sleep-rem', 'sleep-awake'][stage]}" x="${x(from).toFixed(1)}" y="${y}" width="${(x(levels[i + 1]?.[0] ?? end) - x(from)).toFixed(1)}" height="${40 - y}"/>`;
+  }).join('') : '';
+  const stages = [['deep', night.deepSec], ['light', night.lightSec], ['REM', night.remSec], ['awake', night.awakeSec]].filter(([, sec]) => sec !== undefined).map(([name, sec]) => `${name} ${fmtDur(sec)}`);
+  return `<div class="chart"><h3>Sleep · ${fmtDur(night.totalSec)}${lacks(night, 'score') ? '' : ` · score ${night.score}`} ${esc(night.quality || '')}</h3>
+    ${bars ? `<svg viewBox="0 0 800 40" preserveAspectRatio="none">${bars}</svg>` : '<p class="muted">No data.</p>'}<div class="hint">${stages.join(' · ')}</div></div>`;
+}
 async function showDay(date) {
   state.health.selDay = date;
   if (state.health.daily) renderDaily(); // else it is being read again
@@ -1216,11 +1235,12 @@ async function showDay(date) {
   try {
     const d = await api('GET', '/api/health/day?date=' + date);
     if (state.health.selDay !== date) return; // another day was chosen meanwhile
-    const sl = d.sleep ? `<div class="chart"><h3>Sleep · ${fmtDur(d.sleep.deepSec + d.sleep.lightSec + d.sleep.remSec)} · score ${d.sleep.score} ${esc(d.sleep.quality || '')}</h3><svg viewBox="0 0 800 40" preserveAspectRatio="none">${(() => { const lv = d.sleep.levels || []; if (!lv.length) return ''; const t0 = lv[0][0], t1 = d.sleep.endMs; return lv.map((p, i) => { const e = i + 1 < lv.length ? lv[i + 1][0] : t1; const cls = ['sleep-deep', 'sleep-light', 'sleep-rem', 'sleep-awake'][Math.min(3, Math.max(0, Math.round(p[1])))]; return `<rect class="${cls}" x="${((p[0] - t0) / (t1 - t0) * 800).toFixed(1)}" y="${[10, 6, 2, 0][Math.min(3, Math.round(p[1]))]}" width="${((e - p[0]) / (t1 - t0) * 800).toFixed(1)}" height="${40 - [10, 6, 2, 0][Math.min(3, Math.round(p[1]))]}"/>`; }).join(''); })()}</svg><div class="hint">deep ${fmtDur(d.sleep.deepSec)} · light ${fmtDur(d.sleep.lightSec)} · REM ${fmtDur(d.sleep.remSec)} · awake ${fmtDur(d.sleep.awakeSec)}</div></div>` : '';
+    const samples = d.samples || {};
+    const sl = d.sleep ? nightChart(d.sleep, samples.sleep || []) : '';
     box.innerHTML = `<h2>${date}</h2><div class="charts">
-      <div class="chart"><h3>Heart rate</h3>${seriesChart(d.heartRate, { zero: false })}</div>
-      <div class="chart"><h3>Stress</h3>${seriesChart(d.stress, { max: 100, zero: true, area: true, teal: true })}</div>
-      <div class="chart"><h3>Body battery</h3>${seriesChart(d.bodyBattery, { max: 100, zero: true, teal: true })}</div>${sl}</div>${d.errors && d.errors.length ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
+      <div class="chart"><h3>Heart rate</h3>${seriesChart(samples.heartRate, { zero: false })}</div>
+      <div class="chart"><h3>Stress</h3>${seriesChart(samples.stress, { max: 100, zero: true, area: true, teal: true })}</div>
+      <div class="chart"><h3>Body battery</h3>${seriesChart(samples.bodyBattery, { max: 100, zero: true, teal: true })}</div>${sl}</div>${d.errors && d.errors.length ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
   } catch (e) { if (state.health.selDay === date) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 $('#health-days').value = prefs.get('healthDays', '14');
@@ -1255,9 +1275,10 @@ function renderActivities() {
   const all = everything.filter((a) => state.health.sport === 'all' || a.sport === state.health.sport);
   const key = state.health.actsSort;
   const num = (v) => Number(v) || 0;
-  all.sort((a, b) => key === 'date-asc' ? new Date(a.start) - new Date(b.start) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : new Date(b.start) - new Date(a.start));
+  const time = (a) => a.start ? new Date(a.start).getTime() : 0; // a file that cannot be read has none
+  all.sort((a, b) => key === 'date-asc' ? time(a) - time(b) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : time(b) - time(a));
   for (const a of all.slice(0, state.health.actsShown)) {
-    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}"><td>${esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${fmtDur(a.timerSec)}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
+    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}"><td>${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : '–'}</td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
     tr.onclick = () => showActivity(a.file);
     tb.appendChild(tr);
   }
@@ -1282,17 +1303,18 @@ async function showActivity(file) {
     const spd = d.points.filter((p) => p.spd > 0).map((p) => [p.t * 1000, Math.round(p.spd * 36) / 10]);
     const cad = d.points.filter((p) => p.cad > 0).map((p) => [p.t * 1000, p.cad]);
     const avgSpd = spd.length ? spd.reduce((a, p) => a + p[1], 0) / spd.length : 0;
+    const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : ''; // what was measured
     const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
     const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download>Download ${f.toUpperCase()}</a>`).join('');
-    box.innerHTML = `<h2>${esc(humanize(d.sport))} · ${esc(new Date(d.start).toLocaleString())}</h2>
+    box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(new Date(d.start).toLocaleString())}` : ''}</h2>
       <div class="act-export">${exports}</div>
-      <dl class="facts"><dt>Distance</dt><dd>${(d.distanceM / 1000).toFixed(2)} km</dd><dt>Time</dt><dd>${fmtDur(d.timerSec)} (${fmtDur(d.elapsedSec)} elapsed)</dd><dt>Heart rate</dt><dd>${d.avgHr} avg · ${d.maxHr} max</dd><dt>Calories</dt><dd>${d.calories}</dd><dt>Ascent</dt><dd>${d.ascentM} m</dd></dl>
+      <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>
       ${gps.length ? '<div class="map" id="act-map"></div>' : ''}
       ${hr.length ? `<div class="chart"><h3>Heart rate</h3>${seriesChartT(hr)}</div>` : ''}
       ${alt.length && d.ascentM ? `<div class="chart"><h3>Elevation</h3>${seriesChartT(alt, true)}</div>` : ''}
       ${spd.length > 5 ? `<div class="chart"><h3>Speed · avg ${avgSpd.toFixed(1)} km/h${/run|walk|hik/i.test(d.sport) ? ` (${pace(avgSpd / 3.6)})` : ''}</h3>${seriesChartT(spd)}</div>` : ''}
       ${cad.length > 5 ? `<div class="chart"><h3>Cadence</h3>${seriesChartT(cad)}</div>` : ''}
-      ${d.laps && d.laps.length > 1 ? `<table class="files"><thead><tr><th>Lap</th><th class="num">Time</th><th class="num">Distance</th><th class="num">HR</th></tr></thead><tbody>${d.laps.map((l, i) => `<tr><td>${i + 1}</td><td class="num">${fmtDur(l.elapsedSec)}</td><td class="num">${(l.distanceM / 1000).toFixed(2)} km</td><td class="num">${l.avgHr || ''}</td></tr>`).join('')}</tbody></table>` : ''}`;
+      ${d.laps && d.laps.length > 1 ? `<table class="files"><thead><tr><th>Lap</th><th class="num">Time</th><th class="num">Distance</th><th class="num">HR</th></tr></thead><tbody>${d.laps.map((l, i) => `<tr><td>${i + 1}</td><td class="num">${l.elapsedSec ? fmtDur(l.elapsedSec) : ''}</td><td class="num">${l.distanceM ? (l.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${l.avgHr || ''}</td></tr>`).join('')}</tbody></table>` : ''}`;
     if (gps.length) drawMap(gps);
   } catch (e) { if (state.health.selAct === file) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }

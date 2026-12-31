@@ -1,0 +1,87 @@
+{
+ "file": "fixture.fit",
+ "sport": "running",
+ "start": "2000-01-02T12:00:00Z",
+ "elapsedSec": 60,
+ "timerSec": 55,
+ "distanceM": 180,
+ "calories": 42,
+ "avgHr": 110,
+ "maxHr": 120,
+ "avgSpeedMs": 3,
+ "ascentM": 12,
+ "descentM": 7,
+ "avgCadence": 80,
+ "hasGps": true,
+ "points": [
+  {
+   "t": 0,
+   "lat": 50.291419,
+   "lon": 16.7638063,
+   "hr": 100,
+   "spd": 3,
+   "alt": 110,
+   "dist": 0,
+   "cad": 80
+  },
+  {
+   "t": 10,
+   "lat": 50.2915028,
+   "lon": 16.7638902,
+   "hr": 104,
+   "spd": 2.81,
+   "alt": 101,
+   "dist": 30,
+   "cad": 81
+  },
+  {
+   "t": 20,
+   "lat": 50.2915867,
+   "lon": 16.763974,
+   "hr": 108,
+   "spd": 3.02,
+   "alt": 112,
+   "dist": 60,
+   "cad": 82
+  },
+  {
+   "t": 30,
+   "lat": 50.2916705,
+   "lon": 16.7640578,
+   "hr": 112,
+   "spd": 2.83,
+   "alt": 103,
+   "dist": 90,
+   "cad": 83
+  },
+  {
+   "t": 40,
+   "lat": 50.2917543,
+   "lon": 16.7641416,
+   "hr": 116,
+   "spd": 3.04,
+   "alt": 114,
+   "dist": 120,
+   "cad": 84
+  },
+  {
+   "t": 50,
+   "lat": 50.2918381,
+   "lon": 16.7642254,
+   "hr": 120,
+   "spd": 2.85,
+   "alt": 105,
+   "dist": 150,
+   "cad": 85
+  }
+ ],
+ "laps": [
+  {
+   "startSec": 0,
+   "elapsedSec": 60,
+   "distanceM": 180,
+   "avgHr": 110,
+   "avgSpeedMs": 3
+  }
+ ]
+}

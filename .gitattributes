@@ -2,3 +2,4 @@
 /internal/containers/apps/knowledge/*.json text eol=lf
 /internal/containers/settings/knowledge/*.json text eol=lf
 /internal/ship/fit/profile.json text eol=lf
+/tests/ui/answers/*.json text eol=lf

@@ -2,13 +2,18 @@ package health
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -37,6 +42,19 @@ func TestCompare(t *testing.T) {
 		if levels[k] != v {
 			t.Errorf("%s = %q, want %q (%+v)", k, levels[k], v, got.Metrics)
 		}
+	}
+
+	if ascent := got.Metrics[len(got.Metrics)-1]; !reflect.DeepEqual(ascent.Values, []*float64{new(20.0), new(20.0), nil}) {
+		t.Errorf("ascent = %+v", ascent.Values)
+	}
+
+	var compared []string
+	for _, m := range Compare([]ActivitySummary{a, act("d.fit", runningKey, analysisDay, 1800, 5000, 0, 0, 0)}).Metrics {
+		compared = append(compared, m.Metric)
+	}
+
+	if want := []string{"time", "distance", "pace"}; !slices.Equal(compared, want) {
+		t.Errorf("an activity without heart rate and ascent is compared by %v, want %v", compared, want)
 	}
 }
 
@@ -155,10 +173,10 @@ func TestCardiacDrift(t *testing.T) {
 			hr = 154 // 10 % more heart rate for the same speed
 		}
 
-		pts = append(pts, TrackPoint{T: float64(i), Spd: 3, HR: hr})
+		pts = append(pts, TrackPoint{T: float64(i), Spd: new(3.0), HR: hr})
 	}
 
-	d, err := CardiacDrift(pts)
+	d, err := CardiacDrift(append(pts, TrackPoint{T: 3601, HR: 200})) // the last record has no speed
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +203,7 @@ func TestClimbs(t *testing.T) {
 			alt += 2 * 0.06 // 6 % for 1000 m
 		}
 
-		pts = append(pts, TrackPoint{T: float64(i), Dist: dist, Alt: alt})
+		pts = append(pts, TrackPoint{T: float64(i), Dist: new(dist), Alt: new(alt)})
 	}
 
 	got := Climbs(pts)
@@ -268,6 +286,71 @@ func strengthFile(t *testing.T) []byte {
 	return b.Bytes()
 }
 
+// The first minute has no altitude, as when the watch still looks for satellites, and a
+// record in between has no distance.
+func TestAMissingAltitudeIsNoClimb(t *testing.T) {
+	t.Parallel()
+
+	var flat []TrackPoint
+
+	for i := range 600 {
+		p := TrackPoint{T: float64(i), Dist: new(3 * float64(i))}
+		if i >= 60 {
+			p.Alt = new(180.0)
+		}
+
+		flat = append(flat, p)
+	}
+
+	flat[300].Dist = nil
+
+	if got := Climbs(flat); len(got) != 0 {
+		t.Fatalf("climbs = %+v", got)
+	}
+}
+
+func TestARecordKeepsAMeasuredZero(t *testing.T) {
+	t.Parallel()
+
+	record := func(fields ...fit.NamedField) *fit.NamedMessage { return &fit.NamedMessage{Fields: fields} }
+
+	for want, message := range map[string]*fit.NamedMessage{
+		`{"t":0}`: record(),
+		`{"t":0,"spd":0,"alt":0,"dist":0,"cad":0}`: record(fit.NamedField{Name: "speed", Value: 0.0}, fit.NamedField{Name: "altitude", Value: 0.0}, fit.NamedField{Name: "distance", Value: 0.0}, fit.NamedField{Name: "cadence", Value: 0.0}),
+	} {
+		if got, err := json.Marshal(trackPoint(message, 0)); err != nil || string(got) != want {
+			t.Errorf("point = %s, %v, want %s", got, err, want)
+		}
+	}
+}
+
+func TestAnActivityWithoutRecordsHasAnEmptyTrack(t *testing.T) {
+	t.Parallel()
+
+	dev, err := device.NewDirFS(testdump.Root(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	if err := dev.Write(t.Context(), "GARMIN/Activity/gym.fit", strengthFile(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	for points, want := range map[int]string{10: `"points":[]`, 0: ""} {
+		d, err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).Activity(t.Context(), "gym.fit", points)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := json.Marshal(d)
+		if err != nil || strings.Contains(string(data), "points") != (want != "") || !strings.Contains(string(data), want) {
+			t.Errorf("%d points: %s, %v", points, data, err)
+		}
+	}
+}
+
 func TestStrengthSetsFromFIT(t *testing.T) {
 	t.Parallel()
 
@@ -334,7 +417,7 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 		t.Fatalf("filtered = %+v", h.Activities)
 	}
 
-	if r := RestingHR([]DailyHealth{{RestingHR: 50}, {RestingHR: 54}, {Error: "x", RestingHR: 90}}); r != 52 {
+	if r := RestingHR([]DailyHealth{{RestingHR: new(50)}, {RestingHR: new(54)}, {}}); r != 52 {
 		t.Fatalf("resting = %v", r)
 	}
 }
@@ -363,6 +446,32 @@ func TestDayRange(t *testing.T) {
 		if _, _, err := DayRange(bad[0], bad[1]); err == nil {
 			t.Fatalf("accepted %v", bad)
 		}
+	}
+}
+
+func TestAnActivityIsWithinTheDaysOfARange(t *testing.T) {
+	t.Parallel()
+
+	from, to, err := DayRange("2026-11-01", "2026-11-03")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for start, want := range map[time.Time][3]bool{
+		from.Add(-time.Second): {false, false, true},
+		from:                   {true, true, true},
+		to.Add(-time.Second):   {true, true, true},
+		to:                     {false, true, false},
+		{}:                     {false, false, false}, // a file that cannot be read
+	} {
+		a := ActivitySummary{Start: start}
+		if got := [3]bool{a.within(from, to), a.within(from, time.Time{}), a.within(time.Time{}, to)}; got != want {
+			t.Errorf("%v: %v, want %v", start, got, want)
+		}
+	}
+
+	if !(ActivitySummary{}).within(time.Time{}, time.Time{}) {
+		t.Error("without a range a file that cannot be read is left out")
 	}
 }
 
