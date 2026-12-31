@@ -287,6 +287,37 @@ func TestHistoryCallsKeepEachOthersDays(t *testing.T) {
 	}
 }
 
+func TestAHistoryCallWaitsWhileAnotherOneSaves(t *testing.T) {
+	t.Parallel()
+
+	action := accountActions(AccountAccess{
+		Client:      &historyAccount{},
+		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
+		CacheDir:    t.TempDir(),
+	}).History
+
+	ended := make(chan error, 1)
+
+	action.saving.Lock()
+
+	go func() {
+		_, err := action.Run(t.Context(), 3)
+		ended <- err
+	}()
+
+	select {
+	case err := <-ended:
+		t.Fatalf("the call did not wait: %v", err)
+	case <-time.After(50 * time.Millisecond): // far more than a call needs
+	}
+
+	action.saving.Unlock()
+
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestHistoryMarksValuesConnectDidNotReport(t *testing.T) {
 	t.Parallel()
 

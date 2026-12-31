@@ -157,7 +157,7 @@ func (l *Manager) bindLease(held *lease, session *Session, epoch ConnectionEpoch
 		}
 
 		if l.session != session || l.epoch != epoch {
-			stopped = errors.Join(stopped, ErrSessionChanged)
+			stopped = errors.Join(stopped, errEpochEnded)
 		}
 
 		return errors.Join(stopped, held.ctx.Err())

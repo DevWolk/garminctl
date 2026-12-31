@@ -27,11 +27,15 @@ var ErrInvalidArgument = errors.New("invalid device argument")
 // without.
 func Lost(ctx context.Context, err error) error {
 	cancelled := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
-	if errors.Is(err, ErrDisconnected) || cancelled || ctx.Err() != nil {
-		return errors.Join(err, context.Cause(ctx))
+	if !errors.Is(err, ErrDisconnected) && !cancelled && ctx.Err() == nil {
+		return nil
 	}
 
-	return nil
+	if reason := context.Cause(ctx); reason != nil && !errors.Is(err, reason) {
+		err = errors.Join(err, reason)
+	}
+
+	return err
 }
 
 // TransferTimeout bounds a transfer of size bytes that runs without the

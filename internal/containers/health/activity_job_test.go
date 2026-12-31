@@ -163,22 +163,29 @@ func TestManagedActivitiesWaiterCancellationKeepsJob(t *testing.T) { //nolint:pa
 }
 
 func TestManagedActivitiesStopOnEpochChange(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
-	c, dev, entries := managedActivityTest(t, 1)
+	for name, named := range map[string]bool{"the read names no reason": false, "the read names it already": true} { //nolint:paralleltest // helper isolates process-wide cache environment
+		t.Run(name, func(t *testing.T) {
+			c, dev, entries := managedActivityTest(t, 1)
+			if named {
+				dev.reason = c.watch.EpochError(t.Context(), 0) // of a connection that never was
+			}
 
-	gate := make(chan struct{})
-	defer close(gate)
+			gate := make(chan struct{})
+			defer close(gate)
 
-	job := blockedActivityJob(t, c, dev, entries[0], gate)
+			job := blockedActivityJob(t, c, dev, entries[0], gate)
 
-	c.watch.Drop()
+			c.watch.Drop()
 
-	err := activityJobError(t, job)
-	if !errors.Is(err, device.ErrDisconnected) || strings.Count(err.Error(), watchsession.ErrSessionChanged.Error()) != 1 {
-		t.Fatalf("changed epoch was not reported once: %v", err)
-	}
+			err := activityJobError(t, job)
+			if !errors.Is(err, device.ErrDisconnected) || strings.Count(err.Error(), watchsession.ErrSessionChanged.Error()) != 1 {
+				t.Fatalf("changed epoch was not reported once: %v", err)
+			}
 
-	if c.watch.CurrentEpoch() != 0 {
-		t.Fatal("decoder opened a replacement connection")
+			if c.watch.CurrentEpoch() != 0 {
+				t.Fatal("decoder opened a replacement connection")
+			}
+		})
 	}
 }
 
