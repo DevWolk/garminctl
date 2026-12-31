@@ -166,10 +166,6 @@ func (l *Manager) openConnection(ctx context.Context) (*Session, ConnectionEpoch
 		return nil, 0, err
 	}
 
-	if policy, ok := dev.(device.ReconnectPolicy); ok {
-		policy.SetAutoReconnect(false)
-	}
-
 	session := New(dev)
 
 	l.mu.Lock()

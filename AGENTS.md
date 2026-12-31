@@ -57,8 +57,8 @@ Module map:
   `DirFS` serves a directory through an `os.Root`, so watch paths cannot
   escape it. `wpd/wpd.ps1` is the PowerShell+C# bridge, `wpd/client.go` its
   JSON-lines client. Protocol ops: devices, open, list, stat, read, write,
-  delete, mkdir, objectid, listid, mtpread, mtpwrite, mtpnodata, quit;
-  payloads are base64. `wpd/raw.go` holds the raw PTP operations (hidden
+  delete, mkdir, objectid, mtpread, mtpwrite, mtpnodata; payloads are base64.
+  A lost watch ends the bridge; the Manager starts the next one. `wpd/raw.go` holds the raw PTP operations (hidden
   folders: list, read, write, delete; storage info). `HiddenReader` is a
   separate optional interface beside `HiddenFS`.
 - `internal/ship/fit`: `Decode`/`Encode` keep raw records; `Profile.Describe`
@@ -106,7 +106,7 @@ Module map:
   `internal/ship/mcpserver` supplies protocol instructions and registered-tool
   construction; app binds feature bodies to the shared runtime.
 - `internal/ship/watchsession` owns cached/raw filesystem access, optional
-  capabilities, scoped diagnostics, watch paths and metadata reads.
+  capabilities, watch paths and metadata reads.
   `Session.WriteFile` and `DeleteFile` refuse the files the watch maintains
   (`Protected`: Settings.fit, GarminDevice.xml, Device.fit, Apps/OUT.BIN), and
   `DeleteFile` refuses folders. Every device call goes through `notice`, which
@@ -150,7 +150,7 @@ Module map:
   lease.
   Summary receives an AppCount capability from its caller; registry parsing
   stays with its existing owner. `ui/cli` owns the output of devices, file
-  commands, summary/decode and the scoped diagnostics. App supplies the
+  commands, summary/decode and the diagnostics. App supplies the
   registry-count adapter without device ownership.
   `ui/http` owns file/list/decode/download handlers. App injects their registrar
   and a Session-based Summary reader into web's connection-state aggregation.

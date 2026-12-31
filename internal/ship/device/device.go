@@ -116,12 +116,6 @@ type Aborter interface {
 	Abort()
 }
 
-// ReconnectPolicy allows a connection owner to forbid transparent reopen inside
-// dependent operation groups. Transports without automatic retry need no policy.
-type ReconnectPolicy interface {
-	SetAutoReconnect(enabled bool)
-}
-
 // HiddenFS provides access to folders hidden from ordinary MTP listings.
 // Paths use the same slash-separated format as Device.
 type HiddenFS interface {
@@ -152,19 +146,6 @@ func (o MTPObject) IsDir() bool { return o.Format == 0x3001 }
 // necessarily read-only; callers must not add automatic retries for unknown ops.
 type RawMTPReader interface {
 	MtpRead(ctx context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error)
-}
-
-// MTPDiagnostics provides optional handle-based diagnostics. It is distinct
-// from HiddenFS: ordinary app-file operations should use HiddenFS. The current
-// WPD implementation supports it; a native MTP transport need not implement it.
-// Callers use it only inside the connection owner's active lease.
-type MTPDiagnostics interface {
-	Handles(ctx context.Context, path string) (uint32, uint32, error)
-	AllChildren(ctx context.Context, storage, parent uint32) ([]MTPObject, error)
-	FindChild(ctx context.Context, storage, parent uint32, name string) (MTPObject, bool, error)
-	SendFile(ctx context.Context, storage, parent uint32, name string, data []byte) (uint32, error)
-	ReadHandle(ctx context.Context, handle uint32) ([]byte, error)
-	DeleteHandle(ctx context.Context, handle uint32) error
 }
 
 // Info identifies a device.

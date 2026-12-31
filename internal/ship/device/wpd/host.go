@@ -43,7 +43,7 @@ func (h *Host) Open(ctx context.Context, id string) (*Device, error) {
 		return nil, errors.Join(fmt.Errorf("open %s: %w", info.Name, err), b.Close())
 	}
 
-	return &Device{bridge: b, info: info, open: h.Open}, nil
+	return &Device{bridge: b, info: info}, nil
 }
 
 // bridge returns the kept bridge, or a new one when none is kept or its process

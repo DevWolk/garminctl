@@ -68,8 +68,7 @@ func (c *SchemaCache) store(key appSchemaKey, generation uint64, sc *ciqstore.Sc
 }
 
 func (c *SchemaCache) cached(sess *watchsession.Session, key appSchemaKey, generation uint64) *ciqstore.Schema {
-	current, valid := sess.CacheGeneration()
-	if !valid || current != generation {
+	if sess.CacheGeneration() != generation {
 		return nil
 	}
 
@@ -77,8 +76,7 @@ func (c *SchemaCache) cached(sess *watchsession.Session, key appSchemaKey, gener
 }
 
 func (c *SchemaCache) remember(sess *watchsession.Session, key appSchemaKey, generation uint64, sc *ciqstore.Schema) {
-	current, valid := sess.CacheGeneration()
-	if valid && current == generation {
+	if sess.CacheGeneration() == generation {
 		c.store(key, generation, sc)
 	}
 }

@@ -27,7 +27,7 @@ func Table() []clix.Command[*Commands] {
 		{Name: "mkdir", Args: "PATH", Help: "create a folder on the watch", Run: (*Commands).mkdir},
 		{Name: "decode", Args: "PATH", Help: "decode any FIT file on the watch", Run: (*Commands).decode},
 		{Name: "backup", Args: "[-skip FOLDERS] DIR", Help: "copy the watch's storage to a folder", Run: (*Commands).backup},
-		{Name: "hidden", Args: "[-write-test] PATH", Help: "list hidden files through the Windows MTP bridge", Run: (*Commands).hidden},
+		{Name: "hidden", Args: "[-write-test] PATH", Help: "list a folder with the files that ls leaves out", Run: (*Commands).hidden},
 		{Name: "mtp", Args: "OPCODE [PARAM...]", Help: "read a raw PTP operation through the Windows MTP bridge", Run: (*Commands).mtp},
 	}
 }

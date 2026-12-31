@@ -20,10 +20,9 @@ type Session struct {
 	epoch ConnectionEpoch
 	lost  atomic.Bool // a call found that the watch is gone
 
-	cacheMu        sync.Mutex
-	files          map[string][]byte
-	generation     uint64
-	reconnectCount int
+	cacheMu    sync.Mutex
+	files      map[string][]byte
+	generation uint64
 }
 
 // New wraps the supplied transport without opening or closing it.

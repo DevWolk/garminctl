@@ -12,25 +12,17 @@ import (
 
 type cacheTestDevice struct {
 	device.Device
-	mu         sync.Mutex
-	data       []byte
-	lastRead   []byte
-	reads      int
-	reconnects int
-	entered    chan struct{}
-	release    <-chan struct{}
+	mu       sync.Mutex
+	data     []byte
+	lastRead []byte
+	reads    int
+	entered  chan struct{}
+	release  <-chan struct{}
 }
 
 type cacheReadResult struct {
 	data []byte
 	err  error
-}
-
-func (d *cacheTestDevice) Reconnects() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	return d.reconnects
 }
 
 func (d *cacheTestDevice) Read(ctx context.Context, _ string) ([]byte, error) {
@@ -54,14 +46,11 @@ func (d *cacheTestDevice) Read(ctx context.Context, _ string) ([]byte, error) {
 	return data, nil
 }
 
-func (d *cacheTestDevice) replace(data string, reconnect bool) {
+func (d *cacheTestDevice) replace(data string) {
 	d.mu.Lock()
+	defer d.mu.Unlock()
 
 	d.data = []byte(data)
-	if reconnect {
-		d.reconnects++
-	}
-	d.mu.Unlock()
 }
 
 func (d *cacheTestDevice) readCount() int {
@@ -132,7 +121,7 @@ func TestFreshReadStillPopulatesFileCache(t *testing.T) {
 	d := &cacheTestDevice{data: []byte("first")}
 	sess := New(d)
 	readCachedTestValue(t, sess, true)
-	d.replace("second", false)
+	d.replace("second")
 
 	if got := readCachedTestValue(t, sess, true); string(got) != "first" {
 		t.Fatalf("cached lookup changed policy: %q", got)
@@ -150,7 +139,7 @@ func TestFreshReadStillPopulatesFileCache(t *testing.T) {
 func TestLateReadCannotReplaceNewCacheGeneration(t *testing.T) {
 	t.Parallel()
 
-	for _, boundary := range []string{"refresh", "invalidate", "reconnect"} {
+	for _, boundary := range []string{"refresh", "invalidate"} {
 		t.Run(boundary, func(t *testing.T) {
 			t.Parallel()
 
@@ -173,7 +162,7 @@ func TestLateReadCannotReplaceNewCacheGeneration(t *testing.T) {
 
 			<-d.entered
 
-			d.replace("new", boundary == "reconnect")
+			d.replace("new")
 
 			switch boundary {
 			case "refresh":

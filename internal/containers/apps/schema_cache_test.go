@@ -46,16 +46,7 @@ func schemaApp() *App { return &App{ID: schemaTestID, FileName: "schema.PRG", Ve
 
 type cacheTestDevice struct {
 	device.Device
-	data    []byte
-	onCount func()
-}
-
-func (d *cacheTestDevice) Reconnects() int {
-	if d.onCount != nil {
-		d.onCount()
-	}
-
-	return 0
+	data []byte
 }
 
 func (d *cacheTestDevice) Read(context.Context, string) ([]byte, error) {
@@ -101,14 +92,6 @@ func TestAppSchemaFallbackRemainsCachedForRequestedVersion(t *testing.T) { //nol
 	var cache SchemaCache
 
 	sess := watchsession.New(d)
-	d.onCount = func() {
-		if !cache.mu.TryLock() {
-			t.Error("schema cache sampled transport while holding cache mutex")
-			return
-		}
-		cache.mu.Unlock()
-	}
-
 	for range 2 {
 		if got := requireCoreSchema(t, &cache, sess, schemaApp()); got.Version != 2 {
 			t.Fatalf("fallback version=%d", got.Version)

@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"errors"
-	"fmt"
+	"path"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -14,48 +14,42 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// diagnosticDevice keeps hidden files by path and answers raw operations.
 type diagnosticDevice struct {
 	device.Device
+	files  map[string][]byte
+	lost   int // bytes that a read leaves out
 	trace  []string
-	data   []byte
 	opcode uint32
 	params []uint32
 }
 
-func (d *diagnosticDevice) Handles(_ context.Context, path string) (uint32, uint32, error) {
-	d.trace = append(d.trace, "handles:"+path)
-	return 0x11, 0x22, nil
-}
+func (d *diagnosticDevice) ListHidden(_ context.Context, dir string) ([]device.Entry, error) {
+	d.trace = append(d.trace, "list "+dir)
 
-func (d *diagnosticDevice) FindChild(_ context.Context, _, parent uint32, name string) (device.MTPObject, bool, error) {
-	d.trace = append(d.trace, fmt.Sprintf("find:%x:%s", parent, name))
-	if name == "GCTLTEST.TMP" {
-		return device.MTPObject{Handle: 0x99, Name: name, Size: uint32(len(d.data))}, d.data != nil, nil
+	entries := []device.Entry{{Name: "MAIL", Dir: true}}
+	for name, data := range d.files {
+		entries = append(entries, device.Entry{Name: path.Base(name), Size: int64(len(data))})
 	}
 
-	return device.MTPObject{Handle: parent + 0x11, Name: name, Format: 0x3001}, true, nil
+	return entries, nil
 }
 
-func (d *diagnosticDevice) AllChildren(_ context.Context, _, parent uint32) ([]device.MTPObject, error) {
-	d.trace = append(d.trace, fmt.Sprintf("children:%x", parent))
-	return []device.MTPObject{{Handle: 0x55, Name: "hidden.PRG", Format: 0x3000, Size: 9}}, nil
+func (d *diagnosticDevice) WriteHidden(_ context.Context, dir, name string, data []byte) error {
+	d.trace = append(d.trace, "write "+dir+"/"+name)
+	d.files[dir+"/"+name] = bytes.Clone(data)
+
+	return nil
 }
 
-func (d *diagnosticDevice) SendFile(_ context.Context, _, parent uint32, name string, data []byte) (uint32, error) {
-	d.trace = append(d.trace, fmt.Sprintf("send:%x:%s", parent, name))
-	d.data = bytes.Clone(data)
-
-	return 0x99, nil
+func (d *diagnosticDevice) ReadHidden(_ context.Context, dir, name string) ([]byte, error) {
+	d.trace = append(d.trace, "read "+dir+"/"+name)
+	return bytes.Clone(d.files[dir+"/"+name])[d.lost:], nil
 }
 
-func (d *diagnosticDevice) ReadHandle(_ context.Context, handle uint32) ([]byte, error) {
-	d.trace = append(d.trace, fmt.Sprintf("read:%x", handle))
-	return bytes.Clone(d.data), nil
-}
-
-func (d *diagnosticDevice) DeleteHandle(_ context.Context, handle uint32) error {
-	d.trace = append(d.trace, fmt.Sprintf("delete:%x", handle))
-	d.data = nil
+func (d *diagnosticDevice) DeleteHidden(_ context.Context, dir, name string) error {
+	d.trace = append(d.trace, "delete "+dir+"/"+name)
+	delete(d.files, dir+"/"+name)
 
 	return nil
 }
@@ -81,43 +75,55 @@ func overDevice(t *testing.T, dev device.Device) (*Commands, *bytes.Buffer) {
 
 	out := new(bytes.Buffer)
 
-	return &Commands{Out: clix.NewPrinter(out), Manager: manager}, out
+	return &Commands{Out: clix.NewPrinter(out), ErrOut: clix.NewPrinter(new(bytes.Buffer)), Manager: manager}, out
 }
 
-func TestHiddenUsesOptionalDiagnostics(t *testing.T) {
+func TestHiddenListsAFolderAndTestsWriting(t *testing.T) {
 	t.Parallel()
 
-	d := &diagnosticDevice{}
+	const folder, test = "GARMIN/APPS/MEDIA", "GARMIN/APPS/MEDIA/GCTLTEST.TMP"
 
-	c, out := overDevice(t, d)
-	if err := dispatch(t, c, "hidden", "GARMIN/APPS/MEDIA"); err != nil {
-		t.Fatal(err)
-	}
+	for name, tt := range map[string]struct {
+		args   []string
+		trace  []string
+		report string // on standard error
+	}{
+		"list": {args: []string{"hidden", folder}, trace: []string{"list " + folder}},
+		"write test": {
+			args:   []string{"hidden", "-write-test", folder},
+			trace:  []string{"write " + test, "read " + test, "delete " + test, "list " + folder},
+			report: "a temporary file was written, read back and deleted\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	const want = "GARMIN/APPS/MEDIA: storage 0x00000011 handle 0x00000044\n  0x00000055  hidden.PRG               file 9\n"
-	if out.String() != want {
-		t.Fatalf("hidden output = %q", out.String())
-	}
+			d := &diagnosticDevice{files: map[string][]byte{folder + "/A.PRG": []byte("123456789")}}
+			c, out := overDevice(t, d)
 
-	wantTrace := []string{"handles:GARMIN", "find:22:APPS", "find:33:MEDIA", "children:44"}
-	if !reflect.DeepEqual(d.trace, wantTrace) {
-		t.Fatalf("hidden trace = %q", d.trace)
+			var report bytes.Buffer
+
+			c.ErrOut = clix.NewPrinter(&report)
+
+			if err := dispatch(t, c, tt.args...); err != nil {
+				t.Fatal(err)
+			}
+
+			if want := "MAIL/     \nA.PRG  9  \n"; out.String() != want || report.String() != tt.report || !reflect.DeepEqual(d.trace, tt.trace) {
+				t.Fatalf("printed %q and %q after %q", out, &report, d.trace)
+			}
+		})
 	}
 }
 
-func TestHiddenWriteDiagnosticsUseTheSameHandles(t *testing.T) {
+func TestHiddenWriteTestComparesWhatItReadsBack(t *testing.T) {
 	t.Parallel()
 
-	d := &diagnosticDevice{}
+	d := &diagnosticDevice{files: map[string][]byte{}, lost: 1}
 
 	c, _ := overDevice(t, d)
-	if err := dispatch(t, c, "hidden", "-write-test", "GARMIN/APPS/MEDIA"); err != nil {
-		t.Fatal(err)
-	}
-
-	want := []string{"handles:GARMIN", "find:22:APPS", "find:33:MEDIA", "children:44", "find:44:GCTLTEST.TMP", "send:44:GCTLTEST.TMP", "find:44:GCTLTEST.TMP", "read:99", "delete:99", "find:44:GCTLTEST.TMP"}
-	if !reflect.DeepEqual(d.trace, want) || d.data != nil {
-		t.Fatalf("write/read/delete diagnostics trace=%q remaining=%q", d.trace, d.data)
+	if err := dispatch(t, c, "hidden", "-write-test", "GARMIN"); err == nil || !strings.Contains(err.Error(), "differ") || len(d.files) != 0 {
+		t.Fatalf("error=%v, left %v", err, d.files)
 	}
 }
 
@@ -137,31 +143,21 @@ func TestMTPUsesOptionalReader(t *testing.T) {
 	}
 }
 
-type hiddenOnlyDevice struct{ device.Device }
+// folderDevice is a folder of files, without the operations of a watch on USB.
+type folderDevice struct{ device.Device }
 
-func (*hiddenOnlyDevice) ListHidden(context.Context, string) ([]device.Entry, error) {
-	return nil, errors.New("ordinary hidden listing is not handle diagnostics")
-}
+func (folderDevice) Close() error { return nil }
 
-func (*hiddenOnlyDevice) WriteHidden(context.Context, string, string, []byte) error {
-	return errors.New("unsupported test write")
-}
-
-func (*hiddenOnlyDevice) DeleteHidden(context.Context, string, string) error {
-	return errors.New("unsupported test delete")
-}
-
-var _ device.HiddenFS = (*hiddenOnlyDevice)(nil)
-
-func (*hiddenOnlyDevice) Close() error { return nil }
-
-func TestHiddenFSDoesNotAdvertiseRawDiagnostics(t *testing.T) {
+func TestDiagnosticsNeedAWatchOnUSB(t *testing.T) {
 	t.Parallel()
 
-	c, _ := overDevice(t, &hiddenOnlyDevice{})
+	c, _ := overDevice(t, folderDevice{})
 
-	for command, argument := range map[string]string{"hidden": "GARMIN", "mtp": "1009"} {
-		if err := dispatch(t, c, command, argument); clix.ExitCode(err) != 1 || err.Error() != command+" requires the Windows MTP bridge" {
+	for command, tt := range map[string]struct{ argument, want string }{
+		"hidden": {"GARMIN", "hidden needs a watch on USB"},
+		"mtp":    {"1009", "mtp requires the Windows MTP bridge"},
+	} {
+		if err := dispatch(t, c, command, tt.argument); clix.ExitCode(err) != 1 || err.Error() != tt.want {
 			t.Errorf("%s = %v", command, err)
 		}
 	}

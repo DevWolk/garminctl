@@ -13,7 +13,7 @@ import (
 const schemaRetainedFallback = "fallback schema"
 
 func TestOwnSettingsRetentionDoesNotSurviveAnotherCacheBoundary(t *testing.T) { //nolint:paralleltest // Cases replace the shared schema HTTP client and cache environment.
-	for _, boundary := range []string{schemaRefresh, schemaInvalidate, schemaReconnect, "app version", "part number", "unit ID", schemaRetainedFallback} { //nolint:paralleltest // Cases share process-wide schema client/configuration.
+	for _, boundary := range []string{schemaRefresh, schemaInvalidate, "app version", "part number", "unit ID", schemaRetainedFallback} { //nolint:paralleltest // Cases share process-wide schema client/configuration.
 		t.Run(boundary, func(t *testing.T) {
 			var metadata atomic.Int32
 
@@ -69,13 +69,15 @@ func crossRetainedSchemaBoundary(t *testing.T, boundary string, sess *watchsessi
 	case "app version":
 		app.Version++
 	case "part number":
-		d.replace(schemaXML("PART-B"), true)
+		d.replace(schemaXML("PART-B"))
+		readFreshXML(t, sess)
 	case "unit ID":
-		d.replace(strings.Replace(schemaXML("PART-A"), "<Id>42</Id>", "<Id>43</Id>", 1), true)
-	case schemaRefresh, schemaInvalidate, schemaReconnect:
-		schemaBoundary(cache, sess, d, boundary)
+		d.replace(strings.Replace(schemaXML("PART-A"), "<Id>42</Id>", "<Id>43</Id>", 1))
+		readFreshXML(t, sess)
+	case schemaRefresh, schemaInvalidate:
+		schemaBoundary(cache, sess, boundary)
 	case schemaRetainedFallback:
-		schemaBoundary(cache, sess, d, schemaRefresh)
+		schemaBoundary(cache, sess, schemaRefresh)
 	default:
 		t.Fatalf("unknown retained schema boundary: %s", boundary)
 	}

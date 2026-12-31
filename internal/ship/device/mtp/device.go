@@ -434,9 +434,7 @@ func (d *Device) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	if d.abort != nil {
-		defer d.abort()
-	}
+	defer d.abort()
 
 	if d.closed {
 		return nil
@@ -459,8 +457,4 @@ func (d *Device) Close() error {
 // Abort cancels active libusb transfers without taking the operation mutex or
 // closing endpoint/config handles concurrently with their transfer cleanup.
 // The owner calls Close once the operation has unwound.
-func (d *Device) Abort() {
-	if d.abort != nil {
-		d.abort()
-	}
-}
+func (d *Device) Abort() { d.abort() }

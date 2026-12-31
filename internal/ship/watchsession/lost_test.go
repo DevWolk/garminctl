@@ -47,27 +47,6 @@ func (goneDevice) MtpRead(context.Context, uint32, []uint32) ([]byte, uint32, []
 	return nil, 0, nil, device.ErrDisconnected
 }
 
-func (goneDevice) Handles(context.Context, string) (storage, handle uint32, err error) {
-	return 0, 0, device.ErrDisconnected
-}
-
-func (goneDevice) AllChildren(context.Context, uint32, uint32) ([]device.MTPObject, error) {
-	return nil, device.ErrDisconnected
-}
-
-func (goneDevice) FindChild(context.Context, uint32, uint32, string) (device.MTPObject, bool, error) {
-	return device.MTPObject{}, false, device.ErrDisconnected
-}
-
-func (goneDevice) SendFile(context.Context, uint32, uint32, string, []byte) (uint32, error) {
-	return 0, device.ErrDisconnected
-}
-
-func (goneDevice) ReadHandle(context.Context, uint32) ([]byte, error) {
-	return nil, device.ErrDisconnected
-}
-func (goneDevice) DeleteHandle(context.Context, uint32) error { return device.ErrDisconnected }
-
 // The work may leave a part out or describe the error, so the session itself
 // remembers what every call found.
 func TestEveryCallNoticesALostWatch(t *testing.T) {
@@ -91,9 +70,6 @@ func TestEveryCallNoticesALostWatch(t *testing.T) {
 		"raw MTP": func(ctx context.Context, s *Session) error {
 			_, _, _, err := s.RawMTPRead(ctx, 0x1001, nil)
 			return err
-		},
-		"diagnostics": func(ctx context.Context, s *Session) error {
-			return s.WithDiagnostics(ctx, func(d *Diagnostics) error { _, _, err := d.Handles("GARMIN"); return err })
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -22,7 +22,7 @@ After Windows Setup, `garminctl` is not found until you follow
 | `no Garmin device among N portable device(s): ...` | Windows sees other devices, but none that identifies as a Garmin. | Run `garminctl devices` and pass the watch's ID: `garminctl -device ID info`. |
 | `device "ID" not found among N portable devices` | The ID given with `-device` matches no connected device. The ID must match exactly. | Copy the ID from `garminctl devices`. |
 | `native USB needs the Linux package built with libusb` | This CLI has no USB support of its own and found no Windows PowerShell: the portable CLI on Linux, or on WSL when the Windows drive is not mounted at `/mnt/c`. | On Linux, use the CLI from the DEB or RPM package. On WSL, mount the Windows drive at `/mnt/c`. Or read a directory with `-root DIR`. |
-| `powershell.exe not found; the MTP bridge needs Windows or WSL` | A command that needs the Windows bridge, such as `hidden` or `mtp`, ran where Windows PowerShell is not available. | Run these commands on Windows or WSL. |
+| `powershell.exe not found; the MTP bridge needs Windows or WSL` | A command that needs the Windows bridge, such as `mtp`, ran where Windows PowerShell is not available. | Run the command on Windows or WSL. |
 | `open Garmin USB (install the udev rule, then reconnect the watch)` | Linux did not give access to the watch. | Install the DEB or RPM package, which adds the access rule, then reconnect the watch. |
 | `device has no MTP interface; select MTP mode on the watch` | The watch is connected in another USB mode. | Select MTP mode on the watch. |
 | `claim Garmin MTP interface (close other watch/file-manager connections)` | Another program holds the watch. | Close file managers and other programs that use the watch. |

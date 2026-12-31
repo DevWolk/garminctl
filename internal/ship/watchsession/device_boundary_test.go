@@ -15,7 +15,7 @@ import (
 func TestRawDeviceAccessStaysAtBoundary(t *testing.T) {
 	t.Parallel()
 
-	checkDeviceAccessBoundary(t, ".", map[string]bool{"file_cache.go": true, "filesystem.go": true, "diagnostics.go": true, "session.go": true})
+	checkDeviceAccessBoundary(t, ".", map[string]bool{"file_cache.go": true, "filesystem.go": true, "session.go": true})
 }
 
 func checkDeviceAccessBoundary(t *testing.T, dir string, owners map[string]bool) {
@@ -72,7 +72,7 @@ func assertNoExportedTransportResult(t *testing.T, file string, fn *ast.FuncDecl
 	}
 
 	rawTypes := map[string]bool{
-		"Device": true, "HiddenFS": true, "MTPDiagnostics": true, "RawMTPReader": true, "StorageReporter": true,
+		"Device": true, "HiddenFS": true, "RawMTPReader": true, "StorageReporter": true,
 	}
 
 	ast.Inspect(fn.Type.Results, func(node ast.Node) bool {

@@ -13,61 +13,32 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// hidden lists a folder as the vendor's MTP operation does, with what an ordinary
-// listing leaves out. -write-test writes, reads and deletes a temporary file too.
+// hidden lists a folder with what an ordinary listing leaves out. -write-test
+// first writes, reads and deletes a temporary file in it.
 func (c *Commands) hidden(ctx context.Context, line *clix.Line) error {
-	writeTest := line.Bool("write-test", false, "write and delete a temporary file in the folder")
+	writeTest := line.Bool("write-test", false, "write, read and delete a temporary file in the folder")
 
 	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	path, listing := words[0], c.printHidden(words[0])
-
-	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+	entries, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
 		if *writeTest {
-			return nil, c.Actions.TestHiddenWrite.Run(ctx, sess, path, c.printHiddenTest(listing))
+			if err := c.Actions.TestHiddenWrite.Run(ctx, sess, words[0]); err != nil {
+				return nil, err
+			}
+
+			c.ErrOut.Println("a temporary file was written, read back and deleted")
 		}
 
-		return nil, c.Actions.ListHidden.Run(ctx, sess, path, listing)
+		return c.Actions.ListHidden.Run(ctx, sess, words[0])
 	})
-
-	return err
-}
-
-func (c *Commands) printHidden(path string) watch.HiddenObserver {
-	return watch.HiddenObserver{
-		Found: func(storage, handle uint32) {
-			c.Out.Printf("%s: storage 0x%08X handle 0x%08X\n", path, storage, handle)
-		},
-		Listed: func(files []device.MTPObject) {
-			for _, k := range files {
-				c.Out.Printf("  0x%08X  %-24s %s %d\n", k.Handle, k.Name, onOff(k.IsDir(), "dir ", "file"), k.Size)
-			}
-		},
+	if err != nil {
+		return err
 	}
-}
 
-func (c *Commands) printHiddenTest(listing watch.HiddenObserver) watch.HiddenTestObserver {
-	return watch.HiddenTestObserver{
-		HiddenObserver: listing,
-		Leftover: func(old device.MTPObject) {
-			c.Out.Printf("leftover %s (handle 0x%08X, %d bytes) from an earlier run: deleting\n", old.Name, old.Handle, old.Size)
-		},
-		Wrote: func(name string, handle uint32, bytes int) {
-			c.Out.Printf("wrote %s as handle 0x%08X (%d bytes)\n", name, handle, bytes)
-		},
-		Checked: func(file device.MTPObject, found bool, err error) {
-			c.Out.Printf("listed after write: found=%v size=%d err=%v\n", found, file.Size, err)
-		},
-		ReadBack: func(bytes int, identical bool, err error) {
-			c.Out.Printf("read back: %d bytes, identical=%v, err=%v\n", bytes, identical, err)
-		},
-		TestEnded: func(stillListed bool, err error) {
-			c.Out.Printf("deleted; listed after delete: found=%v err=%v\n", stillListed, err)
-		},
-	}
+	return c.printEntries(entries)
 }
 
 // mtp runs one raw PTP operation; the opcode and the parameters are hexadecimal.
@@ -108,12 +79,4 @@ func parseHex32(s string) (uint32, error) {
 	}
 
 	return uint32(n), nil
-}
-
-func onOff(b bool, yes, no string) string {
-	if b {
-		return yes
-	}
-
-	return no
 }

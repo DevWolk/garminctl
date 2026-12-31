@@ -18,7 +18,7 @@ func TestProtocolPreCancelledRequestKeepsSession(t *testing.T) {
 	t.Parallel()
 
 	w := &testWire{packets: [][]byte{packet(containerResponse, responseOK, 0, nil)}}
-	p := protocol{wire: w}
+	p := protocol{wire: w, lifetime: t.Context()}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -57,7 +57,7 @@ func TestProtocolFinishesARequestWhoseCallerLeft(t *testing.T) {
 
 	w := &departingWire{leave: cancel}
 	w.packets = [][]byte{packet(containerResponse, responseOK, 0, nil), packet(containerResponse, responseOK, 1, nil)}
-	p := protocol{wire: w}
+	p := protocol{wire: w, lifetime: t.Context()}
 
 	if _, _, err := p.exchange(ctx, 0x1009, nil, nil); err != nil || p.broken {
 		t.Fatalf("request whose caller left = %v, broken=%t", err, p.broken)
@@ -76,7 +76,7 @@ func TestProtocolUnansweredRequestOfADepartedCallerBreaksTheSession(t *testing.T
 		defer cancel()
 
 		w := &departingWire{leave: cancel, stall: true}
-		p := protocol{wire: w}
+		p := protocol{wire: w, lifetime: t.Context()}
 		start := time.Now()
 
 		if _, _, err := p.exchange(ctx, 0x100d, nil, []byte("test")); !errors.Is(err, context.Canceled) || !errors.Is(err, device.ErrDisconnected) || !p.broken {
@@ -113,7 +113,7 @@ func TestProtocolResponseClassification(t *testing.T) {
 			t.Parallel()
 
 			w := &testWire{packets: [][]byte{packet(containerResponse, tt.code, 0, nil), packet(containerResponse, responseOK, 1, nil)}}
-			p := protocol{wire: w}
+			p := protocol{wire: w, lifetime: t.Context()}
 
 			_, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
 			if !errors.Is(err, tt.want) || p.broken != tt.broken {
@@ -197,7 +197,7 @@ func TestProtocolRead(t *testing.T) {
 			t.Parallel()
 
 			w := &testWire{packets: packets}
-			p := protocol{wire: w, transaction: 7}
+			p := protocol{wire: w, transaction: 7, lifetime: t.Context()}
 
 			got, _, err := p.exchange(t.Context(), 0x1009, []uint32{123}, nil)
 			if err != nil || !bytes.Equal(got, payload) {
@@ -228,7 +228,7 @@ func TestProtocolRejectsBrokenStream(t *testing.T) {
 
 			w := &testWire{packets: [][]byte{reply}}
 
-			p := protocol{wire: w}
+			p := protocol{wire: w, lifetime: t.Context()}
 			if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); err == nil {
 				t.Fatal("accepted invalid response")
 			}
@@ -245,7 +245,7 @@ func TestProtocolResponseErrorAllowsNextOperation(t *testing.T) {
 	t.Parallel()
 
 	w := &testWire{packets: [][]byte{packet(containerResponse, 0x2005, 0, nil), packet(containerResponse, responseOK, 1, nil)}}
-	p := protocol{wire: w}
+	p := protocol{wire: w, lifetime: t.Context()}
 	_, _, err := p.exchange(t.Context(), 0x9002, nil, nil)
 
 	var code responseError
@@ -268,7 +268,7 @@ func TestProtocolWriteEmptyAndPacketMultiple(t *testing.T) {
 			payload := bytes.Repeat([]byte{0x42}, size)
 			w := &testWire{packets: [][]byte{packet(containerResponse, responseOK, 0, nil)}}
 
-			p := protocol{wire: w}
+			p := protocol{wire: w, lifetime: t.Context()}
 			if _, _, err := p.exchange(t.Context(), 0x100d, nil, payload); err != nil {
 				t.Fatal(err)
 			}
@@ -316,7 +316,7 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 		payload := bytes.Repeat([]byte{0x42}, 40*64)
 		data := packet(containerData, 0x1009, 0, payload)
 
-		w := &slowWire{delay: 5 * time.Millisecond}
+		w := &slowWire{delay: transferTimeout / 20}
 
 		for len(data) > 0 {
 			n := min(64, len(data))
@@ -327,7 +327,7 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 		w.packets = append(w.packets, packet(containerResponse, responseOK, 0, nil))
 
 		// The whole exchange takes longer than one transfer may.
-		p := protocol{wire: w, timeout: 100 * time.Millisecond}
+		p := protocol{wire: w, lifetime: t.Context()}
 
 		got, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
 		if err != nil || !bytes.Equal(got, payload) {
@@ -341,7 +341,7 @@ func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 		}
 
 		stalled := &slowWire{stall: true}
-		p = protocol{wire: stalled, timeout: 10 * time.Millisecond}
+		p = protocol{wire: stalled, lifetime: t.Context()}
 
 		if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, device.ErrDisconnected) {
 			t.Fatalf("stalled transfer = %v", err)

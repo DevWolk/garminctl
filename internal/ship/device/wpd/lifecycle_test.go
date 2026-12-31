@@ -77,10 +77,6 @@ func runBridgeHelperRequest(id int, op string) {
 		time.Sleep(100 * time.Millisecond)
 
 		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id)
-	case "quit":
-		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id)
-
-		os.Exit(0)
 	default:
 		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id)
 	}
@@ -132,10 +128,6 @@ func assertBridgeStopped(t *testing.T, b *Bridge) {
 		default:
 			t.Error("bridge worker still running after cleanup")
 		}
-	}
-
-	if b.cmd.ProcessState == nil {
-		t.Error("bridge child was not reaped")
 	}
 }
 
@@ -310,7 +302,7 @@ func TestBridgeSingleReaderHandlesSuccessiveIDsAndGracefulEOF(t *testing.T) {
 
 	assertBridgeStopped(t, b)
 
-	if !b.cmd.ProcessState.Success() {
+	if b.waitErr != nil {
 		t.Fatalf("idle child was killed instead of receiving EOF: %v", b.waitErr)
 	}
 }
@@ -346,13 +338,12 @@ func TestBridgeDiagnosticsAreBounded(t *testing.T) {
 	}
 }
 
-func TestDeviceAbortInterruptsUncancelledReadWithoutReopening(t *testing.T) {
+func TestDeviceAbortInterruptsUncancelledRead(t *testing.T) {
 	t.Parallel()
 	b := testProcessBridge(t, "block-requests")
 	input := &admittedInput{WriteCloser: b.stdin, entered: make(chan struct{})}
 	b.stdin = input
-	opens := 0
-	d := &Device{bridge: b, open: func(context.Context, string) (*Device, error) { opens++; return nil, errors.New("unexpected reopen") }}
+	d := &Device{bridge: b}
 	done := make(chan error, 1)
 
 	go func() { _, err := d.Read(t.Context(), "GARMIN/test"); done <- err }()
@@ -362,8 +353,8 @@ func TestDeviceAbortInterruptsUncancelledReadWithoutReopening(t *testing.T) {
 
 	select {
 	case err := <-done:
-		if !errors.Is(err, device.ErrDisconnected) || opens != 0 {
-			t.Fatalf("aborted read reopened: err=%v opens=%d", err, opens)
+		if !errors.Is(err, device.ErrDisconnected) {
+			t.Fatalf("aborted read = %v", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Abort did not interrupt read")
@@ -374,87 +365,4 @@ func TestDeviceAbortInterruptsUncancelledReadWithoutReopening(t *testing.T) {
 	}
 
 	assertBridgeStopped(t, b)
-}
-
-func TestDeviceCloseCancelsReopenAndClosesUnpublishedBridge(t *testing.T) {
-	t.Parallel()
-
-	old, _ := scriptedBridge("{\"id\":1,\"ok\":false,\"error\":\"0x802A0002\"}\n")
-	fresh := testProcessBridge(t, "normal")
-	entered := make(chan struct{})
-	d := &Device{bridge: old, open: func(ctx context.Context, _ string) (*Device, error) {
-		close(entered)
-		<-ctx.Done()
-		// An opener may complete just as Close cancels its startup. The new
-		// bridge must be closed instead of published to the closed Device.
-		return &Device{bridge: fresh}, nil
-	}}
-	done := make(chan error, 1)
-
-	go func() { _, err := d.Read(t.Context(), "GARMIN/test.txt"); done <- err }()
-
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("reopen did not start")
-	}
-
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, device.ErrDisconnected) || !errors.Is(err, context.Canceled) {
-			t.Fatalf("closed reopen: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Close left reopen blocked")
-	}
-
-	if d.Reconnects() != 0 {
-		t.Fatal("closed Device published replacement")
-	}
-
-	assertBridgeStopped(t, fresh)
-}
-
-func TestReopenWaitCanBeCancelledWithoutCancellingOwner(t *testing.T) {
-	t.Parallel()
-
-	old, _ := scriptedBridge("")
-	fresh := testProcessBridge(t, "normal")
-	entered, release := make(chan struct{}), make(chan struct{})
-	d := &Device{bridge: old, open: func(context.Context, string) (*Device, error) {
-		close(entered)
-		<-release
-
-		return &Device{bridge: fresh}, nil
-	}}
-	owner := make(chan error, 1)
-
-	go func() { _, err := d.reopen(t.Context(), old); owner <- err }()
-
-	<-entered
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	if _, err := d.reopen(ctx, old); !errors.Is(err, context.Canceled) {
-		t.Fatalf("waiting caller: %v", err)
-	}
-
-	close(release)
-
-	if err := <-owner; err != nil {
-		t.Fatal(err)
-	}
-
-	if d.Reconnects() != 1 {
-		t.Fatal("cancelled waiter affected successful owner")
-	}
-
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
-	}
 }

@@ -21,24 +21,14 @@ import (
 
 const (
 	schemaInvalidate = "invalidate"
-	schemaReconnect  = "reconnect"
 	schemaRefresh    = "refresh"
 )
 
-// schemaWatchDevice serves one replaceable payload for every path and reports
-// a reconnect counter that the test can advance.
+// schemaWatchDevice serves one replaceable payload for every path.
 type schemaWatchDevice struct {
 	device.Device
-	mu         sync.Mutex
-	data       []byte
-	reconnects int
-}
-
-func (d *schemaWatchDevice) Reconnects() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	return d.reconnects
+	mu   sync.Mutex
+	data []byte
 }
 
 func (d *schemaWatchDevice) Read(context.Context, string) ([]byte, error) {
@@ -48,14 +38,11 @@ func (d *schemaWatchDevice) Read(context.Context, string) ([]byte, error) {
 	return bytes.Clone(d.data), nil
 }
 
-func (d *schemaWatchDevice) replace(data string, reconnect bool) {
+func (d *schemaWatchDevice) replace(data string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	d.data = []byte(data)
-	if reconnect {
-		d.reconnects++
-	}
 }
 
 // failingMutationDevice changes storage and then reports failure, as a
@@ -66,26 +53,32 @@ type failingMutationDevice struct {
 }
 
 func (d *failingMutationDevice) Write(context.Context, string, []byte) error {
-	d.replace("changed", false)
+	d.replace("changed")
 	return d.failure
 }
 
 func (d *failingMutationDevice) MtpRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
-	d.replace("changed", false)
+	d.replace("changed")
 	return nil, 0x2001, nil, d.failure
 }
 
 // schemaBoundary crosses one cache boundary the way the connection owner does:
-// a Session invalidation is followed by a Reset of the feature cache, and a
-// reconnect is observed through the transport counter alone.
-func schemaBoundary(cache *SchemaCache, sess *watchsession.Session, d *schemaWatchDevice, boundary string) {
+// a Session invalidation is followed by a Reset of the feature cache.
+func schemaBoundary(cache *SchemaCache, sess *watchsession.Session, boundary string) {
 	switch boundary {
 	case schemaRefresh:
 		cache.Reset(sess.Refresh())
 	case schemaInvalidate:
 		cache.Reset(sess.Invalidate(PathAppsConfig))
-	case schemaReconnect:
-		d.replace(schemaXML("PART-A"), true)
+	}
+}
+
+// readFreshXML makes the session see another device without a new generation.
+func readFreshXML(t *testing.T, sess *watchsession.Session) {
+	t.Helper()
+
+	if _, err := sess.ReadThrough(t.Context(), watchsession.PathDeviceXML, false); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -117,7 +110,8 @@ func TestAppSchemaCacheTracksVersionAndDevice(t *testing.T) { //nolint:parallelt
 		t.Fatalf("changed app version returned schema version %d", second.Version)
 	}
 
-	d.replace(schemaXML("PART-B"), true)
+	d.replace(schemaXML("PART-B"))
+	readFreshXML(t, sess)
 
 	if other := requireCoreSchema(t, cache, sess, app); other.PartNumber != "PART-B" || other.Version != 2 {
 		t.Fatalf("changed device returned schema=%+v", other)
@@ -125,12 +119,9 @@ func TestAppSchemaCacheTracksVersionAndDevice(t *testing.T) { //nolint:parallelt
 
 	beforeUnitChange := latest
 
-	d.replace(strings.Replace(schemaXML("PART-B"), "<Id>42</Id>", "<Id>43</Id>", 1), false)
+	d.replace(strings.Replace(schemaXML("PART-B"), "<Id>42</Id>", "<Id>43</Id>", 1))
 
-	if _, err := sess.ReadThrough(t.Context(), watchsession.PathDeviceXML, false); err != nil {
-		t.Fatal(err)
-	}
-
+	readFreshXML(t, sess)
 	requireCoreSchema(t, cache, sess, app)
 
 	if latest != beforeUnitChange+1 {
@@ -139,7 +130,7 @@ func TestAppSchemaCacheTracksVersionAndDevice(t *testing.T) { //nolint:parallelt
 }
 
 func TestAppSchemaCacheInvalidationReloadsDiskEntry(t *testing.T) { //nolint:paralleltest // replaces the shared schema HTTP client and cache environment
-	for _, boundary := range []string{schemaRefresh, schemaInvalidate, schemaReconnect} { //nolint:paralleltest // cases replace the shared HTTP client and run sequentially
+	for _, boundary := range []string{schemaRefresh, schemaInvalidate} { //nolint:paralleltest // cases replace the shared HTTP client and run sequentially
 		t.Run(boundary, func(t *testing.T) {
 			schemaCacheHTTP(t, func(req *http.Request) (*http.Response, error) {
 				if strings.Contains(req.URL.Path, "/appSettings2/") {
@@ -167,7 +158,7 @@ func TestAppSchemaCacheInvalidationReloadsDiskEntry(t *testing.T) { //nolint:par
 				t.Fatal(err)
 			}
 
-			schemaBoundary(cache, sess, d, boundary)
+			schemaBoundary(cache, sess, boundary)
 
 			if got := requireCoreSchema(t, cache, sess, app); got.Settings[0].Default != "after-boundary" {
 				t.Fatalf("%s retained old in-memory schema: %+v", boundary, got.Settings)
@@ -177,7 +168,7 @@ func TestAppSchemaCacheInvalidationReloadsDiskEntry(t *testing.T) { //nolint:par
 }
 
 func TestLateSchemaFetchCannotReplaceNewGeneration(t *testing.T) { //nolint:paralleltest // replaces the shared schema HTTP client and cache environment
-	for _, boundary := range []string{schemaRefresh, schemaInvalidate, schemaReconnect} { //nolint:paralleltest // cases replace the shared HTTP client and run sequentially
+	for _, boundary := range []string{schemaRefresh, schemaInvalidate} { //nolint:paralleltest // cases replace the shared HTTP client and run sequentially
 		t.Run(boundary, func(t *testing.T) {
 			entered, release := make(chan struct{}), make(chan struct{})
 
@@ -224,7 +215,7 @@ func TestLateSchemaFetchCannotReplaceNewGeneration(t *testing.T) { //nolint:para
 			}()
 
 			<-entered
-			schemaBoundary(cache, sess, d, boundary)
+			schemaBoundary(cache, sess, boundary)
 
 			if got := requireCoreSchema(t, cache, sess, app); got.Settings[0].Default != "new-response" {
 				t.Fatalf("new generation schema=%+v", got.Settings)
@@ -279,7 +270,7 @@ func TestSessionMutationInvalidatesFeatureSchemaCache(t *testing.T) { //nolint:p
 
 			// This fake mutates storage before returning a failure. Restore its XML
 			// payload, without Refresh or Reset, so only the attempted mutation invalidates.
-			d.replace(schemaXML("PART-A"), false)
+			d.replace(schemaXML("PART-A"))
 			requireCoreSchema(t, cache, sess, schemaApp())
 
 			if metadataCalls != 2 {

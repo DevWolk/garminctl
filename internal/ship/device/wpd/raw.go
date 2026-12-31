@@ -55,9 +55,8 @@ func ptpStatusError(code uint32) error {
 type RawObject = device.MTPObject
 
 var (
-	_ device.MTPDiagnostics = (*Device)(nil)
-	_ device.RawMTPReader   = (*Device)(nil)
-	_ device.HiddenReader   = (*Device)(nil)
+	_ device.RawMTPReader = (*Device)(nil)
+	_ device.HiddenReader = (*Device)(nil)
 )
 
 // Handles returns the PTP storage id and the object handle behind a visible path.
@@ -470,28 +469,4 @@ func (d *Device) Storage(ctx context.Context) (device.Storage, error) {
 	}
 
 	return st, nil
-}
-
-// Battery reads MTP BatteryLevel (0x5001). Devices may return a fixed default;
-// this value is not exposed as a reliable charge indicator.
-func (d *Device) Battery(ctx context.Context) (int, bool, error) {
-	data, code, _, err := d.MtpRead(ctx, 0x1015, []uint32{0x5001}) // GetDevicePropValue
-	if err != nil {
-		return 0, false, err
-	}
-
-	if code != ptpOK || len(data) == 0 {
-		return 0, false, nil
-	}
-
-	v := int(data[0])
-	if len(data) >= 2 && data[1] != 0 { // u16 form
-		v = int(binary.LittleEndian.Uint16(data))
-	}
-
-	if v < 0 || v > 100 {
-		return 0, false, nil
-	}
-
-	return v, true, nil
 }
