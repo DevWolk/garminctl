@@ -17,6 +17,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -197,37 +198,13 @@ func loadActivityCache(cp string) activityCache {
 }
 
 // saveActivityCache replaces a complete cache. The caller holds activityCacheMu.
-func saveActivityCache(cp string, cache activityCache) (err error) {
+func saveActivityCache(cp string, cache activityCache) error {
 	b, err := json.MarshalIndent(cache, "", " ")
 	if err != nil {
 		return err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(cp), 0o700); err != nil {
-		return err
-	}
-
-	f, err := os.CreateTemp(filepath.Dir(cp), ".activities-*.tmp")
-	if err != nil {
-		return err
-	}
-
-	defer func() {
-		_ = f.Close() // close the descriptor on failure; successful close is checked below
-		if cleanupErr := os.Remove(f.Name()); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
-			err = errors.Join(err, cleanupErr)
-		}
-	}()
-
-	if _, err := f.Write(b); err != nil {
-		return err
-	}
-
-	if err := f.Close(); err != nil {
-		return err
-	}
-
-	return os.Rename(f.Name(), cp)
+	return hostfile.WriteFile(cp, b)
 }
 
 // activityFlushInterval bounds how long decoded summaries stay in memory, so a

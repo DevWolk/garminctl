@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 )
 
 func prepareStoreDir(path string) error {
@@ -18,7 +20,7 @@ func prepareStoreDir(path string) error {
 		return fmt.Errorf("create Garmin Connect config directory: %w", err)
 	}
 
-	if err := protectStorePath(dir, true); err != nil {
+	if err := hostfile.Protect(dir, true); err != nil {
 		return fmt.Errorf("protect Garmin Connect config directory: %w", err)
 	}
 
@@ -30,7 +32,7 @@ func readStore(path string) ([]byte, error) {
 		return nil, err
 	}
 
-	if err := protectStorePath(path, false); errors.Is(err, os.ErrNotExist) {
+	if err := hostfile.Protect(path, false); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("protect Garmin Connect session: %w", err)
@@ -62,49 +64,16 @@ func loadSession(path string) (Session, error) {
 	return s, nil
 }
 
-// writeStore replaces a complete protected file in the same directory. No
-// caller may publish new in-memory credentials until this succeeds.
-func writeStore(path string, data []byte) (err error) {
+// writeStore replaces the file. No caller may publish new in-memory credentials
+// until this succeeds.
+func writeStore(path string, data []byte) error {
 	if err := prepareStoreDir(path); err != nil {
 		return err
 	}
 
-	f, err := os.CreateTemp(filepath.Dir(path), ".garminctl-*.tmp")
-	if err != nil {
-		return fmt.Errorf("create Garmin Connect session temporary file: %w", err)
-	}
-
-	defer func() {
-		_ = f.Close() // closed below on success; also release the descriptor on errors
-
-		if cleanupErr := os.Remove(f.Name()); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) { // #nosec G703 -- remove only our own CreateTemp output
-			err = errors.Join(err, fmt.Errorf("remove session temporary file: %w", cleanupErr))
-		}
-	}()
-
-	if err := writeStoreTemp(f, data); err != nil {
-		return fmt.Errorf("write Garmin Connect session temporary file: %w", err)
-	}
-
-	if err := replaceStore(f.Name(), path); err != nil {
-		return fmt.Errorf("replace Garmin Connect session: %w", err)
+	if err := hostfile.WriteFile(path, data); err != nil {
+		return fmt.Errorf("save Garmin Connect session: %w", err)
 	}
 
 	return nil
-}
-
-func writeStoreTemp(f *os.File, data []byte) error {
-	if err := protectStorePath(f.Name(), false); err != nil {
-		return err
-	}
-
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-
-	if err := f.Sync(); err != nil {
-		return err
-	}
-
-	return f.Close()
 }

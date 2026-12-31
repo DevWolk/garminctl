@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -406,16 +407,12 @@ func saveState(dir string, st satelliteState) error {
 		return nil
 	}
 
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-
 	data, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(filepath.Join(dir, stateFile), data, 0o600)
+	return hostfile.WriteFile(filepath.Join(dir, stateFile), data)
 }
 
 // Sources of satellite data.
@@ -461,8 +458,13 @@ func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) (
 	}
 
 	if age > 0 && c.StateDir != "" {
+		// The data first: an expiry without them would make an older copy look fresh.
+		if err := hostfile.WriteFile(cached, data); err != nil {
+			return nil, "", err
+		}
+
 		st.Expires[src.name] = now.Add(age)
-		if err := errors.Join(saveState(c.StateDir, st), os.WriteFile(cached, data, 0o600)); err != nil {
+		if err := saveState(c.StateDir, st); err != nil {
 			return nil, "", err
 		}
 	}

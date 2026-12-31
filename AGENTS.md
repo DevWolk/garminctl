@@ -108,6 +108,9 @@ Module map:
   through `DecodeFile` (32 MB).
   `internal/ship/mcpserver` supplies protocol instructions and registered-tool
   construction; app binds feature bodies to the shared runtime.
+- `internal/ship/hostfile`: `WriteFile` is the way to write a private file of
+  garminctl (the account, ledgers, copies, caches): only for its owner, synced, and
+  replaced as a whole.
 - `internal/ship/watchsession` owns cached/raw filesystem access, optional
   capabilities, watch paths and metadata reads.
   `Session.WriteFile` and `DeleteFile` refuse the files the watch maintains

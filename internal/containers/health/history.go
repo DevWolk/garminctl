@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 )
 
 // historyWindow is the longest span Connect's range endpoints accept.
@@ -460,32 +462,11 @@ func loadHistoryCache(path string) map[string]DailyHealth {
 	return m
 }
 
-// saveHistoryCache replaces the cache file through a temporary file, so a
-// concurrent call or a crash never leaves a truncated cache. The cache is
-// best-effort: a failed save only means the days are fetched again.
+// saveHistoryCache ignores an error: the days are then fetched again.
 func saveHistoryCache(path string, m map[string]DailyHealth) {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return
+	if b, err := json.Marshal(m); err == nil {
+		_ = hostfile.WriteFile(path, b)
 	}
-
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return
-	}
-
-	f, err := os.CreateTemp(filepath.Dir(path), ".history-*.tmp")
-	if err != nil {
-		return
-	}
-
-	defer func() { _ = os.Remove(f.Name()) }()
-
-	_, err = f.Write(b)
-	if closeErr := f.Close(); err != nil || closeErr != nil {
-		return
-	}
-
-	_ = os.Rename(f.Name(), path)
 }
 
 // Extras is the rest of what Garmin Connect knows: fitness metrics,
