@@ -18,9 +18,6 @@ Garmin watch manager with a native desktop app, CLI, web UI and MCP server.
   code, checks of workflows and shell scripts, race tests, package-tool tests
   and UI tests) must pass before a commit. Fix findings rather than silence
   them; a `//nolint` names its linter and gives the reason.
-- For Go work load the `cc-skills-golang:golang-how-to` skill first; it
-  routes to the lint, testing, security and concurrency guidance this
-  project follows.
 - Publish a release only as `docs/releases.md` ("Publish a tag") says: an
   annotated tag on the validated `main` commit,
   `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, never a lightweight one.
