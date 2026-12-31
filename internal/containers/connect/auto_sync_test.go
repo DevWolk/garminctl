@@ -31,7 +31,7 @@ func TestAutoSyncHasNothingToDoWhenSignedOut(t *testing.T) {
 	signedOut := gc.New(filepath.Join(t.TempDir(), "missing.json"))
 	action := AutoSyncAction{account: func() *gc.Client { return signedOut }, sync: SyncSubAction{
 		jobs: testCoordinator(t, new(lifecycle.Gate)),
-		jobFor: func(watchsession.ConnectionEpoch) *Cloud {
+		cloudFor: func(watchsession.ConnectionEpoch) *Cloud {
 			t.Error("signed-out plug-in started a sync")
 
 			return nil
@@ -133,7 +133,7 @@ func TestASecondSyncDoesNotWaitForTheWatch(t *testing.T) {
 	jobs := testCoordinator(t, manager.Gate())
 
 	_, err := manager.Use(t.Context(), func(ctx context.Context, _ *watchsession.Session) (any, error) {
-		_, _, err := jobs.Start(ctx, SyncOptions{Epoch: epoch}, func(ctx context.Context, _ Progress) (*SyncResult, error) {
+		_, err := jobs.Start(ctx, SyncOptions{Epoch: epoch}, func(ctx context.Context, _ Progress) (*SyncResult, error) {
 			<-ctx.Done()
 
 			return nil, ctx.Err()

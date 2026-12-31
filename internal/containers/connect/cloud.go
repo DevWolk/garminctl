@@ -14,38 +14,34 @@ import (
 // the saved sign-in, so what never calls it leaves the account file alone.
 type OpenAccount func() *gc.Client
 
-// Cloud joins the account with one leased watch session, or with the connection
-// of a job, which leases the watch for one file at a time. The actions and tasks
-// work through it. See docs/formats.md for the endpoints.
+// Cloud joins the account with the watch, which it borrows for one step at a time:
+// nobody waits for the watch while Garmin answers. The actions and tasks work
+// through it. See docs/formats.md for the endpoints.
 type Cloud struct {
-	session  *watchsession.Session
-	gc       *gc.Client
-	cacheDir string
-	watch    *watchsession.Manager
-	epoch    watchsession.ConnectionEpoch
-	claims   *MessageClaims
+	gc         *gc.Client
+	watch      *watchsession.Manager
+	epoch      watchsession.ConnectionEpoch
+	cacheDir   string
+	deliveries *Deliveries
 
 	mu      sync.Mutex
 	profile *CloudProfile
 }
 
-// Config supplies the cache directory and the runtime's message claims shared by
-// every Cloud of one watch owner.
+// Config supplies the cache directory and the runtime's deliveries, which every
+// Cloud of one watch owner shares.
 type Config struct {
-	CacheDir string
-	Claims   *MessageClaims
+	CacheDir   string
+	Deliveries *Deliveries
 }
 
-// CloudFor returns the Connect access of a leased watch session. A nil session
-// supports account-only reads.
-type CloudFor func(*watchsession.Session) *Cloud
+// CloudFor returns the Connect access of work on one watch connection. Zero is for
+// work that needs no watch or a single step of it.
+type CloudFor func(watchsession.ConnectionEpoch) *Cloud
 
-// JobFor returns the Connect access of a job on one watch connection.
-type JobFor func(watchsession.ConnectionEpoch) *Cloud
-
-// NewCloud borrows an already leased Session; nil supports account-only reads.
-func NewCloud(session *watchsession.Session, client *gc.Client, config Config) *Cloud {
-	return &Cloud{session: session, gc: client, cacheDir: config.CacheDir, claims: config.Claims}
+// NewCloud binds the account to a connection of the watch.
+func NewCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, client *gc.Client, config Config) *Cloud {
+	return &Cloud{gc: client, watch: watch, epoch: epoch, cacheDir: config.CacheDir, deliveries: config.Deliveries}
 }
 
 // CacheDirectory reports the existing caller-scoped history/upload cache path.
@@ -56,12 +52,9 @@ func (c *Cloud) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
 	return c.deviceXML(ctx)
 }
 
-// PullQueued delivers what Connect has queued under one message type; other
-// features use it for what they just asked Connect to send.
-func (c *Cloud) PullQueued(ctx context.Context, messageType string) ([]PulledFile, error) {
-	pulled, _, err := PullTask{}.Queued(ctx, c, messageType)
-
-	return pulled, err
+// Deliver is PullTask.Deliver for what another feature asks Connect to queue.
+func (c *Cloud) Deliver(ctx context.Context, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
+	return PullTask{}.Deliver(ctx, c, messageType, request)
 }
 
 // DisplayName is the name that Garmin Connect addresses the account by.

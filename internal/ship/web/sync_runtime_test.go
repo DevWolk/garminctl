@@ -65,7 +65,7 @@ func TestHTTPSyncConflictsAndMCPWaiterSharesRuntimeJob(t *testing.T) {
 	release := sync.OnceFunc(func() { close(gate) })
 	defer release()
 
-	job, _, err := syncCoordinator(t, s).Start(t.Context(), connect.SyncOptions{Upload: true, Download: true, Epoch: epoch}, func(ctx context.Context, _ connect.Progress) (*connect.SyncResult, error) {
+	job, err := syncCoordinator(t, s).Start(t.Context(), connect.SyncOptions{Upload: true, Download: true, Epoch: epoch}, func(ctx context.Context, _ connect.Progress) (*connect.SyncResult, error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()

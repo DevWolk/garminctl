@@ -97,9 +97,7 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return res, nil
 		}
 
-		pulled, err := h.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
-			return h.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
-		})
+		pulled, err := h.Actions.Send.Run(ctx, wk.ID, wk.Name)
 
 		res[pulledKey] = pulled
 		res[noteKey] = "Saved in Garmin Connect. " + sendNote(pulled, err)
@@ -116,10 +114,12 @@ func sendNote(pulled []workouts.PulledFile, err error) string {
 	switch {
 	case err != nil:
 		return "Sending to the watch failed: " + err.Error() + "."
-	case failure != "":
-		return "The delivery to the watch is not complete: " + failure + ". Sync later to try again."
+	case written > 0 && failure != "": // a workout that waited before
+		return "Written to the watch; unplug it to see the workout under Training > Workouts. Another file from the queue was not delivered: " + failure + "."
 	case written > 0:
 		return "Written to the watch; unplug it to see the workout under Training > Workouts."
+	case failure != "":
+		return "The delivery to the watch is not complete: " + failure + ". Sync later to try again."
 	default:
 		return "Queued for the watch; Sync later or let the phone deliver it."
 	}
@@ -131,8 +131,8 @@ func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		pulled, err := h.Actions.Send.Run(ctx, sess, id, r.URL.Query().Get("name"))
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		pulled, err := h.Actions.Send.Run(ctx, id, r.URL.Query().Get("name"))
 		if len(pulled) == 0 && err != nil {
 			return nil, err
 		}

@@ -108,7 +108,7 @@ func TestLogoutDeletesTheSavedSessionBeforeItSaysSo(t *testing.T) {
 		var out bytes.Buffer
 
 		account := gc.New(store)
-		commands := &Commands{Out: clix.NewPrinter(&out), Actions: connect.New(func() *gc.Client { return account }, nil, nil, nil, nil)}
+		commands := &Commands{Out: clix.NewPrinter(&out), Actions: connect.New(func() *gc.Client { return account }, nil, nil, nil)}
 
 		if err := dispatch(t, commands, "logout"); (err == nil) != (want != "") || out.String() != want {
 			t.Errorf("logout = %v, output %q", err, &out)
@@ -136,14 +136,14 @@ func syncCommands(t *testing.T, mode string, asJSON bool) (*Commands, *bytes.Buf
 	})
 
 	account, cache := testdump.ConnectClient(t, mode), t.TempDir()
-	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
-		return connect.NewJobCloud(manager, epoch, account, connect.Config{CacheDir: cache})
+	cloudFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
+		return connect.NewCloud(manager, epoch, account, connect.Config{CacheDir: cache, Deliveries: connect.NewDeliveries()})
 	}
 	out := new(bytes.Buffer)
 
 	return &Commands{
 		Out: clix.NewPrinter(out), JSON: asJSON, Manager: manager,
-		Actions: connect.New(func() *gc.Client { return account }, manager, nil, jobFor, jobs),
+		Actions: connect.New(func() *gc.Client { return account }, manager, cloudFor, jobs),
 	}, out
 }
 

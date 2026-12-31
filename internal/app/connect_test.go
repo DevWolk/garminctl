@@ -15,7 +15,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
+func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 	t.Parallel()
 
 	root := testdump.ConnectRoot(t)
@@ -31,18 +31,15 @@ func TestSessionAndJobCloudsDeliverQueuedMessageOnce(t *testing.T) {
 	// taken before another pull's acknowledgement would.
 	services := testServices(t, watch, testdump.ConnectClient(t, ""))
 
-	sess, giveBack := testdump.Borrow(t, watch.Manager())
-
-	for i := range 2 {
-		if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.CloudFor](t, services)(sess)); err != nil {
-			t.Fatalf("bounded pull %d: %v", i, err)
-		}
+	epoch, err := watch.Manager().Connect(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	giveBack()
-
-	if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.JobFor](t, services)(sess.Epoch())); err != nil {
-		t.Fatalf("job pull: %v", err)
+	for i := range 2 {
+		if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.CloudFor](t, services)(epoch), func(string) {}); err != nil {
+			t.Fatalf("pull %d: %v", i, err)
+		}
 	}
 
 	written, err := os.ReadDir(filepath.Join(root, "GARMIN", "NewFiles"))

@@ -193,9 +193,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
 
-		pulled, err := t.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
-			return t.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
-		})
+		pulled, err := t.Actions.Send.Run(ctx, wk.ID, wk.Name)
 		if err != nil {
 			out.SendError = err.Error()
 		}
@@ -227,12 +225,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		return out, nil
 	})
 
-	mcpx.AddWatchTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
-	}, func(ctx context.Context, sess *watchsession.Session, in wkSendIn) (pulledResult, error) {
-		pulled, err := t.Actions.Send.Run(ctx, sess, in.ID, "")
+	}, func(ctx context.Context, in wkSendIn) (pulledResult, error) {
+		pulled, err := t.Actions.Send.Run(ctx, in.ID, "")
 		out := pulledResult{Pulled: pulled}
 
 		if len(pulled) > 0 && err != nil { // returned as an error, it would hide what was written

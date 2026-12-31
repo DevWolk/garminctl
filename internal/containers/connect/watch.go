@@ -1,48 +1,36 @@
 package connect
 
 import (
+	"cmp"
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
-	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// NewJobCloud performs sync without retaining a request's operation lease.
-// Sync binds its lifetime to epoch and acquires only bounded device groups.
-// Bounded actions use NewCloud with their already leased Session.
-func NewJobCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, client *gc.Client, config Config) *Cloud {
-	c := NewCloud(nil, client, config)
-	c.watch, c.epoch = watch, epoch
-
-	return c
-}
-
 func (c *Cloud) withWatch[T any](ctx context.Context, body func(context.Context, *watchsession.Session) (T, error)) (T, error) {
-	if c.watch != nil {
-		return c.watch.UseAt(ctx, c.epoch, body)
-	}
-
-	if c.session == nil {
-		var none T
-
-		return none, fmt.Errorf("%w: no watch connection", device.ErrDisconnected)
-	}
-
-	return body(ctx, c.session)
+	return c.watch.UseAt(ctx, c.epoch, body)
 }
 
 // ended returns why the work with the watch cannot go on: it was cancelled, or the
 // watch is gone. It is nil while the work can.
-func (c *Cloud) ended(ctx context.Context) error {
-	if c.watch == nil {
-		return errors.Join(ctx.Err(), c.session.Err())
+func (c *Cloud) ended(ctx context.Context) error { return c.watch.EpochError(ctx, c.epoch) }
+
+// turn waits until no other pull of this process is at work. There is no turn for a
+// watch that is gone by then.
+func (c *Cloud) turn(ctx context.Context) (end func(), err error) {
+	end, err = c.deliveries.begin(ctx)
+	if err != nil {
+		return nil, cmp.Or(c.ended(ctx), err)
 	}
 
-	return c.watch.EpochError(ctx, c.epoch)
+	if err := c.ended(ctx); err != nil {
+		end()
+		return nil, err
+	}
+
+	return end, nil
 }
 
 func (c *Cloud) deviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {

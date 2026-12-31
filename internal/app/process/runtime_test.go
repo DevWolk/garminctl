@@ -43,14 +43,6 @@ func waitBarrier(t *testing.T, reached <-chan struct{}) {
 	}
 }
 
-func openDir(t *testing.T) func(context.Context) (device.Device, error) {
-	t.Helper()
-
-	root := t.TempDir()
-
-	return func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
-}
-
 func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 	t.Parallel()
 
@@ -71,7 +63,7 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 
 	started := make(chan struct{})
 
-	job, _, err := runtime.Sync.Start(t.Context(), connect.SyncOptions{Epoch: epoch}, func(ctx context.Context, _ connect.Progress) (*connect.SyncResult, error) {
+	job, err := runtime.Sync.Start(t.Context(), connect.SyncOptions{Epoch: epoch}, func(ctx context.Context, _ connect.Progress) (*connect.SyncResult, error) {
 		close(started)
 		<-ctx.Done()
 		close(finished)
@@ -127,7 +119,7 @@ func TestRuntimeIncompleteShutdownRetainsJobOwnership(t *testing.T) {
 
 	started := make(chan struct{})
 
-	_, _, err := runtime.Sync.Start(t.Context(), connect.SyncOptions{}, func(context.Context, connect.Progress) (*connect.SyncResult, error) {
+	_, err := runtime.Sync.Start(t.Context(), connect.SyncOptions{}, func(context.Context, connect.Progress) (*connect.SyncResult, error) {
 		close(started)
 		<-gate
 
@@ -154,14 +146,5 @@ func TestRuntimeIncompleteShutdownRetainsJobOwnership(t *testing.T) {
 
 	if err := runtime.Close(t.Context()); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestRuntimeHasOneRegistryOfMessageClaims(t *testing.T) {
-	t.Parallel()
-
-	runtime := New(t.Context(), openDir(t))
-	if claims := runtime.MessageClaims(); claims == nil || claims != runtime.MessageClaims() {
-		t.Fatal("runtime handed out two claim registries")
 	}
 }

@@ -82,7 +82,7 @@ func openedTestCloud(t *testing.T, open watchsession.Opener, transport syncTrans
 		t.Fatal(err)
 	}
 
-	c := NewJobCloud(l, epoch, syncTestClient(t, transport), Config{})
+	c := NewCloud(l, epoch, syncTestClient(t, transport), Config{Deliveries: NewDeliveries()})
 	c.cacheDir = t.TempDir()
 
 	return c, l, epoch
@@ -307,7 +307,7 @@ func TestSyncEndsWhenTheWatchIsUnplugged(t *testing.T) {
 	})
 
 	got, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Upload: true, Download: true}, quiet)
-	if err == nil || err.Error() != "watch connection changed; restart the operation\nwatch disconnected" {
+	if err == nil || err.Error() != "watch disconnected: watch connection changed; restart the operation" {
 		t.Fatalf("error = %v, want the lost connection once", err)
 	}
 
@@ -346,7 +346,7 @@ func TestSyncEndsWhenTheWatchIsUnpluggedDuringADelivery(t *testing.T) {
 	})
 
 	got, err := SyncSubAction{}.run(t.Context(), c, SyncOptions{Download: true}, quiet)
-	if err == nil || err.Error() != "watch connection changed; restart the operation\nwatch disconnected" {
+	if err == nil || err.Error() != "watch disconnected: watch connection changed; restart the operation" {
 		t.Fatalf("error = %v, want the lost connection once", err)
 	}
 
@@ -381,7 +381,7 @@ func TestPullLeavesTheRestOfTheQueueWhenTheJobEnds(t *testing.T) {
 		return nil, req.Context().Err()
 	})
 
-	pulled, err := PullTask{}.Run(ctx, c)
+	pulled, err := PullTask{}.Run(ctx, c, quiet)
 	if !errors.Is(err, context.Canceled) || len(pulled) != 1 || len(downloads) != 1 {
 		t.Fatalf("pulled %+v after downloading %v: %v", pulled, downloads, err)
 	}
@@ -483,7 +483,7 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 func testSync(t *testing.T, coordinator *SyncCoordinator, c *Cloud) SyncSubAction {
 	t.Helper()
 
-	return SyncSubAction{account: func() *gc.Client { return c.gc }, jobs: coordinator, jobFor: func(epoch watchsession.ConnectionEpoch) *Cloud {
+	return SyncSubAction{account: func() *gc.Client { return c.gc }, jobs: coordinator, cloudFor: func(epoch watchsession.ConnectionEpoch) *Cloud {
 		if epoch != c.epoch {
 			t.Errorf("sync of connection %d, want %d", epoch, c.epoch)
 		}
@@ -554,7 +554,7 @@ func TestManagedPullDoesNotAckFailedWrite(t *testing.T) {
 			return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 		}
 	}))
-	c := NewJobCloud(l, epoch, client, Config{})
+	c := NewCloud(l, epoch, client, Config{Deliveries: NewDeliveries()})
 	c.cacheDir = t.TempDir()
 	job := startManagedTestSync(t, c, l, SyncOptions{Download: true, Epoch: epoch})
 

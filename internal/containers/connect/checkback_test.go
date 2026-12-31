@@ -1,17 +1,22 @@
 package connect
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // fitFile builds a FIT file of fileType with one message mesg.
@@ -48,6 +53,40 @@ func TestIsCheckBack(t *testing.T) {
 	}
 }
 
+func TestAnAppFileGoesToTheAppFolder(t *testing.T) {
+	t.Parallel()
+
+	for _, fileType := range []string{"PRG", "brain"} {
+		var message DeviceMessage
+
+		message.MetaData.FileType = fileType
+
+		if got := targetFor(new(deviceinfo.DeviceXML), message); path.Dir(got) != apps.AppFolder || path.Ext(got) != ".PRG" {
+			t.Errorf("a %s file goes to %q", fileType, got)
+		}
+	}
+}
+
+// checkBackClient has one check_back file in the queue.
+func checkBackClient(t *testing.T, acknowledge syncTransport) *gc.Client {
+	t.Helper()
+
+	payload := fitFile(t, 39, 197)
+
+	return syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case deviceMessagesPath:
+			return syncResponse(req, syncMessages()), nil
+		case syntheticFilePath:
+			return syncResponse(req, payload), nil
+		case syntheticAckPath:
+			return acknowledge(req)
+		default:
+			return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
+		}
+	})
+}
+
 func TestPullAcknowledgesCheckBackWithoutWriting(t *testing.T) {
 	t.Parallel()
 
@@ -62,22 +101,12 @@ func TestPullAcknowledgesCheckBackWithoutWriting(t *testing.T) {
 
 	var acks atomic.Int32
 
-	payload := fitFile(t, 39, 197)
-	client := syncTestClient(t, func(req *http.Request) (*http.Response, error) {
-		switch req.URL.Path {
-		case deviceMessagesPath:
-			return syncResponse(req, syncMessages()), nil
-		case syntheticFilePath:
-			return syncResponse(req, payload), nil
-		case syntheticAckPath:
-			acks.Add(1)
-			return syncResponse(req, nil), nil
-		default:
-			return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
-		}
+	client := checkBackClient(t, func(req *http.Request) (*http.Response, error) {
+		acks.Add(1)
+		return syncResponse(req, nil), nil
 	})
 
-	files, err := PullTask{}.Run(t.Context(), NewCloud(watchsession.New(dev), client, Config{CacheDir: t.TempDir(), Claims: new(MessageClaims)}))
+	files, err := PullTask{}.Run(t.Context(), cloudOn(t, dev, client, Config{CacheDir: t.TempDir(), Deliveries: NewDeliveries()}), quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,5 +118,16 @@ func TestPullAcknowledgesCheckBackWithoutWriting(t *testing.T) {
 
 	if n, failure := Written(files); n != 0 || failure != "" {
 		t.Fatalf("Written = %d %q", n, failure)
+	}
+}
+
+func TestCheckBackThatCannotBeAcknowledgedIsNamed(t *testing.T) {
+	t.Parallel()
+
+	client := checkBackClient(t, func(*http.Request) (*http.Response, error) { return nil, errors.New("connection reset") })
+
+	files, err := PullTask{}.Run(t.Context(), cloudOn(t, &queueWatch{}, client, Config{}), quiet)
+	if err != nil || len(files) != 1 || !strings.HasPrefix(files[0].Error, "not written, and Connect was not told: ") {
+		t.Fatalf("pulled %+v, %v", files, err)
 	}
 }

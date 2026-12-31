@@ -97,10 +97,10 @@ func TestAServerOffersNoInstallation(t *testing.T) {
 	}
 }
 
-func TestCloudsOfOneRuntimeShareItsMessageClaims(t *testing.T) {
+func TestCloudsOfOneRuntimeShareItsDeliveries(t *testing.T) {
 	t.Parallel()
 
-	claims := func(runtime *process.Runtime) any {
+	deliveries := func(runtime *process.Runtime) any {
 		services, err := NewServer(runtime, newTestHost(t))
 		if err != nil {
 			t.Fatal(err)
@@ -111,15 +111,15 @@ func TestCloudsOfOneRuntimeShareItsMessageClaims(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		return config.Claims
+		return config.Deliveries
 	}
 
 	first, second := newTestRuntime(t), newTestRuntime(t)
-	if claims(first) != any(first.MessageClaims()) {
-		t.Fatal("the clouds of a runtime do not use its message claims")
+	if deliveries(first) != any(first.Deliveries()) {
+		t.Fatal("the clouds of a runtime do not use its deliveries")
 	}
 
-	if claims(first) == claims(second) {
-		t.Fatal("two runtimes share message claims")
+	if deliveries(first) == deliveries(second) {
+		t.Fatal("two runtimes share deliveries")
 	}
 }

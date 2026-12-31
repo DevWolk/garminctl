@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
@@ -89,7 +90,7 @@ func TestHealthAccessNeedsNoWatchAndKeepsIdentityPerCaller(t *testing.T) {
 	}
 }
 
-func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
+func TestWorkoutDeliveryUsesTheOpenWatchAndTheSharedAccount(t *testing.T) {
 	t.Parallel()
 
 	root := testdump.WorkoutRoot(t)
@@ -105,7 +106,10 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	sess, _ := testdump.Borrow(t, runtime.Manager())
+	epoch, err := runtime.Manager().Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var requests []string
 
@@ -118,7 +122,7 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 
 	services := testServices(t, runtime, account)
 
-	queue := resolve[workouts.DeliveryFor](t, services)(sess)
+	queue := resolve[workouts.DeliveryFor](t, services)(epoch)
 	shared := resolve[workouts.Account](t, services)
 
 	var out map[string]any
@@ -164,9 +168,16 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 	client := testdump.WorkoutClient(t, mode)
 	delegate := client.HTTP.Transport
 
-	var acks, queued, downloads, opens atomic.Int32
+	var (
+		acks, queued, downloads, opens atomic.Int32
+		runtime                        *process.Runtime
+	)
 
 	client.HTTP.Transport = deliveryTransport(func(req *http.Request) (*http.Response, error) {
+		if runtime.Manager().Gate().Snapshot().Operations != 0 {
+			t.Errorf("the watch is held during %s %s", req.Method, req.URL.Path)
+		}
+
 		if req.Method == http.MethodPost && req.URL.Path == deliveryMessagesPath {
 			queued.Add(1)
 			checkWorkoutQueueBody(t, req)
@@ -183,7 +194,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 
 		return delegate.RoundTrip(req)
 	})
-	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) {
+	runtime = NewRuntime(t.Context(), func(context.Context) (device.Device, error) {
 		opens.Add(1)
 
 		fs, err := device.NewDirFS(root)
@@ -192,9 +203,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 	})
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
-	sess, _ := testdump.Borrow(t, runtime.Manager())
-
-	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), sess, 42, "Fixture workout")
+	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("pulled=%+v error=%v queue=%d downloads=%d opens=%d", pulled, err, queued.Load(), downloads.Load(), opens.Load())
 	}

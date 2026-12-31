@@ -22,8 +22,8 @@ import (
 )
 
 // ports supplies what a feature asks for by a named type: the process owners,
-// folders and services, and the operations of other features. Every reader and
-// callback runs within the lease of the session it is given.
+// folders and services, and the operations of other features. A callback that is given
+// a session runs within its lease.
 func ports(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*watchsession.Manager, error) {
 		return di.Need[*process.Runtime](r).Manager(), nil
@@ -63,13 +63,13 @@ func ports(r *di.Registry) {
 	})
 
 	di.Provide(r, func(r *di.Resolver) (connect.Config, error) {
-		return connect.Config{CacheDir: paths.Cache(), Claims: di.Need[*process.Runtime](r).MessageClaims()}, nil
+		return connect.Config{CacheDir: paths.Cache(), Deliveries: di.Need[*process.Runtime](r).Deliveries()}, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (health.OpenAccount, error) {
 		cloudFor := di.Need[connect.CloudFor](r)
 
 		return func() health.AccountAccess {
-			cloud := cloudFor(nil)
+			cloud := cloudFor(0)
 			client := cloud.Client()
 
 			return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
@@ -83,7 +83,10 @@ func ports(r *di.Registry) {
 	})
 	di.Provide(r, func(r *di.Resolver) (workouts.DeliveryFor, error) {
 		cloudFor := di.Need[connect.CloudFor](r)
-		return func(sess *watchsession.Session) workouts.Delivery { return workoutQueue{cloud: cloudFor(sess)} }, nil
+
+		return func(epoch watchsession.ConnectionEpoch) workouts.Delivery {
+			return workoutQueue{cloud: cloudFor(epoch)}
+		}, nil
 	})
 }
 
@@ -104,13 +107,12 @@ func (a workoutAccount) PostForm(ctx context.Context, path string, out any) erro
 }
 
 // workoutQueue narrows Connect delivery to the workouts consumer contract.
-// Each result is used only while the supplied Session's lease remains held.
 type workoutQueue struct{ cloud *connect.Cloud }
 
 func (q workoutQueue) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
 	return q.cloud.DeviceXML(ctx)
 }
 
-func (q workoutQueue) PullQueued(ctx context.Context) ([]connect.PulledFile, error) {
-	return q.cloud.PullQueued(ctx, "workouts")
+func (q workoutQueue) Deliver(ctx context.Context, request func() error) (pulled []connect.PulledFile, queued bool, err error) {
+	return q.cloud.Deliver(ctx, "workouts", request)
 }

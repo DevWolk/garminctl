@@ -344,7 +344,7 @@ func (c *Commands) messages(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	msgs, err := c.Manager.Use(ctx, c.Actions.Messages.Run)
+	msgs, err := c.Actions.Messages.Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -365,7 +365,7 @@ func (c *Commands) settings(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	items, err := c.Manager.Use(ctx, c.Actions.Settings.Run)
+	items, err := c.Actions.Settings.Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -389,9 +389,7 @@ func (c *Commands) setSettings(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*connect.CloudApplyResult, error) {
-		return c.Actions.ApplySettings.Run(ctx, sess, changes)
-	})
+	res, err := c.Actions.ApplySettings.Run(ctx, changes)
 	if err != nil {
 		return err
 	}

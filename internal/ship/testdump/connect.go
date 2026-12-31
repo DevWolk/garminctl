@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func AddConnect(tb testing.TB, root string) {
 func ConnectClient(tb testing.TB, mode string) *gc.Client {
 	tb.Helper()
 	client := workoutClient(tb, filepath.Join(tb.TempDir(), "account.json"), "")
-	client.HTTP.Transport = connectTransport{mode: mode}
+	client.HTTP.Transport = &connectTransport{mode: mode}
 
 	return client
 }
@@ -84,7 +85,7 @@ func ConnectClient(tb testing.TB, mode string) *gc.Client {
 // Tests using this helper must not run in parallel.
 func ConnectCLIEnvironment(t *testing.T, mode string) {
 	t.Helper()
-	accountCLIEnvironment(t, connectTransport{mode: mode})
+	accountCLIEnvironment(t, &connectTransport{mode: mode})
 }
 
 func accountCLIEnvironment(t *testing.T, transport http.RoundTripper) {
@@ -107,9 +108,13 @@ func accountCLIEnvironment(t *testing.T, transport http.RoundTripper) {
 	t.Cleanup(func() { http.DefaultTransport = previous })
 }
 
-type connectTransport struct{ mode string }
+type connectTransport struct {
+	mode string
 
-func (f connectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	changed atomic.Bool // a settings change was saved, so its file is queued too
+}
+
+func (f *connectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Scheme != "https" || req.URL.Host != "connectapi.garmin.com" {
 		return nil, fmt.Errorf("unexpected Connect fixture host: %s", req.URL)
 	}
@@ -126,21 +131,25 @@ func (f connectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		status, body = http.StatusServiceUnavailable, "synthetic Connect unavailable"
 	} else {
 		status, body = f.response(req.URL.Path, body)
+		f.changed.CompareAndSwap(false, key == connectSettingsChange)
 	}
 
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 }
+
+const connectSettingsChange = "PUT /device-service/deviceservice/device-info/settings/42"
 
 func connectBodies() map[string]string {
 	return map[string]string{
 		"GET /userprofile-service/socialProfile":                    `{"displayName":"fixture-connect","fullName":"Fixture Person","userName":"fixture.person"}`,
 		"GET /device-service/deviceregistration/device/name/42":     `"Fixture watch"`,
 		"GET /device-service/deviceservice/device-info/settings/42": ConnectSettingsJSON,
-		"PUT /device-service/deviceservice/device-info/settings/42": `{}`,
+		connectSettingsChange:                                       `{}`,
 		"GET /device-service/devicemessage/messages":                `{"messages":[` + connectQueuedMessage + `]}`,
 		"GET /fixture-connect-settings":                             ConnectDownloadPayload,
 		"GET /fixture-connect-unknown":                              "synthetic unknown destination",
 		"PUT /device-service/devicemessage/message/42":              `{}`,
+		"PUT /device-service/devicemessage/message/44":              `{}`,
 		"POST /upload-service/upload/activity":                      `{"detailedImportResult":{"successes":[{"messages":[{"content":"Synthetic activity accepted"}]}]}}`,
 		http.MethodGet + " " + ConnectRawPath:                       `{"fixture":"connect","count":42}`,
 	}
@@ -152,7 +161,7 @@ func connectQueryMatches(req *http.Request) bool {
 	switch req.URL.Path {
 	case "/device-service/devicemessage/messages":
 		return req.URL.RawQuery == "device_id=42"
-	case "/device-service/devicemessage/message/42":
+	case "/device-service/devicemessage/message/42", "/device-service/devicemessage/message/44":
 		return req.URL.RawQuery == "status=received"
 	default:
 		return req.URL.RawQuery == ""
@@ -163,7 +172,7 @@ func connectFailureRequest(mode string) string {
 	return map[string]string{
 		"registration failure":  "GET /device-service/deviceregistration/device/name/42",
 		"settings read failure": "GET /device-service/deviceservice/device-info/settings/42",
-		"settings put failure":  "PUT /device-service/deviceservice/device-info/settings/42",
+		"settings put failure":  connectSettingsChange,
 		"queue failure":         "GET /device-service/devicemessage/messages",
 		"download failure":      "GET /fixture-connect-settings",
 		"ack failure":           "PUT /device-service/devicemessage/message/42",
@@ -171,7 +180,7 @@ func connectFailureRequest(mode string) string {
 	}[mode]
 }
 
-func (f connectTransport) response(path, body string) (int, string) {
+func (f *connectTransport) response(path, body string) (int, string) {
 	if path == "/upload-service/upload/activity" {
 		if f.mode == "duplicate upload" {
 			return http.StatusConflict, "synthetic duplicate activity"
@@ -181,10 +190,12 @@ func (f connectTransport) response(path, body string) (int, string) {
 	}
 
 	if path == "/device-service/devicemessage/messages" {
-		switch f.mode {
-		case "empty", "empty messages":
+		switch {
+		case f.mode == "empty" || f.mode == "empty messages":
 			return http.StatusOK, `{"messages":[]}`
-		case "unknown destination":
+		case f.changed.Load():
+			return http.StatusOK, `{"messages":[` + connectQueuedMessage + `,` + strings.Replace(connectQueuedMessage, "42", "44", 1) + `]}`
+		case f.mode == "unknown destination":
 			unknown := `{"messageId":43,"messageType":"other","deviceXmlDataType":"UNSUPPORTED","metaData":{"fileType":"UNKNOWN","messageUrl":"https://connectapi.garmin.com/fixture-connect-unknown","messageName":"Leave queued"}}`
 			return http.StatusOK, `{"messages":[` + connectQueuedMessage + `,` + unknown + `]}`
 		}
