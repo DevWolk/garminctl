@@ -67,5 +67,5 @@ func TestStoreMCPWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture 
 }
 
 func TestStoreMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{storeSearchTool: "8881752552caf41c8165588d1b459a22e6089056fbf280cb4d09076f1074b3cf", "store_app": "a43cb4edf62ce8e02fff1f3e108ca0d17da919b9994bbbb1833d8613584bf788"})
+	checkToolContracts(t, map[string]string{storeSearchTool: "027f80c249e7d438c2f14ab33cb3b473f6ed66e265ed051b92ac27aa2e5fc9fe", "store_app": "a5388374536007b29883ae54187aaf8e61d1f7ba6db4ec0339a607e495e5f775"})
 }

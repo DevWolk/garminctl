@@ -46,7 +46,7 @@ func (c *Commands) printDetail(d *store.Detail) {
 	c.Out.Printf("version %s (internal %d), %.1f★ from %d reviews, %d downloads, %s\n", d.Version, d.InternalVersion, d.Rating, d.ReviewCount, d.Downloads, cmp.Or(d.Price, "free"))
 
 	if d.WatchError != "" {
-		c.Out.Println("whether it is installed is unknown:", d.WatchError)
+		c.Out.Println("matching with the watch failed:", d.WatchError)
 	}
 
 	if d.Installed {
@@ -95,7 +95,7 @@ func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int)
 
 func (c *Commands) printView(view *store.View, page int) {
 	if view.WatchError != "" {
-		c.Out.Println("for any watch, what is installed is unknown:", view.WatchError)
+		c.Out.Println("matching with the watch failed:", view.WatchError)
 	}
 
 	for _, a := range view.Apps {

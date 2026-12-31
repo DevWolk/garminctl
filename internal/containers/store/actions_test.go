@@ -25,7 +25,6 @@ func TestInstalledDecoration(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		entries   []apps.App
-		err       error
 		installed bool
 		version   int
 		update    bool
@@ -34,20 +33,13 @@ func TestInstalledDecoration(t *testing.T) {
 		{name: "case folded", entries: []apps.App{{ID: "APP", FileName: "FILE", Version: 2}}, installed: true, version: 2, update: true},
 		{name: "newer installed", entries: []apps.App{{ID: installedID, FileName: "FILE", Version: 4}}, installed: true, version: 4},
 		{name: "last duplicate wins", entries: []apps.App{{ID: installedID, FileName: "ONE", Version: 1}, {ID: "APP", FileName: "TWO", Version: 3}}, installed: true, version: 3},
-		{name: "registry failure ignored", err: errors.New("registry unavailable")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			reads := 0
-			read := func(context.Context, *watchsession.Session) ([]apps.App, error) {
-				reads++
-				return test.entries, test.err
-			}
-
-			out := decorateStore(installedMap(t.Context(), watchsession.New(nil), read), []ciqstore.StoreApp{{ID: installedID, InternalVersion: 3}})
-			if reads != 1 || len(out) != 1 || out[0].Installed != test.installed || out[0].InstalledVersion != test.version || out[0].UpdateAvailable != test.update {
-				t.Fatalf("reads=%d decoration=%+v", reads, out)
+			out := decorateStore(storeApps(test.entries), []ciqstore.StoreApp{{ID: installedID, InternalVersion: 3}})
+			if len(out) != 1 || out[0].Installed != test.installed || out[0].InstalledVersion != test.version || out[0].UpdateAvailable != test.update {
+				t.Fatalf("decoration=%+v", out)
 			}
 		})
 	}
@@ -79,17 +71,17 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) { //nolint:parallel
 	missing := errors.New("no watch found")
 
 	for _, tt := range []struct { //nolint:paralleltest // replaces the store's shared HTTP client
-		name          string
-		open          bool
-		opened        error // what opening the watch answers
-		withoutXML    bool
-		part, failure string
-		installed     bool
+		name       string
+		open       bool
+		opened     error // what opening the watch answers
+		withoutXML bool
+		installed  bool
+		failure    string
 	}{
-		{name: "opened", open: true, part: "006-B4426-00", installed: true},
+		{name: "opened", open: true, installed: true},
 		{name: "none to open", open: true, opened: missing, failure: missing.Error()},
 		{name: "none open", opened: missing},
-		{name: "unknown model", open: true, withoutXML: true, failure: "GARMIN/GarminDevice.xml", installed: true},
+		{name: "unknown model", open: true, withoutXML: true, installed: true, failure: "GARMIN/GarminDevice.xml"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			testdump.StoreEnvironment(t, "")
@@ -130,10 +122,6 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) { //nolint:parallel
 			}
 			actions := New(watch, installed)
 
-			if mine := actions.Browse.owned.read(t.Context(), tt.open); mine.part != tt.part {
-				t.Errorf("part number %q", mine.part)
-			}
-
 			view, err := actions.Browse.Run(t.Context(), tt.open, ciqstore.StoreQuery{})
 			if err != nil || !strings.Contains(view.WatchError, tt.failure) || (view.WatchError == "") != (tt.failure == "") || view.Apps[0].Installed != tt.installed {
 				t.Fatalf("view=%+v error=%v", view, err)
@@ -148,6 +136,30 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) { //nolint:parallel
 				t.Fatalf("the watch was opened %d times", opens)
 			}
 		})
+	}
+}
+
+// The model of the watch is enough to tell what suits it, in the list and in the details.
+func TestTheStoreTellsWhatSuitsAWatchWithoutItsApps(t *testing.T) { //nolint:paralleltest // replaces the store's shared HTTP client
+	testdump.StoreEnvironment(t, "")
+
+	root := testdump.Root(t)
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	t.Cleanup(watch.Drop)
+
+	unreadable := errors.New("registry unavailable")
+	actions := New(watch, func(context.Context, *watchsession.Session) ([]apps.App, error) { return nil, unreadable })
+
+	view, err := actions.Browse.Run(t.Context(), true, ciqstore.StoreQuery{})
+	if err != nil || view.WatchError != unreadable.Error() || !view.Apps[0].Compatible || view.Apps[1].Compatible {
+		t.Fatalf("view=%+v error=%v", view, err)
+	}
+
+	for id, suits := range map[string]bool{testdump.StoreAppID: true, testdump.ForeignStoreAppID: false} {
+		detail, err := actions.Detail.Run(t.Context(), true, id)
+		if err != nil || detail.WatchError != unreadable.Error() || detail.Compatible != suits {
+			t.Errorf("detail=%+v error=%v", detail, err)
+		}
 	}
 }
 

@@ -489,7 +489,7 @@ store info APP_ID               Show app details and reviews.
 ```
 
 The store needs neither sign-in nor a watch. With a watch connected the results are
-filtered for it and show what is installed; without one the first line says why not.
+filtered for it and show what is installed; when that fails, a line says why.
 
 | Flag | Values |
 | --- | --- |

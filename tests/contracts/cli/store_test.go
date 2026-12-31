@@ -59,31 +59,24 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 	}
 }
 
-// The list says that it is not made for the watch, and why.
+// The answers say why they are not matched with the watch.
 func TestStoreCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
 	testdump.StoreEnvironment(t, "")
 
 	missing := filepath.Join(t.TempDir(), "no-watch")
+	line := "matching with the watch failed: " + missingFolder(missing)
 
-	for args, want := range map[string]string{
-		"list":                              "for any watch, what is installed is unknown: " + missingFolder(missing),
-		"info " + testdump.StoreAppID:       "whether it is installed is unknown: " + missingFolder(missing),
-		"search face -type watchface":       "for any watch, what is installed is unknown: " + missingFolder(missing),
-		"-json info " + testdump.StoreAppID: "", // -json stands before the command
+	for command, want := range map[string]string{
+		"store list":                              line,
+		"store info " + testdump.StoreAppID:       line,
+		"store search face -type watchface":       line,
+		"-json store info " + testdump.StoreAppID: `"watchError": `,
+		"-json store list":                        `"watchError": `,
 	} {
 		var out bytes.Buffer
 
-		err := run(append([]string{rootFlag, missing, "store"}, strings.Fields(args)...), &out, io.Discard)
-		if want == "" {
-			if err == nil {
-				t.Errorf("%s was accepted", args)
-			}
-
-			continue
-		}
-
-		if err != nil || !strings.Contains(out.String(), want) {
-			t.Errorf("%s: %v, output %s", args, err, &out)
+		if err := run(append([]string{rootFlag, missing}, strings.Fields(command)...), &out, io.Discard); err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %v, output %s", command, err, &out)
 		}
 	}
 }

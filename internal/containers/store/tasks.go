@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"sync"
 
@@ -44,7 +45,7 @@ func storeDeviceType(ctx context.Context, part string) string {
 type owned struct {
 	part    string              // the store lists what suits this part number
 	apps    map[string]apps.App // installed store apps by apps.IDKey
-	failure string              // why a watch was not asked
+	failure string              // why matching with the watch failed
 }
 
 // ownedTask asks the watch what it adds to the catalog.
@@ -66,14 +67,17 @@ func (t ownedTask) read(ctx context.Context, open bool) owned {
 			return owned{}, nil
 		}
 
-		part := ""
+		var mine owned
 
-		dx, err := sess.DeviceXML(ctx)
-		if err == nil {
-			part = dx.PartNumber
+		dx, modelErr := sess.DeviceXML(ctx)
+		if modelErr == nil {
+			mine.part = dx.PartNumber
 		}
 
-		return owned{part: part, apps: installedMap(ctx, sess, t.installed)}, err
+		installed, appsErr := t.installed(ctx, sess)
+		mine.apps = storeApps(installed)
+
+		return mine, cmp.Or(modelErr, appsErr)
 	})
 	if err != nil {
 		mine.failure = err.Error()
@@ -82,14 +86,9 @@ func (t ownedTask) read(ctx context.Context, open bool) owned {
 	return mine
 }
 
-// installedMap returns the installed store apps of sess by apps.IDKey.
-func installedMap(ctx context.Context, sess *watchsession.Session, read InstalledApps) map[string]apps.App {
+// storeApps returns the entries that came from the store by apps.IDKey.
+func storeApps(entries []apps.App) map[string]apps.App {
 	m := map[string]apps.App{}
-
-	entries, err := read(ctx, sess)
-	if err != nil {
-		return m
-	}
 
 	for _, a := range entries {
 		if a.FileName != "" {
