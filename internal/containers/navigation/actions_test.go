@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -215,7 +216,7 @@ func TestSendGPXRefusesAFullFolder(t *testing.T) {
 	}
 
 	_, err := New().SendGPX.Run(t.Context(), session(t, root), "a.gpx", []byte(testdump.NavigationGPX))
-	if refusal, ok := errors.AsType[*RefusalError](err); !ok || refusal.Reason != Conflict {
+	if refusal.KindOf(err) != refusal.Conflict {
 		t.Fatalf("error = %v", err)
 	}
 }

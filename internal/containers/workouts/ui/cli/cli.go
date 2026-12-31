@@ -10,6 +10,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -65,7 +66,7 @@ func (c *Commands) create(ctx context.Context, line *clix.Line) error {
 
 	var spec workouts.WorkoutSpec
 	if err := json.Unmarshal(b, &spec); err != nil {
-		return fmt.Errorf("spec: %w", err)
+		return refusal.Invalidf("spec: %w", err)
 	}
 
 	if *local {

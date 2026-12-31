@@ -4,7 +4,6 @@ package http
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
@@ -53,7 +52,7 @@ func (h *Handler) workoutsPreview(w http.ResponseWriter, r *http.Request) {
 
 	doc, err := h.Actions.Create.Preview(&req.Spec)
 	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		httpx.WriteErr(w, err)
 		return
 	}
 
@@ -127,9 +126,8 @@ func sendNote(pulled []workouts.PulledFile, err error) string {
 }
 
 func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "bad workout id")
+	id, ok := httpx.PathID(w, r, "id")
+	if !ok {
 		return
 	}
 
@@ -144,9 +142,8 @@ func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) workoutsDelete(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "bad workout id")
+	id, ok := httpx.PathID(w, r, "id")
+	if !ok {
 		return
 	}
 

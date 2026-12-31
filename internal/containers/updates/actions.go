@@ -11,6 +11,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -108,12 +109,12 @@ func (a RemoveUpdateFileAction) Preview(ctx context.Context, sess *watchsession.
 	}
 
 	if u == nil {
-		return nil, fmt.Errorf("no update with part number %s is offered for this watch", partNumber)
+		return nil, refusal.Missingf("no update with part number %s is offered for this watch", partNumber)
 	}
 
 	target, ok := stagedPath(u)
 	if !ok {
-		return nil, fmt.Errorf("%s: Garmin gives no install location", u.ProductName)
+		return nil, refusal.Unsupportedf("%s: Garmin gives no install location", u.ProductName)
 	}
 
 	if err := removable(target); err != nil {
@@ -122,7 +123,7 @@ func (a RemoveUpdateFileAction) Preview(ctx context.Context, sess *watchsession.
 
 	e, err := sess.Stat(ctx, target)
 	if errors.Is(err, device.ErrNotFound) {
-		return nil, fmt.Errorf("%s is not on the watch", target)
+		return nil, refusal.Missingf("%s is not on the watch", target)
 	}
 
 	if err != nil {
@@ -152,9 +153,9 @@ func removable(target string) error {
 
 	switch {
 	case !strings.Contains(dir, "/"):
-		return fmt.Errorf("%s waits in the main folder for the watch to install it; it is not removed", target)
+		return refusal.Unsupportedf("%s waits in the main folder for the watch to install it; it is not removed", target)
 	case dir == "garmin/sid" || strings.HasPrefix(dir, "garmin/sid/") || dir == "garmin/gps" || strings.HasPrefix(dir, "garmin/gps/") || strings.HasSuffix(name, ".sid"):
-		return fmt.Errorf("%s holds system or GPS data; it is not removed", target)
+		return refusal.Unsupportedf("%s holds system or GPS data; it is not removed", target)
 	}
 
 	return nil

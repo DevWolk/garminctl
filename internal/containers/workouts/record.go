@@ -2,15 +2,13 @@ package workouts
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // WorkoutRecord is a Garmin Connect workout in the words of WorkoutSpec, so
@@ -98,8 +96,8 @@ func readWorkout(ctx context.Context, client Account, id int64) (*rawWorkout, er
 	var raw rawWorkout
 
 	err := client.GetJSON(ctx, fmt.Sprintf("/workout-service/workout/%d", id), &raw)
-	if he, ok := errors.AsType[*gc.HTTPError](err); ok && he.Status == http.StatusNotFound || err == nil && raw.ID == 0 {
-		return nil, fmt.Errorf("no workout %d in Garmin Connect", id)
+	if refusal.KindOf(err) == refusal.Missing || err == nil && raw.ID == 0 {
+		return nil, refusal.Missingf("no workout %d in Garmin Connect", id)
 	}
 
 	if err != nil {

@@ -48,14 +48,15 @@ send none of these browser headers and are accepted.
 | --- | --- |
 | `200` | Done. |
 | `202` | A sync started; poll `GET /api/cloud/sync`. |
-| `400` | A missing or invalid parameter or body. |
+| `400` | A missing or invalid parameter or body, or a value that is not accepted. |
 | `401` | Not signed in to Garmin Connect, or the sign-in was refused. |
 | `403` | The request did not pass the [access rules](#access-rules). |
-| `404` | The watch path does not exist. |
+| `404` | Something is not there: what the request names, such as a file or app on the watch, a snapshot, a record in Garmin Connect, an update or an app of the store, or a file of the watch or an address of Garmin Connect that the answer needs. |
 | `408` | The request was cancelled. |
-| `409` | The watch is busy, a sync is already running, or a file on the watch changed since it was listed. |
+| `409` | Something else comes first: the watch is busy, a sync is already running, a file changed since it was listed, or a file of that name is there. |
 | `413` | The body is too large. |
-| `422` | The request is valid, but this watch or activity cannot serve it. |
+| `422` | The request is valid, but this watch, file or sport cannot serve it. |
+| `500` | The work failed: Garmin, its store or the watch answered with an error. The message says which. |
 | `503` | The watch is not connected, or the server is stopping. |
 | `504` | The operation timed out. |
 

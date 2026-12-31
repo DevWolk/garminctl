@@ -7,6 +7,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/ciq"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -69,6 +70,10 @@ func readSettings(ctx context.Context, sess *watchsession.Session, cache *Schema
 // SetAppSettings updates keys of an app's .SET file and writes it back.
 // Values are coerced to the type of the existing value.
 func applySettings(ctx context.Context, sess *watchsession.Session, cache *SchemaCache, ref string, updates map[string]any) (*AppSettings, error) {
+	if len(updates) == 0 {
+		return nil, refusal.Invalidf("no values given")
+	}
+
 	as, err := readSettings(ctx, sess, cache, ref)
 	if err != nil {
 		return nil, err
@@ -78,7 +83,7 @@ func applySettings(ctx context.Context, sess *watchsession.Session, cache *Schem
 	for k, v := range updates {
 		cur, ok := as.Settings.Get(k)
 		if !ok {
-			return nil, fmt.Errorf("%s has no setting %q", as.App.Name, k)
+			return nil, refusal.Invalidf("%s has no setting %q", as.App.Name, k)
 		}
 
 		var (
@@ -92,7 +97,7 @@ func applySettings(ctx context.Context, sess *watchsession.Session, cache *Schem
 		}
 
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", k, err)
+			return nil, refusal.Invalidf("%s: %w", k, err)
 		}
 
 		as.Settings.Set(k, nv)

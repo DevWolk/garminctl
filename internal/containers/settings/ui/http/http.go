@@ -31,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		rows, err := h.Actions.Read.Run(ctx, sess, r.URL.Query().Get("find"))
+		rows, err := h.Actions.Read.Run(ctx, sess, r.URL.Query().Get("find"), true)
 		if err != nil {
 			return nil, err
 		}
@@ -85,10 +85,6 @@ func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
 	if err != nil {
 		httpx.WriteErr(w, err)
 		return
-	}
-
-	if snaps == nil {
-		snaps = []settings.Snapshot{}
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"snapshots": snaps})

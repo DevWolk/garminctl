@@ -21,7 +21,7 @@ async function api(method, url, body, raw) {
   }
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -281,7 +281,7 @@ async function loadToday() {
       + tile('Body battery', has('bodyBatteryLow', 'bodyBatteryHigh') ? `${d.bodyBatteryLow}–${d.bodyBatteryHigh}` : '–', '', has('avgStress') ? `stress avg ${d.avgStress}` : '', has('bodyBatteryHigh') ? d.bodyBatteryHigh : undefined, true)
       + tile('Calories', has('calories') ? d.calories.toLocaleString() : '–', has('calories') ? 'kcal' : '', has('activeCalories') ? `${d.activeCalories.toLocaleString()} active` : '');
   } catch (e) {
-    box.innerHTML = `<div class="tile prompt"><div class="k">${/signed in/.test(e.message) ? 'Sign in to Garmin Connect to view daily health.' : esc(e.message)}</div></div>`;
+    box.innerHTML = `<div class="tile prompt"><div class="k">${e.status === 401 ? 'Sign in to Garmin Connect to view daily health.' : esc(e.message)}</div></div>`;
   }
 }
 async function loadRecentActs() {
@@ -505,7 +505,7 @@ function settingRow(r, repeated) {
       const value = read();
       if (value === orig) { state.pending.delete(key); ctl.classList.remove('changed'); }
       else {
-        state.pending.set(key, { mesg: String(r.mesgNum), index: r.index, field: String(r.fieldNum), value, label: `${groupTitles[r.mesg] || humanize(r.mesg)} · ${label}`, from: shown(orig), to: shown(value) });
+        state.pending.set(key, { mesg: String(r.mesgNum), index: r.index, field: String(r.fieldNum), value, label: `${groupTitles[r.mesg] || humanize(r.mesg)} · ${label}`, from: shown(orig), to: shown(value), managed: r.managedByConnect });
         ctl.classList.add('changed');
       }
       updateActionBar();
@@ -538,7 +538,7 @@ async function applySettings() {
   try {
     const res = await api('POST', '/api/settings/apply', { changes: list.map(({ mesg, index, field, value }) => ({ mesg, index, field, value })) });
     state.pending.clear(); updateActionBar();
-    toast(res.note, res.note.includes('Warning') ? 'warn' : '');
+    toast(res.note, list.some((c) => c.managed) ? 'warn' : '');
     loadNewFiles();
   } catch (e) { toast(e.message, 'bad'); }
 }
@@ -624,7 +624,7 @@ async function loadAppSettings(app) {
     if (!state.appItems.length) {
       notice.hidden = false;
       notice.textContent = `No settings available for ${app.name}.`;
-    } else if (as.schemaError && /404/.test(as.schemaError)) {
+    } else if (as.schemaMissing) {
       state.appReadOnly = true; notice.hidden = false;
       notice.textContent = 'No settings page found in the store. These values are read-only.';
     } else if (as.schemaError) {
@@ -639,7 +639,7 @@ async function loadAppSettings(app) {
     setupPreview(app);
   } catch (e) {
     if (state.app !== app) return;
-    if (/not found/i.test(e.message)) {
+    if (e.status === 404) {
       notice.hidden = false;
       notice.textContent = `No settings file found for ${app.name}.`;
       $('#app-hint').textContent = humanize(app.typeName);
@@ -1124,7 +1124,7 @@ async function loadHealth() {
       state.health.daily = daily; state.health.loadedDays = days;
       $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '';
       loadExtras();
-    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
     finally { if (!outdated()) state.health.asked = null; }
   }
   if (state.health.daily) renderDaily();

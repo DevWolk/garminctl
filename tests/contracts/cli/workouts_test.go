@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,11 +50,11 @@ func TestWorkoutsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "invalid id", args: []string{workoutSendCommand, "x"}, code: 2, hash: "afe7aa8f847e6bf8cbef8e936c01d7d5aef43f841520042d0cf62e1dd5719d4f"},
 		{name: "exercises", args: []string{exercisesCommand, catalogFlag, "yoga", "downward", "dog"}, hash: "c0d93b7b2280f5a5688103308311b52471f467083e4e23460460971de8122b4b"},
 		{name: "exercises JSON", args: []string{exercisesCommand, "neck", "tilts"}, json: true, hash: "21d41040ef67563073123e8ee8f2c8dbcceaa9c14fdff6fc85fbe6fde2e33fa5"},
-		{name: "unknown exercise catalog", args: []string{exercisesCommand, catalogFlag, "running"}, code: 1, hash: "f53e6ef0feb4d8c06756a66d35fcaf00fe051693889d31bb29d914c0709110fc"},
+		{name: "unknown exercise catalog", args: []string{exercisesCommand, catalogFlag, "running"}, code: 2, hash: "f53e6ef0feb4d8c06756a66d35fcaf00fe051693889d31bb29d914c0709110fc"},
 		{name: "exercises by title", args: []string{exercisesCommand, "child's", "pose"}, hash: "bb04048bb820b38e27f9d311cd3c2b9842f92897a1a09e68fbc08fcbf964277e"},
 		{name: "exercises short words", args: []string{exercisesCommand, catalogFlag, "strength", "v", "up"}, hash: "784e66a2d7c9f7d30eea499aa3bad33f5e836897ece70365fe1dfee2a93f9770"},
 		{name: "exercises by muscle", args: []string{exercisesCommand, catalogFlag, "mobility", "-muscle", "shoulders", "shoulder"}, hash: "2e2a66e0a817066f7edd65b83d771506a08576347fc6826a09ad7b90bcc1f662"},
-		{name: "unknown exercise muscle", args: []string{exercisesCommand, "-muscle", "wings"}, code: 1, hash: "2e5808ac6e2b4aa3caf6c300736956d9ac1c3a95392ec6985f795b90d2329a60"},
+		{name: "unknown exercise muscle", args: []string{exercisesCommand, "-muscle", "wings"}, code: 2, hash: "2e5808ac6e2b4aa3caf6c300736956d9ac1c3a95392ec6985f795b90d2329a60"},
 		{name: "unknown", args: []string{"other"}, code: 2, hash: "a53817c60c23d336ffe6f44a51db163beffb25456d9227a48778e53e83edeffe"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -154,5 +155,20 @@ func TestWorkoutExercisesCLINeedsNoWatch(t *testing.T) {
 
 	if !strings.HasPrefix(output.String(), "POSE/THREAD_THE_NEEDLE ") {
 		t.Fatalf("output = %q", &output)
+	}
+}
+
+func TestAFileThatIsNoJSONIsAWrongValue(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+	testdump.WorkoutCLIEnvironment(t, "")
+
+	broken := filepath.Join(t.TempDir(), "broken.json")
+	if err := os.WriteFile(broken, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"workouts", workoutCreateCommand, broken}, {"health", "sets", "1001", broken}} {
+		if err := run(args, io.Discard, io.Discard); exitCode(err) != 2 {
+			t.Errorf("%v: exit=%d error=%v", args, exitCode(err), err)
+		}
 	}
 }

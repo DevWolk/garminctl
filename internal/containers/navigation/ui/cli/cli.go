@@ -3,7 +3,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/navigation"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -149,7 +149,7 @@ func readGPX(file string) ([]byte, error) {
 	}
 
 	if info.Size() > navigation.MaxGPXBytes {
-		return nil, fmt.Errorf("%s is %d bytes; at most %d are accepted", file, info.Size(), navigation.MaxGPXBytes)
+		return nil, refusal.Invalidf("%s is %d bytes; at most %d are accepted", file, info.Size(), navigation.MaxGPXBytes)
 	}
 
 	return os.ReadFile(file) //nolint:gosec // the user names the file to send
@@ -163,7 +163,7 @@ func (c *Commands) remove(ctx context.Context, line *clix.Line) error {
 
 	size, err := strconv.ParseInt(words[1], 10, 64)
 	if err != nil {
-		return clix.UsageErrorf("SIZE is the file size in bytes from gpx ls, got %q", words[1])
+		return refusal.Invalidf("SIZE is the file size in bytes from gpx ls, got %q", words[1])
 	}
 
 	r, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*navigation.Removable, error) {

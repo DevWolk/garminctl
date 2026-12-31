@@ -19,6 +19,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -416,7 +417,7 @@ const AllPoints = math.MaxInt
 // (1500 when maxPoints is 0; AllPoints keeps every record).
 func (s *activityReader) Activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
-		return nil, errors.New("bad activity name")
+		return nil, refusal.Invalidf("bad activity name")
 	}
 
 	data, err := s.session.ReadFile(ctx, "GARMIN/Activity/"+name)
@@ -426,7 +427,7 @@ func (s *activityReader) Activity(ctx context.Context, name string, maxPoints in
 
 	sum, err := s.summarize(data, name)
 	if err != nil {
-		return nil, err
+		return nil, refusal.Unsupportedf("%w", err)
 	}
 
 	f, _ := fit.Decode(data)

@@ -30,6 +30,10 @@ type BrowseAction struct{ owned ownedTask }
 // Run searches or lists the store: the apps for the watch, or for any watch when
 // there is none. open is as in ownedTask.
 func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery) (*View, error) {
+	if err := q.Check(); err != nil {
+		return nil, err
+	}
+
 	mine := a.owned.read(ctx, open)
 	q.PartNumber = mine.part
 	q.DeviceTypeID = storeDeviceType(ctx, mine.part)
@@ -39,7 +43,7 @@ func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery)
 		return nil, err
 	}
 
-	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.StoreTypeList(), Sorts: ciqstore.StoreSortList()}, nil
+	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.StoreTypes, Sorts: ciqstore.StoreSorts}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.

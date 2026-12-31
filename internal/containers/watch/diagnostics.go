@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -46,7 +47,7 @@ func (HiddenWriteTestAction) Run(ctx context.Context, sess *watchsession.Session
 // usbOnly explains the error of a folder of files, which hides nothing.
 func usbOnly(err error) error {
 	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
-		return errors.New("hidden needs a watch on USB")
+		return refusal.Unsupportedf("hidden needs a watch on USB")
 	}
 
 	return err
@@ -66,7 +67,7 @@ type ReadMTPAction struct{}
 func (ReadMTPAction) Run(ctx context.Context, sess *watchsession.Session, operation uint32, params []uint32) (*MTPReply, error) {
 	data, code, answer, err := sess.RawMTPRead(ctx, operation, params)
 	if errors.Is(err, watchsession.ErrCapabilityUnavailable) {
-		return nil, errors.New("mtp requires the Windows MTP bridge")
+		return nil, refusal.Unsupportedf("mtp requires the Windows MTP bridge")
 	}
 
 	if err != nil {

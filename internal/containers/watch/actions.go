@@ -5,10 +5,10 @@ package watch
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -125,7 +125,7 @@ func (a DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p str
 
 	f, err := fit.Decode(b)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", p, err)
+		return nil, refusal.Unsupportedf("%s: %w", p, err)
 	}
 
 	return a.profile.Describe(f), nil

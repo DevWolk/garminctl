@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Calendar item types that Connect returns.
@@ -40,7 +42,7 @@ func (a MonthAction) Run(ctx context.Context, year, month int) (*Calendar, error
 
 func calendarMonth(ctx context.Context, client Account, year, month int) (*Calendar, error) {
 	if year < 2000 || year > 2100 || month < 1 || month > 12 {
-		return nil, fmt.Errorf("no month %04d-%02d", year, month)
+		return nil, refusal.Invalidf("no month %04d-%02d", year, month)
 	}
 
 	first := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
@@ -216,7 +218,7 @@ func (a RescheduleAction) Run(ctx context.Context, scheduleID int64, date string
 
 	w, ok := raw["workout"].(map[string]any)
 	if !ok || num(w["workoutId"]) == 0 {
-		return nil, fmt.Errorf("calendar entry %d has no workout", scheduleID)
+		return nil, refusal.Missingf("calendar entry %d has no workout", scheduleID)
 	}
 
 	workoutID := int64(num(w["workoutId"]))
@@ -248,7 +250,7 @@ func scheduleEntry(ctx context.Context, client Account, scheduleID int64) (map[s
 	}
 
 	if raw == nil {
-		return nil, fmt.Errorf("no calendar entry %d", scheduleID)
+		return nil, refusal.Missingf("no calendar entry %d", scheduleID)
 	}
 
 	return raw, nil
@@ -258,7 +260,7 @@ func scheduleEntry(ctx context.Context, client Account, scheduleID int64) (map[s
 func parseDay(date string) (time.Time, error) {
 	d, err := time.Parse(time.DateOnly, date)
 	if err != nil {
-		return d, fmt.Errorf("date %q is not YYYY-MM-DD", date)
+		return d, refusal.Invalidf("date %q is not YYYY-MM-DD", date)
 	}
 
 	return d, nil

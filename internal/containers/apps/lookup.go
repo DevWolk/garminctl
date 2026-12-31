@@ -2,9 +2,9 @@ package apps
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -40,7 +40,7 @@ func findApp(ctx context.Context, sess *watchsession.Session, ref string) (*App,
 	}
 
 	if len(found) == 0 {
-		return nil, fmt.Errorf("no Connect IQ app matches %q", ref)
+		return nil, refusal.Missingf("no Connect IQ app matches %q", ref)
 	}
 
 	if err := oneApp(ref, found); err != nil {

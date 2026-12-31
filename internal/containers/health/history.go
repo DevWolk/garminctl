@@ -19,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // historyWindow is the longest span Connect's range endpoints accept.
@@ -717,7 +718,7 @@ type LogWeightAction struct{ account OpenAccount }
 // Run takes kilograms and sends the weigh-in once.
 func (a LogWeightAction) Run(ctx context.Context, kg float64, when time.Time) error {
 	if kg < 20 || kg > 400 {
-		return fmt.Errorf("weight %.1f kg is out of range", kg)
+		return refusal.Invalidf("weight %.1f kg is out of range", kg)
 	}
 
 	if when.IsZero() {

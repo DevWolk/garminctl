@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // ---------- comparing activities ----------
@@ -34,11 +36,7 @@ type Comparison struct {
 }
 
 // Compare compares time, pace, distance and heart rate of 2 to 5 activities.
-func Compare(acts []ActivitySummary) (*Comparison, error) {
-	if len(acts) < 2 || len(acts) > 5 {
-		return nil, errors.New("compare 2 to 5 activities")
-	}
-
+func Compare(acts []ActivitySummary) *Comparison {
 	metrics := []struct {
 		name, unit string
 		value      func(ActivitySummary) float64
@@ -67,7 +65,7 @@ func Compare(acts []ActivitySummary) (*Comparison, error) {
 		out.Metrics = append(out.Metrics, MetricSpread{Metric: m.name, Unit: m.unit, Values: values, SpreadPct: round2(spread), Level: spreadLevel(spread)})
 	}
 
-	return out, nil
+	return out
 }
 
 func pace(a ActivitySummary) float64 {
@@ -301,14 +299,14 @@ func volumeBounds(period string, from, to time.Time, count int) ([][2]time.Time,
 		}
 	case PeriodRange:
 		if from.IsZero() || day(from).After(to) {
-			return nil, errors.New("a range needs from on or before to")
+			return nil, refusal.Invalidf("a range needs from on or before to")
 		}
 
 		s, e := day(from), to.AddDate(0, 0, 1)
 		n := int(e.Sub(s).Hours()/24 + 0.5)
 		bounds = [][2]time.Time{{s, e}, {s.AddDate(0, 0, -n), s}}
 	default:
-		return nil, errors.New("period is week, month or range")
+		return nil, refusal.Invalidf("period is week, month or range")
 	}
 
 	return bounds, nil
@@ -404,7 +402,7 @@ func Load(acts []ActivitySummary, in LoadInputs, to time.Time, days int) (*LoadM
 	}
 
 	if in.RestHR <= 0 || in.ThresholdHR <= in.RestHR {
-		return nil, fmt.Errorf("resting heart rate %.0f must be below the threshold %.0f", in.RestHR, in.ThresholdHR)
+		return nil, refusal.Invalidf("resting heart rate %.0f must be below the threshold %.0f", in.RestHR, in.ThresholdHR)
 	}
 
 	days = max(days, 1)

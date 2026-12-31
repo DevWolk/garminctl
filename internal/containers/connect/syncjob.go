@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const syncJobTimeout = 2 * time.Hour
 
 // ErrSyncBusy means that another sync owns the runtime's slot.
-var ErrSyncBusy = errors.New("a sync is already running")
+var ErrSyncBusy = refusal.Conflictf("a sync is already running")
 
 // SyncOptions identify compatible requests, including their watch connection.
 type SyncOptions struct {

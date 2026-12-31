@@ -80,7 +80,10 @@ type AppSettings struct {
 	Items        []AppSettingItem `json:"items"`
 	SchemaSource string           `json:"schemaSource,omitempty"`
 	SchemaError  string           `json:"schemaError,omitempty"`
-	Hints        *AppHints        `json:"hints,omitempty"`
+	// SchemaMissing says that the store has no settings page for the app, so its
+	// values have no known limits.
+	SchemaMissing bool      `json:"schemaMissing,omitempty"`
+	Hints         *AppHints `json:"hints,omitempty"`
 
 	raw []byte // the .SET bytes as read, kept for the backup before a rewrite
 }

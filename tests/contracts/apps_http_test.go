@@ -31,10 +31,17 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 		{name: "apps schema", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/schema", status: http.StatusOK, hash: "19164b4a8b236683d0f71b1c4e4ac32f655a4be8b68a83393ace1af9e7505370"},
 		{name: "set", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Mode":"Night"}}`, status: http.StatusOK, hash: "07a67de89ebe386fe278b51b606aee899c78ad9756c76d476477893a5de939b8"},
 		{name: "pending", method: http.MethodGet, path: "/api/apps/pending", status: http.StatusOK, hash: "810c583659cda67630af94024742e19dbbeb16b6b866ec01563f8862231e56f4"},
-		{name: "missing app", method: http.MethodGet, path: "/api/apps/missing/settings", status: http.StatusInternalServerError, hash: "2ab5a48351d9bfb3f6a58f40d95e77b9457056fe1c194023fe56a0597c38992c"},
-		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusInternalServerError, hash: "71c5d8cf62eb22801a92d9c54b5b9a49f3f5efb3f7086e75ff265f3e33bbc9a6"},
+		{name: "missing app", method: http.MethodGet, path: "/api/apps/missing/settings", status: http.StatusNotFound, hash: "2ab5a48351d9bfb3f6a58f40d95e77b9457056fe1c194023fe56a0597c38992c"},
+		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusBadRequest, hash: "71c5d8cf62eb22801a92d9c54b5b9a49f3f5efb3f7086e75ff265f3e33bbc9a6"},
+		{name: "unknown setting", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Missing":2}}`, status: http.StatusBadRequest, hash: "0ae7e5fc396d9e236d83cf71a1b4ce391f1e9ceb37387d0d34dcb6d2736451af"},
+		{name: "no values", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{}}`, status: http.StatusBadRequest, hash: "767c85da2be8dc7ccc229678e9b37d615678b757492f077c0c92b923a648ee8d"},
+		{name: "remove unknown", method: http.MethodDelete, path: "/api/apps/missing", status: http.StatusNotFound, hash: "214b072ad62fb877b2711129b0d6ea48cc4baa1354476f66fa91ffc6dfaa9f94"},
+		{name: "hide unknown", method: http.MethodPut, path: "/api/apps/missing/hidden", body: `{"hidden":true}`, status: http.StatusNotFound, hash: "5150d3077d16c34ffb4c4de5c8a5adc32970c687fa4dc79f72a8d2f1d85c6a5a"},
+		{name: "arrange unknown kind", method: http.MethodPut, path: appsArrangePath, body: `{"kind":"missing","order":["Run"]}`, status: http.StatusBadRequest, hash: "0939d62aab0793245ce91b3d50252afda444b0e87a9af1fdad4af97bffcd861d"},
+		{name: "arrange unknown entry", method: http.MethodPut, path: appsArrangePath, body: `{"kind":"activity","order":["missing"]}`, status: http.StatusNotFound, hash: "77a33b98494c748698b11a6e5b90d5257cfc19cec30d86581c4e5a6488a0d3e8"},
+		{name: "arrange twice", method: http.MethodPut, path: appsArrangePath, body: `{"kind":"activity","order":["Run","Run"]}`, status: http.StatusBadRequest, hash: "80d0c72ed3c1fbb3142949f1bce02df4cf495825f88762d956052ec4b9bcbd76"},
 		{name: "remove", method: http.MethodDelete, path: "/api/apps/" + testdump.AppRef, status: http.StatusOK, hash: "638ef5b9be4d10043c4ba7412c318c701bb22ceeebbd2c2bb42e965ae08aa419"},
-		{name: "invalid PRG", method: http.MethodPost, path: "/api/apps/install", body: "invalid", status: http.StatusInternalServerError, hash: "585e1aff76041f09c227d2a594bbbb92a75b94cb7d3e06ccb47f2457c09d769c"},
+		{name: "invalid PRG", method: http.MethodPost, path: "/api/apps/install", body: "invalid", status: http.StatusBadRequest, hash: "585e1aff76041f09c227d2a594bbbb92a75b94cb7d3e06ccb47f2457c09d769c"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ts := newAppsContractServer(t)
@@ -51,8 +58,8 @@ func TestAppsArrangeHTTPAddsUp(t *testing.T) { //nolint:paralleltest // isolates
 	ts := newAppsContractServer(t)
 
 	for _, change := range []struct{ path, body string }{
-		{"/api/apps/arrangement", `{"kind":"glance","order":["Stress"],"favourite":["Weather","Steps"]}`},
-		{"/api/apps/arrangement", `{"kind":"glance","order":["Calendar"],"before":"Weather","unfavourite":["Steps"]}`},
+		{appsArrangePath, `{"kind":"glance","order":["Stress"],"favourite":["Weather","Steps"]}`},
+		{appsArrangePath, `{"kind":"glance","order":["Calendar"],"before":"Weather","unfavourite":["Steps"]}`},
 		{"/api/apps/glance:Calendar/hidden", `{"hidden":true}`},
 	} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, ts.URL+change.path, strings.NewReader(change.body))

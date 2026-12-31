@@ -79,7 +79,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 				return removeResult{}, err
 			}
 
-			return removeResult{WouldRemove: in.Path, Bytes: entry.Size, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+			return removeResult{WouldRemove: in.Path, Bytes: entry.Size, Note: mcpx.NothingDeleted}, nil
 		}
 
 		if err := t.Actions.RemoveTrack.Run(ctx, sess, in.Path); err != nil {

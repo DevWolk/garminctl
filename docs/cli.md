@@ -76,7 +76,9 @@ devices.
 **Connections.** A standalone command opens its own connection. The web UI and
 HTTP MCP share their server's connection instead; see [MCP](mcp.md).
 
-**Exit status.** `0` success, `1` failure, `2` usage error, `130` interrupted.
+**Exit status.** `0` success, `1` failure, `130` interrupted, and `2` for a mistake in
+the command line: a flag, the number of arguments or a value that is not accepted. A
+value that only the watch or Garmin Connect can judge is refused after they were asked.
 
 ## When changes take effect
 

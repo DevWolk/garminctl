@@ -39,6 +39,7 @@ func TestWatchHTTPContracts(t *testing.T) { //nolint:paralleltest // the real en
 		{name: "delete", method: http.MethodDelete, path: "/api/file?path=GARMIN/notes.txt", status: http.StatusOK, hash: contractOKHash},
 		{name: "missing download", method: http.MethodGet, path: "/api/file?path=GARMIN/missing", status: http.StatusNotFound, hash: "038a1831b21c559420ce87cf7478c6581b7cdc07d9249ad46431c2bb9b860914"},
 		{name: "invalid delete", method: http.MethodDelete, path: "/api/file?path=../outside", status: http.StatusBadRequest, hash: "bd81575f7f5a970b099a407c54ca27a7aad3bb1690319a6542ad8f0d8c8cb86c"},
+		{name: "decode no FIT", method: http.MethodGet, path: "/api/decode?path=GARMIN/notes.txt", status: http.StatusUnprocessableEntity, hash: "6ca6b211b489bcfecc458313c145b5d3a7ebfb9ff890f785933f69236e9a6830"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ts := newWatchContractServer(t)

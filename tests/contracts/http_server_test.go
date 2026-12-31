@@ -22,6 +22,12 @@ const (
 	contractVersion          = "test"
 	contractOKHash           = "f9e952a6078dd131bab1fc9c7c94a923ee48bc2d0b2ebb670349397efcf5e1bb"
 	contractTrailingJSONHash = "a91149e68d1e9075873e9379fce36cec342265fe2ce7993a85c1e0bd2bfee77f"
+	contractBadIDHash        = "2d67d8415bc52876eb5c236fa1c08d8c5c28dea0ea09f517fbede4491b86936e"
+	healthExtrasPath         = "/api/health/extras"
+	healthWeightPath         = "/api/health/weight"
+	connectActivityPath      = "/api/connect/activities/1001"
+	updateInstallPath        = "/api/updates/software/install"
+	appsArrangePath          = "/api/apps/arrangement"
 )
 
 // contractServer drives the production composition over a real listener.

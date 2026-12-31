@@ -12,6 +12,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func (c *Commands) connectActivities(ctx context.Context, line *clix.Line) error {
@@ -142,7 +143,7 @@ func (c *Commands) sets(ctx context.Context, line *clix.Line) error {
 
 	var sets []health.SetSpec
 	if err := json.Unmarshal(data, &sets); err != nil {
-		return fmt.Errorf("%s: %w", words[1], err)
+		return refusal.Invalidf("%s: %w", words[1], err)
 	}
 
 	d, err := c.Actions.SetExercises.Run(ctx, id, sets)
@@ -208,7 +209,7 @@ func (c *Commands) water(ctx context.Context, line *clix.Line) error {
 
 	ml, err := strconv.ParseFloat(words[0], 64)
 	if err != nil {
-		return clix.UsageErrorf("%q is not a number of millilitres", words[0])
+		return refusal.Invalidf("%q is not a number of millilitres", words[0])
 	}
 
 	date := ""

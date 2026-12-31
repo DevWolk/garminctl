@@ -2,10 +2,13 @@ package gc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func TestDoRetriesTooManyRequests(t *testing.T) {
@@ -82,5 +85,16 @@ func TestRetryWait(t *testing.T) {
 
 	if _, ok := retryWait(context.Background(), http.Header{}, maxRetries, now); ok {
 		t.Fatal("retried past the limit")
+	}
+}
+
+func TestARecordThatConnectDoesNotHaveIsMissing(t *testing.T) {
+	t.Parallel()
+
+	client := profileTestClient(t, func(*http.Request) (*http.Response, error) { return profileResponse("", http.StatusNotFound), nil })
+
+	err := client.GetJSON(t.Context(), "/x", nil)
+	if answer, ok := errors.AsType[*HTTPError](err); !ok || answer.Status != http.StatusNotFound || refusal.KindOf(err) != refusal.Missing {
+		t.Fatalf("error=%v", err)
 	}
 }

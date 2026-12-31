@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // WorkoutSpec is the prompt-friendly description of a structured workout.
@@ -646,12 +647,12 @@ func connectTarget(e map[string]any, spec string) {
 // ConnectJSON renders the spec in Garmin Connect's workout format.
 func (w *WorkoutSpec) ConnectJSON() (map[string]any, error) {
 	if err := w.Validate(); err != nil {
-		return nil, err
+		return nil, refusal.Invalidf("%w", err)
 	}
 
 	sp, ok := sportIDs[w.Sport]
 	if !ok {
-		return nil, fmt.Errorf("no Garmin Connect workout type for %s; write it to the watch with local=true, or use sport other", w.Sport)
+		return nil, refusal.Unsupportedf("no Garmin Connect workout type for %s; write it to the watch with local=true, or use sport other", w.Sport)
 	}
 
 	sport := map[string]any{"sportTypeId": sp[0], "sportTypeKey": sp[1]}
@@ -659,7 +660,7 @@ func (w *WorkoutSpec) ConnectJSON() (map[string]any, error) {
 
 	steps := b.convert(w.Steps)
 	if math.IsNaN(b.est) || b.est < 0 || b.est >= float64(math.MaxInt) {
-		return nil, errors.New("estimated workout duration is outside the host integer range")
+		return nil, refusal.Invalidf("estimated workout duration is outside the host integer range")
 	}
 
 	doc := map[string]any{
@@ -781,7 +782,7 @@ func writeStepNote(b *fit.Builder, index int, f flatStep) error {
 // FIT renders the spec as a workout file the watch reads from NewFiles.
 func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 	if err := w.Validate(); err != nil {
-		return nil, err
+		return nil, refusal.Invalidf("%w", err)
 	}
 
 	b := fit.NewBuilder(21217, true)
@@ -811,7 +812,7 @@ func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
 
 	swims := anyStep(w.Steps, StepSpec.swims)
 	if swims && !swim {
-		return nil, errors.New("a swim needs poolLength for the watch to take strokes, drills, equipment and sendOff")
+		return nil, refusal.Invalidf("a swim needs poolLength for the watch to take strokes, drills, equipment and sendOff")
 	}
 
 	for i, f := range steps {

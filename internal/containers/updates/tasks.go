@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -123,11 +124,11 @@ func findUpdate(updates []SoftwareUpdate, partNumber string) (*SoftwareUpdate, e
 	}
 
 	if u == nil {
-		return nil, fmt.Errorf("no update with part number %s is offered for this watch", partNumber)
+		return nil, refusal.Missingf("no update with part number %s is offered for this watch", partNumber)
 	}
 
 	if u.DownloadURL == "" || u.InstallPath == "" || u.FileName == "" {
-		return nil, fmt.Errorf("%s: Garmin did not provide a download or install location", u.ProductName)
+		return nil, refusal.Unsupportedf("%s: Garmin did not provide a download or install location", u.ProductName)
 	}
 
 	return u, nil

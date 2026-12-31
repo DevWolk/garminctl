@@ -24,6 +24,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Option is one dropdown choice.
@@ -153,12 +154,14 @@ func checkIDs(appID, partNumber string) error {
 
 func checkAppID(appID string) error {
 	if !reID.MatchString(appID) {
-		return fmt.Errorf("app id %q: only letters, digits and dashes are allowed", appID)
+		return refusal.Invalidf("app id %q: only letters, digits and dashes are allowed", appID)
 	}
 
 	return nil
 }
 
+// checkPartNumber has no kind of refusal: the number comes from the watch, not from
+// the caller.
 func checkPartNumber(partNumber string) error {
 	if !reID.MatchString(partNumber) {
 		return fmt.Errorf("part number %q: only letters, digits and dashes are allowed", partNumber)
@@ -175,6 +178,9 @@ func PageURL(appID string, version int, partNumber string) string {
 
 // HTTPClient is used for fetching; tests may replace it.
 var HTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+// ErrNoForm says that the store has no settings form for a version of an app.
+var ErrNoForm = refusal.Missingf("no settings form in the store")
 
 // Fetch downloads and parses the settings form.
 func Fetch(ctx context.Context, appID string, version int, partNumber string) (*Schema, error) {
@@ -197,7 +203,11 @@ func Fetch(ctx context.Context, appID string, version int, partNumber string) (*
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, fmt.Errorf("%w: GET %s: %s", ErrNoForm, url, resp.Status)
+	default:
 		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
 	}
 
@@ -413,7 +423,11 @@ func LatestVersion(ctx context.Context, appID string) (int, error) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return 0, refusal.Missingf("the store has no app %s", appID)
+	default:
 		return 0, fmt.Errorf("GET %s/apps/%s: %s", storeAPI, url.PathEscape(appID), resp.Status)
 	}
 

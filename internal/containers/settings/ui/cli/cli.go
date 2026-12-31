@@ -44,24 +44,20 @@ func (c *Commands) read(ctx context.Context, line *clix.Line) error {
 	}
 
 	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]settings.Row, error) {
-		return c.Actions.Read.Run(ctx, sess, *find)
+		return c.Actions.Read.Run(ctx, sess, *find, *all)
 	})
 	if err != nil {
 		return err
 	}
 
-	return c.Print(rows, func() { c.printRows(rows, *all || *find != "") })
+	return c.Print(rows, func() { c.printRows(rows) })
 }
 
-func (c *Commands) printRows(rows []settings.Row, hidden bool) {
+func (c *Commands) printRows(rows []settings.Row) {
 	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
 	last := ""
 
 	for _, r := range rows {
-		if r.Hidden && !hidden {
-			continue
-		}
-
 		head := fmt.Sprintf("%s[%d]", r.Mesg, r.Index)
 		if head != last {
 			fmt.Fprintf(tw, "%s\t\t\t\n", head)
@@ -124,7 +120,7 @@ func (c *Commands) set(ctx context.Context, line *clix.Line) error {
 	for _, spec := range specs {
 		ch, err := settings.ParseChangeSpec(spec)
 		if err != nil {
-			return clix.UsageErrorf("%v", err)
+			return err
 		}
 
 		changes = append(changes, ch)
@@ -226,10 +222,6 @@ func (c *Commands) snapshots(_ context.Context, line *clix.Line) error {
 	snaps, err := c.Actions.ListSnapshots.Run()
 	if err != nil {
 		return err
-	}
-
-	if snaps == nil {
-		snaps = []settings.Snapshot{}
 	}
 
 	return c.Print(snaps, func() {

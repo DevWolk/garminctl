@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func TestScalarRepresentationContract(t *testing.T) {
@@ -51,11 +53,12 @@ func TestExitCodeKeepsHelpUsageAndCancellationPriority(t *testing.T) {
 	}{
 		{name: "success"},
 		{name: "wrapped help", err: fmt.Errorf("help: %w", flag.ErrHelp)},
-		{name: "usage", err: UsageErrorf("bad argument %d", 7), want: 2},
+		{name: "usage", err: refusal.Invalidf("bad argument %d", 7), want: 2},
+		{name: "nothing there", err: refusal.Missingf("no app"), want: 1},
 		{name: "cancelled", err: context.Canceled, want: 130},
 		{name: "deadline", err: context.DeadlineExceeded, want: 1},
-		{name: "usage before cancellation", err: errors.Join(context.Canceled, UsageErrorf("bad flag")), want: 2},
-		{name: "help before usage", err: errors.Join(flag.ErrHelp, UsageErrorf("bad flag"))},
+		{name: "cancellation before usage", err: refusal.Invalidf("track: %w", context.Canceled), want: 130},
+		{name: "help before usage", err: errors.Join(flag.ErrHelp, refusal.Invalidf("bad flag"))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

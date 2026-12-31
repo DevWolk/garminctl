@@ -8,6 +8,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -80,6 +81,10 @@ type CompareActivitiesAction struct{ history historyTask }
 
 // Run compares 2 to 5 activities by file (connect:ID for Garmin Connect).
 func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comparison, error) {
+	if len(files) < 2 || len(files) > 5 {
+		return nil, refusal.Invalidf("compare 2 to 5 activities")
+	}
+
 	h, err := a.history.run(ctx, HasConnect(files), time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
@@ -90,7 +95,7 @@ func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comp
 		return nil, h.lacks(missing)
 	}
 
-	return Compare(acts)
+	return Compare(acts), nil
 }
 
 // SimilarReport is an activity and the ones like it.
@@ -204,6 +209,10 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 	if in.MaxHR <= 0 {
 		in.MaxHR, in.MaxSource = HighestHR(acts), "highest in an activity"
+	}
+
+	if in.MaxHR <= 0 && in.ThresholdHR <= 0 {
+		return in, errors.New("no activity has a heart rate; pass the maximum heart rate")
 	}
 
 	if in.RestHR > 0 {

@@ -47,7 +47,7 @@ func (h *Handler) appSettings(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) appSchema(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Schema.Run(ctx, sess, r.PathValue("ref"))
+		return h.Actions.Schema.Run(ctx, sess, r.PathValue("ref"), "")
 	})
 }
 

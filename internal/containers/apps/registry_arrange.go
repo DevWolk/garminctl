@@ -3,10 +3,10 @@ package apps
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -69,7 +69,7 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 	}
 
 	if a.Layout == LayoutRequest && pending != nil {
-		return nil, errors.New("the request layout cannot be added to the changes waiting in GARMIN/Apps/IN.BIN; unplug the watch or cancel them first")
+		return nil, refusal.Conflictf("the request layout cannot be added to the changes waiting in GARMIN/Apps/IN.BIN; unplug the watch or cancel them first")
 	}
 
 	in, ordered, err := a.encode(queueBase(out, pending))
@@ -98,11 +98,11 @@ func (ArrangeAction) Run(ctx context.Context, sess *watchsession.Session, a Arra
 func (a Arrangement) validate() error {
 	switch {
 	case a.Layout != LayoutRegistry && a.Layout != LayoutRequest:
-		return fmt.Errorf("layout is %s or %s", LayoutRegistry, LayoutRequest)
+		return refusal.Invalidf("layout is %s or %s", LayoutRegistry, LayoutRequest)
 	case len(a.Order)+len(a.Favourite)+len(a.Unfavourite) == 0:
-		return errors.New("name entries to order or mark as favourites")
+		return refusal.Invalidf("name entries to order or mark as favourites")
 	case a.Before != "" && len(a.Order) == 0:
-		return errors.New("name the entries to move before " + a.Before)
+		return refusal.Invalidf("name the entries to move before %s", a.Before)
 	}
 
 	return nil
@@ -143,7 +143,7 @@ func (a Arrangement) encode(base []byte) ([]byte, []registryEntry, error) {
 		}
 
 		if !setFlag(e.fields, fieldFavourite, on) {
-			return nil, nil, fmt.Errorf("%s has no favourite field in the registry", e.app.Name)
+			return nil, nil, refusal.Unsupportedf("%s has no favourite field in the registry", e.app.Name)
 		}
 
 		ordered[i].app.Favourite = on
@@ -186,7 +186,7 @@ func arrange(entries []registryEntry, a Arrangement) ([]registryEntry, error) {
 	}
 
 	if len(of) == 0 {
-		return nil, fmt.Errorf("the app list has no %q entries", a.Kind)
+		return nil, refusal.Invalidf("the app list has no %q entries", a.Kind)
 	}
 
 	var named []registryEntry
@@ -202,7 +202,7 @@ func arrange(entries []registryEntry, a Arrangement) ([]registryEntry, error) {
 		}
 
 		if slices.ContainsFunc(named, is(e)) {
-			return nil, fmt.Errorf("%q is named twice", ref)
+			return nil, refusal.Invalidf("%q is named twice", ref)
 		}
 
 		named = append(named, e)
@@ -218,7 +218,7 @@ func arrange(entries []registryEntry, a Arrangement) ([]registryEntry, error) {
 		}
 
 		if at = slices.IndexFunc(rest, is(e)); at < 0 {
-			return nil, fmt.Errorf("%q cannot go before itself", a.Before)
+			return nil, refusal.Invalidf("%q cannot go before itself", a.Before)
 		}
 	}
 
@@ -237,7 +237,7 @@ func findEntry(of []registryEntry, ref string) (registryEntry, error) {
 
 	switch len(found) {
 	case 0:
-		return registryEntry{}, fmt.Errorf("the app list has no %s entry %q", of[0].app.TypeName, ref)
+		return registryEntry{}, refusal.Missingf("the app list has no %s entry %q", of[0].app.TypeName, ref)
 	case 1:
 		return found[0], nil
 	}
@@ -260,7 +260,7 @@ func favouriteFlags(of []registryEntry, a Arrangement) (map[int]bool, error) {
 			}
 
 			if _, dup := flags[e.slot]; dup {
-				return nil, fmt.Errorf("%q is named twice", ref)
+				return nil, refusal.Invalidf("%q is named twice", ref)
 			}
 
 			flags[e.slot] = set.on
@@ -305,7 +305,7 @@ func requestLayout(entries, ordered []registryEntry, favourites map[int]bool) ([
 
 		id := fieldBytes(e.fields, 1)
 		if len(id) != 16 {
-			return nil, fmt.Errorf("%s has no 16-byte id in the registry", e.app.Name)
+			return nil, refusal.Unsupportedf("%s has no 16-byte id in the registry", e.app.Name)
 		}
 
 		item := []pbField{

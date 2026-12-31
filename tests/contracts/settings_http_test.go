@@ -24,6 +24,7 @@ func newSettingsContractServer(t *testing.T) (*contractServer, string) {
 }
 
 func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
+	testdump.HealthEnvironment(t) // no snapshot of another test
 	ts, root := newSettingsContractServer(t)
 	testdump.ActivityProfile(t, root)
 
@@ -35,8 +36,13 @@ func TestSettingsHTTPContracts(t *testing.T) { //nolint:paralleltest // the prod
 		{name: "rows", method: http.MethodGet, path: "/api/settings", status: http.StatusOK, hash: "7efa382ec57c17b11a46f25139d9e0c817a44751c7956886d3c09e09f5222641"},
 		{name: "data screens", method: http.MethodGet, path: "/api/settings/screens", status: http.StatusOK, hash: "d25d2b51dd847f8bab2c86544cf2574041b8953a5d47e9350289bd60e99b28a4"},
 		{name: "settings schema", method: http.MethodGet, path: "/api/schema?mesg=deviceSettings", status: http.StatusOK, hash: "165f663840af697d96d7c5761cd84744d558b14b38191e5b1dcfb6f03d6c48ef"},
-		{name: "unknown schema", method: http.MethodGet, path: "/api/schema?mesg=missing", status: http.StatusInternalServerError, hash: "225a75b4eb568acdb3ea2b0701e5deea5f8ff2155bd5c2c75f09650582e243fc"},
-		{name: "empty apply", method: http.MethodPost, path: "/api/settings/apply", body: `{"changes":[]}`, status: http.StatusInternalServerError, hash: "90385fd348624d7c50c3e4c8c02b0ef7a240d5b57e9d69eb8c6e782cefde2891"},
+		{name: "unknown schema", method: http.MethodGet, path: "/api/schema?mesg=missing", status: http.StatusBadRequest, hash: "225a75b4eb568acdb3ea2b0701e5deea5f8ff2155bd5c2c75f09650582e243fc"},
+		{name: "empty apply", method: http.MethodPost, path: "/api/settings/apply", body: `{"changes":[]}`, status: http.StatusBadRequest, hash: "90385fd348624d7c50c3e4c8c02b0ef7a240d5b57e9d69eb8c6e782cefde2891"},
+		{name: "unknown field", method: http.MethodPost, path: "/api/settings/apply", body: `{"changes":[{"mesg":"deviceSettings","field":"missing","value":1}]}`, status: http.StatusBadRequest, hash: "48bc585604d7507a223edb64c698b28e6931259110ef74dc69d9917f5bfc5c5b"},
+		{name: "no snapshot", method: http.MethodGet, path: "/api/settings/diff", status: http.StatusNotFound, hash: "5d1508cb1dd79f061197848bf3a64e6a48a3c9171a356e29275ba175e5166170"},
+		{name: "no snapshots", method: http.MethodGet, path: "/api/settings/snapshots", status: http.StatusOK, hash: "60602acd8b03618bf1f29d45c663e81cf071be36cc1ac9904517c1ae6fd2f2b0"},
+		{name: "unknown snapshot", method: http.MethodGet, path: "/api/settings/diff?from=20000102T030405Z&to=20000102T030406Z", status: http.StatusNotFound, hash: "07b9ad31f7af40f630d481152291747f9e6568155744db2bc4f53d3d1f053e23"},
+		{name: "invalid snapshot", method: http.MethodGet, path: "/api/settings/diff?from=../x&to=y", status: http.StatusBadRequest, hash: "c30e6ffd30396824b8d6771ca6c5bad5d9c3e1028e59677624186f6715eb9af5"},
 		{name: "wrong write route", method: http.MethodPost, path: "/api/settings", body: `{"changes":[]}`, status: http.StatusNotFound, hash: "b16e15764b8bc06c5c3f9f19bc8b99fa48e7894aa5a6ccdad65da49bbf564793"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

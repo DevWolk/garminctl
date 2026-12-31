@@ -66,18 +66,18 @@ func (c *Cloud) PullQueued(ctx context.Context, messageType string) ([]PulledFil
 	return pulled, err
 }
 
-// DisplayName supplies identity without incidental watch registration.
+// DisplayName is the name that Garmin Connect addresses the account by.
 func (c *Cloud) DisplayName(ctx context.Context) (string, error) {
-	st := c.identity(ctx)
-	if !st.LoggedIn {
-		return "", errors.New("not signed in to Garmin Connect")
+	profile, err := c.cachedProfile(ctx)
+	if err != nil {
+		return "", err
 	}
 
-	if st.Profile == nil || st.Profile.DisplayName == "" {
+	if profile.DisplayName == "" {
 		return "", errors.New("the Garmin Connect profile has no display name")
 	}
 
-	return st.Profile.DisplayName, nil
+	return profile.DisplayName, nil
 }
 
 // Client is the account the cloud works with; the health feature reads through it.

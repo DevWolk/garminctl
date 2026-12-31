@@ -2,12 +2,12 @@ package connect
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -179,7 +179,7 @@ type ApplySettingsAction struct {
 // file into GARMIN/NewFiles for application on disconnect.
 func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, changes map[string]any) (*CloudApplyResult, error) {
 	if len(changes) == 0 {
-		return nil, errors.New("nothing to change")
+		return nil, refusal.Invalidf("nothing to change")
 	}
 
 	cloud := a.cloudFor(sess)
@@ -195,7 +195,7 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 
 	for k, v := range changes {
 		if cloudSettingSkip[k] {
-			return nil, fmt.Errorf("%s cannot be changed", k)
+			return nil, refusal.Invalidf("%s cannot be changed", k)
 		}
 
 		body[k] = v

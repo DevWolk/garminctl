@@ -147,7 +147,7 @@ test('a day can be chosen while the range is being read again', async () => {
 test('health that could not be read is asked for again', async () => {
   const health = page([['const healthDays = ', 'function renderDaily()']], 'loadHealth', ['renderDaily', 'loadExtras', 'loadActivities']);
   health.loadHealth();
-  health.requests.pop().reject(new Error('not signed in to Garmin Connect'));
+  health.requests.pop().reject(Object.assign(new Error('not signed in to Garmin Connect'), {status: 401}));
   await new Promise(setImmediate);
   assert.match(health.element('#health-charts').innerHTML, /not signed in to Garmin Connect \(sign in on the Garmin Connect tab\)/);
   health.loadHealth();

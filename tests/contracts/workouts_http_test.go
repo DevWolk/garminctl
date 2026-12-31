@@ -35,9 +35,13 @@ func TestWorkoutsHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 		{name: "send", method: http.MethodPost, path: "/api/workouts/42/send?name=Fixture", watch: true, status: 200, normalize: true, hash: "67242eaaa0f655d15a9f79121c66502ed41e744926040bf297a9c631513e506f"},
 		{name: "ack failure", method: http.MethodPost, path: "/api/workouts/42/send", mode: ackFailureMode, watch: true, status: 200, normalize: true, hash: "a327dcc1dc2288693297dee62d46e05a8309cb83fad914aecaa397cbe5c67cd4"},
 		{name: "send failure", method: http.MethodPost, path: "/api/workouts/42/send", mode: contractQueueFailure, watch: true, status: 500, hash: "ca76c7c42120061cbcdd4ed9090547982474c2efca355061cf8822c5fcf748c0"},
-		{name: "bad send id", method: http.MethodPost, path: "/api/workouts/no/send", status: 400, hash: "9ed27c99b693f4627830cb243ccb7b1d1ee42d2fb1f1c2fe17bb02032e1e75ba"},
+		{name: "bad send id", method: http.MethodPost, path: "/api/workouts/no/send", status: 400, hash: contractBadIDHash},
+		{name: "nameless", method: http.MethodPost, path: workoutsAPI, body: `{"spec":{}}`, status: 400, hash: "af00d8cc85b9a2bc18b49de20d31d98d3dc37d9bdb9f6ad6c511d1656c32d937"},
+		{name: "unknown exercise", method: http.MethodPost, path: workoutsAPI, body: `{"spec":{"name":"a","sport":"strength","steps":[{"reps":5,"exercise":"MISSING/MISSING"}]}}`, status: 400, hash: "a8e9fa9ccb506cb59f748019cda962ee38d3ada245c7401d75842162a055abff"},
+		{name: "a sport Connect does not have", method: http.MethodPost, path: workoutsAPI, body: `{"spec":{"name":"a","sport":"walking","steps":[{"duration":"5m"}]}}`, status: 422, hash: "901bb37b9dff0519ca33cddffab305efa26083e35b529acdbc41000361cd879a"},
+		{name: "zero delete id", method: http.MethodDelete, path: "/api/workouts/0", status: 400, hash: contractBadIDHash},
 		{name: "delete workout", method: http.MethodDelete, path: "/api/workouts/42", status: 200, hash: ""},
-		{name: "bad delete id", method: http.MethodDelete, path: "/api/workouts/no", status: 400, hash: "9ed27c99b693f4627830cb243ccb7b1d1ee42d2fb1f1c2fe17bb02032e1e75ba"},
+		{name: "bad delete id", method: http.MethodDelete, path: "/api/workouts/no", status: 400, hash: contractBadIDHash},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.WorkoutCLIEnvironment(t, test.mode)

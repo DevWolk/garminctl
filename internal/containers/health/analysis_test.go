@@ -25,10 +25,7 @@ func TestCompare(t *testing.T) {
 	b := act("b.fit", runningKey, analysisDay.AddDate(0, 0, 2), 1890, 5000, 160, 175, 20)
 	c := act("c.fit", runningKey, analysisDay.AddDate(0, 0, 4), 2400, 5000, 140, 168, 0)
 
-	got, err := Compare([]ActivitySummary{a, b, c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := Compare([]ActivitySummary{a, b, c})
 
 	levels := map[string]string{}
 	for _, m := range got.Metrics {
@@ -40,10 +37,6 @@ func TestCompare(t *testing.T) {
 		if levels[k] != v {
 			t.Errorf("%s = %q, want %q (%+v)", k, levels[k], v, got.Metrics)
 		}
-	}
-
-	if _, err := Compare([]ActivitySummary{a}); err == nil {
-		t.Fatal("one activity was compared")
 	}
 }
 

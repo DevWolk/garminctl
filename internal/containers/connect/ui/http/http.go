@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -62,7 +61,7 @@ func (h *Handler) cloudLogin(w http.ResponseWriter, r *http.Request) {
 
 	res, err := h.Actions.Login.Run(r.Context(), strings.TrimSpace(body.Email), body.Password)
 	if err != nil {
-		httpx.WriteError(w, http.StatusUnauthorized, err.Error())
+		httpx.WriteErr(w, err)
 		return
 	}
 
@@ -84,7 +83,7 @@ func (h *Handler) cloudMFA(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Actions.VerifyCode.Run(r.Context(), body.Code); err != nil {
-		httpx.WriteError(w, http.StatusUnauthorized, err.Error())
+		httpx.WriteErr(w, err)
 		return
 	}
 
@@ -116,29 +115,8 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 	up := body.Upload == nil || *body.Upload
 	down := body.Download == nil || *body.Download
 
-	if h.Actions.Account.Run().SignedIn && h.Actions.SyncState.Run().Running {
-		httpx.WriteError(w, http.StatusConflict, "a sync is already running")
-		return
-	}
-
-	epoch, err := h.Manager.Connect(r.Context())
-	if err != nil {
+	if _, err := h.Actions.StartSync.Run(r.Context(), connect.SyncOptions{Upload: up, Download: down}, nil); err != nil {
 		httpx.WriteErr(w, err)
-		return
-	}
-
-	if !h.Actions.Account.Run().SignedIn {
-		httpx.WriteError(w, http.StatusUnauthorized, gc.ErrNotLoggedIn.Error())
-		return
-	}
-
-	if _, err := h.Actions.StartSync.Run(r.Context(), connect.SyncOptions{Upload: up, Download: down, Epoch: epoch}, nil); err != nil {
-		if errors.Is(err, connect.ErrSyncBusy) {
-			httpx.WriteError(w, http.StatusConflict, "a sync is already running")
-		} else {
-			httpx.WriteErr(w, err)
-		}
-
 		return
 	}
 

@@ -12,10 +12,9 @@ import (
 
 const storePageSize = 20
 
-// Tools shares the runtime's existing watch owner and request context binding.
-type Tools struct {
-	Actions store.Actions
-}
+// Tools has the actions of the store.
+type Tools struct{ Actions store.Actions }
+
 type storeSearchIn struct {
 	Query string `json:"query,omitempty" jsonschema:"words to search for; empty lists by type"`
 	Type  string `json:"type,omitempty" jsonschema:"watchface, watch-app, widget, datafield or audio-content-provider-app"`

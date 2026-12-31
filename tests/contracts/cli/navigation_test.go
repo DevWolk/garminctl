@@ -2,12 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/containers/navigation"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -87,5 +89,23 @@ func TestNavigationCLIContracts(t *testing.T) { //nolint:paralleltest // isolate
 
 			testdump.CheckDigest(t, data, test.hash)
 		})
+	}
+}
+
+func TestAGPXFileThatIsTooLargeIsAWrongArgument(t *testing.T) {
+	t.Parallel()
+
+	large := filepath.Join(t.TempDir(), "large.gpx")
+	if err := os.WriteFile(large, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Truncate(large, navigation.MaxGPXBytes+1); err != nil {
+		t.Fatal(err)
+	}
+
+	err := run([]string{rootFlag, testdump.NavigationRoot(t), "gpx", "send", large}, io.Discard, io.Discard)
+	if exitCode(err) != 2 {
+		t.Fatalf("exit=%d error=%v", exitCode(err), err)
 	}
 }

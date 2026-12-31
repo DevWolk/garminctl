@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"os"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 const pendingTTL = 10 * time.Minute
@@ -112,7 +114,7 @@ func (c *Client) loadPending() (*pendingLogin, error) {
 	}
 
 	if !c.now().Before(p.state.ExpiresAt) {
-		return nil, errors.Join(errors.New("verification session expired; start cloud login again"), c.clearPending())
+		return nil, errors.Join(refusal.SignInf("verification session expired; start cloud login again"), c.clearPending())
 	}
 
 	c.pending = p
@@ -127,7 +129,7 @@ func (c *Client) readPending() (*pendingLogin, error) {
 	}
 
 	if b == nil {
-		return nil, errors.New("no sign-in is waiting for a code; start cloud login again")
+		return nil, refusal.SignInf("no sign-in is waiting for a code; start cloud login again")
 	}
 
 	var state pendingMFAState

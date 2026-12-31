@@ -20,15 +20,42 @@ type SyncResult struct {
 // watch recorded, then delivers what Connect has queued. Starting a sync,
 // joining one and syncing a watch that was plugged in share it.
 type SyncSubAction struct {
-	jobs   *SyncCoordinator
-	jobFor JobFor
-	upload UploadTask
-	pull   PullTask
+	account OpenAccount
+	watch   *watchsession.Manager
+	jobs    *SyncCoordinator
+	jobFor  JobFor
+	upload  UploadTask
+	pull    PullTask
+}
+
+// ready opens the watch for a sync that names no connection. Who is not signed in
+// hears that first.
+func (s SyncSubAction) ready(ctx context.Context, options *SyncOptions) error {
+	if !s.account().LoggedIn() {
+		return gc.ErrNotLoggedIn
+	}
+
+	if options.Epoch != 0 {
+		return nil
+	}
+
+	epoch, err := s.watch.Connect(ctx)
+	options.Epoch = epoch
+
+	return err
 }
 
 // start runs a job of its own. progress also receives the lines of the job's
 // log; it may be nil.
 func (s SyncSubAction) start(ctx context.Context, options SyncOptions, progress Progress) (*SyncJob, error) {
+	if s.jobs.Snapshot().Running {
+		return nil, ErrSyncBusy // the running sync may hold the watch for long
+	}
+
+	if err := s.ready(ctx, &options); err != nil {
+		return nil, err
+	}
+
 	job, _, err := s.jobs.Start(ctx, options, s.runner(options, progress))
 
 	return job, err
@@ -36,6 +63,10 @@ func (s SyncSubAction) start(ctx context.Context, options SyncOptions, progress 
 
 // join also accepts the running job if it has the same options.
 func (s SyncSubAction) join(ctx context.Context, options SyncOptions) (*SyncJob, error) {
+	if err := s.ready(ctx, &options); err != nil {
+		return nil, err
+	}
+
 	job, _, err := s.jobs.JoinOrStart(ctx, options, s.runner(options, nil))
 
 	return job, err

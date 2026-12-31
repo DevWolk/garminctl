@@ -23,7 +23,7 @@ func TestSettingsCLIContracts(t *testing.T) {
 		args []string
 		hash string
 	}{
-		{name: "json", args: []string{settingsJSONFlag, settingsContractCommand}, hash: "3bebfb6eb276ea765ddbcde18af609f2876d4bef6ef3d002e10e66c43a72bf11"},
+		{name: "json", args: []string{settingsJSONFlag, settingsContractCommand}, hash: "72f918cce988e699c519e547b44b7986a321ccf7cc420cee2070684175828a0e"},
 		{name: "json all", args: []string{settingsJSONFlag, settingsContractCommand, "-all"}, hash: "3bebfb6eb276ea765ddbcde18af609f2876d4bef6ef3d002e10e66c43a72bf11"},
 		{name: "screens", args: []string{settingsContractCommand, "screens"}, hash: "d24a05a3dad62d0e9b5d088bad5655558d5cb10b93a12e41c60d606e5323ac81"},
 		{name: "text", args: []string{settingsContractCommand}, hash: "12484a9da0b613f7de2f2c0b06205058527fb1c19fe8422720c4413a7b5b11f1"},

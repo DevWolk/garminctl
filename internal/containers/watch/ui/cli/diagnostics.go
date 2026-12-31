@@ -10,6 +10,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -53,7 +54,7 @@ func (c *Commands) mtp(ctx context.Context, line *clix.Line) error {
 	for _, word := range words {
 		n, err := parseHex32(word)
 		if err != nil {
-			return clix.UsageErrorf("%v", err)
+			return refusal.Invalidf("%v", err)
 		}
 
 		nums = append(nums, n)

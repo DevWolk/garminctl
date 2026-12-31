@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -233,7 +234,12 @@ func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, err
 
 // Run deletes the workout. A copy on the watch stays until the watch syncs.
 func (a DeleteAction) Run(ctx context.Context, id int64) error {
-	return a.client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
+	err := a.client.SendJSON(ctx, http.MethodDelete, fmt.Sprintf("/workout-service/workout/%d", id), nil, nil)
+	if refusal.KindOf(err) == refusal.Missing {
+		return refusal.Missingf("no workout %d in Garmin Connect", id)
+	}
+
+	return err
 }
 
 // GetAction reads one workout from Garmin Connect.

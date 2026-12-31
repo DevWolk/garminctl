@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -76,42 +78,43 @@ func WriteErr(w http.ResponseWriter, err error) {
 	WriteError(w, ErrorStatus(err, http.StatusInternalServerError), err.Error())
 }
 
-// StatusError gives an error the status a handler chose for it.
-type StatusError struct {
-	Status int
-	Err    error
-}
-
-func (e *StatusError) Error() string { return e.Err.Error() }
-
-// Unwrap returns the error itself.
-func (e *StatusError) Unwrap() error { return e.Err }
-
-// ErrorStatus maps context, device and admission errors, then a StatusError,
-// retaining the fallback.
+// ErrorStatus is the status that reports err: the end of the work first, then the
+// kind of a refusal, else fallback.
 func ErrorStatus(err error, fallback int) int {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	case errors.Is(err, context.Canceled):
 		return http.StatusRequestTimeout
-	case errors.Is(err, device.ErrDisconnected):
+	case errors.Is(err, device.ErrDisconnected), errors.Is(err, lifecycle.ErrStopped):
 		return http.StatusServiceUnavailable
-	case errors.Is(err, lifecycle.ErrStopped):
-		return http.StatusServiceUnavailable
-	case errors.Is(err, device.ErrBusy):
-		return http.StatusConflict
-	case errors.Is(err, device.ErrNotFound):
-		return http.StatusNotFound
-	case errors.Is(err, device.ErrInvalidArgument):
-		return http.StatusBadRequest
 	}
 
-	if chosen, ok := errors.AsType[*StatusError](err); ok {
-		return chosen.Status
+	switch refusal.KindOf(err) {
+	case refusal.Invalid:
+		return http.StatusBadRequest
+	case refusal.Missing:
+		return http.StatusNotFound
+	case refusal.Conflict:
+		return http.StatusConflict
+	case refusal.Unsupported:
+		return http.StatusUnprocessableEntity
+	case refusal.SignIn:
+		return http.StatusUnauthorized
 	}
 
 	return fallback
+}
+
+// PathID reads the Garmin Connect id that a path names and answers 400 on failure.
+func PathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil || id <= 0 {
+		WriteError(w, http.StatusBadRequest, name+" must be a Garmin Connect id")
+		return 0, false
+	}
+
+	return id, true
 }
 
 // DecodeBody reads a JSON request body into v and answers 400 on failure.

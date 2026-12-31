@@ -13,6 +13,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -136,6 +137,21 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) { //nolint:parallel
 				t.Fatalf("the watch was opened %d times", opens)
 			}
 		})
+	}
+}
+
+func TestAWrongQueryIsRefusedBeforeTheWatchIsOpened(t *testing.T) {
+	t.Parallel()
+
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) {
+		t.Error("the watch was opened")
+		return nil, device.ErrNotFound
+	})
+
+	for _, q := range []ciqstore.StoreQuery{{Type: "watchfaces"}, {Sort: "rating"}, {Page: -1}} {
+		if _, err := New(watch, nil).Browse.Run(t.Context(), true, q); refusal.KindOf(err) != refusal.Invalid {
+			t.Errorf("%+v: %v", q, err)
+		}
 	}
 }
 

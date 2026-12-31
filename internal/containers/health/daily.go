@@ -2,12 +2,13 @@ package health
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // DailyHealth is one day as Garmin Connect summarises it.
@@ -193,15 +194,15 @@ type DayAction struct{ account OpenAccount }
 
 // Run retains date validation and endpoint-specific warnings.
 func (a DayAction) Run(ctx context.Context, date string) (*DayDetail, error) {
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return nil, refusal.Invalidf("date must be YYYY-MM-DD")
+	}
+
 	c := newAccountReader(a.account())
 
 	dn, err := c.displayName(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if _, err := time.Parse(time.DateOnly, date); err != nil {
-		return nil, errors.New("date must be YYYY-MM-DD")
 	}
 
 	d := &DayDetail{Date: date}
