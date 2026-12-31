@@ -49,7 +49,7 @@ type Features struct {
 	WatchSummary func(context.Context, *watchsession.Session) (any, error)
 	// WatchModel names the leased watch in notifications.
 	WatchModel func(context.Context, *watchsession.Session) (string, error)
-	// SoftwareUpdates names the updates offered for the watch of a connection as
+	// SoftwareUpdates names the updates to install on the watch of a connection as
 	// "product version".
 	SoftwareUpdates func(context.Context, watchsession.ConnectionEpoch) ([]string, error)
 	// AutoSync runs or joins the sync for a newly plugged watch and describes

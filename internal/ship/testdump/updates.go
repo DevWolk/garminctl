@@ -94,7 +94,8 @@ func (f updateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Status: fmt.Sprintf("%d %s", status, http.StatusText(status)), Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 }
 
-// updateManifest offers data that is installed and firmware that is not.
+// updateManifest offers data that is installed and firmware that is not, unless the mode
+// is "installed".
 func updateManifest(mode string) string {
 	folder := `\\Garmin\\RemoteSW\\`
 	if mode == "protected" {
@@ -103,5 +104,5 @@ func updateManifest(mode string) string {
 
 	sum := md5.Sum([]byte(UpdatePayload))
 
-	return fmt.Sprintf(`{"updates":[{"partNumber":"006-FIXTURE-DATA","productName":"Fixture data","version":"1.00","dataType":"Database","installation":{"isProductInstalled":true}},{"partNumber":"%s","productName":"Fixture firmware","version":"200","displayVersion":"2.00","isPrimaryFirmware":true,"dataType":"Firmware","severity":"Recommended","releaseNotes":[{"changeLog":["  Fixture change  "]}],"releaseDate":"2000-01-02","eulaUrl":"https://fixture.invalid/eula","deliverable":{"downloadUrl":"https://fixture.invalid/firmware","md5":"%s","sizeInBytes":%d},"installation":{"path":"%s","fileName":"GUPDATE.GCD","isRestartRequired":false}}]}`, UpdatePart, strings.ToUpper(hex.EncodeToString(sum[:])), len(UpdatePayload), folder)
+	return fmt.Sprintf(`{"updates":[{"partNumber":"006-FIXTURE-DATA","productName":"Fixture data","version":"1.00","dataType":"Database","installation":{"isProductInstalled":true}},{"partNumber":"%s","productName":"Fixture firmware","version":"200","displayVersion":"2.00","isPrimaryFirmware":true,"dataType":"Firmware","severity":"Recommended","releaseNotes":[{"changeLog":["  Fixture change  "]}],"releaseDate":"2000-01-02","eulaUrl":"https://fixture.invalid/eula","deliverable":{"downloadUrl":"https://fixture.invalid/firmware","md5":"%s","sizeInBytes":%d},"installation":{"path":"%s","fileName":"GUPDATE.GCD","isRestartRequired":false,"isProductInstalled":%t}}]}`, UpdatePart, strings.ToUpper(hex.EncodeToString(sum[:])), len(UpdatePayload), folder, mode == "installed")
 }

@@ -106,23 +106,28 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// sendNote tells what became of the workouts that Connect has queued for the watch;
-// err is what ended their delivery.
+// sendNote tells what became of the workout that Connect was asked to queue; err is what
+// ended its delivery.
 func sendNote(pulled []workouts.PulledFile, err error) string {
-	written, failure := workouts.Written(pulled)
+	workout := workouts.OutcomeOf(pulled)
 
 	switch {
-	case err != nil:
+	case workout.Failure != "":
+		return "The delivery to the watch is not complete: " + workout.Failure + ". Sync later to try again."
+	case err != nil && !workout.Written:
 		return "Sending to the watch failed: " + err.Error() + "."
-	case written > 0 && failure != "": // a workout that waited before
-		return "Written to the watch; unplug it to see the workout under Training > Workouts. Another file from the queue was not delivered: " + failure + "."
-	case written > 0:
-		return "Written to the watch; unplug it to see the workout under Training > Workouts."
-	case failure != "":
-		return "The delivery to the watch is not complete: " + failure + ". Sync later to try again."
-	default:
-		return "Queued for the watch; Sync later or let the phone deliver it."
 	}
+
+	note := "Queued for the watch; Sync later or let the phone deliver it."
+	if workout.Written {
+		note = "Written to the watch; unplug it to see the workout under Training > Workouts."
+	}
+
+	if workout.Waited != "" {
+		note += " Another file from the queue was not delivered: " + workout.Waited + "."
+	}
+
+	return note
 }
 
 func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {

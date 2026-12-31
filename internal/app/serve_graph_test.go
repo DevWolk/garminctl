@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -96,9 +98,20 @@ func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) { //nolint:paralleltest 
 		t.Fatal(err)
 	}
 
-	names, err := softwareUpdateNames(updates.New(updates.Config{URL: updates.DefaultURL, Client: fixture}, watch, nil))(t.Context(), epoch)
+	name := softwareUpdateNames(updates.New(updates.Config{URL: updates.DefaultURL, Client: fixture}, watch, nil))
+
+	names, err := name(t.Context(), epoch)
 	if want := []string{"Fixture firmware 2.00"}; err != nil || !slices.Equal(names, want) {
 		t.Fatalf("names = %q, %v, want %q", names, err, want)
+	}
+
+	staged := filepath.Join(root, "Garmin", "RemoteSW")
+	if err := errors.Join(os.MkdirAll(staged, 0o700), os.WriteFile(filepath.Join(staged, "GUPDATE.GCD"), []byte(testdump.UpdatePayload), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
+	if names, err := name(t.Context(), epoch); err != nil || names != nil {
+		t.Fatalf("names with the file on the watch = %q, %v", names, err)
 	}
 }
 

@@ -126,14 +126,16 @@ one object owns the watch: the
 - **Garmin Connect's queue.** The jobs of a process take turns at the files that
   Connect has queued for the watch. A sync takes a turn for each file. A job that asks
   for a file, such as sending a workout, keeps its turn until the file is there or has
-  not come within a few seconds, so a sync does not take it. In the same turn it brings
-  what waited in the queue under the same type.
+  not come within a few seconds, so a sync does not take it. When Connect does not
+  answer, that is half a minute. In the same turn it brings what waited in the queue
+  under the same type.
 - **Admission gate.** One [gate](../internal/ship/lifecycle/gate.go) admits
   operations and jobs. An operation waits for the watch or holds it; the server does
   not look whether the watch is still there during one. A job is everything else, such
   as a sync, a request that asks Garmin and every MCP call. Shutdown closes the gate,
-  cancels the admitted work, waits up to 3 seconds for it to end and closes the watch
-  last, so a small file that is being written is not cut off.
+  cancels the admitted work, waits up to 2 seconds for it to end and closes the watch
+  last, so a small file that is being written is not cut off. The transport has another
+  second to end a larger one.
 
 Separate garminctl processes do not coordinate with each other. Each has its
 own connection, and all of them read the same saved sign-in.

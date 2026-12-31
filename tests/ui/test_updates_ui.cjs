@@ -11,23 +11,30 @@ const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(
 // The page's own list of updates. answers holds what the server says about each
 // address; an Error is a refusal.
 function updatesPage(answers) {
-  const elements = new Map();
+  const elements = new Map(), toasts = [];
   const element = id => {
     if (!elements.has(id)) {
-      const e = {rows: [], textContent: '', hidden: false, innerHTML: '', replaceChildren() { e.rows = []; e.innerHTML = ''; }, appendChild: row => e.rows.push(row), querySelector: () => ({})};
+      let html = '';
+      const e = {
+        rows: [], textContent: '', hidden: false, get innerHTML() { return html; }, set innerHTML(text) { html = text; e.rows = []; },
+        replaceChildren() { e.innerHTML = ''; }, appendChild: row => e.rows.push(row), querySelector: () => ({}),
+      };
       elements.set(id, e);
     }
     return elements.get(id);
   };
   const context = {
-    $: element, esc: String, humanize: String, kindLabel: {}, document: {querySelectorAll: () => []}, toast() {}, loadNewFiles() {}, confirmDialog: async () => true,
+    $: element, esc: String, humanize: String, kindLabel: {}, document: {querySelectorAll: () => []}, toast: (...text) => toasts.push(text.join()), loadNewFiles() {}, confirmDialog: async () => true,
     el: html => ({html, buttons: [], querySelector() { return {appendChild: button => this.buttons.push(button)}; }}),
     api: async (method, url) => { const a = answers[url]; if (a instanceof Error) throw a; return structuredClone(a); },
-    state: {connected: true}, structuredClone,
+    state: {connected: true, tab: 'updates', rows: [], pending: new Map(), appPending: new Map(), preview: {}}, structuredClone, clearInterval() {}, updateActionBar() {},
   };
-  vm.runInNewContext([between('state.updates = { software', "$('#btn-check-updates').onclick"), 'Object.assign(this, {loadUpdates, installUpdate});'].join('\n'), context);
+  vm.runInNewContext([
+    between('state.updates = { software', "$('#btn-check-updates').onclick"), between('let watchEpoch = 0;', '// Drop them because the watch went away'),
+    'Object.assign(this, {loadUpdates, installUpdate, resetWatchData});',
+  ].join('\n'), context);
   return {
-    ...context, element,
+    ...context, element, toasts,
     status: () => element('#updates-status').textContent.replace(/^Checked .*? · /, ''),
     offers: () => element('#sw-list').rows.map(row => [row.html.match(/class="tag[^>]*>(.*?)</)[1], ...row.buttons.map(b => b.html.replace(/<.*?>/g, ''))]),
   };
@@ -65,4 +72,30 @@ test('the status says when a part of the check failed', async () => {
   await page.loadUpdates();
   assert.equal(page.element('#sw-list').innerHTML, '<li class="muted">store answered 503</li>');
   assert.match(page.element('#sw-inventory').innerHTML, /watch disconnected/);
+});
+
+// The watch is read again, or gone, while Garmin sends the file or answers the check.
+test('nothing of a connection that is gone is shown', async () => {
+  const garmin = answers({'/api/updates/software': [offer('new')]});
+  const page = updatesPage(garmin);
+  await page.loadUpdates();
+  page.state.connected = false;
+  const install = page.installUpdate(page.state.updates.software[0]);
+  page.resetWatchData();
+  await install;
+  assert.deepEqual(page.toasts, ['Downloading new…', 'written']);
+  assert.deepEqual([page.element('#updates-status').textContent, page.element('#badge-updates').hidden, page.offers()], ['', true, []]);
+  assert.match(page.element('#sw-list').innerHTML, /Connect the watch to check for updates\./);
+});
+
+test('a check that a new connection overtakes is made again', async () => {
+  const garmin = answers({'/api/updates/software': [offer('old')]});
+  const page = updatesPage(garmin);
+  const check = page.loadUpdates();
+  page.resetWatchData();
+  garmin['/api/updates/software'] = [offer('new', {isProductInstalled: true})];
+  page.loadUpdates(); // refused: the first one is at work
+  await check;
+  await new Promise(setImmediate);
+  assert.deepEqual([page.state.updates.software.map(u => u.partNumber), page.offers()], [['new'], [['Installed', 'Reinstall']]]);
 });

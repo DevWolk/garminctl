@@ -145,7 +145,7 @@ func (c *Commands) deliver(ctx context.Context, id int64, name string) error {
 		return err
 	}
 
-	if written, _ := workouts.Written(pulled); written == 0 {
+	if !workouts.OutcomeOf(pulled).Written {
 		c.Out.Println("queued for the watch; sync later")
 	}
 

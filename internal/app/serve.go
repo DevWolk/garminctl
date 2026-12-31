@@ -189,8 +189,8 @@ func webShell(r *di.Registry) {
 	})
 }
 
-// softwareUpdateNames names the offered watch updates that are not installed as
-// "product version".
+// softwareUpdateNames names the offered watch updates that are neither installed nor on
+// the watch as "product version".
 func softwareUpdateNames(actions updates.Actions) func(context.Context, watchsession.ConnectionEpoch) ([]string, error) {
 	return func(ctx context.Context, epoch watchsession.ConnectionEpoch) ([]string, error) {
 		offered, err := actions.CheckSoftware.Run(ctx, epoch)
@@ -201,7 +201,7 @@ func softwareUpdateNames(actions updates.Actions) func(context.Context, watchses
 		var names []string
 
 		for _, u := range offered {
-			if !u.IsProductInstalled {
+			if !u.IsProductInstalled && !u.OnWatch {
 				names = append(names, u.ProductName+" "+u.Version)
 			}
 		}

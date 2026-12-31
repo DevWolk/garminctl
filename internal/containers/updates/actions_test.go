@@ -298,6 +298,47 @@ func (d lostWatch) Stat(ctx context.Context, path string) (device.Entry, error) 
 	return d.Device.Stat(ctx, path)
 }
 
+// Of a language, the version that is installed lies where Garmin wants the new one.
+func TestOnlyTheOfferedFileCountsAsWaiting(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
+	for _, tt := range []struct { //nolint:paralleltest // cases replace the process store client
+		name, mode, file, content string
+		waits                     bool
+		refused                   refusal.Kind
+	}{
+		{name: "the offered file", file: "GUPDATE.GCD", content: testdump.UpdatePayload, waits: true},
+		{name: "an older version", file: "GUPDATE.GCD", content: "older", refused: refusal.Unsupported},
+		{name: "the installed version", mode: "installed", file: "GUPDATE.GCD", content: testdump.UpdatePayload, refused: refusal.Unsupported},
+		{name: "another file", file: "OTHER.GCD", content: testdump.UpdatePayload, refused: refusal.Missing},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dev := updateDirectory(t)
+			if err := errors.Join(dev.Mkdir(t.Context(), "Garmin/RemoteSW"), dev.Write(t.Context(), "Garmin/RemoteSW/"+tt.file, []byte(tt.content))); err != nil {
+				t.Fatal(err)
+			}
+
+			watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return dev, nil })
+
+			t.Cleanup(func() { _ = watch.Close(context.WithoutCancel(t.Context())) })
+
+			actions := New(Config{URL: DefaultURL, Client: testdump.UpdateEnvironment(t, tt.mode)}, watch, nil)
+
+			offered, err := actions.CheckSoftware.Run(t.Context(), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			waiting := map[string]bool{}
+			for _, u := range offered {
+				waiting[u.PartNumber] = u.OnWatch
+			}
+
+			if _, err := actions.RemoveUpdateFile.Preview(t.Context(), testdump.UpdatePart); waiting[testdump.UpdatePart] != tt.waits || refusal.KindOf(err) != tt.refused {
+				t.Fatalf("waiting = %v, removal: %v", waiting, err)
+			}
+		})
+	}
+}
+
 func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) { //nolint:paralleltest // replaces the store client for the fixture
 	check := func(a Actions) error { _, err := a.CheckSoftware.Run(t.Context(), 0); return err }
 	preview := func(a Actions) error {
@@ -327,7 +368,7 @@ func TestAnOfferIsNotUsedOnAnotherWatch(t *testing.T) { //nolint:paralleltest //
 			for _, dev := range []device.Device{first, second.Device} {
 				t.Cleanup(func() { _ = dev.Close() }) // a watch that was never lent
 
-				if err := errors.Join(dev.Mkdir(t.Context(), "Garmin/RemoteSW"), dev.Write(t.Context(), file, []byte("staged"))); err != nil {
+				if err := errors.Join(dev.Mkdir(t.Context(), "Garmin/RemoteSW"), dev.Write(t.Context(), file, []byte(testdump.UpdatePayload))); err != nil {
 					t.Fatal(err)
 				}
 			}

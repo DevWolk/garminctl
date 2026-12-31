@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,11 +29,12 @@ import (
 type slowConnect struct {
 	broken        string                    // an address that fails
 	slow          time.Duration             // how long a download takes
-	unlisted      int                       // the look at the queue that fails, from 1
+	unlisted      []int                     // the looks at the queue that fail, from 1
 	acknowledging func(*http.Request) error // what Connect does before it takes one
 
 	mu        sync.Mutex
 	listed    map[int]time.Time // by message ID
+	looks     int
 	downloads int
 }
 
@@ -63,7 +65,7 @@ func (c *slowConnect) roundTrip(req *http.Request) (*http.Response, error) {
 	case req.URL.Path == c.broken:
 		return nil, errors.New("connection reset")
 	case req.URL.Path == deviceMessagesPath:
-		if c.unlisted--; c.unlisted == 0 {
+		if c.looks++; slices.Contains(c.unlisted, c.looks) {
 			return nil, errors.New("connection reset")
 		}
 
@@ -136,7 +138,7 @@ func TestAnEarlierMessageDoesNotEndTheWait(t *testing.T) {
 	}{
 		"still waiting":                    {want: func(f PulledFile) bool { return f.Path != "" && f.Error == "" }},
 		"cannot be fetched":                {broken: firstFile, want: func(f PulledFile) bool { return f.Path == "" && f.Error != "" }},
-		"written, but Connect is not told": {memory: PulledFile{MessageID: 1, Path: written}, want: func(f PulledFile) bool { return f == PulledFile{MessageID: 1, Path: written} }},
+		"written, but Connect is not told": {memory: PulledFile{MessageID: 1, Path: written}, want: func(f PulledFile) bool { return f == PulledFile{MessageID: 1, Path: written, Waited: true} }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -306,27 +308,6 @@ func TestAFileThatDoesNotComeIsWaitedForBriefly(t *testing.T) {
 			t.Fatalf("pulled=%+v queued=%t error=%v after %s", pulled, queued, err, time.Since(start))
 		}
 	})
-}
-
-// Connect cannot list its queue for a moment. The file of the request, 2, comes after
-// 600 ms. An older one, 1, waits and cannot be fetched.
-func TestADeliveryGoesOnWhenConnectDoesNotListItsQueueOnce(t *testing.T) {
-	t.Parallel()
-
-	for name, look := range map[string]int{"before the request": 1, "after it": 2} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				garmin := &slowConnect{listed: map[int]time.Time{1: time.Now()}, unlisted: look, broken: firstFile}
-				cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, garmin.roundTrip), Config{})
-
-				pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return garmin.ask(2) })
-				if err != nil || !queued || len(pulled) != 2 || pulled[0].MessageID != 1 || pulled[1].MessageID != 2 || pulled[1].Path == "" {
-					t.Fatalf("pulled=%+v queued=%t error=%v", pulled, queued, err)
-				}
-			})
-		})
-	}
 }
 
 func TestADeliverySaysThatConnectNeverListedItsQueue(t *testing.T) {
@@ -605,27 +586,139 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 	}
 }
 
-// A file that waited in the queue cannot be fetched; the one of the change comes.
+// Message 1 waits when a change of a setting asks for 2. The first look at the queue is
+// before the change, the second right after it, and the others follow 1.5 s apart.
+func TestTheNoteIsAboutTheFileOfTheChange(t *testing.T) {
+	t.Parallel()
+
+	const (
+		never      = time.Minute
+		secondFile = "/2.fit"
+
+		written    = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
+		notQueued  = "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
+		incomplete = "Saved in Garmin Connect, but the delivery to the watch is not complete: "
+		reset      = `Get "https://connectapi.garmin.com%s": connection reset`
+	)
+
+	refused := func(address string) string { return fmt.Sprintf(reset, address) }
+
+	for name, tt := range map[string]struct {
+		broken   string        // an address that fails
+		unlisted []int         // the looks that fail
+		after    time.Duration // from the change until 2 is listed
+		ends     time.Duration // how long the delivery takes
+		pulled   []PulledFile  // without type, path and size
+		note     string
+	}{
+		"both come":                       {after: time.Second, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2}}, ends: deliveryDelay, note: written},
+		"its file cannot be fetched":      {broken: secondFile, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2, Error: refused(secondFile)}}, note: incomplete + refused(secondFile) + ". Press Sync to try again."},
+		"the other cannot be fetched":     {broken: firstFile, pulled: []PulledFile{{MessageID: 1, Waited: true, Error: refused(firstFile)}, {MessageID: 2}}, note: written + " Another file from the queue was not delivered: " + refused(firstFile) + "."},
+		"its file does not come":          {after: never, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: notQueued},
+		"neither comes":                   {broken: firstFile, after: never, pulled: []PulledFile{{MessageID: 1, Waited: true, Error: refused(firstFile)}}, ends: 3 * deliveryDelay, note: notQueued + " Another file from the queue was not delivered: " + refused(firstFile) + "."},
+		"look 1 fails":                    {unlisted: []int{1}, after: time.Second, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2}}, ends: deliveryDelay, note: written},
+		"look 1 fails, both come at once": {unlisted: []int{1}, pulled: []PulledFile{{MessageID: 1}, {MessageID: 2}}, ends: 3 * deliveryDelay, note: written},
+		"look 1 and the last one fail":    {unlisted: []int{1, 5}, pulled: []PulledFile{{MessageID: 1}, {MessageID: 2}}, ends: 3 * deliveryDelay, note: written},
+		"only looks 1 and 5 succeed":      {unlisted: []int{2, 3, 4}, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2}}, ends: 3 * deliveryDelay, note: written},
+		"only looks 1 and 4 succeed":      {unlisted: []int{2, 3, 5}, after: never, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: notQueued},
+		"only look 1 succeeds":            {unlisted: []int{2, 3, 4, 5}, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: incomplete + refused(deviceMessagesPath+"?device_id=42") + ". Press Sync to try again."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				garmin := &slowConnect{listed: map[int]time.Time{1: time.Now()}, broken: tt.broken, unlisted: tt.unlisted}
+				cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+					if strings.Contains(req.URL.Path, "/device-info/settings/") {
+						garmin.listed[2] = time.Now().Add(tt.after)
+
+						return syncResponse(req, []byte("{}")), nil
+					}
+
+					return garmin.roundTrip(req)
+				}), Config{})
+				action := ApplySettingsAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: cloud.watch}
+
+				start := time.Now()
+
+				res, err := action.Run(t.Context(), languageChange())
+				if err != nil || time.Since(start) != tt.ends {
+					t.Fatalf("error %v after %s, want none after %s", err, time.Since(start), tt.ends)
+				}
+
+				for i, file := range res.Pulled {
+					if (file.Path == "") != (file.Error != "") {
+						t.Errorf("file %+v", file)
+					}
+
+					res.Pulled[i] = PulledFile{MessageID: file.MessageID, Error: file.Error, Waited: file.Waited}
+				}
+
+				if want := (&CloudApplyResult{Applied: []string{"language"}, Pulled: tt.pulled, Note: tt.note}); !reflect.DeepEqual(res, want) {
+					t.Fatalf("result = %+v, want %+v", res, want)
+				}
+			})
+		})
+	}
+}
+
+// The watch is unplugged as soon as Connect knows that the file is there.
 func TestAChangeThatIsOnTheWatchIsNotCalledIncomplete(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		garmin := &slowConnect{listed: map[int]time.Time{1: time.Now()}, broken: firstFile}
+		garmin := &slowConnect{listed: map[int]time.Time{}}
 		cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, func(req *http.Request) (*http.Response, error) {
 			if strings.Contains(req.URL.Path, "/device-info/settings/") {
-				return syncResponse(req, []byte("{}")), garmin.ask(2)
+				return syncResponse(req, []byte("{}")), garmin.ask(1)
 			}
 
 			return garmin.roundTrip(req)
 		}), Config{})
+		garmin.acknowledging = func(*http.Request) error { cloud.watch.Drop(); return nil }
 		action := ApplySettingsAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: cloud.watch}
 
 		res, err := action.Run(t.Context(), languageChange())
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || res.Note != "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply." || cloud.ended(t.Context()) == nil {
+			t.Fatalf("result=%+v error=%v", res, err)
 		}
+	})
+}
 
-		if want := "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply. Another file from the queue was not delivered: "; !strings.HasPrefix(res.Note, want) || !strings.Contains(res.Note, "connection reset") {
-			t.Fatalf("note = %q", res.Note)
+func TestADeliveryLeavesFilesOfAnotherKindInTheQueue(t *testing.T) {
+	t.Parallel()
+
+	asked := false
+	workout := strings.Replace(settingsMessage(1), "settings-change", "workouts", 1)
+	cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.URL.Path != deviceMessagesPath:
+			return syncResponse(req, []byte("synthetic")), nil
+		case asked:
+			return syncResponse(req, []byte(`{"messages":[`+workout+`,`+settingsMessage(2)+`]}`)), nil
+		default:
+			return syncResponse(req, []byte(`{"messages":[`+workout+`]}`)), nil
+		}
+	}), Config{})
+
+	pulled, _, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { asked = true; return nil })
+	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 2 {
+		t.Fatalf("pulled=%+v error=%v", pulled, err)
+	}
+}
+
+// Connect takes the change and does not answer the queue. Every look ends by itself.
+func TestADeliveryDoesNotWaitForAQueueThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, func(req *http.Request) (*http.Response, error) {
+			<-req.Context().Done()
+
+			return nil, req.Context().Err()
+		}), Config{})
+		start := time.Now()
+
+		pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return nil })
+		if err == nil || err.Error() != "reading the queue took too long" || !queued || len(pulled) != 0 || time.Since(start) != 5*lookLimit+3*deliveryDelay {
+			t.Fatalf("pulled=%+v queued=%t error=%v after %s", pulled, queued, err, time.Since(start))
 		}
 	})
 }

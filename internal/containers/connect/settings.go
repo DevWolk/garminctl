@@ -218,24 +218,28 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 		return nil, err
 	}
 
-	res := &CloudApplyResult{Applied: keys, Pulled: pulled}
-
-	written, failure := Written(pulled)
-	if err != nil {
-		written, failure = 0, err.Error()
-	}
-
-	switch {
-	case written > 0 && failure != "": // a file that waited before
-		res.Note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply. Another file from the queue was not delivered: " + failure + "."
-	case written > 0:
-		res.Note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
-	case failure != "":
-		res.Note = "Saved in Garmin Connect, but the delivery to the watch is not complete: " + failure + ". Press Sync to try again."
-	default:
-		res.Note = "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
-	}
-
 	// Connect saved the settings; a pull problem is reported in Note.
-	return res, nil
+	return &CloudApplyResult{Applied: keys, Pulled: pulled, Note: applyNote(OutcomeOf(pulled), err)}, nil
+}
+
+// applyNote tells what became of the settings file; err is what ended its delivery.
+func applyNote(file Outcome, err error) string {
+	if err != nil && !file.Written && file.Failure == "" {
+		file.Failure = err.Error()
+	}
+
+	if file.Failure != "" {
+		return "Saved in Garmin Connect, but the delivery to the watch is not complete: " + file.Failure + ". Press Sync to try again."
+	}
+
+	note := "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
+	if file.Written {
+		note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
+	}
+
+	if file.Waited != "" {
+		note += " Another file from the queue was not delivered: " + file.Waited + "."
+	}
+
+	return note
 }

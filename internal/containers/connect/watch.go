@@ -1,7 +1,6 @@
 package connect
 
 import (
-	"cmp"
 	"context"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -22,7 +21,7 @@ func (c *Cloud) ended(ctx context.Context) error { return c.watch.EpochError(ctx
 func (c *Cloud) turn(ctx context.Context) (end func(), err error) {
 	end, err = c.deliveries.begin(ctx)
 	if err != nil {
-		return nil, cmp.Or(c.ended(ctx), err)
+		return nil, c.ended(ctx)
 	}
 
 	if err := c.ended(ctx); err != nil {

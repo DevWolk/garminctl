@@ -20,7 +20,7 @@ const (
 )
 
 func TestConnectMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{connectStatusTool: "7eabc2f39bd12b1e3eba3d3604eab2cd226f3e1ae79f412560065b1f404ad5fd", connectSyncTool: "07a748f14ae9d5d9155eb97b4e32dd4de1c87b34b83e548c4e1f3d258a428133", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "a8defcfc91ec0f6c3fc389c4f137c2be2487107ba87b4fcf2f254ad8642e3f0a", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "8106f681c551b69a30031557eb89bff6226bd09ee6902033657fa171401e0fa4"})
+	checkToolContracts(t, map[string]string{connectStatusTool: "7eabc2f39bd12b1e3eba3d3604eab2cd226f3e1ae79f412560065b1f404ad5fd", connectSyncTool: "453230edef9d0e0714479d86ee9b611a2eceb1584f01de30e68cf8bffe10dd2c", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "0120308b0e0393dc5f7b5a821b7a1064c22baf5bd993fd653f5882eb1e45dcdb", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "e2d0c379019cd4751b8f9ee5852f8ef6b1f2eebc473bf6e795d8c47ac4cff28f"})
 }
 
 func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates process cache paths
@@ -32,8 +32,8 @@ func TestConnectMCPContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "account status", tool: connectStatusTool, args: `{}`, hash: "cb7e85dc6496bd1bc36df3fa5be6a7999b54b184b70f8364d0f732b50479a5a1"},
 		{name: "cloud settings read", tool: "cloud_settings", args: `{}`, hash: "13ba5ae5297ad6ef6937fd232763b3c9246f3cadf67b8c34318f2463df0a7534"},
 		{name: "cloud settings failure", tool: "cloud_settings", args: `{}`, mode: "settings read failure", hash: "1c33bc9c57fd13f2cb55ba08992a71002a03fc96cbbf4b05ced07e6762e6282d"},
-		{name: "cloud settings apply", tool: connectSetTool, args: connectLanguageChangeJSON, normalize: true, hash: "581ff6998cb668324b7cc961ea27cb8202941da73a5d78e3b66a37f89b427188"},
-		{name: "cloud settings partial", tool: connectSetTool, args: connectLanguageChangeJSON, mode: "download failure", hash: "8c802c2a7ceb93b53d7c73795e07ab11026fd4645679d5dd386d3e36d973d3f4"},
+		{name: "cloud settings apply", tool: connectSetTool, args: connectLanguageChangeJSON, normalize: true, hash: "ffc3fba7df3dd882f55b1806b2199984eb5b49999542bb565de9238c1a95543e"},
+		{name: "cloud settings partial", tool: connectSetTool, args: connectLanguageChangeJSON, mode: "download failure", hash: "777ddf9fae32738288b6265bc1f076d6ba567793199f81a076e946492632f703"},
 		{name: "cloud changes empty", tool: connectSetTool, args: `{"changes":{}}`, hash: "944d1aef574f21cd5be8c86cce1d180128e357b13fae78f9de676d4cc54ba70b"},
 		{name: "cloud changes forbidden", tool: connectSetTool, args: `{"changes":{"deviceId":9}}`, hash: "c34da262f929e1ae14da0a7f67d94d6fccb2afc3623a9d364539528e71c774a0"},
 		{name: "full sync", tool: connectSyncTool, args: `{}`, normalize: true, hash: "27f8452c340e448acc97865285dfc23e5d96e9bbe7be492ba0b854159a8d817e"},

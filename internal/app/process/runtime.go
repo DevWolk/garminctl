@@ -6,6 +6,7 @@ package process
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
@@ -56,9 +57,19 @@ func (r *Runtime) Stop() {
 }
 
 // Close cancels the jobs and requests, waits for them and closes the watch last: the
-// file that a started write replaces is gone already. One caller budget covers every
-// owner; what is still at work after it is cut off.
+// file that a started write replaces is gone already. What is still at work after two
+// thirds of the caller's time is cut off, and the transport has the rest to end it.
 func (r *Runtime) Close(ctx context.Context) error {
 	r.Stop()
-	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Gate().Wait(ctx), r.manager.Close(ctx))
+
+	work := ctx
+
+	if deadline, ok := ctx.Deadline(); ok {
+		limited, cancel := context.WithDeadline(ctx, deadline.Add(-time.Until(deadline)/3))
+		defer cancel()
+
+		work = limited
+	}
+
+	return errors.Join(r.Sync.Close(work), r.Activities.Close(work), r.manager.Gate().Wait(work), r.manager.Close(ctx))
 }

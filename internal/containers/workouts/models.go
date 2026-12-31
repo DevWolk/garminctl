@@ -14,5 +14,8 @@ type CloudWorkout struct {
 	Updated  string `json:"updated,omitempty"`
 }
 
-// Written reports how many files reached the watch and the first delivery error.
-func Written(files []PulledFile) (int, string) { return connect.Written(files) }
+// Outcome is what became of the workout that Connect was asked to queue.
+type Outcome = connect.Outcome
+
+// OutcomeOf reads the files of a delivery.
+func OutcomeOf(files []PulledFile) Outcome { return connect.OutcomeOf(files) }

@@ -95,39 +95,67 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 	}
 }
 
-// slowWrite needs half a second for a file. Like a transport it goes on without its
-// caller, and ends when the watch is closed under it.
+// slowWrite needs some time for a file. Like a transport it goes on without its caller.
+// When the watch is closed under it, it needs a moment to end.
 type slowWrite struct {
 	device.Device
 
+	time             time.Duration
 	started, aborted chan struct{}
-	written          bool
+	written, closed  bool
 }
 
 func (d *slowWrite) Abort() { close(d.aborted) }
+
+func (d *slowWrite) Close() error {
+	d.closed = true
+
+	return d.Device.Close()
+}
 
 func (d *slowWrite) Write(context.Context, string, []byte) error {
 	close(d.started)
 
 	select {
 	case <-d.aborted:
+		time.Sleep(200 * time.Millisecond)
+
 		return device.ErrDisconnected
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(d.time):
 		d.written = true
 
 		return nil
 	}
 }
 
+// A command has three seconds to close. A write that ends within two is finished; a
+// longer one is cut off early enough for the transport to end it.
 func TestAStartedWriteEndsBeforeTheWatchIsClosed(t *testing.T) {
 	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		write, close time.Duration
+		written      bool
+	}{
+		"a small file": {write: 500 * time.Millisecond, close: 500 * time.Millisecond, written: true},
+		"a large file": {write: time.Minute, close: 2200 * time.Millisecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			testStartedWrite(t, tt.write, tt.close, tt.written)
+		})
+	}
+}
+
+func testStartedWrite(t *testing.T, write, closing time.Duration, written bool) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		files, err := device.NewDirFS(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		watch := &slowWrite{Device: files, started: make(chan struct{}), aborted: make(chan struct{})}
+		watch := &slowWrite{Device: files, time: write, started: make(chan struct{}), aborted: make(chan struct{})}
 		runtime := New(t.Context(), func(context.Context) (device.Device, error) { return watch, nil })
 
 		go func() {
@@ -138,8 +166,12 @@ func TestAStartedWriteEndsBeforeTheWatchIsClosed(t *testing.T) {
 
 		<-watch.started
 
-		if err := runtime.Close(t.Context()); err != nil || !watch.written {
-			t.Fatalf("closed with %v, written: %t", err, watch.written)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+
+		start := time.Now()
+		if err := runtime.Close(ctx); (err == nil) != written || watch.written != written || !watch.closed || time.Since(start) != closing {
+			t.Fatalf("closed after %s with %v, written: %t, closed: %t", time.Since(start), err, watch.written, watch.closed)
 		}
 	})
 }
