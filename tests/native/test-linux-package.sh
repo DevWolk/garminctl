@@ -51,7 +51,7 @@ if [[ -n $previous_package ]]; then
   mkdir -p /run/dbus
   dbus-daemon --system --fork --nopidfile
   /usr/lib/polkit-1/polkitd --no-debug > "$state/polkit.log" 2>&1 &
-  for attempt in {1..50}; do
+  for _ in {1..50}; do
     if dbus-send --system --print-reply --dest=org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority org.freedesktop.DBus.Peer.Ping > /dev/null 2>&1; then break; fi
     sleep 0.1
   done

@@ -101,8 +101,11 @@ release is built.
 
 ## Publish a tag
 
-Merge and validate the release commit on `main`, then create and push an
-annotated `v*` tag. Replace the example version:
+Merge the release commit and wait until the Main workflow has passed on it. A
+later merge cancels a run that is still going; repeat it with
+`gh run rerun RUN_ID`. A commit that changes only documentation starts no run;
+while it is the newest one, start it with `gh workflow run main.yml`. Then
+create and push an annotated `v*` tag. Replace the example version:
 
 ```sh
 release_version=v1.2.3
@@ -115,8 +118,9 @@ git push origin "$release_version"
 The workflow requires a version matching `v?major.minor.patch` with an optional
 prerelease suffix. The tag trigger requires the `v` prefix. It then:
 
-1. Requires the tagged commit to be an ancestor of `origin/main`.
-2. Builds the toolchain, runs `make check`, builds installers and runs
+1. Requires the tagged commit to be an ancestor of `origin/main` and to have a
+   successful Main run, which is the quality gate of the release.
+2. Builds the toolchain image and the installers without caches and runs
    GoReleaser with `--skip=publish`.
 3. Assembles `dist/assets/`, calculates `checksums.txt` after signing, and
    uploads the `garminctl-packages` artifact with seven-day retention.

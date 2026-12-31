@@ -1,5 +1,5 @@
-# Dependabot does not read tools.mod, so the pinned golangci-lint and
-# govulncheck are bumped here once a week; the pull request runs CI.
+# Dependabot does not read tools.mod, so the tools pinned there are bumped here
+# once a week; the pull request runs CI.
 name: Update pinned tools
 
 on:
@@ -33,9 +33,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Bump the tools
-        run: make tools-update
+        run: make NATIVE=1 tools-update
 
       - name: Open a pull request when something changed
         env:
@@ -59,4 +60,4 @@ jobs:
           git commit -m "Bump the pinned tools"
           # Without an open pull request the branch is a leftover of an earlier run.
           git push --force origin "$branch"
-          gh pr create --base main --head "$branch" --title "Bump the pinned tools" --body "$(git diff HEAD~1 --stat; echo; echo 'golangci-lint and govulncheck from tools.mod, bumped by make tools-update.')"
+          gh pr create --base main --head "$branch" --title "Bump the pinned tools" --body "$(git diff HEAD~1 --stat; echo; echo 'The tools of tools.mod, bumped by make tools-update.')"

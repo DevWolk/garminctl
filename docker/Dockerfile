@@ -5,7 +5,7 @@ FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates curl python3 build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
     libusb-1.0-0-dev nsis librsvg2-bin dpkg-dev rpm xvfb xauth dbus-x11 \
-    openssl osslsigncode \
+    openssl osslsigncode shellcheck \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=go /usr/local/go /usr/local/go
 # Headless UI contract tests use the built-in runner, without npm or a bundler.

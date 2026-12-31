@@ -9,7 +9,8 @@ if [[ $release_version =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
 fi
 bash scripts/sign-windows.sh bin/garminctl.exe bin/garmin-desktop.exe
 if [[ ! -s .cache/MicrosoftEdgeWebview2Setup.exe ]]; then
-  curl --fail --location --retry 3 --output .cache/MicrosoftEdgeWebview2Setup.exe.download \
+  # Without --retry-all-errors curl gives up at the first connection that is reset.
+  curl --fail --location --retry 5 --retry-all-errors --output .cache/MicrosoftEdgeWebview2Setup.exe.download \
     'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
   mv .cache/MicrosoftEdgeWebview2Setup.exe.download .cache/MicrosoftEdgeWebview2Setup.exe
 fi

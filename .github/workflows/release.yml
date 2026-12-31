@@ -19,8 +19,12 @@ permissions:
 
 jobs:
   source:
-    name: Verify release commit is on main
+    name: Verify the release commit
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,6 +32,18 @@ jobs:
       - name: Require tagged commit to be merged into main
         if: github.event_name == 'push'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      # The packages are built without running the quality gate again.
+      - name: Require the tagged commit to have passed on main
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse "$GITHUB_SHA^{commit}")
+          passed=$(gh run list --workflow main.yml --branch main --commit "$commit" --status success --json databaseId --jq length)
+          if [[ "$passed" == 0 ]]; then
+            echo "::error::The Main workflow has not passed on $commit. Repeat its run (gh run rerun), or start one if it has none (gh workflow run main.yml)."
+            exit 1
+          fi
       # Manual builds are signed with the release certificate as well.
       - name: Require manual builds to run from main
         if: github.event_name == 'workflow_dispatch'
@@ -52,6 +68,7 @@ jobs:
     if: github.event_name == 'push'
     needs: packages
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:

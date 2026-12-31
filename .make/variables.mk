@@ -22,10 +22,19 @@ export WINDOWS_TEST_CERT_THUMBPRINT
 
 -include .make/options.local.mk
 
+# NATIVE=1 runs the targets on this machine instead of in the container; it needs
+# the tools of docker/Dockerfile. CI checks that way.
+ifdef NATIVE
+COMPOSE := true
+DOCKER_EXEC :=
+DOCKER_EXEC_TTY :=
+WINDOWS_EXEC :=
+else
 COMPOSE := docker compose -f $(COMPOSE_FILE)
 DOCKER_EXEC := $(COMPOSE) exec -T $(GO_SERVICE)
 DOCKER_EXEC_TTY := $(COMPOSE) exec $(GO_SERVICE)
 WINDOWS_EXEC := $(COMPOSE) exec -T -e WINDOWS_SIGNING_MODE -e WINDOWS_SIGNING_DIR -e WINDOWS_SIGNING_PFX_BASE64 -e WINDOWS_SIGNING_PASSWORD -e WINDOWS_TIMESTAMP_URL $(GO_SERVICE)
+endif
 GO := $(DOCKER_EXEC) go
 TOOL := $(GO) tool -modfile=tools.mod
 
