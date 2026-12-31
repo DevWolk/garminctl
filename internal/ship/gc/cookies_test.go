@@ -34,11 +34,11 @@ func TestCookieReplayKeepsScopeAndAttributes(t *testing.T) {
 
 	now := time.Now()
 	clock := func() time.Time { return now }
-	jar := newRecordingJar(DefaultDomain, clock)
+	jar := newRecordingJar(clock)
 	origin := cookieURL(t, "https://sso.garmin.com/mobile/api/login?private=query")
 	jar.SetCookies(origin, []*http.Cookie{
 		{Name: "host", Value: "h", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode},
-		{Name: "domain", Value: "d", Domain: ".garmin.com", Path: "/mobile", MaxAge: 60}, // #nosec G124 -- intentional non-Secure cookie tests HTTP scope preservation
+		{Name: "domain", Value: "d", Domain: ".garmin.com", Path: "/mobile", MaxAge: 60}, // #nosec G124 -- Garmin need not mark every cookie as secure
 		{Name: "long", Value: "l", Path: "/", MaxAge: 7200, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode},
 	})
 
@@ -53,7 +53,7 @@ func TestCookieReplayKeepsScopeAndAttributes(t *testing.T) {
 		t.Fatal("cookie attributes or absolute expiry were not preserved")
 	}
 
-	restored, err := restoreCookies(DefaultDomain, events, clock)
+	restored, err := restoreCookies(events, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestCookieReplayKeepsScopeAndAttributes(t *testing.T) {
 		{name: "other subdomain", url: "https://other.garmin.com/mobile/api/verify", dom: true},
 		{name: "outside default path", url: "https://sso.garmin.com/mobile/other", dom: true},
 		{name: "outside both paths", url: "https://sso.garmin.com/other"},
-		{name: "insecure request", url: "http://sso.garmin.com/mobile/api/verify", dom: true},
+		{name: "insecure request", url: "http://sso.garmin.com/mobile/api/verify"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestCookieReplayExpiredReplacementDeletesOldValue(t *testing.T) {
 
 	now := time.Now()
 	clock := func() time.Time { return now }
-	jar := newRecordingJar(DefaultDomain, clock)
+	jar := newRecordingJar(clock)
 	u := cookieURL(t, "https://sso.garmin.com/mobile/login")
 	jar.SetCookies(u, []*http.Cookie{{Name: testCookieName, Value: "old", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}})
 	jar.SetCookies(u, []*http.Cookie{{Name: testCookieName, Value: "new", Path: "/", MaxAge: 1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}})
@@ -97,7 +97,7 @@ func TestCookieReplayExpiredReplacementDeletesOldValue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	restored, err := restoreCookies(DefaultDomain, events, func() time.Time { return now.Add(2 * time.Second) })
+	restored, err := restoreCookies(events, func() time.Time { return now.Add(2 * time.Second) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestCookieReplayExpiredReplacementDeletesOldValue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	restored, err = restoreCookies(DefaultDomain, events, clock)
+	restored, err = restoreCookies(events, clock)
 	if err != nil || len(restored.Cookies(u)) != 0 {
 		t.Fatalf("explicit deletion was lost: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestCookieReplayRejectsUnsupportedOrigins(t *testing.T) {
 			t.Parallel()
 
 			events := []savedCookie{{Origin: origin, Cookie: http.Cookie{Name: testCookieName, Value: "test", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}}}
-			if _, err := restoreCookies(DefaultDomain, events, time.Now); err == nil {
+			if _, err := restoreCookies(events, time.Now); err == nil {
 				t.Fatal("unsupported cookie origin accepted")
 			}
 		})

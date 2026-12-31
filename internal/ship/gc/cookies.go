@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -23,18 +22,25 @@ type savedCookie struct {
 type recordingJar struct {
 	mu     sync.Mutex
 	jar    *cookiejar.Jar
-	domain string
 	now    func() time.Time
 	events []savedCookie
 	err    error
 }
 
-func newRecordingJar(domain string, now func() time.Time) *recordingJar {
+func newRecordingJar(now func() time.Time) *recordingJar {
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
-	return &recordingJar{jar: jar, domain: domain, now: now}
+	return &recordingJar{jar: jar, now: now}
 }
 
-func (j *recordingJar) Cookies(u *url.URL) []*http.Cookie { return j.jar.Cookies(u) }
+// Cookies returns nothing for an address that gets no credential, such as http on the
+// same host: Garmin need not mark every cookie as secure.
+func (j *recordingJar) Cookies(u *url.URL) []*http.Cookie {
+	if !garminHost(u) {
+		return nil
+	}
+
+	return j.jar.Cookies(u)
+}
 
 func (j *recordingJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	j.mu.Lock()
@@ -46,7 +52,7 @@ func (j *recordingJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		return
 	}
 
-	if !cookieOriginAllowed(u, j.domain) {
+	if !garminHost(u) {
 		j.err = errors.New("cannot persist cookies from an unsupported sign-in origin")
 		return
 	}
@@ -76,12 +82,12 @@ func (j *recordingJar) snapshot() ([]savedCookie, error) {
 	return append([]savedCookie(nil), j.events...), j.err
 }
 
-func restoreCookies(domain string, events []savedCookie, now func() time.Time) (*recordingJar, error) {
-	j := newRecordingJar(domain, now)
+func restoreCookies(events []savedCookie, now func() time.Time) (*recordingJar, error) {
+	j := newRecordingJar(now)
 
 	for _, event := range events {
 		u, err := url.Parse(event.Origin)
-		if err != nil || !cookieOriginAllowed(u, domain) {
+		if err != nil || !garminHost(u) {
 			return nil, errors.New("invalid saved sign-in cookie origin; start cloud login again")
 		}
 
@@ -101,14 +107,4 @@ func restoreCookies(domain string, events []savedCookie, now func() time.Time) (
 	j.events = append([]savedCookie(nil), events...)
 
 	return j, nil
-}
-
-func cookieOriginAllowed(u *url.URL, domain string) bool {
-	if u == nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
-		return false
-	}
-
-	host := strings.ToLower(u.Hostname())
-
-	return host == domain || strings.HasSuffix(host, "."+domain)
 }

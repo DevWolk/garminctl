@@ -123,7 +123,7 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 	shared := resolve[workouts.Account](t, services)
 
 	var out map[string]any
-	if err := errors.Join(shared.GetJSON(ctx, "/get", &out), shared.SendJSON(ctx, http.MethodPut, "/json", out, nil), shared.SendForm(ctx, http.MethodPost, "/form", strings.NewReader("a=b"), &out)); err != nil {
+	if err := errors.Join(shared.GetJSON(ctx, "/get", &out), shared.SendJSON(ctx, http.MethodPut, "/json", out, nil), shared.PostForm(ctx, "/form", &out)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -213,28 +213,6 @@ func TestMFAResumeFromFreshClient(t *testing.T) {
 	}
 }
 
-func TestMFAResumeKeepsSavedDomain(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "session.json")
-	client := fakeSSOClient(t, path, &fakeSSO{})
-	c := client()
-	c.Domain = "garmin.cn"
-	startTestLogin(t, c)
-
-	fresh := client()
-
-	if err := fresh.ResumeMFA(t.Context(), "654321"); err != nil {
-		t.Fatal(err)
-	}
-
-	if fresh.URL("/test") != "https://connectapi.garmin.cn/test" ||
-		!fresh.garminHost(cookieURL(t, "https://connectapi.garmin.cn/test")) ||
-		fresh.garminHost(cookieURL(t, "https://connectapi.garmin.com/test")) {
-		t.Fatal("resumed account lost its domain or sends tokens to the wrong region")
-	}
-}
-
 func TestMFAWrongCodeRetainsUpdatedCookies(t *testing.T) {
 	t.Parallel()
 
@@ -327,7 +305,6 @@ func TestMFARejectsInvalidSavedState(t *testing.T) {
 		change func(*pendingMFAState)
 	}{
 		{name: "unknown version", change: func(s *pendingMFAState) { s.Version = 2 }},
-		{name: "wrong domain", change: func(s *pendingMFAState) { s.Domain = "evil.invalid" }},
 		{name: "wrong service", change: func(s *pendingMFAState) { s.Params.Set("service", "https://evil.invalid") }},
 		{name: "future creation", change: func(s *pendingMFAState) { s.CreatedAt = time.Now().Add(time.Hour) }},
 		{name: "excessive lifetime", change: func(s *pendingMFAState) { s.ExpiresAt = s.CreatedAt.Add(time.Hour) }},

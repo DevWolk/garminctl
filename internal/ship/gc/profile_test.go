@@ -21,7 +21,7 @@ func profileTestClient(t *testing.T, transport profileTransport) *Client {
 	t.Helper()
 	client := New(filepath.Join(t.TempDir(), "account.json"))
 	client.sess = Session{
-		OAuth1: &OAuth1Token{Token: "synthetic", Domain: DefaultDomain},
+		OAuth1: &OAuth1Token{Token: "synthetic"},
 		OAuth2: &OAuth2Token{TokenType: "Bearer", AccessToken: "synthetic-access", ExpiresAt: time.Now().Add(time.Hour).Unix()},
 	}
 	client.HTTP.Transport = transport

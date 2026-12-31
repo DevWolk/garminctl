@@ -136,8 +136,6 @@ func TestSomeCommandsNeedNoWatch(t *testing.T) {
 		"cloud status":           "",
 		"cloud get /a":           signedOut,
 		"cloud post /a":          signedOut,
-		"cloud get1 a":           signedOut,
-		"cloud post1 a":          signedOut,
 		"health":                 signedOut,
 		"health sets 5 " + list:  signedOut,
 		"health rm-activity 5":   signedOut,

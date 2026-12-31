@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,12 +22,15 @@ import (
 
 // Garmin endpoints and the client identity of the Connect Mobile app.
 const (
-	DefaultDomain = "garmin.com"
-	clientID      = "GCM_ANDROID_DARK"
-	consumerURL   = "https://thegarth.s3.amazonaws.com/oauth_consumer.json"
-	ssoUserAgent  = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
-	oauthUA       = "com.garmin.android.apps.connectmobile"
-	apiUserAgent  = "GCM-iOS-5.22.1.4"
+	garminDomain = "garmin.com"
+	ssoURL       = "https://sso.garmin.com"
+	apiURL       = "https://connectapi.garmin.com"
+	serviceURL   = "https://mobile.integration.garmin.com/gcm/android"
+	clientID     = "GCM_ANDROID_DARK"
+	consumerURL  = "https://thegarth.s3.amazonaws.com/oauth_consumer.json"
+	ssoUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+	oauthUA      = "com.garmin.android.apps.connectmobile"
+	apiUserAgent = "GCM-iOS-5.22.1.4"
 )
 
 // ErrNotLoggedIn is returned when no valid session exists.
@@ -41,7 +42,6 @@ type OAuth1Token struct {
 	Secret        string `json:"oauth_token_secret"`
 	MFAToken      string `json:"mfa_token,omitempty"`
 	MFAExpiration string `json:"mfa_expiration_timestamp,omitempty"`
-	Domain        string `json:"domain"`
 }
 
 // OAuth2Token is the short-lived bearer (about an hour).
@@ -90,8 +90,7 @@ func builtConsumer(key, secret string) *consumer {
 
 // Client is a Garmin Connect session. Safe for concurrent use.
 type Client struct {
-	Domain string
-	HTTP   *http.Client
+	HTTP *http.Client
 
 	mu     sync.Mutex
 	authMu sync.Mutex
@@ -120,13 +119,9 @@ func DefaultStorePath() string {
 
 // New creates a client and loads a saved session from store, if any.
 func New(store string) *Client {
-	c := &Client{Domain: DefaultDomain, HTTP: &http.Client{Timeout: 5 * time.Minute}, store: store, now: time.Now}
+	c := &Client{HTTP: &http.Client{Timeout: 5 * time.Minute, CheckRedirect: checkRedirect}, store: store, now: time.Now}
 	c.consumer = builtConsumer(buildConsumerKey, buildConsumerSecret)
-
 	c.sess, c.storeErr = loadSession(store)
-	if c.sess.OAuth1 != nil && c.sess.OAuth1.Domain != "" {
-		c.Domain = c.sess.OAuth1.Domain
-	}
 
 	return c
 }
@@ -212,20 +207,6 @@ func (c *Client) saveSession(s Session) error {
 	return nil
 }
 
-func (c *Client) sso(path string) string { return "https://sso." + c.Domain + path }
-func (c *Client) api(path string) string { return "https://connectapi." + c.accountDomain() + path }
-
-func (c *Client) accountDomain() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.sess.OAuth1 != nil && c.sess.OAuth1.Domain != "" {
-		return c.sess.OAuth1.Domain
-	}
-
-	return c.Domain
-}
-
 func ssoHeaders(req *http.Request, site string) {
 	req.Header.Set("User-Agent", ssoUserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -262,34 +243,28 @@ func (c *Client) Login(ctx context.Context, email, password string) (*LoginResul
 		return nil, err
 	}
 
-	jar := newRecordingJar(c.Domain, c.now)
+	jar := newRecordingJar(c.now)
 	hc := c.ssoClient(jar)
-	params := url.Values{
-		"clientId": {clientID},
-		"locale":   {"en-US"},
-		"service":  {"https://mobile.integration." + c.Domain + "/gcm/android"},
-	}
-	signin := c.sso("/mobile/sso/en/sign-in") + "?" + params.Encode()
+	params := url.Values{"clientId": {clientID}, "locale": {"en-US"}, "service": {serviceURL}}
+	signin := ssoURL + "/mobile/sso/en/sign-in?" + params.Encode()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, signin, nil)
 	ssoHeaders(req, "none")
 
-	if resp, err := hc.Do(req); err == nil {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close() // the answer is not used; only the cookies matter
-	} else {
+	// The answer is not used; only the cookies matter.
+	if _, _, _, err := send(hc, req); err != nil {
 		return nil, fmt.Errorf("sso: %w", err)
 	}
 
 	body, _ := json.Marshal(map[string]any{"username": email, "password": password, "rememberMe": false, "captchaToken": ""})
 
 	var r ssoResponse
-	if err := c.ssoJSON(ctx, hc, c.sso("/mobile/api/login")+"?"+params.Encode(), signin, body, &r); err != nil {
+	if err := c.ssoJSON(ctx, hc, "/mobile/api/login?"+params.Encode(), signin, body, &r); err != nil {
 		return nil, err
 	}
 
 	switch r.ResponseStatus.Type {
 	case "SUCCESSFUL":
-		return &LoginResult{}, c.complete(ctx, hc, email, r.ServiceTicketID, c.Domain)
+		return &LoginResult{}, c.complete(ctx, hc, email, r.ServiceTicketID)
 	case "MFA_REQUIRED":
 		method := r.CustomerMfaInfo.MfaLastMethodUsed
 		if method == "" {
@@ -338,10 +313,9 @@ func (c *Client) ResumeMFA(ctx context.Context, code string) error {
 	}
 
 	body, _ := json.Marshal(map[string]any{"mfaMethod": p.state.Method, "mfaVerificationCode": strings.TrimSpace(code), "rememberMyBrowser": false, "reconsentList": []any{}, "mfaSetup": false})
-	sso := "https://sso." + p.state.Domain
 
 	var r ssoResponse
-	if err := c.ssoJSON(ctx, p.http, sso+"/mobile/api/mfa/verifyCode?"+p.state.Params.Encode(), sso+"/mobile/sso/en/sign-in", body, &r); err != nil {
+	if err := c.ssoJSON(ctx, p.http, "/mobile/api/mfa/verifyCode?"+p.state.Params.Encode(), ssoURL+"/mobile/sso/en/sign-in", body, &r); err != nil {
 		return errors.Join(err, c.savePending(p))
 	}
 
@@ -354,15 +328,15 @@ func (c *Client) ResumeMFA(ctx context.Context, code string) error {
 		return errors.Join(refusal.SignInf("verification failed: %s", msg), c.savePending(p))
 	}
 
-	if err := c.complete(ctx, p.http, p.state.Email, r.ServiceTicketID, p.state.Domain); err != nil {
+	if err := c.complete(ctx, p.http, p.state.Email, r.ServiceTicketID); err != nil {
 		return errors.Join(fmt.Errorf("verification accepted but sign-in could not finish; start cloud login again: %w", err), c.clearPending())
 	}
 
 	return c.clearPending()
 }
 
-func (c *Client) ssoJSON(ctx context.Context, hc *http.Client, u, referer string, body []byte, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+func (c *Client) ssoJSON(ctx context.Context, hc *http.Client, path, referer string, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ssoURL+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -372,49 +346,36 @@ func (c *Client) ssoJSON(ctx context.Context, hc *http.Client, u, referer string
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Referer", referer)
 
-	resp, err := hc.Do(req)
+	st, b, _, err := send(hc, req)
 	if err != nil {
 		return fmt.Errorf("sso: %w", err)
 	}
-	defer resp.Body.Close()
 
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode == http.StatusTooManyRequests {
+	if st == http.StatusTooManyRequests {
 		return errors.New("sign-in rate limited by Garmin for this computer; wait a few minutes and try again")
 	}
 
-	if resp.StatusCode >= http.StatusInternalServerError {
-		return fmt.Errorf("sso answered %s", resp.Status) // no refusal of the sign-in
-	}
-
-	if err := json.Unmarshal(b, out); err != nil {
-		if resp.StatusCode >= http.StatusBadRequest {
-			return fmt.Errorf("sso answered %s", resp.Status)
-		}
-
-		return fmt.Errorf("sso: unexpected answer (%s)", resp.Status)
+	// A failure of the service is no refusal of the sign-in, whatever its body is.
+	if err := json.Unmarshal(b, out); err != nil || st >= http.StatusInternalServerError {
+		return fmt.Errorf("sso: unexpected answer (HTTP %d)", st)
 	}
 
 	return nil
 }
 
-func (c *Client) complete(ctx context.Context, hc *http.Client, email, ticket, domain string) error {
+func (c *Client) complete(ctx context.Context, hc *http.Client, email, ticket string) error {
 	if ticket == "" {
 		return errors.New("sign-in returned no service ticket; start cloud login again")
 	}
 
-	sso := "https://sso." + domain
-	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, sso+"/portal/sso/embed", nil); err == nil {
+	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, ssoURL+"/portal/sso/embed", nil); err == nil {
 		ssoHeaders(req, "same-origin")
-		req.Header.Set("Referer", sso+"/mobile/sso/en/sign-in")
+		req.Header.Set("Referer", ssoURL+"/mobile/sso/en/sign-in")
 
-		if resp, err := hc.Do(req); err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close() // the answer is not used; only the cookies matter
-		}
+		_, _, _, _ = send(hc, req) // the answer is not used; only the cookies matter
 	}
 
-	o1, err := c.preauthorized(ctx, ticket, domain)
+	o1, err := c.preauthorized(ctx, ticket)
 	if err != nil {
 		return err
 	}
@@ -444,14 +405,13 @@ func (c *Client) loadConsumer(ctx context.Context) (*consumer, error) {
 		return nil, err
 	}
 
-	resp, err := c.HTTP.Do(req)
+	_, b, _, err := send(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("oauth consumer: %w", err)
 	}
-	defer resp.Body.Close()
 
 	var k2 consumer
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&k2); err != nil || k2.Key == "" {
+	if err := json.Unmarshal(b, &k2); err != nil || k2.Key == "" {
 		return nil, errors.New("oauth consumer: unexpected answer")
 	}
 
@@ -462,20 +422,15 @@ func (c *Client) loadConsumer(ctx context.Context) (*consumer, error) {
 	return &k2, nil
 }
 
-func (c *Client) preauthorized(ctx context.Context, ticket, domain string) (*OAuth1Token, error) {
-	base, err := connectBase(domain)
-	if err != nil {
-		return nil, err
-	}
-
+func (c *Client) preauthorized(ctx context.Context, ticket string) (*OAuth1Token, error) {
 	k, err := c.loadConsumer(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	q := url.Values{"ticket": {ticket}, "login-url": {"https://mobile.integration." + domain + "/gcm/android"}, "accepts-mfa-tokens": {"true"}}
+	q := url.Values{"ticket": {ticket}, "login-url": {serviceURL}, "accepts-mfa-tokens": {"true"}}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/oauth-service/oauth/preauthorized?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL+"/oauth-service/oauth/preauthorized?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -483,15 +438,13 @@ func (c *Client) preauthorized(ctx context.Context, ticket, domain string) (*OAu
 	req.Header.Set("User-Agent", oauthUA)
 	signOAuth1(req, nil, k.Key, k.Secret, "", "")
 
-	resp, err := c.HTTP.Do(req)
+	st, b, _, err := send(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("oauth1: %w", err)
 	}
-	defer resp.Body.Close()
 
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("oauth1 token request answered %s", resp.Status)
+	if st != http.StatusOK {
+		return nil, fmt.Errorf("oauth1 token request answered HTTP %d", st)
 	}
 
 	vals, err := url.ParseQuery(string(b))
@@ -499,7 +452,7 @@ func (c *Client) preauthorized(ctx context.Context, ticket, domain string) (*OAu
 		return nil, errors.New("oauth1: unexpected answer")
 	}
 
-	return &OAuth1Token{Token: vals.Get("oauth_token"), Secret: vals.Get("oauth_token_secret"), MFAToken: vals.Get("mfa_token"), MFAExpiration: vals.Get("mfa_expiration_timestamp"), Domain: domain}, nil
+	return &OAuth1Token{Token: vals.Get("oauth_token"), Secret: vals.Get("oauth_token_secret"), MFAToken: vals.Get("mfa_token"), MFAExpiration: vals.Get("mfa_expiration_timestamp")}, nil
 }
 
 func (c *Client) exchange(ctx context.Context, o1 *OAuth1Token, login bool) (*OAuth2Token, error) {
@@ -517,17 +470,7 @@ func (c *Client) exchange(ctx context.Context, o1 *OAuth1Token, login bool) (*OA
 		form.Set("mfa_token", o1.MFAToken)
 	}
 
-	domain := o1.Domain
-	if domain == "" {
-		domain = c.Domain
-	}
-
-	base, err := connectBase(domain)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/oauth-service/oauth/exchange/user/2.0", strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/oauth-service/oauth/exchange/user/2.0", strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -536,15 +479,13 @@ func (c *Client) exchange(ctx context.Context, o1 *OAuth1Token, login bool) (*OA
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	signOAuth1(req, form, k.Key, k.Secret, o1.Token, o1.Secret)
 
-	resp, err := c.HTTP.Do(req)
+	st, b, _, err := send(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("oauth2: %w", err)
 	}
-	defer resp.Body.Close()
 
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("oauth2 exchange: %w", &HTTPError{Status: resp.StatusCode, Body: string(b), URL: req.URL.Redacted()})
+	if st != http.StatusOK {
+		return nil, fmt.Errorf("oauth2 exchange: %w", &HTTPError{Status: st, Body: string(b), URL: req.URL.Path})
 	}
 
 	var t OAuth2Token
@@ -624,271 +565,4 @@ func (c *Client) bearer(ctx context.Context) (string, error) {
 	}
 
 	return n2.TokenType + " " + n2.AccessToken, nil
-}
-
-// URL resolves a connectapi path ("/x") or returns an absolute URL as is.
-func (c *Client) URL(p string) string {
-	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") {
-		return p
-	}
-
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-
-	return c.api(p)
-}
-
-// garminHost reports whether u is on Garmin's domain (garmin.com, or
-// garmin.cn for a Chinese account), the only place the session token belongs.
-func (c *Client) garminHost(u *url.URL) bool {
-	h := strings.ToLower(u.Hostname())
-	domain := c.accountDomain()
-
-	return h == domain || strings.HasSuffix(h, "."+domain)
-}
-
-// HTTPError is a non-2xx answer.
-type HTTPError struct {
-	Status int
-	Body   string
-	URL    string
-}
-
-func (e *HTTPError) Error() string {
-	b := strings.TrimSpace(e.Body)
-	if len(b) > 200 {
-		b = b[:200] + "…"
-	}
-
-	if b == "" {
-		return fmt.Sprintf("Garmin answered HTTP %d for %s", e.Status, e.URL)
-	}
-
-	return fmt.Sprintf("Garmin answered HTTP %d: %s", e.Status, b)
-}
-
-// Do performs an authenticated request and returns status and body. The
-// session token is sent to Garmin hosts only: Connect hands out absolute
-// URLs (message downloads, for one), and a signed link elsewhere is
-// fetched without the credential. An HTTP 429 is retried up to twice after
-// the wait Retry-After names, unless ctx comes from WithoutRetry.
-func (c *Client) Do(ctx context.Context, method, p, contentType string, body io.Reader) (int, []byte, error) {
-	var payload []byte
-
-	if body != nil {
-		b, err := io.ReadAll(body)
-		if err != nil {
-			return 0, nil, err
-		}
-
-		payload = b
-	}
-
-	for attempt := 0; ; attempt++ {
-		st, b, header, err := c.do(ctx, method, p, contentType, payload)
-		if err != nil || st != http.StatusTooManyRequests {
-			return st, b, err
-		}
-
-		wait, retry := retryWait(ctx, header, attempt, time.Now())
-		if !retry {
-			return st, b, nil
-		}
-
-		if err := pause(ctx, wait); err != nil {
-			return 0, nil, err
-		}
-	}
-}
-
-func (c *Client) do(ctx context.Context, method, p, contentType string, payload []byte) (int, []byte, http.Header, error) {
-	var body io.Reader
-	if payload != nil {
-		body = bytes.NewReader(payload)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, c.URL(p), body)
-	if err != nil {
-		return 0, nil, nil, err
-	}
-
-	if c.garminHost(req.URL) {
-		auth, err := c.bearer(ctx)
-		if err != nil {
-			return 0, nil, nil, err
-		}
-
-		req.Header.Set("Authorization", auth)
-	}
-
-	req.Header.Set("User-Agent", apiUserAgent)
-	req.Header.Set("Accept", "application/json, */*")
-
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-
-	applyHeaders(ctx, req)
-
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return 0, nil, nil, err
-	}
-	defer resp.Body.Close()
-
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
-	if err != nil {
-		return resp.StatusCode, nil, resp.Header, err
-	}
-
-	return resp.StatusCode, b, resp.Header, nil
-}
-
-// DoOAuth1 signs a request to an absolute Garmin URL with the session's OAuth1 token.
-func (c *Client) DoOAuth1(ctx context.Context, method, absURL, contentType string, body []byte) (int, []byte, error) {
-	if err := c.StoreError(); err != nil {
-		return 0, nil, err
-	}
-
-	c.mu.Lock()
-	o1 := c.sess.OAuth1
-	c.mu.Unlock()
-
-	if o1 == nil {
-		return 0, nil, ErrNotLoggedIn
-	}
-
-	cons, err := c.loadConsumer(ctx)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, absURL, bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
-	}
-
-	req.Header.Set("User-Agent", apiUserAgent)
-	req.Header.Set("Accept", "application/json, */*")
-
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-
-	signOAuth1(req, nil, cons.Key, cons.Secret, o1.Token, o1.Secret)
-
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-
-	return resp.StatusCode, b, err
-}
-
-// answerError is what an answer without success means. Of all of them only 404 has a
-// kind: Connect does not have what the request asks for.
-func answerError(status int, body []byte, url string) error {
-	answer := &HTTPError{Status: status, Body: string(body), URL: url}
-	if status == http.StatusNotFound {
-		return refusal.Missingf("%w", answer)
-	}
-
-	return answer
-}
-
-// GetJSON fetches JSON.
-func (c *Client) GetJSON(ctx context.Context, p string, out any) error {
-	st, b, err := c.Do(ctx, http.MethodGet, p, "", nil)
-	if err != nil {
-		return err
-	}
-
-	if st < 200 || st > 299 {
-		return answerError(st, b, p)
-	}
-
-	if out == nil || len(b) == 0 {
-		return nil
-	}
-
-	return json.Unmarshal(b, out)
-}
-
-// SendJSON sends a JSON body with the given method and decodes the answer.
-func (c *Client) SendJSON(ctx context.Context, method, p string, in, out any) error {
-	var body io.Reader
-
-	if in != nil {
-		b, _ := json.Marshal(in)
-		body = bytes.NewReader(b)
-	}
-
-	st, b, err := c.Do(ctx, method, p, "application/json", body)
-	if err != nil {
-		return err
-	}
-
-	if st < 200 || st > 299 {
-		return answerError(st, b, p)
-	}
-
-	if out != nil && len(b) > 0 {
-		return json.Unmarshal(b, out)
-	}
-
-	return nil
-}
-
-// SendForm sends a form-encoded body with the given method and decodes the
-// JSON answer.
-func (c *Client) SendForm(ctx context.Context, method, p string, body io.Reader, out any) error {
-	st, b, err := c.Do(ctx, method, p, "application/x-www-form-urlencoded", body)
-	if err != nil {
-		return err
-	}
-
-	if st < 200 || st > 299 {
-		return answerError(st, b, p)
-	}
-
-	if out != nil && len(b) > 0 {
-		return json.Unmarshal(b, out)
-	}
-
-	return nil
-}
-
-// Download fetches bytes from a connectapi path or absolute URL.
-func (c *Client) Download(ctx context.Context, p string) ([]byte, error) {
-	st, b, err := c.Do(ctx, http.MethodGet, p, "", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if st < 200 || st > 299 {
-		return nil, answerError(st, b, p)
-	}
-
-	return b, nil
-}
-
-// Upload posts one file as multipart form field "file".
-func (c *Client) Upload(ctx context.Context, p, filename string, data []byte) (int, []byte, error) {
-	var buf bytes.Buffer
-
-	w := multipart.NewWriter(&buf)
-
-	fw, err := w.CreateFormFile("file", filename)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	_, _ = fw.Write(data)
-	_ = w.Close()
-
-	return c.Do(ctx, http.MethodPost, p, w.FormDataContentType(), &buf)
 }

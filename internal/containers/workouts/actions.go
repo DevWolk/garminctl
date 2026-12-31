@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"strings"
@@ -19,8 +18,8 @@ import (
 type Account interface {
 	GetJSON(context.Context, string, any) error
 	SendJSON(context.Context, string, string, any, any) error
-	// SendForm sends a form-encoded body and decodes the JSON answer.
-	SendForm(context.Context, string, string, io.Reader, any) error
+	// PostForm posts an empty form and decodes the JSON answer.
+	PostForm(context.Context, string, any) error
 }
 
 // Delivery borrows the caller's watch scope and pulls only workout messages.

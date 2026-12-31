@@ -1,9 +1,7 @@
 package connect
 
 import (
-	"bytes"
 	"context"
-	"io"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -95,22 +93,12 @@ type Request struct {
 	URL         string
 	ContentType string
 	Body        []byte
-	OAuth1      bool // sign with OAuth1 instead of the bearer token
 }
 
-// RequestAction sends a raw request with the account's credentials.
+// RequestAction sends a raw request with the saved sign-in.
 type RequestAction struct{ account OpenAccount }
 
 // Run returns the status and body of any answer.
 func (a RequestAction) Run(ctx context.Context, r Request) (int, []byte, error) {
-	if r.OAuth1 {
-		return a.account().DoOAuth1(ctx, r.Method, r.URL, r.ContentType, r.Body)
-	}
-
-	var body io.Reader
-	if r.Body != nil {
-		body = bytes.NewReader(r.Body)
-	}
-
-	return a.account().Do(ctx, r.Method, r.URL, r.ContentType, body)
+	return a.account().Do(ctx, r.Method, r.URL, r.ContentType, r.Body)
 }

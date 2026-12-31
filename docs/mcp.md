@@ -129,7 +129,7 @@ description says otherwise.
 | `watch_install_app` | Copy a `.prg` file to the watch; it installs the app after you unplug. | Yes | |
 | `watch_check_updates` | Check for watch software and app updates. Installs nothing. | | |
 | `watch_install_update` | Download, verify and write one software update; the watch installs it after you unplug. | Yes | |
-| `watch_remove_update_file` | Delete an offered update's file that stayed on the watch after an unplug. Never touches the main Garmin folder, `Garmin/SID` or `Garmin/GPS`. Without `confirm` it only names the file. | Yes | Yes |
+| `watch_remove_update_file` | Delete an offered update's file that stayed on the watch after an unplug. Never touches the main Garmin folder, `Garmin/SID` or `Garmin/GPS`. Without `confirm` it only names the file. | Yes | |
 | `watch_software` | List the installed software parts and versions. | | |
 | `cloud_status` | Sign-in and account status. Works without a watch. | | |
 | `cloud_sync` | Upload recordings, then download queued files to the watch. | Yes | Yes |
@@ -197,7 +197,7 @@ description says otherwise.
 | `watch_storage` | Space by kind of file, capacity, free space and memory dumps. | | |
 | `watch_free_space` | Copy old memory dumps to the computer, then delete them from the watch. The newest stays. Without `confirm` it only lists them. | Yes | |
 | `satellite_data` | Which satellite prediction file the watch holds, the age of a GPE file and whether it can be refreshed. | | |
-| `satellite_data_update` | Download satellite prediction data from Garmin and write it over the watch's file. | Yes | Yes |
+| `satellite_data_update` | Download satellite prediction data from Garmin and write it over the watch's file. | Yes | |
 
 ### Deleting
 

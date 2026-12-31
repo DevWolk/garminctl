@@ -46,7 +46,7 @@ func WorkoutClient(tb testing.TB, mode string) *gc.Client {
 func workoutClient(tb testing.TB, store, mode string) *gc.Client {
 	tb.Helper()
 
-	session := gc.Session{Email: "workout@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic", Domain: gc.DefaultDomain}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic", ExpiresAt: time.Now().Add(time.Hour).Unix()}}
+	session := gc.Session{Email: "workout@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic"}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic", ExpiresAt: time.Now().Add(time.Hour).Unix()}}
 
 	data, err := json.Marshal(session)
 	if err != nil {

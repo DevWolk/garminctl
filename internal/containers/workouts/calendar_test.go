@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"testing"
@@ -61,16 +60,8 @@ func (f *fakeAccount) SendJSON(_ context.Context, method, path string, in, out a
 	return f.answer(key, out)
 }
 
-func (f *fakeAccount) SendForm(_ context.Context, method, path string, body io.Reader, out any) error {
-	data, err := io.ReadAll(body)
-	if err != nil {
-		return err
-	}
-
-	key := method + " " + path
-	f.sent[key] = string(data)
-
-	return f.answer(key, out)
+func (f *fakeAccount) PostForm(_ context.Context, path string, out any) error {
+	return f.answer(http.MethodPost+" "+path, out)
 }
 
 // december2026 holds a workout on the 1st, an activity and a workout on the
@@ -257,10 +248,6 @@ func TestPlans(t *testing.T) {
 	found, err := a.SearchPlans.Run(t.Context(), 0, 500)
 	if err != nil || len(found) != 1 {
 		t.Fatalf("search = %v, %v", found, err)
-	}
-
-	if acct.sent["POST /trainingplan-service/trainingplan/search?limit=100&locale=en&start=1"] != "" {
-		t.Fatalf("search body = %q, want empty", acct.sent)
 	}
 
 	if _, err := a.PlanTasks.Run(t.Context(), 7); err != nil {

@@ -16,17 +16,6 @@ import (
 
 const pendingTTL = 10 * time.Minute
 
-func connectBase(domain string) (string, error) {
-	switch domain {
-	case DefaultDomain:
-		return "https://connectapi.garmin.com", nil
-	case "garmin.cn":
-		return "https://connectapi.garmin.cn", nil
-	default:
-		return "", errors.New("unsupported Garmin account domain")
-	}
-}
-
 func (c *Client) prepareLogin(ctx context.Context) error {
 	if err := c.StoreError(); err != nil {
 		return err
@@ -36,17 +25,12 @@ func (c *Client) prepareLogin(ctx context.Context) error {
 		return err
 	}
 
-	if c.Domain != DefaultDomain && c.Domain != "garmin.cn" {
-		return errors.New("unsupported Garmin sign-in domain")
-	}
-
 	return c.clearPending()
 }
 
 type pendingMFAState struct {
 	Version   int           `json:"version"`
 	ID        string        `json:"id"`
-	Domain    string        `json:"domain"`
 	Email     string        `json:"email"`
 	Method    string        `json:"method"`
 	Params    url.Values    `json:"params"`
@@ -90,7 +74,7 @@ func (c *Client) startPending(hc *http.Client, jar *recordingJar, params url.Val
 	now := c.now()
 
 	p := &pendingLogin{http: hc, jar: jar, state: pendingMFAState{
-		Version: 1, ID: rand.Text(), Domain: c.Domain, Email: email, Method: method,
+		Version: 1, ID: rand.Text(), Email: email, Method: method,
 		Params: params, CreatedAt: now, ExpiresAt: now.Add(pendingTTL),
 	}}
 	if err := c.savePending(p); err != nil {
@@ -141,7 +125,7 @@ func (c *Client) readPending() (*pendingLogin, error) {
 		return nil, err
 	}
 
-	jar, err := restoreCookies(state.Domain, state.Cookies, c.now)
+	jar, err := restoreCookies(state.Cookies, c.now)
 	if err != nil {
 		return nil, err
 	}
@@ -150,9 +134,8 @@ func (c *Client) readPending() (*pendingLogin, error) {
 }
 
 func (s *pendingMFAState) validate(now time.Time) error {
-	if s.Version != 1 || s.ID == "" || (s.Domain != DefaultDomain && s.Domain != "garmin.cn") ||
-		s.Email == "" || s.Method == "" || s.Params.Get("clientId") != clientID ||
-		s.Params.Get("service") != "https://mobile.integration."+s.Domain+"/gcm/android" ||
+	if s.Version != 1 || s.ID == "" || s.Email == "" || s.Method == "" ||
+		s.Params.Get("clientId") != clientID || s.Params.Get("service") != serviceURL ||
 		s.CreatedAt.IsZero() || s.CreatedAt.After(now) || !s.ExpiresAt.After(s.CreatedAt) ||
 		s.ExpiresAt.Sub(s.CreatedAt) > pendingTTL {
 		return errors.New("invalid verification session; start cloud login again")
