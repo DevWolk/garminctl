@@ -36,28 +36,28 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "store_search",
 		Description: "Find compatible Connect IQ apps with install and update status. No sign-in needed. Use a result's id with store_app. When more is true, the next page has more results.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in storeSearchIn) (*store.View, error) {
-		dx, err := lease.Session().DeviceXML(ctx)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in storeSearchIn) (*store.View, error) {
+		dx, err := sess.DeviceXML(ctx)
 		if err != nil {
 			return nil, err
 		}
 
 		q := ciqstore.StoreQuery{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
-		return t.Actions.Browse.Run(ctx, lease.Session(), dx.PartNumber, q)
+		return t.Actions.Browse.Run(ctx, sess, dx.PartNumber, q)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_app",
 		Description: "Read app details, version, size, permissions, price, reviews and install status. Use the Connect IQ phone app to install; cloud_sync downloads queued files.",
 		Annotations: mcpx.ReadOnly("Store app details", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in storeAppIn) (*store.Detail, error) {
-		dx, err := lease.Session().DeviceXML(ctx)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in storeAppIn) (*store.Detail, error) {
+		dx, err := sess.DeviceXML(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		return t.Actions.Detail.Run(ctx, lease.Session(), dx.PartNumber, in.ID)
+		return t.Actions.Detail.Run(ctx, sess, dx.PartNumber, in.ID)
 	}))
 }
 

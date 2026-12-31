@@ -91,8 +91,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_apps",
 		Description: "List installed apps, watch faces, glances and activities, with visibility and favourites. Use a Connect IQ app's fileName with the app settings tools.",
 		Annotations: mcpx.ReadOnly("List watch apps", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (appsResult, error) {
-		apps, err := t.Actions.Registry.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (appsResult, error) {
+		apps, err := t.Actions.Registry.Run(ctx, sess)
 		return appsResult{Apps: apps}, err
 	}))
 
@@ -100,16 +100,16 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_app_settings",
 		Description: "Read Connect IQ app or watch face settings, including labels and types when available. Use watch_app_settings_schema for options.",
 		Annotations: mcpx.ReadOnly("Read app settings", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appIn) (*apps.AppSettings, error) {
-		return t.Actions.ReadSettings.Run(ctx, lease.Session(), in.App)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appIn) (*apps.AppSettings, error) {
+		return t.Actions.ReadSettings.Run(ctx, sess, in.App)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_app_settings_schema",
 		Description: "Read an app's setting labels, options, ranges and read-only markers from the store. Pass key to return one setting.",
 		Annotations: mcpx.ReadOnly("App settings schema", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appSchemaIn) (*ciqstore.Schema, error) {
-		sc, err := t.Actions.Schema.Run(ctx, lease.Session(), in.App)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appSchemaIn) (*ciqstore.Schema, error) {
+		sc, err := t.Actions.Schema.Run(ctx, sess, in.App)
 		if err != nil {
 			return nil, err
 		}
@@ -130,16 +130,16 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_set_app_settings",
 		Description: "Save Connect IQ app or watch face settings directly to the watch. Validates against the store schema when available; option labels are accepted.",
 		Annotations: mcpx.Writes("Change app settings", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in appSetIn) (*apps.AppSettings, error) {
-		return t.Actions.ApplySettings.Run(ctx, lease.Session(), in.App, in.Values)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appSetIn) (*apps.AppSettings, error) {
+		return t.Actions.ApplySettings.Run(ctx, sess, in.App, in.Values)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_set_app_hidden",
 		Description: "Queue visibility changes for a built-in or Connect IQ activity, glance or app. Applies on unplug. Includes a registry backup path when available.",
 		Annotations: mcpx.Writes("Hide or show app", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in hideIn) (hiddenResult, error) {
-		backup, err := t.Actions.Visibility.Run(ctx, lease.Session(), in.App, in.Hidden)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in hideIn) (hiddenResult, error) {
+		backup, err := t.Actions.Visibility.Run(ctx, sess, in.App, in.Hidden)
 		if err != nil {
 			return hiddenResult{}, err
 		}
@@ -151,8 +151,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_arrange_apps",
 		Description: "Queue a new order and favourite marks for the entries of one kind (activity, glance or app). Calls add up with each other and with watch_set_app_hidden, and apply together on unplug. A watch may ignore or not show favourites; after the unplug watch_apps lists the ones it stored.",
 		Annotations: mcpx.Writes("Arrange apps", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in arrangeIn) (arrangeResult, error) {
-		res, err := t.Actions.Arrange.Run(ctx, lease.Session(), apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in arrangeIn) (arrangeResult, error) {
+		res, err := t.Actions.Arrange.Run(ctx, sess, apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
 		if err != nil {
 			return arrangeResult{}, err
 		}
@@ -164,9 +164,9 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_remove_app",
 		Description: "Permanently delete an app, its settings and data. Without confirm it only names the app; with confirm=true it is removed. Unplug to finish removal. Built-in apps and the Connect IQ Store app are protected.",
 		Annotations: mcpx.Writes("Remove app", true, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in rmIn) (removedResult, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in rmIn) (removedResult, error) {
 		if !in.Confirm {
-			app, err := t.Actions.Remove.Preview(ctx, lease.Session(), in.App)
+			app, err := t.Actions.Remove.Preview(ctx, sess, in.App)
 			if err != nil {
 				return removedResult{}, err
 			}
@@ -174,7 +174,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removedResult{Removed: []string{}, WouldRemove: app.Name, FileName: app.FileName, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		removed, err := t.Actions.Remove.Run(ctx, lease.Session(), in.App)
+		removed, err := t.Actions.Remove.Run(ctx, sess, in.App)
 		if err != nil {
 			return removedResult{}, err
 		}
@@ -191,13 +191,13 @@ func (t *Tools) registerInstall(srv *mcpx.Server) {
 		Name:        "watch_install_app",
 		Description: "Copy a Connect IQ .prg file, passed as base64, to the watch's app folder. The watch installs it when the USB session ends.",
 		Annotations: mcpx.Writes("Install app", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in installIn) (installResult, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in installIn) (installResult, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
 			return installResult{}, err
 		}
 
-		p, err := t.Actions.Install.Run(ctx, lease.Session(), data)
+		p, err := t.Actions.Install.Run(ctx, sess, data)
 		if err != nil {
 			return installResult{}, err
 		}

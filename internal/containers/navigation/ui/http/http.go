@@ -86,8 +86,8 @@ var refusals = map[navigation.Reason]int{
 }
 
 func (h *Handler) withWatch(w http.ResponseWriter, r *http.Request, body func(context.Context, *watchsession.Session) (any, error)) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		out, err := body(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		out, err := body(ctx, sess)
 		if refusal, ok := errors.AsType[*navigation.RefusalError](err); ok {
 			err = &httpx.StatusError{Status: refusals[refusal.Reason], Err: err}
 		}

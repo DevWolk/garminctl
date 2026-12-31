@@ -38,13 +38,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
 	out, err := h.Actions.ListActivities.Run(r.Context(), r.URL.Query().Get("wait") == "1")
 	if err != nil {
-		if _, ok := errors.AsType[*health.WatchAcquireError](err); ok {
-			httpx.WriteNoWatch(w, err)
-			return
-		}
-
 		httpx.WriteErr(w, err)
-
 		return
 	}
 
@@ -52,8 +46,8 @@ func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.ReadActivity.Run(ctx, lease.Session(), r.PathValue("name"), 0) // default track resolution
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.ReadActivity.Run(ctx, sess, r.PathValue("name"), 0) // default track resolution
 	})
 }
 
@@ -70,8 +64,8 @@ func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		out, err := h.Actions.ExportActivity.Run(ctx, lease.Session(), r.PathValue("name"), format)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		out, err := h.Actions.ExportActivity.Run(ctx, sess, r.PathValue("name"), format)
 
 		switch {
 		case errors.Is(err, health.ErrNoTrack):
@@ -87,18 +81,18 @@ func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		if days > health.DefaultDays {
-			return h.Actions.History.Run(ctx, lease.Session(), days)
+			return h.Actions.History.Run(ctx, sess, days)
 		}
 
-		return h.Actions.Daily.Run(ctx, lease.Session(), days)
+		return h.Actions.Daily.Run(ctx, sess, days)
 	})
 }
 
 func (h *Handler) healthExtras(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Extras.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Extras.Run(ctx, sess)
 	})
 }
 
@@ -111,8 +105,8 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if err := h.Actions.LogWeight.Run(ctx, lease.Session(), in.Kg, time.Time{}); err != nil {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		if err := h.Actions.LogWeight.Run(ctx, sess, in.Kg, time.Time{}); err != nil {
 			return nil, err
 		}
 
@@ -121,7 +115,7 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) healthDay(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Day.Run(ctx, lease.Session(), r.URL.Query().Get("date"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Day.Run(ctx, sess, r.URL.Query().Get("date"))
 	})
 }

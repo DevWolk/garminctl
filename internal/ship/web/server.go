@@ -290,21 +290,21 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // Other operations fail on such a connection instead: they may belong to the
 // watch that was there before.
 func (s *Server) openStatus(w http.ResponseWriter, r *http.Request, auto map[string]any) {
-	_, _ = httpx.WithCurrentWatch(r.Context(), s.manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if lease == nil {
-			return nil, nil
+	_, _ = s.manager.UseCurrent(r.Context(), func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {
+		if sess == nil {
+			return device.Entry{}, nil
 		}
 
-		return lease.Session().Stat(ctx, "GARMIN")
+		return sess.Stat(ctx, "GARMIN")
 	}) // WithWatch reports what still stands in the way.
 
-	httpx.WithWatch(w, r, s.manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		sum, err := s.features.WatchSummary(ctx, lease.Session())
+	httpx.WithWatch(w, r, s.manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		sum, err := s.features.WatchSummary(ctx, sess)
 		if err != nil {
 			return nil, err
 		}
 
-		return statusResponse{Connected: true, Connection: lease.Epoch(), Summary: sum, Auto: auto}, nil
+		return statusResponse{Connected: true, Connection: sess.Epoch(), Summary: sum, Auto: auto}, nil
 	})
 }
 
@@ -312,19 +312,19 @@ func (s *Server) openStatus(w http.ResponseWriter, r *http.Request, auto map[str
 // error.
 func (s *Server) currentStatus(w http.ResponseWriter, r *http.Request) {
 	st := statusResponse{Auto: s.autoSnapshot()}
-	if s.manager.Current() == nil {
+	if s.manager.CurrentEpoch() == 0 {
 		httpx.WriteJSON(w, http.StatusOK, st)
 		return
 	}
 
-	_, err := httpx.WithCurrentWatch(r.Context(), s.manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if lease == nil {
+	_, err := s.manager.UseCurrent(r.Context(), func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		if sess == nil {
 			return nil, nil
 		}
 
-		sum, err := s.features.WatchSummary(ctx, lease.Session())
+		sum, err := s.features.WatchSummary(ctx, sess)
 		if err == nil {
-			st.Connected, st.Connection, st.Summary = true, lease.Epoch(), sum
+			st.Connected, st.Connection, st.Summary = true, sess.Epoch(), sum
 		}
 
 		return nil, err
@@ -345,8 +345,8 @@ func (s *Server) disconnectHandler(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, s.manager, func(_ context.Context, lease *watchsession.Lease) (any, error) {
-		s.features.Refresh(lease.Session())
+	httpx.WithWatch(w, r, s.manager, func(_ context.Context, sess *watchsession.Session) (any, error) {
+		s.features.Refresh(sess)
 		return map[string]any{"ok": true}, nil
 	})
 }

@@ -2,7 +2,6 @@ package connect
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
@@ -22,26 +21,18 @@ func NewJobCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch
 	return c
 }
 
-func (c *Cloud) withWatch(ctx context.Context, body func(context.Context, *watchsession.Session) error) error {
-	if c.watch == nil {
-		if c.session == nil {
-			return fmt.Errorf("%w: no watch connection", device.ErrDisconnected)
-		}
-
-		return body(ctx, c.session)
+func (c *Cloud) withWatch[T any](ctx context.Context, body func(context.Context, *watchsession.Session) (T, error)) (T, error) {
+	if c.watch != nil {
+		return c.watch.UseAt(ctx, c.epoch, body)
 	}
 
-	lease, err := c.watch.AcquireAt(ctx, c.epoch)
-	if err != nil {
-		return err
+	if c.session == nil {
+		var none T
+
+		return none, fmt.Errorf("%w: no watch connection", device.ErrDisconnected)
 	}
 
-	err = body(lease.Context(), lease.Session())
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, c.watch.DropAt(lease.Epoch()))
-	}
-
-	return errors.Join(err, lease.Release())
+	return body(ctx, c.session)
 }
 
 // ended returns why a sync cannot go on: its job was cancelled, or the watch
@@ -55,54 +46,32 @@ func (c *Cloud) ended(ctx context.Context) error {
 }
 
 func (c *Cloud) deviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
-	var dx *deviceinfo.DeviceXML
-
-	err := c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		var err error
-
-		dx, err = sess.DeviceXML(ctx)
-
-		return err
+	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) (*deviceinfo.DeviceXML, error) {
+		return sess.DeviceXML(ctx)
 	})
-
-	return dx, err
 }
 
 func (c *Cloud) list(ctx context.Context, dir string) ([]device.Entry, error) {
-	var entries []device.Entry
-
-	err := c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		var err error
-
-		entries, err = sess.List(ctx, dir)
-
-		return err
+	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
+		return sess.List(ctx, dir)
 	})
-
-	return entries, err
 }
 
 func (c *Cloud) read(ctx context.Context, path string) ([]byte, error) {
-	var data []byte
-
-	err := c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		var err error
-
-		data, err = sess.ReadFile(ctx, path)
-
-		return err
+	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
+		return sess.ReadFile(ctx, path)
 	})
-
-	return data, err
 }
 
 func (c *Cloud) invalidateApps(ctx context.Context) error {
-	return c.withWatch(ctx, func(_ context.Context, sess *watchsession.Session) error {
+	_, err := c.withWatch(ctx, func(_ context.Context, sess *watchsession.Session) (any, error) {
 		gen := sess.Invalidate(apps.PathAppsConfig)
 		if c.invalidated != nil {
 			c.invalidated(sess, gen)
 		}
 
-		return nil
+		return nil, nil
 	})
+
+	return err
 }

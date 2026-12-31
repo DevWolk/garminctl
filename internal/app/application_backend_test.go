@@ -391,16 +391,8 @@ func (*maintenanceTestDevice) Close() error { return nil }
 func checkMaintenanceQueue(t *testing.T, runtime *process.Runtime, maintenance func(context.Context) (func(), error)) {
 	t.Helper()
 
-	first, err := runtime.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() {
-		if err := first.Release(); err != nil {
-			t.Error(err)
-		}
-	}()
+	_, giveBack := testdump.Borrow(t, runtime.Manager())
+	defer giveBack()
 
 	if release, err := maintenance(t.Context()); !errors.Is(err, lifecycle.ErrBusy) || release != nil {
 		t.Fatalf("active lease did not prevent maintenance: %v", err)
@@ -412,11 +404,7 @@ func checkMaintenanceQueue(t *testing.T, runtime *process.Runtime, maintenance f
 	done := make(chan error, 1)
 
 	go func() {
-		lease, err := runtime.Manager().Acquire(queued)
-		if lease != nil {
-			err = errors.Join(err, lease.Release())
-		}
-
+		_, err := runtime.Manager().Connect(queued)
 		done <- err
 	}()
 
@@ -434,10 +422,6 @@ func checkMaintenanceQueue(t *testing.T, runtime *process.Runtime, maintenance f
 
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("queued cancellation=%v", err)
-	}
-
-	if err := first.Release(); err != nil {
-		t.Fatal(err)
 	}
 }
 

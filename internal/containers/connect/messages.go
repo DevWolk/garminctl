@@ -209,18 +209,19 @@ func pullMessage(ctx context.Context, c *Cloud, dx *deviceinfo.DeviceXML, m Devi
 // deliver writes a pulled file where the watch expects it; app binaries go
 // through the (possibly hidden) app folder.
 func deliver(ctx context.Context, c *Cloud, target string, data []byte) error {
-	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) error {
+	_, err := c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		if strings.HasPrefix(target, apps.AppFolder+"/") {
-			_, err := apps.WriteAppFile(ctx, sess, path.Base(target), data)
-			return err
+			return apps.WriteAppFile(ctx, sess, path.Base(target), data)
 		}
 
 		if err := sess.EnsureDir(ctx, path.Dir(target)); err != nil {
-			return err
+			return nil, err
 		}
 
-		return sess.WriteFile(ctx, target, data)
+		return nil, sess.WriteFile(ctx, target, data)
 	})
+
+	return err
 }
 
 func acknowledge(ctx context.Context, c *Cloud, id int64) error {

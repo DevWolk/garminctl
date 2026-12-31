@@ -16,7 +16,7 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
-	epoch := lease.Epoch()
+	epoch := lease.epoch
 
 	bound, release, err := manager.BindEpoch(t.Context(), epoch)
 	if err != nil {
@@ -24,9 +24,9 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 	}
 	defer release()
 
-	lease.Session().Refresh()
+	lease.session.Refresh()
 
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -34,9 +34,7 @@ func TestEpochBindingSurvivesRefreshAndCancelsOnDrop(t *testing.T) {
 		t.Fatal("cache Refresh invalidated connection binding")
 	}
 
-	if err := manager.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	manager.dropAt(epoch)
 
 	select {
 	case <-bound.Done():
@@ -63,9 +61,9 @@ func TestEpochErrorNamesOneReason(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
-	epoch := lease.Epoch()
+	epoch := lease.epoch
 
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,9 +75,7 @@ func TestEpochErrorNamesOneReason(t *testing.T) {
 		t.Fatalf("live job = %v, stopped job = %v", live, ended)
 	}
 
-	if err := manager.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	manager.dropAt(epoch)
 
 	for _, ctx := range []context.Context{t.Context(), stopped} {
 		if err := manager.EpochError(ctx, epoch); !errors.Is(err, errEpochEnded) {
@@ -96,7 +92,7 @@ func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
 
-	bound, release, err := manager.BindEpoch(t.Context(), lease.Epoch())
+	bound, release, err := manager.BindEpoch(t.Context(), lease.epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +103,7 @@ func TestEpochBindingReleaseJoinsWithoutCancellingCaller(t *testing.T) {
 		t.Fatal("binding release cancelled parent or left worker scope alive")
 	}
 
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 }

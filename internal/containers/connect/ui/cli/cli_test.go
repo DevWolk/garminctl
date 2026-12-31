@@ -121,13 +121,8 @@ func syncCommand(t *testing.T, mode string, asJSON bool) (command *Command, epoc
 		}
 	})
 
-	lease, err := manager.Acquire(t.Context())
+	epoch, err := manager.Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	epoch = lease.Epoch()
-	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
 

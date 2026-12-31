@@ -104,17 +104,20 @@ one object owns the watch: the
 [process runtime](../internal/app/process/runtime.go).
 
 - **Leases.** A request borrows the connection for one bounded group of
-  operations and returns it. Requests wait their turn; none of them holds the
-  watch for the lifetime of the process. When a caller leaves in the middle of
-  a request, the watch still gets two seconds to answer it, because interrupting
-  a request ends the connection for everyone. One that takes longer is
-  interrupted, except a write that has started.
+  operations and returns it: `Manager.Use` lends the watch to a function and
+  takes it back when the function ends. Outside its package there is no other
+  way to get a lease. Requests wait their turn; none of them holds the watch for
+  the lifetime of the process. When a caller leaves in the middle of a request,
+  the watch still gets two seconds to answer it, because interrupting a request
+  ends the connection for everyone. One that takes longer is interrupted, except
+  a write that has started.
 - **Epochs.** Each connection has a number. When a connection ends, because
   the watch was unplugged or the connection was dropped, the work that started
   on it is cancelled. A later connection has a new number, and old work never
-  continues on it.
+  continues on it. The session notices a lost watch itself, so the connection
+  ends even when the work only reports the error as a part that is missing.
 - **Jobs.** Sync and activity decoding run for a long time. They take a lease
-  for each group of files, so other requests can use the watch in between. A
+  for each file, so other requests can use the watch in between. A
   sync that is cancelled keeps what it had done: accepted uploads are recorded,
   and files not yet written stay in Garmin Connect's queue.
 - **Admission gate.** One [gate](../internal/ship/lifecycle/gate.go) admits
@@ -201,7 +204,7 @@ the desktop window instead of HTTP and MCP adapters.
 | Adapter | A `ui/cli`, `ui/http`, `ui/mcp` or `ui/native` package that turns one interface's input and output into calls to actions. |
 | Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |
 | Process runtime | The object in [`internal/app/process`](../internal/app/process/runtime.go) that owns the watch owner and the long-running jobs of one process. |
-| Watch owner | The `watchsession.Manager`. It hands out leases. |
+| Watch owner | The `watchsession.Manager`. It lends the watch, one lease at a time. |
 | Account client | The Garmin Connect client, [`gc.Client`](../internal/ship/gc/client.go), with the saved sign-in. |
 | Composition | The code in `internal/app` that creates these objects and hands the adapters to the shells. |
 
@@ -217,12 +220,12 @@ adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch ses
 
 - The core has a type `Actions` with one field per operation, and `New`, which
   takes the ports and returns the actions ready to call.
-- An adapter receives `Actions`, and the watch owner to take leases from. It
-  reads its input, runs an action and writes the result.
-- The watch session is never part of an action. The caller holds the lease and
+- An adapter receives `Actions`, and the watch owner to borrow the watch from.
+  It reads its input, runs an action and writes the result.
+- The watch session is never part of an action. The caller borrows the watch and
   passes the session to `Run`. An action that outlasts one lease, such as a sync
-  or the analysis of the activity history, takes its own leases through the job
-  coordinators; its `Run` has no session parameter and is called without a lease.
+  or the analysis of the activity history, borrows the watch itself, step by
+  step; its `Run` has no session parameter and is called without a lease.
 - An action does not use another action. What two of them share is a task or a
   sub-action.
 
@@ -265,7 +268,7 @@ fails when the code breaks one of these rules:
 | --- | --- |
 | A core imports no interface code: not the shells, the adapters or the helpers `httpx`, `mcpx` and `clix`, and not `net/http`'s server types, the MCP SDK or Wails. | The behavior can be tested without an interface and reused by all of them. |
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
-| An adapter calls the actions of its feature, takes leases and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
+| An adapter calls the actions of its feature, borrows the watch and uses the helper of its interface. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
 | Every core has a type `Actions`. An action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
 | An action uses no other action. A sub-action holds tasks and the ports they share, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
 | Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |

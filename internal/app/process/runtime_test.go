@@ -11,6 +11,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // orderDevice records whether the watch closed before the sync job finished.
@@ -64,13 +65,8 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 		return dev, err
 	})
 
-	lease, err := runtime.Manager().Acquire(t.Context())
+	epoch, err := runtime.Manager().Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -132,7 +128,7 @@ func TestRuntimeRequestCancellationAndStop(t *testing.T) {
 		t.Fatal("runtime stop did not cancel request")
 	}
 
-	if _, err := runtime.Manager().Acquire(t.Context()); !errors.Is(err, lifecycle.ErrStopped) {
+	if _, err := runtime.Manager().Connect(t.Context()); !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatalf("work admitted after stop: %v", err)
 	}
 
@@ -192,43 +188,43 @@ func TestRuntimeKeepsOneSchemaCachePerConnection(t *testing.T) {
 		}
 	})
 
-	lease, err := runtime.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	firstSession, firstEpoch := lease.Session(), lease.Epoch()
+	firstSession, giveBack := testdump.Borrow(t, runtime.Manager())
 
 	cache := runtime.AppSchemaCacheFor(firstSession)
 	if cache != runtime.AppSchemaCacheFor(firstSession) {
 		t.Fatal("one connection got two schema caches")
 	}
 
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
+	giveBack()
+	runtime.Manager().Drop()
 
-	if err := runtime.Manager().DropAt(firstEpoch); err != nil {
-		t.Fatal(err)
-	}
+	nextSession, _ := testdump.Borrow(t, runtime.Manager())
 
-	next, err := runtime.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := next.Release(); err != nil {
-			t.Error(err)
-		}
-	}()
-
-	fresh := runtime.AppSchemaCacheFor(next.Session())
+	fresh := runtime.AppSchemaCacheFor(nextSession)
 	if fresh == cache {
 		t.Fatal("new connection reused the previous connection's schema cache")
 	}
 
-	if late := runtime.AppSchemaCacheFor(firstSession); late == fresh || late == cache || runtime.AppSchemaCacheFor(next.Session()) != fresh {
+	if late := runtime.AppSchemaCacheFor(firstSession); late == fresh || late == cache || runtime.AppSchemaCacheFor(nextSession) != fresh {
 		t.Fatal("late lookup with the retired Session displaced or shared the current cache")
+	}
+}
+
+func TestRuntimeKeepsNoSchemaCacheOfAnEndedConnection(t *testing.T) {
+	t.Parallel()
+
+	runtime := New(t.Context(), openDir(t))
+	t.Cleanup(func() {
+		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+
+	session, _ := testdump.Borrow(t, runtime.Manager())
+	runtime.Manager().Drop() // while it is lent
+
+	if cache := runtime.AppSchemaCacheFor(session); cache == runtime.AppSchemaCacheFor(session) {
+		t.Fatal("the connection that ended was kept")
 	}
 }
 
@@ -237,15 +233,12 @@ func TestRuntimeCloseDropsSchemaCache(t *testing.T) {
 
 	runtime := New(t.Context(), openDir(t))
 
-	lease, err := runtime.Manager().Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	session := lease.Session()
+	session, giveBack := testdump.Borrow(t, runtime.Manager())
 	cache := runtime.AppSchemaCacheFor(session)
 
-	if err := errors.Join(lease.Release(), runtime.Close(t.Context())); err != nil {
+	giveBack()
+
+	if err := runtime.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 

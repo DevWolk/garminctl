@@ -4,7 +4,9 @@ package watchsession
 
 import (
 	"context"
+	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
@@ -14,7 +16,9 @@ import (
 // device. Its connection owner admits operations and calls Close after joining
 // them; Session does not acquire operation leases or start a close worker.
 type Session struct {
-	dev device.Device
+	dev   device.Device
+	epoch ConnectionEpoch
+	lost  atomic.Bool // a call found that the watch is gone
 
 	cacheMu        sync.Mutex
 	files          map[string][]byte
@@ -25,6 +29,19 @@ type Session struct {
 // New wraps the supplied transport without opening or closing it.
 func New(dev device.Device) *Session {
 	return &Session{dev: dev, files: map[string][]byte{}}
+}
+
+// Epoch names the connection. It is zero for a session without a Manager.
+func (s *Session) Epoch() ConnectionEpoch { return s.epoch }
+
+// notice remembers that the watch is gone. The lease then ends the connection,
+// whatever the work makes of the error: some of it only reports a part it lacks.
+func (s *Session) notice(err error) error {
+	if errors.Is(err, device.ErrDisconnected) {
+		s.lost.Store(true)
+	}
+
+	return err
 }
 
 // Close releases the device after the connection owner has joined its users.

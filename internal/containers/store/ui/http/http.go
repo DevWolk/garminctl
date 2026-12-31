@@ -24,23 +24,6 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/store/apps/{id}", h.detail)
 }
 
-func (h *Handler) withCurrent(w http.ResponseWriter, r *http.Request, body func(context.Context, *watchsession.Session) (any, error)) {
-	out, err := httpx.WithCurrentWatch(r.Context(), h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		var sess *watchsession.Session
-		if lease != nil {
-			sess = lease.Session()
-		}
-
-		return body(ctx, sess)
-	})
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
-
-	httpx.WriteJSON(w, http.StatusOK, out)
-}
-
 func selectedPart(ctx context.Context, sess *watchsession.Session) string {
 	if sess != nil {
 		if dx, err := sess.DeviceXML(ctx); err == nil {
@@ -56,13 +39,13 @@ func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(q.Get("page"))
 	query := ciqstore.StoreQuery{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
-	h.withCurrent(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+	httpx.WithCurrentWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		return h.Actions.Browse.Run(ctx, sess, selectedPart(ctx, sess), query)
 	})
 }
 
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
-	h.withCurrent(w, r, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+	httpx.WithCurrentWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		return h.Actions.Detail.Run(ctx, sess, selectedPart(ctx, sess), r.PathValue("id"))
 	})
 }

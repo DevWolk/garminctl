@@ -169,14 +169,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workout_create",
 		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in wkIn) (workoutResult, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in wkIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
 			return workoutResult{}, err
 		}
 
 		if in.Local {
-			p, err := t.Actions.WriteLocal.Run(ctx, lease.Session(), &spec)
+			p, err := t.Actions.WriteLocal.Run(ctx, sess, &spec)
 			if err != nil {
 				return workoutResult{}, err
 			}
@@ -191,7 +191,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
 
-		pulled, err := t.Actions.Send.Run(ctx, lease.Session(), wk.ID, wk.Name)
+		pulled, err := t.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
 		if err != nil {
 			out.SendError = err.Error()
 		} else {
@@ -227,8 +227,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in wkSendIn) (pulledResult, error) {
-		pulled, err := t.Actions.Send.Run(ctx, lease.Session(), in.ID, "")
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in wkSendIn) (pulledResult, error) {
+		pulled, err := t.Actions.Send.Run(ctx, sess, in.ID, "")
 		return pulledResult{Pulled: pulled}, err
 	}))
 

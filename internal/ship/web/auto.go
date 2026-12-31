@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -151,31 +152,23 @@ func (s *Server) probe(ctx context.Context, connected bool) bool {
 }
 
 func (s *Server) tryOpen(ctx context.Context, expected watchsession.ConnectionEpoch) (watchsession.ConnectionEpoch, string, bool) {
-	lease, err := s.manager.AcquireAt(ctx, expected)
-	if err != nil {
-		return 0, "", false
-	}
+	var epoch watchsession.ConnectionEpoch
 
-	name := "Watch"
-	sctx, cancel := context.WithTimeout(lease.Context(), probeTimeout)
-	model, summaryErr := s.features.WatchModel(sctx, lease.Session())
+	name, err := s.manager.UseAt(ctx, expected, func(ctx context.Context, sess *watchsession.Session) (string, error) {
+		epoch = sess.Epoch()
 
-	cancel()
+		ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+		defer cancel()
 
-	if summaryErr == nil && model != "" {
-		name = model
-	}
+		model, err := s.features.WatchModel(ctx, sess)
+		if errors.Is(err, device.ErrDisconnected) {
+			return "", err
+		}
 
-	if errors.Is(summaryErr, device.ErrDisconnected) {
-		summaryErr = errors.Join(summaryErr, s.manager.DropAt(lease.Epoch()))
-	}
+		return cmp.Or(model, "Watch"), nil // a watch that does not tell its model is connected all the same
+	})
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil || errors.Is(summaryErr, device.ErrDisconnected) || ctx.Err() != nil {
-		return 0, "", false
-	}
-
-	return epoch, name, true
+	return epoch, name, err == nil && ctx.Err() == nil
 }
 
 // autoActions starts sync and an update check after connection.
@@ -194,17 +187,7 @@ func (s *Server) autoActions(ctx context.Context, epoch watchsession.ConnectionE
 }
 
 func (s *Server) updateNotes(ctx context.Context, epoch watchsession.ConnectionEpoch) []string {
-	lease, err := s.manager.AcquireAt(ctx, epoch)
-	if err != nil {
-		return nil
-	}
-
-	names, err := s.features.SoftwareUpdates(lease.Context(), lease.Session())
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, s.manager.DropAt(epoch))
-	}
-
-	err = errors.Join(err, lease.Release())
+	names, err := s.manager.UseAt(ctx, epoch, s.features.SoftwareUpdates)
 	if err != nil || len(names) == 0 {
 		return nil
 	}

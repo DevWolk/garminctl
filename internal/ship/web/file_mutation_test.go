@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -34,17 +33,7 @@ func TestFilePutRefusesWatchMaintainedFile(t *testing.T) {
 	})
 	t.Cleanup(manager.Drop)
 
-	lease, err := manager.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	epoch := lease.Epoch()
-
-	original, readErr := lease.Session().DeviceXML(lease.Context())
-	if err := errors.Join(readErr, lease.Release()); err != nil {
-		t.Fatal(err)
-	}
+	epoch, original := describedWatch(t, manager)
 
 	xmlPath := filepath.Join(root, "GARMIN", "GarminDevice.xml")
 
@@ -54,7 +43,7 @@ func TestFilePutRefusesWatchMaintainedFile(t *testing.T) {
 	}
 
 	modified := bytes.Replace(xml,
-		[]byte("<Description>"+original.Description+"</Description>"),
+		[]byte("<Description>"+original+"</Description>"),
 		[]byte("<Description>changed</Description>"), 1)
 	if bytes.Equal(xml, modified) {
 		t.Fatal("fixture description was not replaced")
@@ -81,21 +70,31 @@ func TestFilePutRefusesWatchMaintainedFile(t *testing.T) {
 		t.Fatalf("protected file reached the device: writes=%d", writes)
 	}
 
-	lease, err = manager.Acquire(t.Context())
+	nextEpoch, current := describedWatch(t, manager)
+	if nextEpoch != epoch || opens != 1 || current != original {
+		t.Fatalf("refused write changed the session: opens=%d description=%q", opens, current)
+	}
+}
+
+// describedWatch returns the connection and what the watch says it is.
+func describedWatch(t *testing.T, manager *watchsession.Manager) (epoch watchsession.ConnectionEpoch, description string) {
+	t.Helper()
+
+	description, err := manager.Use(t.Context(), func(ctx context.Context, sess *watchsession.Session) (string, error) {
+		epoch = sess.Epoch()
+
+		dx, err := sess.DeviceXML(ctx)
+		if err != nil {
+			return "", err
+		}
+
+		return dx.Description, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	nextEpoch := lease.Epoch()
-
-	current, readErr := lease.Session().DeviceXML(lease.Context())
-	if err := errors.Join(readErr, lease.Release()); err != nil {
-		t.Fatal(err)
-	}
-
-	if nextEpoch != epoch || opens != 1 || current.Description != original.Description {
-		t.Fatalf("refused write changed the session: opens=%d description=%q", opens, current.Description)
-	}
+	return epoch, description
 }
 
 type countingWriteDevice struct {

@@ -17,16 +17,16 @@ type deadlineDevice struct {
 
 func (d *deadlineDevice) Close() error { d.closes.Add(1); return nil }
 
-func acquireManagerLease(t *testing.T, manager *Manager) *Lease {
+func acquireManagerLease(t *testing.T, manager *Manager) *lease {
 	t.Helper()
 
-	lease, err := manager.Acquire(t.Context())
+	lease, err := manager.acquireAt(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() {
-		if err := lease.Release(); err != nil {
+		if err := lease.release(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -52,7 +52,7 @@ func TestLeaseGroupDeadlineDoesNotCancelParentOrDropUnusedSession(t *testing.T) 
 	l := NewManager(func(context.Context) (device.Device, error) { return dev, nil })
 
 	warm := acquireManagerLease(t, l)
-	if err := warm.Release(); err != nil {
+	if err := warm.release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,32 +63,32 @@ func TestLeaseGroupDeadlineDoesNotCancelParentOrDropUnusedSession(t *testing.T) 
 	parent, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	lease, err := l.Acquire(parent)
+	lease, err := l.acquireAt(parent, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	epoch := lease.Epoch()
+	epoch := lease.epoch
 	select {
-	case <-lease.Context().Done():
+	case <-lease.ctx.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("group deadline did not expire")
 	}
 
-	if !errors.Is(lease.Context().Err(), context.DeadlineExceeded) || parent.Err() != nil {
+	if !errors.Is(lease.ctx.Err(), context.DeadlineExceeded) || parent.Err() != nil {
 		t.Fatal("group limit failed or cancelled parent")
 	}
 
-	if dev.closes.Load() != 0 || l.Current() != lease.Session() {
+	if dev.closes.Load() != 0 || l.session != lease.session {
 		t.Fatal("pre-I/O deadline dropped unused healthy session")
 	}
 
-	if err := lease.Release(); err != nil {
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
 	next := acquireManagerLease(t, l)
-	if next.Epoch() != epoch {
+	if next.epoch != epoch {
 		t.Fatal("unused group deadline replaced connection")
 	}
 }
@@ -101,23 +101,21 @@ func TestCancelledAcquisitionClosesSessionRetiredMeanwhile(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 
-	lease, err := manager.Acquire(t.Context())
+	lease, err := manager.acquireAt(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	epoch := lease.Epoch()
-	if err := lease.Release(); err != nil {
+	epoch := lease.epoch
+	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
 
 	// A request holds the slot but has not become the active group yet when
-	// the connection is dropped, so DropAt leaves the retired transport to it.
+	// the connection is dropped, so dropAt leaves the retired transport to it.
 	manager.slot <- struct{}{}
 
-	if err := manager.DropAt(epoch); err != nil {
-		t.Fatal(err)
-	}
+	manager.dropAt(epoch)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -130,7 +128,7 @@ func TestCancelledAcquisitionClosesSessionRetiredMeanwhile(t *testing.T) {
 		t.Fatalf("retired transport closed %d times after the cancelled request left, want 1", closes)
 	}
 
-	if manager.Current() != nil {
+	if manager.CurrentEpoch() != 0 {
 		t.Fatal("a retired session is still current")
 	}
 }

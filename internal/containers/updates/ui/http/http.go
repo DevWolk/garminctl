@@ -26,8 +26,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) softwareUpdates(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.CheckSoftware.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.CheckSoftware.Run(ctx, sess)
 	})
 }
 
@@ -44,8 +44,8 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.InstallSoftware.Run(ctx, lease.Session(), body.PartNumber)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.InstallSoftware.Run(ctx, sess, body.PartNumber)
 	})
 }
 
@@ -56,19 +56,19 @@ func (h *Handler) removeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.RemoveUpdateFile.Run(ctx, lease.Session(), part)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.RemoveUpdateFile.Run(ctx, sess, part)
 	})
 }
 
 func (h *Handler) appUpdates(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.CheckApps.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.CheckApps.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) inventory(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Inventory.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Inventory.Run(ctx, sess)
 	})
 }

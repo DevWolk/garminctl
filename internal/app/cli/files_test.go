@@ -54,15 +54,12 @@ func TestBackupRetainsJobWhileReleasingEachDeviceGroup(t *testing.T) {
 		}
 	})
 
-	lease, err := runtime.Manager().Acquire(t.Context())
+	epoch, err := runtime.Manager().Connect(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	c := &cli{runtime: runtime, epoch: lease.Epoch()}
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
+	c := &cli{runtime: runtime, epoch: epoch}
 
 	copied := 0
 	observer := watch.BackupObserver{Copied: func(string, int) {

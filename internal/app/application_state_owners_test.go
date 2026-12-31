@@ -86,14 +86,12 @@ func TestApplicationBackupSelectsStateWrittenByItsOwners(t *testing.T) {
 	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
 	assertBackupSelectsNewState(t, application.StateAreaCache, paths.Cache(), func() error {
-		lease, err := runtime.Manager().Acquire(t.Context())
-		if err != nil {
-			return err
-		}
+		cloudFor := resolve[connect.CloudFor](t, testServices(t, runtime, account))
+		_, err := runtime.Manager().Use(t.Context(), func(ctx context.Context, sess *watchsession.Session) (*connect.UploadResult, error) {
+			return connect.UploadTask{}.Run(ctx, cloudFor(sess), func(string) {})
+		})
 
-		_, err = (connect.UploadTask{}).Run(lease.Context(), resolve[connect.CloudFor](t, testServices(t, runtime, account))(lease.Session()), func(string) {})
-
-		return errors.Join(err, lease.Release())
+		return err
 	})
 
 	dev, _ := testdump.Apps(t)

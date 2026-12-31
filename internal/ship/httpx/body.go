@@ -11,6 +11,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const (
@@ -64,11 +65,11 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{"error": msg})
 }
 
-// WriteErr answers with err and its status. An err that comes from a lost watch
-// becomes the same answer as a watch that cannot be opened.
+// WriteErr answers with err and its status. A watch that was lost during the work
+// gets the same answer as one that could not be opened.
 func WriteErr(w http.ResponseWriter, err error) {
-	if errors.Is(err, device.ErrDisconnected) {
-		WriteNoWatch(w, err)
+	if _, unopened := errors.AsType[*watchsession.OpenError](err); unopened || errors.Is(err, device.ErrDisconnected) {
+		writeNoWatch(w, err)
 		return
 	}
 

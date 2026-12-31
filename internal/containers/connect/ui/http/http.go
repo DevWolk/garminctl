@@ -40,20 +40,9 @@ func Snapshot(state connect.SyncSnapshot) map[string]any {
 }
 
 func (h *Handler) cloudStatus(w http.ResponseWriter, r *http.Request) {
-	out, err := httpx.WithCurrentWatch(r.Context(), h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		var sess *watchsession.Session
-		if lease != nil {
-			sess = lease.Session()
-		}
-
+	httpx.WithCurrentWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		return h.Actions.Status.Run(ctx, sess), nil
 	})
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
-
-	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) cloudLogin(w http.ResponseWriter, r *http.Request) {
@@ -132,27 +121,18 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lease, err := h.Manager.Acquire(r.Context())
+	epoch, err := h.Manager.Connect(r.Context())
 	if err != nil {
-		httpx.WriteNoWatch(w, err)
-		return
-	}
-
-	if !h.Actions.Account.Run().SignedIn {
-		_ = lease.Release()
-
-		httpx.WriteError(w, http.StatusUnauthorized, gc.ErrNotLoggedIn.Error())
-
-		return
-	}
-
-	options := connect.SyncOptions{Upload: up, Download: down, Epoch: lease.Epoch()}
-	if err := lease.Release(); err != nil {
 		httpx.WriteErr(w, err)
 		return
 	}
 
-	if _, err := h.Actions.StartSync.Run(r.Context(), options, nil); err != nil {
+	if !h.Actions.Account.Run().SignedIn {
+		httpx.WriteError(w, http.StatusUnauthorized, gc.ErrNotLoggedIn.Error())
+		return
+	}
+
+	if _, err := h.Actions.StartSync.Run(r.Context(), connect.SyncOptions{Upload: up, Download: down, Epoch: epoch}, nil); err != nil {
 		if errors.Is(err, connect.ErrSyncBusy) {
 			httpx.WriteError(w, http.StatusConflict, "a sync is already running")
 		} else {
@@ -170,14 +150,14 @@ func (h *Handler) cloudSyncState(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) cloudMessages(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Messages.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Messages.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) cloudSettings(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Settings.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Settings.Run(ctx, sess)
 	})
 }
 
@@ -195,7 +175,7 @@ func (h *Handler) cloudSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.ApplySettings.Run(ctx, lease.Session(), body.Changes)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.ApplySettings.Run(ctx, sess, body.Changes)
 	})
 }

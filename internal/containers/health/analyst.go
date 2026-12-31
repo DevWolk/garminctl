@@ -22,15 +22,12 @@ const (
 	DefaultSimilar     = 10
 )
 
-// leaser runs a function with the watch held.
-type leaser func(context.Context, func(context.Context, *watchsession.Session) error) error
-
 // historyTask gathers the activity history and the inputs the analysis needs.
-// The watch's part comes from the shared ActivityCoordinator, which takes its
-// own leases; lease is for what an analysis reads beside it.
+// The watch's part comes from the shared ActivityCoordinator, which borrows the
+// watch itself; watch is for what an analysis reads beside it.
 type historyTask struct {
 	jobs      *ActivityCoordinator
-	lease     leaser
+	watch     *watchsession.Manager
 	accessFor AccessFor
 	wait      bool
 }
@@ -67,12 +64,11 @@ func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) 
 		return h, err
 	}
 
-	err = s.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		acts, err := ConnectHistory(ctx, s.accessFor(sess), from, to)
-		h.MergeConnect(acts)
-
-		return err
+	acts, err := s.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]ConnectActivity, error) {
+		return ConnectHistory(ctx, s.accessFor(sess), from, to)
 	})
+	h.MergeConnect(acts)
+
 	if err != nil {
 		h.Errors = append(h.Errors, "Garmin Connect: "+err.Error())
 	}
@@ -217,12 +213,10 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 	in.RestSource = "Garmin Connect, last 7 days"
 
-	err := a.history.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		daily, err := dailyHealth(ctx, newAccountReader(a.history.accessFor(sess)), restHRDays)
-		in.RestHR = RestingHR(daily)
-
-		return err
+	daily, err := a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]DailyHealth, error) {
+		return dailyHealth(ctx, newAccountReader(a.history.accessFor(sess)), restHRDays)
 	})
+	in.RestHR = RestingHR(daily)
 
 	switch {
 	case err != nil:
@@ -266,9 +260,9 @@ func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) 
 func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise string) (*StrengthReport, error) {
 	out := &StrengthReport{Coverage: h.coverage(), Exercises: []ExerciseProgress{}}
 
-	var workouts []StrengthWorkout
+	workouts, err := a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthWorkout, error) {
+		var workouts []StrengthWorkout
 
-	err := a.history.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
 		connectRead := 0
 
 		for _, e := range h.Activities {
@@ -308,7 +302,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 			workouts = append(workouts, w)
 		}
 
-		return nil
+		return workouts, nil
 	})
 	if err != nil {
 		return out, err
@@ -333,22 +327,18 @@ type Effort struct {
 // cardiac drift and climbs.
 type EffortAction struct {
 	profile *fit.Profile
-	lease   leaser
+	watch   *watchsession.Manager
 }
 
-// Run reads the file under a lease of its own and analyses it.
+// Run borrows the watch to read the file and analyses it.
 func (a EffortAction) Run(ctx context.Context, file string) (*Effort, error) {
-	var d *ActivityDetail
-
-	err := a.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		var err error
-
-		d, err = newActivityReader(a.profile, sess).Activity(ctx, file, AllPoints)
+	d, err := a.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*ActivityDetail, error) {
+		d, err := newActivityReader(a.profile, sess).Activity(ctx, file, AllPoints)
 		if err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 
-		return nil
+		return d, nil
 	})
 	if err != nil {
 		return nil, err

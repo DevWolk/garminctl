@@ -166,7 +166,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	t.Parallel()
 
 	imports := architectureFixtureImporter{}
-	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "net/http",
+	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "context", "net/http",
 		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
 		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI) {
 		imports[pkg.PkgPath] = pkg.Types
@@ -205,7 +205,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "adapter calls a store", owner: architectureSettings + "/ui/http", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; func x(store *s.SnapshotStore) { _ = store.AddPlan(s.AppliedPlan{}) }`, forbidden: true},
 		{name: "adapter parses its input", owner: architectureSettings + "/ui/cli", code: `import s "github.com/DevWolk/garminctl/internal/containers/settings"; var _ = s.ParseChangeSpec`},
 		{name: "adapter uses the helper of its interface", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/httpx"; var _ = httpx.WriteJSON`},
-		{name: "adapter passes a lease's session on", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(l *ws.Lease) *ws.Session { return l.Session() }`},
+		{name: "adapter borrows the watch", owner: architectureSettings + "/ui/http", code: `import ("context"; ws "github.com/DevWolk/garminctl/internal/ship/watchsession"); func x(m *ws.Manager) { _, _ = m.Use(nil, func(_ context.Context, s *ws.Session) (*ws.Session, error) { return s, nil }) }`},
 		{name: "adapter reads a watch file itself", owner: architectureSettings + "/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
 		{name: "the watch feature reads files through an action too", owner: architectureModule + "/internal/containers/watch/ui/http", code: `import ws "github.com/DevWolk/garminctl/internal/ship/watchsession"; func x(s *ws.Session) { _, _ = s.ReadFile(nil, "") }`, forbidden: true},
 		{name: "adapter calls Connect itself", owner: architectureSettings + "/ui/http", code: `import "github.com/DevWolk/garminctl/internal/ship/gc"; func x(c *gc.Client) { _ = c.LoggedIn() }`, forbidden: true},

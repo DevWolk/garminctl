@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -20,7 +21,7 @@ func (d probeDevice) Stat(ctx context.Context, _ string) (device.Entry, error) {
 	return device.Entry{}, d.stat(ctx)
 }
 
-func probeService(t *testing.T, stat func(context.Context) error) (*Server, *watchsession.Session) {
+func probeService(t *testing.T, stat func(context.Context) error) (*Server, watchsession.ConnectionEpoch) {
 	t.Helper()
 
 	root := t.TempDir()
@@ -30,20 +31,65 @@ func probeService(t *testing.T, stat func(context.Context) error) (*Server, *wat
 	})
 	t.Cleanup(manager.Drop)
 
-	lease, err := manager.Acquire(t.Context())
+	epoch, err := manager.Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	sess := lease.Session()
-	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
 
 	s := &Server{manager: manager}
 	s.features.WatchModel = func(context.Context, *watchsession.Session) (string, error) { return "", nil }
 
-	return s, sess
+	return s, epoch
+}
+
+func TestPluggedWatchIsNamed(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name, model string
+		err         error
+		want        string
+		lost        bool
+	}{
+		{name: "model", model: "Forerunner 965", want: "Forerunner 965"},
+		{name: "no model", want: "Watch"},
+		{name: "unreadable model", err: errors.New("synthetic read failure"), want: "Watch"},
+		{name: "unplugged at once", err: device.ErrDisconnected, lost: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			s, _ := probeService(t, func(context.Context) error { return tt.err })
+			s.features.WatchModel = func(ctx context.Context, sess *watchsession.Session) (string, error) {
+				_, err := sess.Stat(ctx, "GARMIN")
+				return tt.model, err
+			}
+			current := s.manager.CurrentEpoch()
+
+			epoch, name, ok := s.tryOpen(t.Context(), current)
+			if ok == tt.lost || name != tt.want || epoch != current {
+				t.Fatalf("epoch=%d name=%q ok=%t", epoch, name, ok)
+			}
+
+			if ended := s.manager.CurrentEpoch() == 0; ended != tt.lost {
+				t.Fatalf("connection ended=%t", ended)
+			}
+		})
+	}
+}
+
+// The connection that was seen may be gone. Opening another one is up to the
+// next tick, which first notes that the watch was unplugged.
+func TestPluggedWatchIsTheOneThatWasSeen(t *testing.T) {
+	t.Parallel()
+
+	s, _ := probeService(t, func(context.Context) error { return nil })
+	seen := s.manager.CurrentEpoch()
+	s.manager.Drop()
+
+	if _, _, ok := s.tryOpen(t.Context(), seen); ok || s.manager.CurrentEpoch() != 0 {
+		t.Fatal("another connection was opened for the one that was seen")
+	}
 }
 
 func TestProbeRetainsSessionOnNonDisconnectErrors(t *testing.T) {
@@ -61,8 +107,8 @@ func TestProbeRetainsSessionOnNonDisconnectErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			s, svc := probeService(t, func(context.Context) error { return tt.err })
-			if !s.probe(t.Context(), true) || s.manager.Current() != svc {
+			s, open := probeService(t, func(context.Context) error { return tt.err })
+			if !s.probe(t.Context(), true) || s.manager.CurrentEpoch() != open {
 				t.Fatal("probe discarded a usable session")
 			}
 
@@ -79,7 +125,7 @@ func TestProbeDropsTypedDisconnect(t *testing.T) {
 	s, _ := probeService(t, func(context.Context) error {
 		return errors.Join(device.ErrDisconnected, context.DeadlineExceeded)
 	})
-	if s.probe(t.Context(), false) || s.manager.Current() != nil {
+	if s.probe(t.Context(), false) || s.manager.CurrentEpoch() != 0 {
 		t.Fatal("probe retained a broken transport")
 	}
 }
@@ -89,7 +135,7 @@ func TestProbeLateDeadlineRetainsSession(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
-		s, svc := probeService(t, func(ctx context.Context) error {
+		s, open := probeService(t, func(ctx context.Context) error {
 			close(entered)
 			<-release // models an ordinary device mutex that ignores cancellation
 
@@ -106,7 +152,7 @@ func TestProbeLateDeadlineRetainsSession(t *testing.T) {
 		<-ctx.Done()
 		close(release)
 
-		if !<-result || s.manager.Current() != svc {
+		if !<-result || s.manager.CurrentEpoch() != open {
 			t.Fatal("late deadline dropped the session after waiting for the device")
 		}
 	})
@@ -118,16 +164,7 @@ func TestSkippedProbePreservesEitherPreviousObservation(t *testing.T) {
 	called := false
 	s, _ := probeService(t, func(context.Context) error { called = true; return nil })
 
-	lease, err := s.manager.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() {
-		if err := lease.Release(); err != nil {
-			t.Error(err)
-		}
-	}()
+	testdump.Borrow(t, s.manager)
 
 	if !s.probe(t.Context(), true) || s.probe(t.Context(), false) || called {
 		t.Fatal("busy probe touched USB or changed previous observation")
@@ -149,21 +186,14 @@ func TestPollConnectionConfirmsEachEpochOnce(t *testing.T) {
 		t.Fatal("same epoch repeated connection actions")
 	}
 
-	if err := s.manager.DropAt(first); err != nil {
-		t.Fatal(err)
-	}
+	s.manager.Drop()
 
 	if _, _, ok := s.pollConnection(t.Context(), &state); ok {
 		t.Fatal("missing connection was reported connected")
 	}
 
-	lease, err := s.manager.Acquire(t.Context())
+	second, err := s.manager.Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	second := lease.Epoch()
-	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -177,19 +207,14 @@ func TestPollConnectionSkippedProbeDoesNotInventConnection(t *testing.T) {
 	t.Parallel()
 	s, _ := probeService(t, func(context.Context) error { return nil })
 
-	lease, err := s.manager.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, giveBack := testdump.Borrow(t, s.manager)
 
 	var state watchState
 	if _, _, ok := s.pollConnection(t.Context(), &state); ok || state.connected {
 		t.Fatal("busy probe invented connection observation")
 	}
 
-	if err := lease.Release(); err != nil {
-		t.Fatal(err)
-	}
+	giveBack()
 
 	if _, _, ok := s.pollConnection(t.Context(), &state); !ok {
 		t.Fatal("idle confirmed epoch was not observed")

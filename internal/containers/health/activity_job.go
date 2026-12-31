@@ -24,13 +24,6 @@ type activityJobKey struct {
 	path  string
 }
 
-// WatchAcquireError distinguishes initial connection failure from a domain
-// failure after acquisition. Adapters retain their existing status/body shapes.
-type WatchAcquireError struct{ Err error }
-
-func (e *WatchAcquireError) Error() string { return e.Err.Error() }
-func (e *WatchAcquireError) Unwrap() error { return e.Err }
-
 // ActivityCoordinator owns runtime-bounded decoding, independently of request
 // waiters. Managed callers use it without retaining an outer operation lease.
 type ActivityCoordinator struct {
@@ -49,21 +42,6 @@ func NewActivityCoordinator(parent context.Context, watch *watchsession.Manager,
 	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, jobs: make(map[activityJobKey]*activityDecodeJob)}
 }
 
-// withLease runs fn with the watch held for this one call.
-func (c *ActivityCoordinator) withLease(ctx context.Context, fn func(context.Context, *watchsession.Session) error) error {
-	lease, err := c.watch.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-
-	err = fn(lease.Context(), lease.Session())
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, c.watch.DropAt(lease.Epoch()))
-	}
-
-	return errors.Join(err, lease.Release())
-}
-
 // Activities returns cached progress or waits for its own stable decode handle.
 // Cancelling a waiter never cancels a shared job.
 func (c *ActivityCoordinator) Activities(ctx context.Context, wait bool) (*ActivityList, error) {
@@ -75,19 +53,13 @@ func (c *ActivityCoordinator) Activities(ctx context.Context, wait bool) (*Activ
 		return nil, lifecycle.ErrStopped
 	}
 
-	lease, err := c.watch.Acquire(ctx)
-	if err != nil {
-		return nil, &WatchAcquireError{Err: err}
-	}
+	var epoch watchsession.ConnectionEpoch
 
-	scan, err := newActivityReader(c.profile, lease.Session()).scanActivities(lease.Context())
+	scan, err := c.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*activityScan, error) {
+		epoch = sess.Epoch()
 
-	epoch := lease.Epoch()
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, c.watch.DropAt(epoch))
-	}
-
-	err = errors.Join(err, lease.Release())
+		return newActivityReader(c.profile, sess).scanActivities(ctx)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -187,17 +159,11 @@ func (c *ActivityCoordinator) decode(ctx context.Context, key activityJobKey, en
 }
 
 func (c *ActivityCoordinator) decodeFile(ctx context.Context, key activityJobKey, entry device.Entry) error {
-	lease, err := c.watch.AcquireAt(ctx, key.epoch)
-	if err != nil {
-		return err
-	}
+	_, err := c.watch.UseAt(ctx, key.epoch, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, newActivityReader(c.profile, sess).decodeActivities(ctx, key.path, []device.Entry{entry})
+	})
 
-	err = newActivityReader(c.profile, lease.Session()).decodeActivities(lease.Context(), key.path, []device.Entry{entry})
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, c.watch.DropAt(key.epoch))
-	}
-
-	return errors.Join(err, lease.Release())
+	return err
 }
 
 // Close cancels and joins registered decoders before the watch owner closes.

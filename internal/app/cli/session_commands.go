@@ -2,10 +2,8 @@ package cli
 
 import (
 	"context"
-	"errors"
 
 	musiccli "github.com/DevWolk/garminctl/internal/containers/music/ui/cli"
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -19,19 +17,11 @@ func (c *cli) runSession(ctx context.Context, command sessionCommand, args []str
 
 // withSessionAt scopes one bounded group to the existing Manager and epoch.
 func (c *cli) withSessionAt(ctx context.Context, epoch watchsession.ConnectionEpoch, body func(context.Context, *watchsession.Session) error) error {
-	manager := c.runtime.Manager()
+	_, err := c.runtime.Manager().UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, body(ctx, sess)
+	})
 
-	lease, err := manager.AcquireAt(ctx, epoch)
-	if err != nil {
-		return err
-	}
-
-	err = body(lease.Context(), lease.Session())
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, manager.DropAt(lease.Epoch()))
-	}
-
-	return errors.Join(err, lease.Release())
+	return err
 }
 
 // sessionJob returns the music job of cmd, or nil.
@@ -59,15 +49,12 @@ func (c *cli) inEpoch(ctx context.Context, body func(context.Context, *watchsess
 // runSessionJob connects once, then releases the initial lease before job/epoch
 // admission. Host I/O and per-file operations retain the original batch order.
 func (c *cli) runSessionJob(ctx context.Context, command jobCommand, args []string) error {
-	lease, err := c.runtime.Manager().Acquire(ctx)
+	epoch, err := c.runtime.Manager().Connect(ctx)
 	if err != nil {
 		return err
 	}
 
-	c.epoch = lease.Epoch()
-	if err := lease.Release(); err != nil {
-		return err
-	}
+	c.epoch = epoch
 
 	return c.runBoundJob(ctx, func(ctx context.Context) error { return command(ctx, args) })
 }

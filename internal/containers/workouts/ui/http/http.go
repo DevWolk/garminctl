@@ -31,7 +31,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 // ---------- workouts ----------
 
 func (h *Handler) workoutsList(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Session) (any, error) {
 		return h.Actions.List.Run(ctx, 0) // default page
 	})
 }
@@ -63,9 +63,9 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		if req.Local {
-			p, err := h.Actions.WriteLocal.Run(ctx, lease.Session(), &req.Spec)
+			p, err := h.Actions.WriteLocal.Run(ctx, sess, &req.Spec)
 			if err != nil {
 				return nil, err
 			}
@@ -85,7 +85,7 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return res, nil
 		}
 
-		pulled, err := h.Actions.Send.Run(ctx, lease.Session(), wk.ID, wk.Name)
+		pulled, err := h.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
 		if err != nil {
 			res[noteKey] = "Saved in Garmin Connect, but sending to the watch failed: " + err.Error()
 
@@ -119,8 +119,8 @@ func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		pulled, err := h.Actions.Send.Run(ctx, lease.Session(), id, r.URL.Query().Get("name"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		pulled, err := h.Actions.Send.Run(ctx, sess, id, r.URL.Query().Get("name"))
 		if err != nil {
 			return nil, err
 		}
@@ -136,7 +136,7 @@ func (h *Handler) workoutsDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Lease) (any, error) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, _ *watchsession.Session) (any, error) {
 		return map[string]any{"ok": true}, h.Actions.Delete.Run(ctx, id)
 	})
 }

@@ -90,13 +90,8 @@ func TestWatchCLIBackupContracts(t *testing.T) {
 				}
 			})
 
-			lease, err := runtime.Manager().Acquire(t.Context())
+			epoch, err := runtime.Manager().Connect(t.Context())
 			if err != nil {
-				t.Fatal(err)
-			}
-
-			epoch := lease.Epoch()
-			if err := lease.Release(); err != nil {
 				t.Fatal(err)
 			}
 

@@ -45,38 +45,38 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "music_list",
 		Description: "List audio files, playlists and streaming app cache sizes. Streaming downloads are excluded. Use track paths with music_playlist.",
 		Annotations: mcpx.ReadOnly("List music", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (*music.Library, error) {
-		return t.Actions.List.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (*music.Library, error) {
+		return t.Actions.List.Run(ctx, sess)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "music_playlist",
 		Description: "Write a playlist (Music/<name>.m3u) from tracks already on the watch; an existing playlist of that name is replaced.",
 		Annotations: mcpx.Writes("Write playlist", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in plIn) (*music.Playlist, error) {
-		return t.Actions.WritePlaylist.Run(ctx, lease.Session(), in.Name, in.Tracks)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in plIn) (*music.Playlist, error) {
+		return t.Actions.WritePlaylist.Run(ctx, sess, in.Name, in.Tracks)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "music_add",
 		Description: "Copy an audio file to the watch from base64 content. Tags choose the artist and album folders; an existing file at that place is refused.",
 		Annotations: mcpx.Writes("Add music", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in addIn) (*music.Track, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in addIn) (*music.Track, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
 			return nil, err
 		}
 
-		return t.Actions.AddTrack.Run(ctx, lease.Session(), in.Folder, in.Name, data)
+		return t.Actions.AddTrack.Run(ctx, sess, in.Folder, in.Name, data)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "music_remove",
 		Description: "Delete a track or playlist inside Music, Podcasts or Audiobooks. Without confirm it only describes the file; with confirm=true it is deleted.",
 		Annotations: mcpx.Writes("Remove music", true, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in removeIn) (removeResult, error) {
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removeResult, error) {
 		if !in.Confirm {
-			entry, err := t.Actions.RemoveTrack.Preview(ctx, lease.Session(), in.Path)
+			entry, err := t.Actions.RemoveTrack.Preview(ctx, sess, in.Path)
 			if err != nil {
 				return removeResult{}, err
 			}
@@ -84,7 +84,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return removeResult{WouldRemove: in.Path, Bytes: entry.Size, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		if err := t.Actions.RemoveTrack.Run(ctx, lease.Session(), in.Path); err != nil {
+		if err := t.Actions.RemoveTrack.Run(ctx, sess, in.Path); err != nil {
 			return removeResult{}, err
 		}
 

@@ -38,7 +38,7 @@ type Manager struct {
 	cleanupErr     error
 	epoch          ConnectionEpoch
 	epochDone      chan struct{}
-	active         *Lease
+	active         *lease
 	closed         bool
 	lastUse        time.Time
 	operationLimit time.Duration
@@ -75,42 +75,18 @@ func (l *Manager) CurrentEpoch() ConnectionEpoch {
 	return l.epoch
 }
 
-// Snapshot returns one atomic connection/epoch observation without a lease.
-// Use Acquire before I/O. A closed or unopened manager returns nil and zero.
-func (l *Manager) Snapshot() (*Session, ConnectionEpoch) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.closed || l.session == nil {
-		return nil, 0
-	}
-
-	return l.session, l.epoch
-}
-
-// Current is an unleased connection snapshot. I/O callers must Acquire instead.
-func (l *Manager) Current() *Session {
-	session, _ := l.Snapshot()
-	return session
-}
-
 // Drop retires the current connection without a lease, as an explicit
-// disconnect request does. Leased callers use DropAt so a delayed error cannot
-// drop a newer connection.
-func (l *Manager) Drop() {
-	l.mu.Lock()
-	epoch := l.epoch
-	l.mu.Unlock()
-	_ = l.DropAt(epoch)
-}
+// disconnect request does.
+func (l *Manager) Drop() { l.dropAt(l.CurrentEpoch()) }
 
-// DropAt invalidates only the matching connection. An active group is cancelled
-// and closes its retired transport when it releases; no close waits on itself.
-func (l *Manager) DropAt(epoch ConnectionEpoch) error {
+// dropAt invalidates only the matching connection, so that late news of a lost
+// watch cannot end a newer one. An active group is cancelled and closes its
+// retired transport when it releases; no close waits on itself.
+func (l *Manager) dropAt(epoch ConnectionEpoch) {
 	l.mu.Lock()
 	if l.session == nil || l.epoch != epoch {
 		l.mu.Unlock()
-		return nil
+		return
 	}
 
 	retired := l.session
@@ -125,15 +101,14 @@ func (l *Manager) DropAt(epoch ConnectionEpoch) error {
 		active.cancel()
 		retired.Abort()
 
-		return nil
+		return
 	}
 
 	select {
 	case l.slot <- struct{}{}:
-		defer func() { <-l.slot }()
-		return l.closeRetired()
-	default:
-		return nil // The admitted owner closes it before opening/releasing.
+		_ = l.closeRetired() // the next use reports a watch that could not be closed
+		<-l.slot
+	default: // the admitted owner closes it before opening or releasing
 	}
 }
 
@@ -216,7 +191,7 @@ func (l *Manager) openConnection(ctx context.Context) (*Session, ConnectionEpoch
 
 	l.epoch++
 	l.epochDone = make(chan struct{})
-	l.session = session
+	l.session, session.epoch = session, l.epoch
 	epoch := l.epoch
 	l.mu.Unlock()
 

@@ -3,6 +3,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
@@ -64,20 +65,16 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		ctx, cancel := t.BindContext(ctx)
 		defer cancel()
 
-		lease, err := t.Manager.Acquire(ctx)
-		if err != nil {
-			release, admissionErr := t.Manager.Gate().Enter(ctx)
-			if admissionErr != nil {
-				return nil, nil, admissionErr
-			}
-			defer release()
-
-			return nil, t.Actions.Status.Run(ctx, nil), nil
+		status := func(ctx context.Context, sess *watchsession.Session) (*connect.CloudStatus, error) {
+			return t.Actions.Status.Run(ctx, sess), nil
 		}
 
-		out := t.Actions.Status.Run(lease.Context(), lease.Session())
+		out, err := t.Manager.Use(ctx, status)
+		if _, unopened := errors.AsType[*watchsession.OpenError](err); unopened {
+			out, err = t.Manager.UseCurrent(ctx, status) // the account answers without a watch
+		}
 
-		return nil, out, lease.Release()
+		return nil, out, err
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -90,8 +87,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "cloud_settings",
 		Description: "Read watch settings saved in Garmin Connect. Use cloud_set_settings to keep Connect's values consistent with local changes.",
 		Annotations: mcpx.ReadOnly("Garmin Connect settings", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (cloudSettingsResult, error) {
-		items, err := t.Actions.Settings.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (cloudSettingsResult, error) {
+		items, err := t.Actions.Settings.Run(ctx, sess)
 		return cloudSettingsResult{Settings: items}, err
 	}))
 
@@ -99,8 +96,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "cloud_set_settings",
 		Description: "Save Garmin Connect settings and fetch any settings file it queues. Unplug to apply downloaded changes. Use for fields marked managedByConnect.",
 		Annotations: mcpx.Writes("Change Connect settings", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, in cloudSetIn) (*connect.CloudApplyResult, error) {
-		return t.Actions.ApplySettings.Run(ctx, lease.Session(), in.Changes)
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in cloudSetIn) (*connect.CloudApplyResult, error) {
+		return t.Actions.ApplySettings.Run(ctx, sess, in.Changes)
 	}))
 
 	t.registerQueue(srv)
@@ -113,8 +110,8 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 		Name:        "cloud_messages",
 		Description: "List what Garmin Connect has queued for the watch: workouts, courses, settings and apps that cloud_sync downloads. Delivers nothing.",
 		Annotations: mcpx.ReadOnly("Queued for the watch", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, lease *watchsession.Lease, _ empty) (messagesResult, error) {
-		msgs, err := t.Actions.Messages.Run(ctx, lease.Session())
+	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (messagesResult, error) {
+		msgs, err := t.Actions.Messages.Run(ctx, sess)
 		if err != nil {
 			return messagesResult{}, err
 		}
@@ -156,13 +153,8 @@ func (t *Tools) syncTool() mcp.ToolHandlerFor[syncIn, *connect.SyncResult] {
 		ctx, cancel := t.BindContext(ctx)
 		defer cancel()
 
-		lease, err := t.Manager.Acquire(ctx)
+		epoch, err := t.Manager.Connect(ctx)
 		if err != nil {
-			return nil, nil, err
-		}
-
-		epoch := lease.Epoch()
-		if err := lease.Release(); err != nil {
 			return nil, nil, err
 		}
 

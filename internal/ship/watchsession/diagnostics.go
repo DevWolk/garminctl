@@ -65,7 +65,7 @@ func (d *Diagnostics) begin() error {
 }
 
 func (d *Diagnostics) recordFailure(err error) {
-	if errors.Is(err, device.ErrDisconnected) {
+	if errors.Is(d.owner.notice(err), device.ErrDisconnected) {
 		d.mu.Lock()
 		if d.fatal == nil {
 			d.fatal = err

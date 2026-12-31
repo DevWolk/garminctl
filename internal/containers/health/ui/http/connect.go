@@ -45,8 +45,8 @@ func (h *Handler) connectActivities(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	query := health.ConnectQuery{Start: start, Limit: limit, From: q.Get("from"), To: q.Get("to"), Type: q.Get("type"), Search: q.Get("search")}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		list, err := h.Actions.ConnectActivities.Run(ctx, lease.Session(), query)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		list, err := h.Actions.ConnectActivities.Run(ctx, sess, query)
 
 		return map[string]any{"activities": list}, err
 	})
@@ -58,8 +58,8 @@ func (h *Handler) connectActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.ConnectActivity.Run(ctx, lease.Session(), id)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.ConnectActivity.Run(ctx, sess, id)
 	})
 }
 
@@ -74,8 +74,8 @@ func (h *Handler) connectUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.UpdateActivity.Run(ctx, lease.Session(), id, ch)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.UpdateActivity.Run(ctx, sess, id, ch)
 	})
 }
 
@@ -93,8 +93,8 @@ func (h *Handler) connectSets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.SetExercises.Run(ctx, lease.Session(), id, in.Sets)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.SetExercises.Run(ctx, sess, id, in.Sets)
 	})
 }
 
@@ -104,8 +104,8 @@ func (h *Handler) connectDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		act, err := h.Actions.DeleteActivity.Run(ctx, lease.Session(), id)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		act, err := h.Actions.DeleteActivity.Run(ctx, sess, id)
 
 		return map[string]any{"deleted": act}, err
 	})
@@ -117,8 +117,8 @@ func (h *Handler) connectImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Import.Run(ctx, lease.Session(), r.URL.Query().Get("name"), data)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Import.Run(ctx, sess, r.URL.Query().Get("name"), data)
 	})
 }
 
@@ -132,14 +132,14 @@ func (h *Handler) hydration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.LogHydration.Run(ctx, lease.Session(), in.ML, in.Date, time.Time{})
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.LogHydration.Run(ctx, sess, in.ML, in.Date, time.Time{})
 	})
 }
 
 func (h *Handler) weighIns(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		list, err := h.Actions.WeighIns.Run(ctx, lease.Session(), r.URL.Query().Get("date"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		list, err := h.Actions.WeighIns.Run(ctx, sess, r.URL.Query().Get("date"))
 
 		return map[string]any{"entries": list}, err
 	})
@@ -152,30 +152,30 @@ func (h *Handler) deleteWeighIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		entry, err := h.Actions.DeleteWeighIn.Run(ctx, lease.Session(), r.URL.Query().Get("date"), id)
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		entry, err := h.Actions.DeleteWeighIn.Run(ctx, sess, r.URL.Query().Get("date"), id)
 
 		return map[string]any{"deleted": entry}, err
 	})
 }
 
 func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		goals, err := h.Actions.Goals.Run(ctx, lease.Session(), r.URL.Query().Get("status"))
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		goals, err := h.Actions.Goals.Run(ctx, sess, r.URL.Query().Get("status"))
 
 		return map[string]any{"goals": goals}, err
 	})
 }
 
 func (h *Handler) challenges(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		return h.Actions.Challenges.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.Challenges.Run(ctx, sess)
 	})
 }
 
 func (h *Handler) gear(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		gear, err := h.Actions.Gear.Run(ctx, lease.Session())
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		gear, err := h.Actions.Gear.Run(ctx, sess)
 
 		return map[string]any{"gear": gear}, err
 	})
@@ -189,8 +189,8 @@ func (h *Handler) linkGear(w http.ResponseWriter, r *http.Request) {
 
 	gearID, unlink := r.PathValue("id"), r.Method == http.MethodDelete
 
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
-		if err := h.Actions.LinkGear.Run(ctx, lease.Session(), gearID, activity, unlink); err != nil {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		if err := h.Actions.LinkGear.Run(ctx, sess, gearID, activity, unlink); err != nil {
 			return nil, err
 		}
 
