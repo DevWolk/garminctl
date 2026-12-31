@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -132,6 +133,32 @@ func TestSummaryOptionalFailuresAndReadOrder(t *testing.T) {
 
 			if (sum.Storage == nil) != (test.storage != nil || test.zeroStorage) {
 				t.Fatalf("storage fallback=%+v", sum.Storage)
+			}
+		})
+	}
+}
+
+// The metadata comes from the cache, so a lost watch shows only in the reads
+// whose other failures the summary leaves out.
+func TestSummaryReportsALostWatch(t *testing.T) {
+	t.Parallel()
+
+	lost := fmt.Errorf("%w: unplugged", device.ErrDisconnected)
+	for name, dev := range map[string]*summaryFaultDevice{
+		"registry": {registry: lost},
+		"pending":  {pending: lost},
+		"storage":  {storage: lost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dev.Device, _ = testdump.Watch(t)
+			sess := watchsession.New(dev)
+
+			t.Cleanup(func() { _ = sess.Close() })
+
+			if sum, err := watch.New(fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess); !errors.Is(err, device.ErrDisconnected) || sum != nil {
+				t.Fatalf("summary=%+v error=%v", sum, err)
 			}
 		})
 	}

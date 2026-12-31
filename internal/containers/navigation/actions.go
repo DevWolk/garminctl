@@ -51,12 +51,6 @@ const (
 	OriginOther   = "other"
 )
 
-// ErrNoGPXInput reports a watch that declares no GPX input.
-var ErrNoGPXInput = errors.New("this watch declares no GPX input (GPSData); it cannot take GPX files over USB")
-
-// ErrNoCourseInput reports a watch that declares no input for course files.
-var ErrNoCourseInput = errors.New("this watch takes no courses over USB: it declares no input for course files (FIT_TYPE_6); if it takes saved locations, send the waypoints of the GPX file as places instead")
-
 // Actions are the operations of the navigation feature, ready to call.
 type Actions struct {
 	List       ListAction
@@ -123,7 +117,7 @@ type SendGPXAction struct{}
 func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentGPX, error) {
 	sum, err := ValidateGPX(data)
 	if err != nil {
-		return nil, err
+		return nil, &RefusalError{BadFile, err}
 	}
 
 	dx, err := sess.DeviceXML(ctx)
@@ -180,7 +174,7 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 	c, err := parseCourse(ctx, data, courseName(name))
 	if err != nil {
-		return nil, err
+		return nil, &RefusalError{BadFile, err}
 	}
 
 	file, err := c.fit(time.Now(), serialNumber(data))
@@ -243,7 +237,7 @@ func freeName(ctx context.Context, sess *watchsession.Session, folder, name stri
 		}
 	}
 
-	return "", fmt.Errorf("%s already holds %d copies of %s; remove some first", folder, maxCopies, name)
+	return "", &RefusalError{Conflict, fmt.Errorf("%s already holds %d copies of %s; remove some first", folder, maxCopies, name)}
 }
 
 // ListAction lists GPX files waiting for the watch, courses and saved
@@ -484,7 +478,7 @@ func (a RemoveAction) Run(ctx context.Context, sess *watchsession.Session, p str
 	}
 
 	if r.Size != size {
-		return nil, fmt.Errorf("%s is %d bytes now, not %d; list again before removing it", p, r.Size, size)
+		return nil, &RefusalError{Conflict, fmt.Errorf("%s is %d bytes now, not %d; list again before removing it", p, r.Size, size)}
 	}
 
 	if err := sess.DeleteFile(ctx, p); err != nil {

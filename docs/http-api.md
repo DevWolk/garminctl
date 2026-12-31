@@ -51,8 +51,9 @@ send none of these browser headers and are accepted.
 | `403` | The request did not pass the [access rules](#access-rules). |
 | `404` | The watch path does not exist. |
 | `408` | The request was cancelled. |
-| `409` | The watch or the application is busy, a sync is already running, or an application update is in progress. |
+| `409` | The watch or the application is busy, a sync is already running, an application update is in progress, or a file on the watch changed since it was listed. |
 | `413` | The body is too large. |
+| `422` | The request is valid, but this watch or activity cannot serve it. |
 | `503` | The watch is not connected, or the server is stopping. |
 | `504` | The operation timed out. |
 
@@ -65,7 +66,7 @@ app-list changes take effect after you unplug the watch. See
 | Route | Purpose |
 | --- | --- |
 | `GET /api/server` | Server identity: `application`, `version`, `source` (the watch or directory it reads, left out for the first USB watch) and `desktopAPI`, which the desktop app checks before it reuses a server. No watch needed. |
-| `GET /api/status` | Connection state, the watch summary and automatic-sync events. Does not open the watch unless it is already open or `?connect=1` is set. |
+| `GET /api/status` | Connection state, the watch summary and automatic-sync events. `connection` changes when the watch was opened anew. Opens the watch only with `?connect=1`; without it a watch that is gone is reported as not connected. |
 | `POST /api/connect` | Open the watch and return its summary. |
 | `POST /api/disconnect` | Close the connection. No watch needed. |
 | `POST /api/refresh` | Drop cached watch data so the next request rereads it. |

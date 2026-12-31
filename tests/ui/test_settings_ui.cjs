@@ -29,12 +29,16 @@ function settingsPage(api = async () => ({profiles: []})) {
     api: (method, url) => { requests.push(url); return api(); },
     el: html => { const rows = []; return {html, rows, querySelector: selector => (selector === '.rows' ? {appendChild: row => rows.push(row.html)} : null)}; },
     state: {rows: [], pending: new Map(), appPending: new Map(), preview: {}},
+    toasts: [], toast: text => context.toasts.push(text),
+    setConn: () => {}, storeConnectionChanged: () => {}, renderOverview: () => {}, loadNewFiles: () => {}, loadTab: () => {},
   };
   vm.runInNewContext([
+    between('async function connect()', 'function renderFree()'),
+    between('let autoSeen = ', 'setInterval(pollStatus'),
     between('let watchEpoch = 0;', '// Reload rereads the watch.'),
     between('const groupTitles = ', 'async function loadSettings('),
     between('// Reading every activity profile', "$('#settings-filter').addEventListener"),
-    'Object.assign(this, {resetWatchData, screensHTML, renderSettings});',
+    'Object.assign(this, {connect, pollStatus, resetWatchData, screensHTML, renderSettings});',
   ].join('\n'), context);
   const section = element('#settings-screens');
   const toggle = open => { section.open = open; section.listeners.toggle({target: section}); };
@@ -100,3 +104,20 @@ test('settings show the meaning and the numbers of an undocumented field and lea
   assert.equal(groups()[1].rows.length, 2);
   assert.match(groups()[1].html, /2 entries/);
 });
+
+for (const ask of ['connect', 'pollStatus']) {
+  test(`unsaved edits stay over the same connection and are dropped with a new one: ${ask}`, async () => {
+    let connection = 1;
+    const page = settingsPage(async () => ({connected: true, connection, summary: {model: 'Watch'}}));
+    await page[ask]();
+    page.state.pending.set('backlight', 1);
+    await page[ask]();
+    assert.equal(page.state.pending.size, 1);
+    assert.equal(page.toasts.length, 0);
+    connection = 2;
+    await page[ask]();
+    assert.equal(page.state.pending.size, 0);
+    assert.equal(page.toasts.length, 1);
+    assert.match(page.toasts[0], /discarded/);
+  });
+}

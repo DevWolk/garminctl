@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,6 +172,12 @@ func newTestBackend(t *testing.T, cloud *gc.Client) (*Server, *httptest.Server, 
 
 	s := newServer(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }, cloud)
 
+	return s, serveTest(t, s), root
+}
+
+func serveTest(t *testing.T, s *Server) *httptest.Server {
+	t.Helper()
+
 	ts := httptest.NewUnstartedServer(nil)
 
 	h, err := s.handler(ts.Listener.Addr().String())
@@ -193,7 +201,7 @@ func newTestBackend(t *testing.T, cloud *gc.Client) (*Server, *httptest.Server, 
 		}
 	})
 
-	return s, ts, root
+	return ts
 }
 
 func getJSON(t *testing.T, ts *httptest.Server, path string, v any) int {
@@ -584,4 +592,153 @@ func getUIAsset(t *testing.T, ts *httptest.Server, path, contentType string) []b
 	}
 
 	return body
+}
+
+// unpluggedDevice answers like a watch until gone is set.
+type unpluggedDevice struct {
+	device.Device
+	gone *atomic.Bool
+}
+
+func (d unpluggedDevice) lost() error {
+	if d.gone.Load() {
+		return fmt.Errorf("%w: unplugged", device.ErrDisconnected)
+	}
+
+	return nil
+}
+
+func (d unpluggedDevice) List(ctx context.Context, p string) ([]device.Entry, error) {
+	if err := d.lost(); err != nil {
+		return nil, err
+	}
+
+	return d.Device.List(ctx, p)
+}
+
+func (d unpluggedDevice) Read(ctx context.Context, p string) ([]byte, error) {
+	if err := d.lost(); err != nil {
+		return nil, err
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+func (d unpluggedDevice) Stat(ctx context.Context, p string) (device.Entry, error) {
+	if err := d.lost(); err != nil {
+		return device.Entry{}, err
+	}
+
+	return d.Device.Stat(ctx, p)
+}
+
+// unpluggedServer opens the same dump for every connection. opened holds a
+// switch per connection that unplugs its watch.
+func unpluggedServer(t *testing.T) (ts *httptest.Server, opened *[]*atomic.Bool) {
+	t.Helper()
+
+	root := testdump.Root(t)
+	opened = new([]*atomic.Bool)
+
+	return serveTest(t, newServer(t, func(context.Context) (device.Device, error) {
+		d, err := device.NewDirFS(root)
+		gone := new(atomic.Bool)
+		*opened = append(*opened, gone)
+
+		return unpluggedDevice{Device: d, gone: gone}, err
+	}, nil)), opened
+}
+
+// Without automatic sync nothing else looks for the watch, so the status has to
+// notice that it is gone, although the files it reads are in the cache.
+func TestServer_StatusNoticesAnUnpluggedWatch(t *testing.T) {
+	t.Parallel()
+
+	ts, opened := unpluggedServer(t)
+
+	var before, now statusResponse
+
+	if code := getJSON(t, ts, "/api/status?connect=1", nil); code != http.StatusOK {
+		t.Fatalf("connect = %d", code)
+	}
+
+	if code := getJSON(t, ts, "/api/status", &before); code != http.StatusOK || !before.Connected || before.Connection == 0 {
+		t.Fatalf("connected watch: %d %+v", code, before)
+	}
+
+	(*opened)[0].Store(true)
+
+	if code := getJSON(t, ts, "/api/status", &now); code != http.StatusOK || now.Connected || now.Connection != 0 || now.Summary != nil || now.Auto == nil || len(*opened) != 1 {
+		t.Fatalf("unplugged watch: %d %+v, connections opened: %d", code, now, len(*opened))
+	}
+
+	// The status retired the dead connection, so the next request opens the watch.
+	if code := getJSON(t, ts, "/api/navigation", nil); code != http.StatusOK || len(*opened) != 2 {
+		t.Fatalf("first request after plugging in again = %d, connections opened: %d", code, len(*opened))
+	}
+}
+
+func TestServer_ConnectReplacesADeadConnection(t *testing.T) {
+	t.Parallel()
+
+	for _, request := range []struct{ method, path string }{
+		{http.MethodPost, "/api/connect"},
+		{http.MethodGet, "/api/status?connect=1"},
+	} {
+		t.Run(request.path, func(t *testing.T) {
+			t.Parallel()
+
+			ts, opened := unpluggedServer(t)
+
+			connect := func() statusResponse {
+				t.Helper()
+
+				req, err := http.NewRequestWithContext(t.Context(), request.method, ts.URL+request.path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				resp, err := ts.Client().Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer resp.Body.Close()
+
+				var st statusResponse
+				if err := json.NewDecoder(resp.Body).Decode(&st); err != nil || resp.StatusCode != http.StatusOK || !st.Connected {
+					t.Fatalf("status=%d %+v error=%v", resp.StatusCode, st, err)
+				}
+
+				return st
+			}
+
+			first, again := connect(), connect()
+			if len(*opened) != 1 || again.Connection != first.Connection {
+				t.Fatalf("a live connection was replaced: %d, then %d", first.Connection, again.Connection)
+			}
+
+			(*opened)[0].Store(true)
+
+			if replaced := connect(); len(*opened) != 2 || replaced.Connection == first.Connection {
+				t.Fatalf("connection %d after %d, connections opened: %d", replaced.Connection, first.Connection, len(*opened))
+			}
+		})
+	}
+}
+
+// Another watch may be plugged in by now, so an operation prepared for the one
+// that is gone must not reach it.
+func TestServer_OperationDoesNotReplaceADeadConnection(t *testing.T) {
+	t.Parallel()
+
+	ts, opened := unpluggedServer(t)
+	if code := getJSON(t, ts, "/api/status?connect=1", nil); code != http.StatusOK {
+		t.Fatalf("connect = %d", code)
+	}
+
+	(*opened)[0].Store(true)
+
+	if code := getJSON(t, ts, "/api/files?path=GARMIN", nil); code != http.StatusServiceUnavailable || len(*opened) != 1 {
+		t.Fatalf("files = %d, connections opened: %d", code, len(*opened))
+	}
 }

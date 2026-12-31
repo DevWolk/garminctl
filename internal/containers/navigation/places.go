@@ -15,9 +15,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// ErrNoPlacesInput reports a watch that declares no input for saved locations.
-var ErrNoPlacesInput = errors.New("this watch takes no saved locations over USB: it declares no input for them (FIT_TYPE_8)")
-
 // FIT messages and codes of a saved-locations file.
 const (
 	fileCreatorMesg = 49
@@ -62,7 +59,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 	places, err := parsePlaces(data)
 	if err != nil {
-		return nil, err
+		return nil, &RefusalError{BadFile, err}
 	}
 
 	sent := &SentPlaces{Note: "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it stays listed then and can be removed."}

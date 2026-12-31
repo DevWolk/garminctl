@@ -12,6 +12,10 @@ import (
 //go:embed profile.json
 var profileJSON []byte
 
+// healthSnapshot is the sport of the two-minute health measurement. The FIT SDK
+// leaves it out; the watch writes it beside the name "Health Snapshot".
+const healthSnapshot = 60
+
 // Profile is the public FIT profile: message and field names, types and
 // scaling, generated from Garmin's FIT SDK.
 type Profile struct {
@@ -91,6 +95,9 @@ var (
 func DefaultProfile() (*Profile, error) {
 	profileOnce.Do(func() {
 		profileVal, errProfile = parseProfile(profileJSON)
+		if errProfile == nil {
+			profileVal.Types["sport"][healthSnapshot] = "healthSnapshot"
+		}
 	})
 
 	return profileVal, errProfile

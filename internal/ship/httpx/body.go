@@ -59,7 +59,19 @@ func WriteErr(w http.ResponseWriter, err error) {
 	WriteError(w, ErrorStatus(err, http.StatusInternalServerError), err.Error())
 }
 
-// ErrorStatus maps context, device and admission errors, retaining the fallback.
+// StatusError gives an error the status a handler chose for it.
+type StatusError struct {
+	Status int
+	Err    error
+}
+
+func (e *StatusError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the error itself.
+func (e *StatusError) Unwrap() error { return e.Err }
+
+// ErrorStatus maps context, device and admission errors, then a StatusError,
+// retaining the fallback.
 func ErrorStatus(err error, fallback int) int {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
@@ -76,9 +88,13 @@ func ErrorStatus(err error, fallback int) int {
 		return http.StatusNotFound
 	case errors.Is(err, device.ErrInvalidArgument):
 		return http.StatusBadRequest
-	default:
-		return fallback
 	}
+
+	if chosen, ok := errors.AsType[*StatusError](err); ok {
+		return chosen.Status
+	}
+
+	return fallback
 }
 
 // DecodeBody reads a JSON request body into v and answers 400 on failure.
