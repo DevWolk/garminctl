@@ -27,12 +27,12 @@ func TestAppsHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates pro
 		hash                     string
 	}{
 		{name: "apps list", method: http.MethodGet, path: "/api/apps", status: http.StatusOK, hash: "8e723d149ae1e3095e6cca8bdc81bc47f0501e4ed15ede9550ddc2c78afe2039"},
-		{name: "settings", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/settings", status: http.StatusOK, hash: "be92e32f1c1f74c0602f277dbc71383d464644d328ae819d618c470445fb7b56"},
+		{name: "settings", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/settings", status: http.StatusOK, hash: "3466e8bf92ae136f833585b6335e7283d2de9b6d286e12e785c2b77efbcf261a"},
 		{name: "apps schema", method: http.MethodGet, path: "/api/apps/" + testdump.AppRef + "/schema", status: http.StatusOK, hash: "19164b4a8b236683d0f71b1c4e4ac32f655a4be8b68a83393ace1af9e7505370"},
-		{name: "set", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Mode":"Night"}}`, status: http.StatusOK, hash: "07a67de89ebe386fe278b51b606aee899c78ad9756c76d476477893a5de939b8"},
+		{name: "set", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Mode":"Night"}}`, status: http.StatusOK, hash: "8f178532d85c406aab7ec0555f293c3d5567b73745989f85f188356df3006429"},
 		{name: "pending", method: http.MethodGet, path: "/api/apps/pending", status: http.StatusOK, hash: "810c583659cda67630af94024742e19dbbeb16b6b866ec01563f8862231e56f4"},
 		{name: "missing app", method: http.MethodGet, path: "/api/apps/missing/settings", status: http.StatusNotFound, hash: "2ab5a48351d9bfb3f6a58f40d95e77b9457056fe1c194023fe56a0597c38992c"},
-		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusBadRequest, hash: "71c5d8cf62eb22801a92d9c54b5b9a49f3f5efb3f7086e75ff265f3e33bbc9a6"},
+		{name: "read only", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Locked":2}}`, status: http.StatusBadRequest, hash: "5bbbc5b2e8f3866ddd4eef5ffc16c957877b882507f1d2b7a198776e2c361b3d"},
 		{name: "unknown setting", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{"Missing":2}}`, status: http.StatusBadRequest, hash: "0ae7e5fc396d9e236d83cf71a1b4ce391f1e9ceb37387d0d34dcb6d2736451af"},
 		{name: "no values", method: http.MethodPut, path: "/api/apps/" + testdump.AppRef + "/settings", body: `{"values":{}}`, status: http.StatusBadRequest, hash: "767c85da2be8dc7ccc229678e9b37d615678b757492f077c0c92b923a648ee8d"},
 		{name: "remove unknown", method: http.MethodDelete, path: "/api/apps/missing", status: http.StatusNotFound, hash: "214b072ad62fb877b2711129b0d6ea48cc4baa1354476f66fa91ffc6dfaa9f94"},

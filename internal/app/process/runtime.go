@@ -7,21 +7,19 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Runtime owns one process's watch Manager, its sync and activity jobs, the
-// Connect message claims and the app schema cache of the current connection.
+// Runtime owns one process's watch Manager, its sync and activity jobs and the
+// Connect message claims.
 type Runtime struct {
 	manager    *watchsession.Manager
 	Sync       *connect.SyncCoordinator
 	Activities *health.ActivityCoordinator
 	claims     connect.MessageClaims
-	schemas    apps.SessionSchemas
 	ctx        context.Context //nolint:containedctx // The runtime owns, cancels and joins this lifetime, never a request lifetime.
 	cancel     context.CancelFunc
 }
@@ -47,18 +45,6 @@ func (r *Runtime) Manager() *watchsession.Manager { return r.manager }
 // are delivering or have written; every Cloud of this runtime shares it.
 func (r *Runtime) MessageClaims() *connect.MessageClaims { return &r.claims }
 
-// AppSchemaCacheFor returns the decorated-schema cache of session. The caller
-// holds a Manager lease for it; a retired Session gets a cache of its own that
-// cannot replace the current connection's.
-func (r *Runtime) AppSchemaCacheFor(session *watchsession.Session) *apps.SchemaCache {
-	epoch := session.Epoch()
-	if epoch != r.manager.CurrentEpoch() {
-		epoch = 0
-	}
-
-	return r.schemas.For(session, epoch)
-}
-
 // Context is the runtime lifetime used by server requests and owned workers.
 func (r *Runtime) Context() context.Context { return r.ctx }
 
@@ -72,13 +58,5 @@ func (r *Runtime) Stop() {
 // every owner. A deadline is incomplete shutdown, never installer readiness.
 func (r *Runtime) Close(ctx context.Context) error {
 	r.Stop()
-	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.closeWatch(ctx), r.manager.Gate().Wait(ctx))
-}
-
-// closeWatch joins the Manager's cleanup and drops the connection's caches.
-func (r *Runtime) closeWatch(ctx context.Context) error {
-	err := r.manager.Close(ctx)
-	r.schemas.Close()
-
-	return err
+	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Close(ctx), r.manager.Gate().Wait(ctx))
 }

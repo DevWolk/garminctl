@@ -201,7 +201,7 @@ The features are `watch`, `settings`, `apps`, `health`, `workouts`,
 | Action | One operation of a feature, such as "apply settings changes": a type `…Action` with `Run`, and `Preview` where a person confirms first. Adapters call actions. |
 | Task | A step that several actions share. Most are plain functions; one that keeps dependencies is a type `…Task`. |
 | Sub-action | A sequence of tasks that several actions share: a type `…SubAction`. |
-| Port | A named type for what a core needs from outside, such as `apps.SchemaCacheFor`. The core declares it, and the container binds it. |
+| Port | A named type for what a core needs from outside, such as `updates.InstalledApps`. The core declares it, and the container binds it. |
 | Provider | The `provider` package of a feature. Its `Feature` registers the actions, routes and tools in the service graph, its `CLI` the command. |
 | Adapter | A `ui/cli`, `ui/http` or `ui/mcp` package that turns one interface's input and output into calls to actions. |
 | Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |

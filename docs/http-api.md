@@ -108,7 +108,7 @@ accepts `KIND:ID` for one entry of an app, as in the
 | --- | --- |
 | `GET /api/apps` | List installed apps, watch faces, glances and activities. |
 | `GET /api/apps/{ref}/settings` | Read a Connect IQ app's settings. |
-| `PUT /api/apps/{ref}/settings` | Change app settings. Body: `{"values": {"KEY": VALUE}}`. |
+| `PUT /api/apps/{ref}/settings` | Change app settings; the answer has the changed ones. Body: `{"values": {"KEY": VALUE}}`. |
 | `GET /api/apps/{ref}/schema` | Labels, options and ranges of an app's settings. |
 | `PUT /api/apps/{ref}/hidden` | Queue a visibility change. Body: `{"hidden": true}`. |
 | `PUT /api/apps/arrangement` | Queue an order and favourites for one kind. Body: `{"kind": "activity", "order": [REF], "favourite": [REF], "unfavourite": [REF]}`; `order` names the entries to put first, or right before the entry `"before": REF`. |

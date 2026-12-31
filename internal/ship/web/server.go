@@ -44,8 +44,6 @@ type Features struct {
 	WatchModel func(context.Context, *watchsession.Session) (string, error)
 	// SoftwareUpdates names the offered watch updates as "product version".
 	SoftwareUpdates func(context.Context, *watchsession.Session) ([]string, error)
-	// Refresh drops the cached device state of the leased watch.
-	Refresh func(*watchsession.Session)
 	// AutoSync runs or joins the sync for a newly plugged watch and describes
 	// its outcome; without a signed-in account it returns no notes and ok.
 	// ok is false when ctx ended before the sync finished.
@@ -342,7 +340,7 @@ func (s *Server) disconnectHandler(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, s.manager, func(_ context.Context, sess *watchsession.Session) (any, error) {
-		s.features.Refresh(sess)
+		sess.Refresh()
 		return map[string]any{"ok": true}, nil
 	})
 }

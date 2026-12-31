@@ -3,10 +3,12 @@ package apps
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -17,20 +19,32 @@ func TestRestoreRegistryPreservesBytesAndRejectsInvalidInput(t *testing.T) {
 	sess := watchsession.New(d)
 	action := RestoreRegistryAction{}
 
-	if err := action.Run(t.Context(), sess, "saved.bin", original); err != nil {
+	if _, err := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalkID, true); err != nil {
 		t.Fatal(err)
 	}
+
+	waiting, err := sess.ReadFile(t.Context(), PathAppsIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	backup, err := action.Run(t.Context(), sess, "saved.bin", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertRegistryBytes(t, filepath.Join(filepath.Dir(backup), "IN.BIN"), waiting)
 
 	pending, err := sess.ReadFile(t.Context(), PathAppsIn)
 	if err != nil || !bytes.Equal(pending, original) {
 		t.Fatalf("restored registry differs: %v", err)
 	}
 
-	if err := action.Run(t.Context(), sess, "broken.bin", []byte{0xff}); err == nil || !strings.HasPrefix(err.Error(), "broken.bin is not an app registry: ") {
+	if _, err := action.Run(t.Context(), sess, "broken.bin", []byte{0xff}); err == nil || !strings.HasPrefix(err.Error(), "broken.bin is not an app registry: ") {
 		t.Fatalf("invalid registry error=%v", err)
 	}
 
-	if d.writes != 1 {
+	if d.writes != 2 {
 		t.Fatalf("invalid input reached the device: writes=%d", d.writes)
 	}
 
@@ -40,12 +54,66 @@ func TestRestoreRegistryPreservesBytesAndRejectsInvalidInput(t *testing.T) {
 	}
 
 	d.fail = errors.New("synthetic registry write failure")
-	if err := action.Run(t.Context(), sess, "saved.bin", original); !errors.Is(err, d.fail) {
+	if _, err := action.Run(t.Context(), sess, "saved.bin", original); !errors.Is(err, d.fail) {
 		t.Fatalf("restore lost the transport error: %v", err)
 	}
 }
 
-func TestCancelRegistryPreservesCurrentAndMissingError(t *testing.T) {
+// A restore does not build on what waits, so it takes the place of either layout.
+func TestARestoreReplacesARequestLayout(t *testing.T) {
+	t.Parallel()
+
+	d, original, _ := registryFixture(t)
+	sess := watchsession.New(d)
+
+	if _, err := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: "activity", Favourite: []string{fixtureWalkID}, Layout: LayoutRequest}); err != nil {
+		t.Fatal(err)
+	}
+
+	waiting, err := sess.ReadFile(t.Context(), PathAppsIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	backup, err := (RestoreRegistryAction{}).Run(t.Context(), sess, "saved.bin", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertRegistryBytes(t, filepath.Join(filepath.Dir(backup), "IN.BIN"), waiting)
+
+	if pending, err := sess.ReadFile(t.Context(), PathAppsIn); err != nil || !bytes.Equal(pending, original) {
+		t.Fatalf("restored registry differs: %v", err)
+	}
+}
+
+func TestABrokenQueueTakesNoChange(t *testing.T) {
+	t.Parallel()
+
+	d, _, _ := registryFixture(t)
+	sess := watchsession.New(d)
+	broken := []byte{0x1a, 0xff}
+
+	if err := sess.WriteFile(t.Context(), PathAppsIn, broken); err != nil {
+		t.Fatal(err)
+	}
+
+	_, hide := (VisibilityAction{}).Run(t.Context(), sess, "activity:"+fixtureWalk, true)
+	_, arrange := (ArrangeAction{}).Run(t.Context(), sess, Arrangement{Kind: kindActivity, Order: []string{fixtureWalk}})
+	_, list := (PendingRegistryAction{}).Run(t.Context(), sess)
+
+	for action, err := range map[string]error{"hide": hide, "arrange": arrange, "list": list} {
+		if !errors.Is(err, ErrUnreadableQueue) || refusal.KindOf(err) != refusal.Conflict {
+			t.Errorf("%s: %v", action, err)
+		}
+	}
+
+	if now, err := sess.ReadFile(t.Context(), PathAppsIn); err != nil || !bytes.Equal(now, broken) {
+		t.Errorf("IN.BIN = %x, %v", now, err)
+	}
+}
+
+func TestCancelRegistryPreservesTheCurrentOne(t *testing.T) {
 	t.Parallel()
 
 	d, original, _ := registryFixture(t)
@@ -64,8 +132,8 @@ func TestCancelRegistryPreservesCurrentAndMissingError(t *testing.T) {
 		t.Fatalf("pending registry survived cancellation: %v", err)
 	}
 
-	if err := action.Run(t.Context(), sess); !errors.Is(err, device.ErrNotFound) {
-		t.Fatalf("cancel changed the missing-file error: %v", err)
+	if err := action.Run(t.Context(), sess); refusal.KindOf(err) != refusal.Missing {
+		t.Fatalf("cancel without a queue = %v", err)
 	}
 
 	current, err := sess.ReadFile(t.Context(), PathAppsConfig)

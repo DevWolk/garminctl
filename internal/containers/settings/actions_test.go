@@ -3,12 +3,14 @@ package settings
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -49,7 +51,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 
 	read := New(profile, nil, nil).Read
 	for range 2 {
-		if rows, err := read.Run(t.Context(), sess, "", true); err != nil || len(rows) == 0 {
+		if rows, err := read.Run(t.Context(), sess, "", "", true); err != nil || len(rows) == 0 {
 			t.Fatalf("read=%+v error=%v", rows, err)
 		}
 	}
@@ -72,7 +74,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 		t.Fatalf("apply bypassed shared cache: %v", d.reads)
 	}
 
-	if _, err := read.Run(t.Context(), sess, "", true); err != nil {
+	if _, err := read.Run(t.Context(), sess, "", "", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -220,13 +222,67 @@ func TestAHiddenRowIsShownOnlyToWhoAsksForIt(t *testing.T) {
 		hidden bool
 		want   bool
 	}{{want: false}, {hidden: true, want: true}, {query: unnamed, want: true}} {
-		rows, err := read.Run(t.Context(), sess, tt.query, tt.hidden)
+		rows, err := read.Run(t.Context(), sess, "", tt.query, tt.hidden)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		if got := slices.ContainsFunc(rows, func(r Row) bool { return r.Field == unnamed }); got != tt.want {
 			t.Errorf("query=%q hidden=%t: row shown=%t", tt.query, tt.hidden, got)
+		}
+	}
+}
+
+func TestReadKeepsTheRowsOfOneMessage(t *testing.T) {
+	t.Parallel()
+
+	sess, _ := actionFixture(t)
+	read := New(fit.MustProfile(), nil, nil).Read
+
+	all, err := read.Run(t.Context(), sess, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := slices.DeleteFunc(all, func(r Row) bool { return r.MesgNum != 222 })
+	if len(want) == 0 {
+		t.Fatal("the fixture has no alarm")
+	}
+
+	for _, message := range []string{alarm, "222", "mesg222"} {
+		if rows, err := read.Run(t.Context(), sess, message, "", true); err != nil || !reflect.DeepEqual(rows, want) {
+			t.Errorf("%s: %+v, %v", message, rows, err)
+		}
+	}
+
+	if rows, err := read.Run(t.Context(), sess, "alarms", "", true); refusal.KindOf(err) != refusal.Invalid {
+		t.Errorf("a message nobody knows: %+v, %v", rows, err)
+	}
+}
+
+func TestSchemaDescribesAMessageThatOnlyTheNotesKnow(t *testing.T) {
+	t.Parallel()
+
+	schema := New(fit.MustProfile(), nil, nil).Schema
+
+	fields, err := schema.Run(alarm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := SchemaField{Num: 2, Name: enabledField, Options: []string{"off", "on"}, Confidence: "inferred"}
+
+	if !slices.ContainsFunc(fields, func(f SchemaField) bool { return reflect.DeepEqual(f, want) }) {
+		t.Errorf("alarm: %+v", fields)
+	}
+
+	for message, want := range map[string]string{
+		"alarms":        `unknown message "alarms"`,
+		"jetLagAdviser": `no field of message "jetLagAdviser" has a known name`,
+		"dataScreen":    "data screens belong to an activity profile; change them on the watch or in Garmin Connect",
+	} {
+		if fields, err := schema.Run(message); err == nil || err.Error() != want {
+			t.Errorf("%s: %+v, %v", message, fields, err)
 		}
 	}
 }

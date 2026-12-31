@@ -128,9 +128,10 @@ pending file.
 | 4 | `uint32` | Unscaled value; negative integers use two's complement. |
 | 253 | `uint32` | FIT timestamp. |
 
-Resolution applies profile scaling and accepts numeric identifiers for
-undocumented messages and fields; a value for an undocumented field is read as
-a number or `true`/`false`. String values cannot use this change format;
+Resolution applies profile scaling. It finds an undocumented message or field by the
+name in `device_settings.json` or by its number; its value is one of the meanings
+listed there, a number or `true`/`false`. Data screens (message 14) are refused,
+because they belong to an activity profile. String values cannot use this change format;
 integers must fit the signed-32-bit through unsigned-32-bit range and the
 target field's base type, taken from `Settings.fit` when the field is there and
 from the profile otherwise.
@@ -172,9 +173,10 @@ Without a schema, it coerces values to the existing types.
 
 [`internal/ship/ciqstore`](../internal/ship/ciqstore/ciqstore.go) fetches the settings page
 at `apps.garmin.com/en-US/appSettings2/<app>/versions/<version>/devices/<part>/edit?singlePage=true`.
-It parses labels, dropdown values and input constraints. Schema lookup tries
-the installed version, then the latest store version, and caches successful
-results. A missing schema does not imply a missing `.SET` file.
+It parses labels, dropdown values and input constraints. Schema lookup asks for the
+form of the installed version and, when the store has none, for the one of the latest
+version. A form that was read once stays in the cache folder. A missing schema does not
+imply a missing `.SET` file.
 
 ## App registry and binaries
 
@@ -227,10 +229,11 @@ follow either; both are kept:
   for the entries named. A watch kept the order and set field 9 of the named
   entry in `OUT.BIN` to 1; it shows no favourite mark in its lists.
 
-It makes the same backup as `VisibilityAction`. The request layout refuses a
-pending `IN.BIN`, and both actions refuse a pending request-layout one.
-`PendingRegistryAction` compares either layout with `OUT.BIN` and lists the
-changed flags and the kinds whose order changes.
+It makes the same backup as `VisibilityAction`. The request layout refuses a pending
+`IN.BIN`, and both actions refuse a pending request-layout one. `RestoreRegistryAction`
+copies the same files and replaces whatever waits. `PendingRegistryAction` compares
+either layout with `OUT.BIN` and lists the changed flags and the kinds whose order
+changes.
 
 [`InstallPRGAction`](../internal/containers/apps/binary.go) writes a randomly named
 `.PRG` through `WriteAppFile`. A binary built with the Connect IQ SDK starts with

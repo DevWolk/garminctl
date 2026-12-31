@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -114,10 +115,12 @@ func TestTrackAndPlaylistBytesRemainUnchanged(t *testing.T) {
 	}
 }
 
-func TestInvalidAudioDoesNotInvalidateOrWrite(t *testing.T) {
+func TestInvalidAudioIsNotWritten(t *testing.T) {
 	t.Parallel()
 
-	dev, err := device.NewDirFS(t.TempDir())
+	root := t.TempDir()
+
+	dev, err := device.NewDirFS(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,9 +130,9 @@ func TestInvalidAudioDoesNotInvalidateOrWrite(t *testing.T) {
 	sess := watchsession.New(dev)
 	_, err = (AddTrackAction{}).Run(t.Context(), sess, "Music", "input.txt", []byte("not audio"))
 
-	gen := sess.CacheGeneration()
-	if err == nil || !strings.Contains(err.Error(), "not an audio format") || gen != 0 {
-		t.Fatalf("error=%v generation=%d", err, gen)
+	written, readErr := os.ReadDir(root)
+	if err == nil || !strings.Contains(err.Error(), "not an audio format") || readErr != nil || len(written) != 0 {
+		t.Fatalf("error=%v written=%v %v", err, written, readErr)
 	}
 }
 

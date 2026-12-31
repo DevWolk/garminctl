@@ -513,7 +513,7 @@ func architectureHTTPRole(name string) bool {
 // operation, not as long as the process. A graph holds the function that makes one.
 var architectureLeased = []string{
 	"watchsession.Session", "watchsession.ConnectionEpoch",
-	"connect.Cloud", "apps.SchemaCache", "health.AccountAccess", "workouts.Delivery",
+	"connect.Cloud", "health.AccountAccess", "workouts.Delivery",
 }
 
 // architectureRegistrations checks the type arguments of a function of ship/di.

@@ -18,24 +18,22 @@ type OpenAccount func() *gc.Client
 // of a job, which leases the watch for one file at a time. The actions and tasks
 // work through it. See docs/formats.md for the endpoints.
 type Cloud struct {
-	session     *watchsession.Session
-	gc          *gc.Client
-	cacheDir    string
-	watch       *watchsession.Manager
-	epoch       watchsession.ConnectionEpoch
-	invalidated func(*watchsession.Session, uint64)
-	claims      *MessageClaims
+	session  *watchsession.Session
+	gc       *gc.Client
+	cacheDir string
+	watch    *watchsession.Manager
+	epoch    watchsession.ConnectionEpoch
+	claims   *MessageClaims
 
 	mu      sync.Mutex
 	profile *CloudProfile
 }
 
-// Config supplies caller-owned invalidation, the cache directory and the
-// runtime's message claims shared by every Cloud of one watch owner.
+// Config supplies the cache directory and the runtime's message claims shared by
+// every Cloud of one watch owner.
 type Config struct {
-	Invalidated func(*watchsession.Session, uint64)
-	CacheDir    string
-	Claims      *MessageClaims
+	CacheDir string
+	Claims   *MessageClaims
 }
 
 // CloudFor returns the Connect access of a leased watch session. A nil session
@@ -47,7 +45,7 @@ type JobFor func(watchsession.ConnectionEpoch) *Cloud
 
 // NewCloud borrows an already leased Session; nil supports account-only reads.
 func NewCloud(session *watchsession.Session, client *gc.Client, config Config) *Cloud {
-	return &Cloud{session: session, gc: client, cacheDir: config.CacheDir, invalidated: config.Invalidated, claims: config.Claims}
+	return &Cloud{session: session, gc: client, cacheDir: config.CacheDir, claims: config.Claims}
 }
 
 // CacheDirectory reports the existing caller-scoped history/upload cache path.

@@ -115,7 +115,6 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
 	})
-	cache := runtime.AppSchemaCacheFor(sess)
 
 	services := testServices(t, runtime, account)
 
@@ -135,8 +134,8 @@ func TestWorkoutDeliveryBorrowsLeasedSessionAndSharedAccount(t *testing.T) {
 		t.Fatalf("borrowed metadata=%+v error=%v", dx, err)
 	}
 
-	if opens.Load() != 1 || runtime.AppSchemaCacheFor(sess) != cache {
-		t.Fatalf("workout delivery reopened the watch or replaced its schema cache: opens=%d", opens.Load())
+	if opens.Load() != 1 {
+		t.Fatalf("workout delivery reopened the watch: opens=%d", opens.Load())
 	}
 }
 

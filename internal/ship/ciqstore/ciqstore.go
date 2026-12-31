@@ -97,10 +97,10 @@ func (s *Setting) OptionValue(input string) (string, error) {
 			names = append(names, fmt.Sprintf("%q (%s)", o.Label, o.Value))
 		}
 
-		return "", fmt.Errorf("%s: %q matches several options: %s", s.Key, input, strings.Join(names, ", "))
+		return "", fmt.Errorf("%q matches several options: %s", input, strings.Join(names, ", "))
 	}
 
-	return "", fmt.Errorf("%s: no option matches %q", s.Key, input)
+	return "", fmt.Errorf("no option matches %q", input)
 }
 
 // Schema is the parsed settings form.

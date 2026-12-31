@@ -247,11 +247,11 @@ func stageRegistry(ctx context.Context, sess *watchsession.Session, out, pending
 	return backup, nil
 }
 
-// readRegistryQueue reads OUT.BIN and the pending registry-layout IN.BIN that
-// more changes can be queued on, nil when there is none. Only a missing IN.BIN
-// means an empty queue; any other read failure would silently drop the changes
-// already queued there. A file that changes nothing counts as an empty queue.
-func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
+// readRegistryFiles reads OUT.BIN and the IN.BIN that waits, nil when there is none.
+// Only a missing IN.BIN means an empty queue; any other read failure would silently
+// drop the changes already queued there. A file that changes nothing counts as an
+// empty queue.
+func readRegistryFiles(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
 	out, err = sess.ReadThrough(ctx, PathAppsConfig, false)
 	if err != nil {
 		return nil, nil, err
@@ -266,8 +266,23 @@ func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pe
 		return out, nil, nil
 	}
 
+	return out, pending, nil
+}
+
+// readRegistryQueue is readRegistryFiles for a change that builds on what waits.
+// A request-layout IN.BIN and one that cannot be read take no change.
+func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
+	out, pending, err = readRegistryFiles(ctx, sess)
+	if err != nil || pending == nil {
+		return out, nil, err
+	}
+
 	if _, ok := parseRequestLayout(pending); ok {
 		return nil, nil, refusal.Conflictf("GARMIN/Apps/IN.BIN holds a request-layout arrangement, which takes no further changes; unplug the watch or cancel it first")
+	}
+
+	if _, err := parseQueue(pending); err != nil {
+		return nil, nil, err
 	}
 
 	return out, pending, nil

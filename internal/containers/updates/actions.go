@@ -18,10 +18,6 @@ import (
 // InstalledApps reads the apps-owned registry within the caller's watch lease.
 type InstalledApps func(context.Context, *watchsession.Session) ([]apps.App, error)
 
-// InvalidateFor returns what drops the app schemas cached for a watch session.
-// The result must not retain the Session or do I/O.
-type InvalidateFor func(*watchsession.Session) func(generation uint64)
-
 // Actions are the operations of the updates feature, ready to call.
 type Actions struct {
 	CheckSoftware    CheckSoftwareAction
@@ -32,10 +28,10 @@ type Actions struct {
 }
 
 // New builds the actions over the update service in config.
-func New(config Config, installed InstalledApps, invalidateFor InvalidateFor) Actions {
+func New(config Config, installed InstalledApps) Actions {
 	return Actions{
 		CheckSoftware:    CheckSoftwareAction{config},
-		InstallSoftware:  InstallSoftwareAction{config: config, invalidateFor: invalidateFor},
+		InstallSoftware:  InstallSoftwareAction{config},
 		RemoveUpdateFile: RemoveUpdateFileAction{config},
 		Inventory:        InventoryAction{},
 		CheckApps:        CheckAppsAction{installed},
@@ -162,10 +158,7 @@ func removable(target string) error {
 }
 
 // InstallSoftwareAction downloads, verifies and stages one offered update.
-type InstallSoftwareAction struct {
-	config        Config
-	invalidateFor InvalidateFor
-}
+type InstallSoftwareAction struct{ config Config }
 
 // Run stages an update using the existing lease and invalidation generation.
 func (a InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*InstallResult, error) {
@@ -192,8 +185,6 @@ func (a InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Sessi
 	if err := sess.WriteFile(ctx, target, data); err != nil {
 		return nil, fmt.Errorf("write %s: %w", target, err)
 	}
-
-	a.invalidateFor(sess)(sess.Invalidate(watchsession.PathDeviceXML))
 
 	restart := u.IsRestartRequired || u.IsPrimaryFirmware
 

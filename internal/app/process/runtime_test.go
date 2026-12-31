@@ -11,7 +11,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
-	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // orderDevice records whether the watch closed before the sync job finished.
@@ -158,76 +157,11 @@ func TestRuntimeIncompleteShutdownRetainsJobOwnership(t *testing.T) {
 	}
 }
 
-func TestRuntimeKeepsOneSchemaCachePerConnection(t *testing.T) {
+func TestRuntimeHasOneRegistryOfMessageClaims(t *testing.T) {
 	t.Parallel()
 
 	runtime := New(t.Context(), openDir(t))
-	t.Cleanup(func() {
-		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-
-	firstSession, giveBack := testdump.Borrow(t, runtime.Manager())
-
-	cache := runtime.AppSchemaCacheFor(firstSession)
-	if cache != runtime.AppSchemaCacheFor(firstSession) {
-		t.Fatal("one connection got two schema caches")
-	}
-
-	giveBack()
-	runtime.Manager().Drop()
-
-	nextSession, _ := testdump.Borrow(t, runtime.Manager())
-
-	fresh := runtime.AppSchemaCacheFor(nextSession)
-	if fresh == cache {
-		t.Fatal("new connection reused the previous connection's schema cache")
-	}
-
-	if late := runtime.AppSchemaCacheFor(firstSession); late == fresh || late == cache || runtime.AppSchemaCacheFor(nextSession) != fresh {
-		t.Fatal("late lookup with the retired Session displaced or shared the current cache")
-	}
-}
-
-func TestRuntimeKeepsNoSchemaCacheOfAnEndedConnection(t *testing.T) {
-	t.Parallel()
-
-	runtime := New(t.Context(), openDir(t))
-	t.Cleanup(func() {
-		if err := runtime.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-
-	session, _ := testdump.Borrow(t, runtime.Manager())
-	runtime.Manager().Drop() // while it is lent
-
-	if cache := runtime.AppSchemaCacheFor(session); cache == runtime.AppSchemaCacheFor(session) {
-		t.Fatal("the connection that ended was kept")
-	}
-}
-
-func TestRuntimeCloseDropsSchemaCache(t *testing.T) {
-	t.Parallel()
-
-	runtime := New(t.Context(), openDir(t))
-
-	session, giveBack := testdump.Borrow(t, runtime.Manager())
-	cache := runtime.AppSchemaCacheFor(session)
-
-	giveBack()
-
-	if err := runtime.Close(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if runtime.AppSchemaCacheFor(session) == cache {
-		t.Fatal("closed runtime still serves the connection's schema cache")
-	}
-
-	claims := runtime.MessageClaims()
-	if claims == nil || claims != runtime.MessageClaims() {
+	if claims := runtime.MessageClaims(); claims == nil || claims != runtime.MessageClaims() {
 		t.Fatal("runtime handed out two claim registries")
 	}
 }

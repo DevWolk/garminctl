@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // registryFixturePath is the OUT.BIN that testdump copies into every dump.
@@ -139,9 +138,4 @@ func TestRegistryFixtureDecodesToItsDefinition(t *testing.T) {
 			t.Errorf("entry %d = %+v, want %+v", i, app, expected)
 		}
 	}
-}
-
-// withCache builds the actions over one cache.
-func withCache(cache *SchemaCache) Actions {
-	return New(func(*watchsession.Session) *SchemaCache { return cache })
 }

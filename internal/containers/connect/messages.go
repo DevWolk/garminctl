@@ -138,7 +138,7 @@ func (PullTask) pass(ctx context.Context, c *Cloud, match func(DeviceMessage) bo
 		pullClaimed(ctx, c, dx, m, &pass)
 	}
 
-	return pass, c.invalidateApps(ctx)
+	return pass, c.ended(ctx)
 }
 
 // pullClaimed handles one matching message according to its claim.

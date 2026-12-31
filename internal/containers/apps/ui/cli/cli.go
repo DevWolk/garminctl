@@ -33,6 +33,7 @@ func Table() []clix.Command[*Commands] {
 		{Name: "app-hide", Args: "REF", Help: "hide an activity, glance or app on unplug (REF: name, file or id; kind:id for one entry)", Run: (*Commands).hide},
 		{Name: "app-show", Args: "REF", Help: "show it again on unplug", Run: (*Commands).show},
 		{Name: "app-pending", Help: "show pending app-list changes", Run: (*Commands).pending},
+		{Name: "app-pending cancel", Help: "drop them; the watch keeps its lists as they are", Run: (*Commands).cancel},
 		{Name: "app-order", Args: "[-layout registry|request] KIND REF...", Help: "put entries of one kind first, in this order, on unplug (experimental)", Run: (*Commands).order},
 		{Name: "app-favourite", Args: "[-off] [-layout registry|request] KIND REF...", Help: "mark entries as favourites on unplug (experimental)", Run: (*Commands).favourite},
 		{Name: "app-restore", Args: "FILE", Help: "restore a saved app list on unplug", Run: (*Commands).restore},
@@ -108,14 +109,14 @@ func (c *Commands) restore(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return nil, c.Actions.Restore.Run(ctx, sess, words[0], saved)
+	backup, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (string, error) {
+		return c.Actions.Restore.Run(ctx, sess, words[0], saved)
 	})
 	if err != nil {
 		return err
 	}
 
-	c.Out.Println("queued as GARMIN/Apps/IN.BIN; the watch restores that app list when you unplug it")
+	c.Out.Printf("queued in GARMIN/Apps/IN.BIN (copy of the registry: %s); the watch restores that app list when you unplug it\n", backup)
 
 	return nil
 }
@@ -181,6 +182,23 @@ func (c *Commands) pending(ctx context.Context, line *clix.Line) error {
 	}
 
 	return c.Print(ch, func() { c.printPending(ch) })
+}
+
+func (c *Commands) cancel(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	_, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return nil, c.Actions.Cancel.Run(ctx, sess)
+	})
+	if err != nil {
+		return err
+	}
+
+	c.Out.Println("dropped; the watch keeps its app lists as they are")
+
+	return nil
 }
 
 func (c *Commands) printPending(ch *apps.PendingChanges) {
@@ -298,10 +316,6 @@ func (c *Commands) setSettings(ctx context.Context, line *clix.Line) error {
 		c.Out.Printf("updated %s (%s)\n", as.App.Name, as.Path)
 
 		for _, it := range as.Items {
-			if _, changed := updates[it.Key]; !changed {
-				continue
-			}
-
 			if it.ValueLabel != "" {
 				c.Out.Printf("  %s = %v (%s)\n", it.Key, it.Value, it.ValueLabel)
 			} else {

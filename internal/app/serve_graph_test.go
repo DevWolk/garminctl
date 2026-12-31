@@ -69,7 +69,7 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if features.WatchSummary == nil || features.WatchModel == nil || features.SoftwareUpdates == nil || features.Refresh == nil {
+	if features.WatchSummary == nil || features.WatchModel == nil || features.SoftwareUpdates == nil {
 		t.Fatalf("features=%+v", features)
 	}
 

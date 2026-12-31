@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -62,17 +61,4 @@ func (c *Cloud) read(ctx context.Context, path string) ([]byte, error) {
 	return c.withWatch(ctx, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
 		return sess.ReadFile(ctx, path)
 	})
-}
-
-func (c *Cloud) invalidateApps(ctx context.Context) error {
-	_, err := c.withWatch(ctx, func(_ context.Context, sess *watchsession.Session) (any, error) {
-		gen := sess.Invalidate(apps.PathAppsConfig)
-		if c.invalidated != nil {
-			c.invalidated(sess, gen)
-		}
-
-		return nil, nil
-	})
-
-	return err
 }

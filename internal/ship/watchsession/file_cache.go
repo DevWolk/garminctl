@@ -7,36 +7,23 @@ import (
 	"strings"
 )
 
-// CacheGeneration names the state of the cached files: it grows with every
-// change this session makes and with every Invalidate and Refresh.
-func (s *Session) CacheGeneration() uint64 {
-	s.cacheMu.Lock()
-	defer s.cacheMu.Unlock()
-
-	return s.generation
-}
-
 // Invalidate removes one case-insensitive path and advances the generation so
-// an older in-flight read cannot publish. It returns the new generation.
-func (s *Session) Invalidate(p string) uint64 {
+// an older in-flight read cannot publish.
+func (s *Session) Invalidate(p string) {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
 
 	s.generation++
 	delete(s.files, strings.ToLower(p))
-
-	return s.generation
 }
 
-// Refresh drops all raw files and returns the new generation, without USB I/O.
-func (s *Session) Refresh() uint64 {
+// Refresh drops all raw files, without USB I/O.
+func (s *Session) Refresh() {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
 
 	s.generation++
 	s.files = map[string][]byte{}
-
-	return s.generation
 }
 
 // ReadThrough returns independently owned bytes, populating the raw cache only

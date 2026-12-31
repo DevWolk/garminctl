@@ -7,23 +7,34 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// RestoreRegistryAction validates and stages a saved registry unchanged.
+// RestoreRegistryAction validates and stages a saved registry unchanged, in place of
+// the changes that were waiting. These and the registry are copied first.
 type RestoreRegistryAction struct{}
 
 // Run borrows the caller's Session. Source names the input in validation errors;
 // the caller reads that source, and this Action performs no host file access.
-func (RestoreRegistryAction) Run(ctx context.Context, sess *watchsession.Session, source string, data []byte) error {
+func (RestoreRegistryAction) Run(ctx context.Context, sess *watchsession.Session, source string, data []byte) (backup string, err error) {
 	if _, err := ParseAppsConfig(data); err != nil {
-		return refusal.Invalidf("%s is not an app registry: %w", source, err)
+		return "", refusal.Invalidf("%s is not an app registry: %w", source, err)
 	}
 
-	return sess.WriteFile(ctx, PathAppsIn, data)
+	out, pending, err := readRegistryFiles(ctx, sess)
+	if err != nil {
+		return "", err
+	}
+
+	return stageRegistry(ctx, sess, out, pending, data)
 }
 
 // CancelRegistryAction removes the pending registry without changing OUT.BIN.
 type CancelRegistryAction struct{}
 
-// Run preserves the transport's error when the pending registry cannot be removed.
+// Run refuses when nothing waits.
 func (CancelRegistryAction) Run(ctx context.Context, sess *watchsession.Session) error {
-	return sess.DeleteFile(ctx, PathAppsIn)
+	err := sess.DeleteFile(ctx, PathAppsIn)
+	if isNotFound(err) {
+		return refusal.Missingf("no app changes are waiting")
+	}
+
+	return err
 }

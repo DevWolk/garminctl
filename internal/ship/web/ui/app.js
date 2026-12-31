@@ -215,7 +215,7 @@ async function loadHeroFace() {
     const as = await api('GET', `/api/apps/${encodeURIComponent(app.fileName)}/settings`);
     let rows = state.rows;
     if (!rows.length) { try { rows = (await api('GET', '/api/settings')).rows; } catch (e) { rows = []; } }
-    state.heroValues = as.values;
+    state.heroValues = settingValues(as.items);
     state.hero24h = (rows.find((r) => r.field === 'timeMode') || {}).value === 'hour24';
     renderHeroFace();
   } catch (e) {}
@@ -554,6 +554,7 @@ function splitLabel(label) {
   if (m) return { section: 'Other', text: label.slice(m[0].length) };
   return { section: 'General', text: label };
 }
+const settingValues = (items) => Object.fromEntries((items || []).map((i) => [i.key, i.value]));
 async function fetchApps() {
   if (!state.apps.length) state.apps = await api('GET', '/api/apps');
   return state.apps;
@@ -620,7 +621,7 @@ async function loadAppSettings(app) {
   try {
     const as = await api('GET', `/api/apps/${encodeURIComponent(app.fileName)}/settings`);
     if (state.app !== app) return;
-    state.appValues = as.values || {}; state.appItems = as.items || [];
+    state.appItems = as.items || []; state.appValues = settingValues(as.items);
     if (!state.appItems.length) {
       notice.hidden = false;
       notice.textContent = `No settings available for ${app.name}.`;
@@ -807,7 +808,7 @@ async function applyAppChanges() {
   try {
     const as = await api('PUT', `/api/apps/${encodeURIComponent(app.fileName)}/settings`, { values });
     if (state.app === app) {
-      state.appValues = as.values; state.appItems = as.items || []; state.appPending.clear(); updateActionBar();
+      Object.assign(state.appValues, settingValues(as.items)); state.appPending.clear(); updateActionBar();
       renderAppSettings(); renderPreview();
     }
     toast(`Saved ${list.length} setting${list.length > 1 ? 's' : ''} to ${app.name}`);

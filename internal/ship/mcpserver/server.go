@@ -39,6 +39,7 @@ var instructions = []instruction{
 	{text: "After the user reconnects the watch, check the changes with watch_settings_verify.", tools: []string{"watch_settings_verify"}},
 	{text: "watch_settings_snapshot and watch_settings_diff show what a sync, update or change on the watch altered.", tools: []string{"watch_settings_snapshot", "watch_settings_diff"}},
 	{text: "App settings use watch_app_settings and watch_set_app_settings, which save directly to the watch.", tools: []string{"watch_app_settings", "watch_set_app_settings"}},
+	{text: "watch_set_app_hidden and watch_arrange_apps queue their changes for the unplug: watch_apps lists what waits and watch_cancel_app_changes drops it.", tools: []string{"watch_apps", "watch_arrange_apps"}},
 	{text: "Use cloud_set_settings for fields marked managedByConnect so future Connect syncs use the same values.", tools: []string{"cloud_set_settings"}},
 	{text: "Sign in through the web UI or \"garminctl cloud login\"; never ask for a password in this conversation."},
 	{text: "cloud_sync uploads recorded files and downloads queued settings, apps, workouts and courses.", tools: []string{"cloud_sync"}},
