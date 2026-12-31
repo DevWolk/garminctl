@@ -122,7 +122,7 @@ function appFixture({refresh = async () => ({}), confirm = true} = {}) {
   const $ = sel => { if (!nodes.has(sel)) nodes.set(sel, Object.assign(new Node(), {innerHTML: 'stale', hidden: false})); return nodes.get(sel); };
   const calls = [], toasts = [], prompts = [], loaded = [];
   const app = {name: 'Easy+', fileName: 'EASY'};
-  const state = {connected: true, tab: 'apps', rows: [{}], apps: [app], app, pending: new Map([['s', {}]]), appPending: new Map([['k', {value: 1, label: 'Key', from: '0', to: '1'}]]), preview: {timer: null}};
+  const state = {connected: true, tab: 'apps', rows: [{}], apps: [app], app, updates: {checkedAt: new Date()}, pending: new Map([['s', {}]]), appPending: new Map([['k', {value: 1, label: 'Key', from: '0', to: '1'}]]), preview: {timer: null}};
   const context = {
     $, state, toast: (msg, kind) => toasts.push([msg, kind]), esc: String, clearInterval: () => {},
     confirmDialog: async value => { prompts.push(value); return typeof confirm === 'function' ? confirm(context) : confirm; },
@@ -158,6 +158,7 @@ test('a reload empties the app panel so the app list and settings are read again
   await f.context.refresh();
   assert.equal(f.state.app, null);
   assert.equal(f.state.pending.size + f.state.appPending.size, 0);
+  assert.equal(f.state.updates.checkedAt, null);
   assert.doesNotMatch(f.$('#apps-list').innerHTML, /stale/);
   assert.equal(f.$('#app-filter').hidden, true);
   assert.deepEqual(f.loaded, ['apps']);

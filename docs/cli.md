@@ -259,8 +259,8 @@ or by sideloading a `.PRG` file in the [web UI](web-ui.md).
 ### Watch software updates
 
 `updates install` checks the download's MD5 when Garmin supplies one, then
-writes the file to the path Garmin names. `updates` marks an update whose file
-is already on the watch: before an unplug it waits to be installed; if it is
+writes the file to the path Garmin names. `updates` marks an update as `on the watch` when its file
+is there already: before an unplug it waits to be installed; if it is
 still there after an unplug, the watch did not install it and `updates rm PART`
 deletes it. Files in the main Garmin folder (`GUPDATE.GCD` and `GUPDATE.GSP`
 waiting to install), `Garmin/SID`, `Garmin/GPS` and `.sid` files are never

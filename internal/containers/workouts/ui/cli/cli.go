@@ -131,9 +131,7 @@ func (c *Commands) send(ctx context.Context, line *clix.Line) error {
 
 // deliver queues a workout and prints what Connect wrote to the watch after that.
 func (c *Commands) deliver(ctx context.Context, id int64, name string) error {
-	pulled, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
-		return c.Actions.Send.Run(ctx, sess, id, name)
-	})
+	pulled, err := c.Actions.Send.Run(ctx, id, name)
 
 	for _, p := range pulled {
 		if p.Error != "" {

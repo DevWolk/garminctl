@@ -79,6 +79,8 @@ func TestUploadLedgerRejectsInvalidExistingState(t *testing.T) {
 
 type ledgerWatch struct{ device.Device }
 
+func (*ledgerWatch) Close() error { return nil }
+
 func (*ledgerWatch) Read(_ context.Context, path string) ([]byte, error) {
 	if path == watchsession.PathDeviceXML {
 		return []byte(ledgerXML), nil
@@ -115,7 +117,7 @@ func ledgerTestCloud(t *testing.T, response int, blockSave bool) (*Cloud, *atomi
 
 		return resp, nil
 	})
-	c := NewCloud(watchsession.New(&ledgerWatch{}), client, Config{})
+	c := cloudOn(t, &ledgerWatch{}, client, Config{})
 	c.cacheDir = cacheDir
 
 	return c, &requests
@@ -217,7 +219,7 @@ func TestUploadRemembersAcceptedFilesWhenSessionEnds(t *testing.T) {
 		return resp, nil
 	})
 
-	c := NewCloud(watchsession.New(&twoFileWatch{}), client, Config{})
+	c := cloudOn(t, &twoFileWatch{}, client, Config{})
 	c.cacheDir = t.TempDir()
 
 	up, err := UploadTask{}.Run(t.Context(), c, quiet)

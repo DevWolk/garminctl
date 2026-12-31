@@ -17,7 +17,7 @@ import (
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (updates.Actions, error) {
 		config := updates.Config{URL: updates.DefaultURL, Client: updates.HTTPClient}
-		return updates.New(config, di.Need[updates.InstalledApps](r)), nil
+		return updates.New(config, di.Need[*watchsession.Manager](r), di.Need[updates.InstalledApps](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[updates.Actions](r)}, nil

@@ -238,7 +238,7 @@ func TestPlans(t *testing.T) {
 		"DELETE /trainingplan-service/trainingplan/trainingplan/70":                  ``,
 	})
 
-	a := New(acct, nil)
+	a := New(acct, nil, nil)
 
 	active, err := a.ActivePlans.Run(t.Context(), "2026-12-02")
 	if err != nil || active == nil || len(active) != 0 {

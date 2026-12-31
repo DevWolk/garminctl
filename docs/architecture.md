@@ -109,7 +109,8 @@ one object owns the watch: the
   the lifetime of the process. Work that needs only Garmin Connect borrows
   nothing: it runs without a watch, and the watch stays free while Garmin
   answers. An answer that the watch only adds to, such as the store or the account
-  status, reads that from the watch first and gives it back. When a caller leaves in the middle of a request,
+  status, reads that from the watch first and gives it back, and so does a check for
+  updates. When a caller leaves in the middle of a request,
   the watch still gets two seconds to answer it, because interrupting a request
   ends the connection for everyone. One that takes longer is interrupted, except
   a write that has started.
@@ -122,11 +123,17 @@ one object owns the watch: the
   for each file, so other requests can use the watch in between. A
   sync that is cancelled keeps what it had done: accepted uploads are recorded,
   and files not yet written stay in Garmin Connect's queue.
+- **Garmin Connect's queue.** The jobs of a process take turns at the files that
+  Connect has queued for the watch. A sync takes a turn for each file. A job that asks
+  for a file, such as sending a workout, keeps its turn until the file is there or has
+  not come within a few seconds, so a sync does not take it. In the same turn it brings
+  what waited in the queue under the same type.
 - **Admission gate.** One [gate](../internal/ship/lifecycle/gate.go) admits
   operations and jobs. An operation waits for the watch or holds it; the server does
   not look whether the watch is still there during one. A job is everything else, such
   as a sync, a request that asks Garmin and every MCP call. Shutdown closes the gate,
-  then waits for the admitted work to end.
+  cancels the admitted work, waits up to 3 seconds for it to end and closes the watch
+  last, so a small file that is being written is not cut off.
 
 Separate garminctl processes do not coordinate with each other. Each has its
 own connection, and all of them read the same saved sign-in.

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -44,13 +43,15 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 
-	host := devicehost.New(*root, *deviceID)
-	source := app.ServerSource(*root, *deviceID, policy)
-	serve := func(ctx context.Context, listener net.Listener) error {
-		return app.ServeListener(ctx, listener, host.Open, source, *root == "", version, policy)
+	watch := devicehost.New(*root, *deviceID)
+	server := app.Server{
+		Host: app.ThisComputer(), Open: watch.Open, Source: app.ServerSource(*root, *deviceID, policy),
+		Version: version, AutoSync: *root == "", Policy: policy,
 	}
 
-	err = desktop.Run(version, func() (*desktop.Backend, error) { return desktop.StartBackend(ctx, *addr, source, serve) })
+	err = desktop.Run(version, func() (*desktop.Backend, error) {
+		return desktop.StartBackend(ctx, *addr, server.Source, server.Serve)
+	})
 
-	return errors.Join(err, host.Close())
+	return errors.Join(err, watch.Close())
 }

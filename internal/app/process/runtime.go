@@ -14,12 +14,12 @@ import (
 )
 
 // Runtime owns one process's watch Manager, its sync and activity jobs and the
-// Connect message claims.
+// Connect deliveries.
 type Runtime struct {
 	manager    *watchsession.Manager
 	Sync       *connect.SyncCoordinator
 	Activities *health.ActivityCoordinator
-	claims     connect.MessageClaims
+	deliveries *connect.Deliveries
 	ctx        context.Context //nolint:containedctx // The runtime owns, cancels and joins this lifetime, never a request lifetime.
 	cancel     context.CancelFunc
 }
@@ -31,6 +31,7 @@ func New(parent context.Context, open watchsession.Opener) *Runtime {
 
 	return &Runtime{
 		manager:    manager,
+		deliveries: connect.NewDeliveries(),
 		Sync:       connect.NewSyncCoordinator(ctx, manager.Gate()),
 		Activities: health.NewActivityCoordinator(ctx, manager, fit.MustProfile()),
 		ctx:        ctx,
@@ -41,9 +42,9 @@ func New(parent context.Context, open watchsession.Opener) *Runtime {
 // Manager is the runtime's watch owner.
 func (r *Runtime) Manager() *watchsession.Manager { return r.manager }
 
-// MessageClaims is the runtime's one registry of Connect messages its pulls
-// are delivering or have written; every Cloud of this runtime shares it.
-func (r *Runtime) MessageClaims() *connect.MessageClaims { return &r.claims }
+// Deliveries is where the pulls of this runtime take turns; every Cloud of it
+// shares them.
+func (r *Runtime) Deliveries() *connect.Deliveries { return r.deliveries }
 
 // Context is the runtime lifetime used by server requests and owned workers.
 func (r *Runtime) Context() context.Context { return r.ctx }
@@ -54,9 +55,10 @@ func (r *Runtime) Stop() {
 	r.cancel()
 }
 
-// Close cancels and joins jobs, then closes the watch. One caller budget covers
-// every owner. A deadline is incomplete shutdown, never installer readiness.
+// Close cancels the jobs and requests, waits for them and closes the watch last: the
+// file that a started write replaces is gone already. One caller budget covers every
+// owner; what is still at work after it is cut off.
 func (r *Runtime) Close(ctx context.Context) error {
 	r.Stop()
-	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Close(ctx), r.manager.Gate().Wait(ctx))
+	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Gate().Wait(ctx), r.manager.Close(ctx))
 }

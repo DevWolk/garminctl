@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
@@ -27,43 +28,49 @@ type Actions struct {
 	CheckApps        CheckAppsAction
 }
 
-// New builds the actions over the update service in config.
-func New(config Config, installed InstalledApps) Actions {
+// New builds the actions over the update service in config. Those that ask Garmin
+// borrow the watch by themselves and give it back while Garmin answers.
+func New(config Config, watch *watchsession.Manager, installed InstalledApps) Actions {
+	offer := offerTask{config: config, watch: watch}
+
 	return Actions{
-		CheckSoftware:    CheckSoftwareAction{config},
-		InstallSoftware:  InstallSoftwareAction{config},
-		RemoveUpdateFile: RemoveUpdateFileAction{config},
+		CheckSoftware:    CheckSoftwareAction{offer},
+		InstallSoftware:  InstallSoftwareAction{offer},
+		RemoveUpdateFile: RemoveUpdateFileAction{offer},
 		Inventory:        InventoryAction{},
-		CheckApps:        CheckAppsAction{installed},
+		CheckApps:        CheckAppsAction{watch: watch, installed: installed},
 	}
 }
 
 // CheckSoftwareAction reads Garmin's offered watch updates.
-type CheckSoftwareAction struct{ config Config }
+type CheckSoftwareAction struct{ offer offerTask }
 
 // Run checks firmware/data updates without writing to the watch and marks
-// those whose file is already on it.
-func (a CheckSoftwareAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwareUpdate, error) {
-	offered, err := checkSoftwareUpdates(ctx, sess, a.config)
+// those whose file is already on it. epoch is the connection to check; zero is
+// the watch that is there.
+func (a CheckSoftwareAction) Run(ctx context.Context, epoch watchsession.ConnectionEpoch) ([]SoftwareUpdate, error) {
+	offered, epoch, err := a.offer.run(ctx, epoch)
 	if err != nil {
 		return nil, err
 	}
 
-	for i := range offered {
-		target, ok := stagedPath(&offered[i])
-		if !ok {
-			continue
+	return a.offer.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) ([]SoftwareUpdate, error) {
+		for i := range offered {
+			target, ok := stagedPath(&offered[i])
+			if !ok {
+				continue
+			}
+
+			switch _, err := sess.Stat(ctx, target); {
+			case err == nil:
+				offered[i].OnWatch = true
+			case !errors.Is(err, device.ErrNotFound):
+				return nil, err
+			}
 		}
 
-		switch _, err := sess.Stat(ctx, target); {
-		case err == nil:
-			offered[i].OnWatch = true
-		case !errors.Is(err, device.ErrNotFound):
-			return nil, err
-		}
-	}
-
-	return offered, nil
+		return offered, nil
+	})
 }
 
 // stagedPath is where an update's file goes on the watch.
@@ -87,60 +94,56 @@ type RemovedUpdateFile struct {
 // watch after an unplug: the watch did not install it. Files in the main
 // Garmin folder (GUPDATE.GCD/GSP waiting to install), Garmin/SID, Garmin/GPS
 // and .sid files are never touched.
-type RemoveUpdateFileAction struct{ config Config }
+type RemoveUpdateFileAction struct{ offer offerTask }
 
 // Preview names the file Run would remove.
-func (a RemoveUpdateFileAction) Preview(ctx context.Context, sess *watchsession.Session, partNumber string) (*RemovedUpdateFile, error) {
-	offered, err := checkSoftwareUpdates(ctx, sess, a.config)
+func (a RemoveUpdateFileAction) Preview(ctx context.Context, partNumber string) (*RemovedUpdateFile, error) {
+	file, _, err := a.find(ctx, partNumber)
+
+	return file, err
+}
+
+// Run removes the file Preview names.
+func (a RemoveUpdateFileAction) Run(ctx context.Context, partNumber string) (*RemovedUpdateFile, error) {
+	file, epoch, err := a.find(ctx, partNumber)
 	if err != nil {
 		return nil, err
 	}
 
-	var u *SoftwareUpdate
+	return a.offer.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (*RemovedUpdateFile, error) {
+		return file, sess.DeleteFile(ctx, file.Path)
+	})
+}
 
-	for i := range offered {
-		if offered[i].PartNumber == partNumber {
-			u = &offered[i]
-		}
+// find names the file of an offered update on the watch, and the connection.
+func (a RemoveUpdateFileAction) find(ctx context.Context, partNumber string) (*RemovedUpdateFile, watchsession.ConnectionEpoch, error) {
+	offered, epoch, err := a.offer.run(ctx, 0)
+	if err != nil {
+		return nil, 0, err
 	}
 
-	if u == nil {
-		return nil, refusal.Missingf("no update with part number %s is offered for this watch", partNumber)
+	u, err := offeredPart(offered, partNumber)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	target, ok := stagedPath(u)
 	if !ok {
-		return nil, refusal.Unsupportedf("%s: Garmin gives no install location", u.ProductName)
+		return nil, 0, refusal.Unsupportedf("%s: Garmin gives no install location", u.ProductName)
 	}
 
 	if err := removable(target); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	e, err := sess.Stat(ctx, target)
+	entry, err := a.offer.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {
+		return sess.Stat(ctx, target)
+	})
 	if errors.Is(err, device.ErrNotFound) {
-		return nil, refusal.Missingf("%s is not on the watch", target)
+		return nil, 0, refusal.Missingf("%s is not on the watch", target)
 	}
 
-	if err != nil {
-		return nil, err
-	}
-
-	return &RemovedUpdateFile{PartNumber: partNumber, Path: target, Bytes: e.Size}, nil
-}
-
-// Run removes the file Preview names.
-func (a RemoveUpdateFileAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*RemovedUpdateFile, error) {
-	r, err := a.Preview(ctx, sess, partNumber)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := sess.DeleteFile(ctx, r.Path); err != nil {
-		return nil, err
-	}
-
-	return r, nil
+	return &RemovedUpdateFile{PartNumber: partNumber, Path: target, Bytes: entry.Size}, epoch, err
 }
 
 func removable(target string) error {
@@ -158,25 +161,35 @@ func removable(target string) error {
 }
 
 // InstallSoftwareAction downloads, verifies and stages one offered update.
-type InstallSoftwareAction struct{ config Config }
+type InstallSoftwareAction struct{ offer offerTask }
 
-// Run stages an update using the existing lease and invalidation generation.
-func (a InstallSoftwareAction) Run(ctx context.Context, sess *watchsession.Session, partNumber string) (*InstallResult, error) {
-	updates, err := checkSoftwareUpdates(ctx, sess, a.config)
-	if err != nil {
-		return nil, err
-	}
+// Run writes the update to the watch that it was offered for: a watch that was
+// unplugged during the download ends it.
+func (a InstallSoftwareAction) Run(ctx context.Context, partNumber string) (*InstallResult, error) {
+	return a.offer.watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*InstallResult, error) {
+		offered, _, err := a.offer.run(ctx, epoch)
+		if err != nil {
+			return nil, err
+		}
 
-	u, err := findUpdate(updates, partNumber)
-	if err != nil {
-		return nil, err
-	}
+		u, err := findUpdate(offered, partNumber)
+		if err != nil {
+			return nil, err
+		}
 
-	data, err := downloadUpdate(ctx, a.config.Client, u)
-	if err != nil {
-		return nil, err
-	}
+		data, err := downloadUpdate(ctx, a.offer.config.Client, u)
+		if err != nil {
+			return nil, err
+		}
 
+		return a.offer.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (*InstallResult, error) {
+			return stage(ctx, sess, u, data)
+		})
+	})
+}
+
+// stage writes the file of an update to where the watch looks for it.
+func stage(ctx context.Context, sess *watchsession.Session, u *SoftwareUpdate, data []byte) (*InstallResult, error) {
 	target, _ := stagedPath(u)
 	if err := sess.EnsureDir(ctx, path.Dir(target)); err != nil {
 		return nil, err
@@ -238,39 +251,65 @@ func (InventoryAction) Run(ctx context.Context, sess *watchsession.Session) ([]S
 	return out, nil
 }
 
-// CheckAppsAction compares the installed registry against public store metadata.
-type CheckAppsAction struct{ installed InstalledApps }
+// storeRequests bounds how many apps the store is asked about at the same time.
+const storeRequests = 4
 
-// Run preserves per-app errors and deduplicates registry ids without regard to case.
-func (a CheckAppsAction) Run(ctx context.Context, sess *watchsession.Session) ([]AppUpdate, error) {
-	entries, err := a.installed(ctx, sess)
+// CheckAppsAction compares the installed registry against public store metadata.
+type CheckAppsAction struct {
+	watch     *watchsession.Manager
+	installed InstalledApps
+}
+
+// Run lists every store app once, in the order of the registry, with its own error
+// when the store does not answer for it.
+func (a CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
+	entries, err := a.watch.Use(ctx, a.installed)
 	if err != nil {
 		return nil, err
 	}
 
-	seen := map[string]bool{}
+	var (
+		seen = map[string]bool{}
+		out  []AppUpdate
+	)
 
-	var out []AppUpdate
-
-	for _, a := range entries {
-		key := apps.IDKey(a.ID)
-		if a.FileName == "" || a.ID == "" || seen[key] {
+	for _, app := range entries {
+		key := apps.IDKey(app.ID)
+		if app.FileName == "" || app.ID == "" || seen[key] {
 			continue
 		}
 
 		seen[key] = true
-		au := AppUpdate{App: a, InstalledVersion: a.Version, StoreURL: "https://apps.garmin.com/apps/" + a.ID}
 
-		info, err := ciqstore.AppInfo(ctx, a.ID)
-		if err != nil {
-			au.Error = err.Error()
-		} else {
-			au.LatestVersion, au.LatestName = info.LatestInternalVersion, info.LatestExternalVersion
-			au.UpdateAvailable = a.UpdateAvailable(info.LatestInternalVersion)
-		}
-
-		out = append(out, au)
+		out = append(out, AppUpdate{App: app, InstalledVersion: app.Version, StoreURL: "https://apps.garmin.com/apps/" + app.ID})
 	}
 
+	var wg sync.WaitGroup
+
+	slots := make(chan struct{}, storeRequests)
+
+	for i := range out {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+
+			out[i].ask(ctx)
+		})
+	}
+
+	wg.Wait()
+
 	return out, nil
+}
+
+// ask fills in what the store has.
+func (u *AppUpdate) ask(ctx context.Context) {
+	info, err := ciqstore.AppInfo(ctx, u.App.ID)
+	if err != nil {
+		u.Error = err.Error()
+		return
+	}
+
+	u.LatestVersion, u.LatestName = info.LatestInternalVersion, info.LatestExternalVersion
+	u.UpdateAvailable = u.App.UpdateAvailable(info.LatestInternalVersion)
 }

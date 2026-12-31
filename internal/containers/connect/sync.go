@@ -20,12 +20,12 @@ type SyncResult struct {
 // watch recorded, then delivers what Connect has queued. Starting a sync,
 // joining one and syncing a watch that was plugged in share it.
 type SyncSubAction struct {
-	account OpenAccount
-	watch   *watchsession.Manager
-	jobs    *SyncCoordinator
-	jobFor  JobFor
-	upload  UploadTask
-	pull    PullTask
+	account  OpenAccount
+	watch    *watchsession.Manager
+	jobs     *SyncCoordinator
+	cloudFor CloudFor
+	upload   UploadTask
+	pull     PullTask
 }
 
 // ready opens the watch for a sync that names no connection. Who is not signed in
@@ -56,9 +56,7 @@ func (s SyncSubAction) start(ctx context.Context, options SyncOptions, progress 
 		return nil, err
 	}
 
-	job, _, err := s.jobs.Start(ctx, options, s.runner(options, progress))
-
-	return job, err
+	return s.jobs.Start(ctx, options, s.runner(options, progress))
 }
 
 // join also accepts the running job if it has the same options.
@@ -67,13 +65,11 @@ func (s SyncSubAction) join(ctx context.Context, options SyncOptions) (*SyncJob,
 		return nil, err
 	}
 
-	job, _, err := s.jobs.JoinOrStart(ctx, options, s.runner(options, nil))
-
-	return job, err
+	return s.jobs.JoinOrStart(ctx, options, s.runner(options, nil))
 }
 
 func (s SyncSubAction) runner(options SyncOptions, progress Progress) SyncRunner {
-	cloud := s.jobFor(options.Epoch)
+	cloud := s.cloudFor(options.Epoch)
 
 	return func(ctx context.Context, log Progress) (*SyncResult, error) {
 		return s.run(ctx, cloud, options, func(line string) {
@@ -124,9 +120,8 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 	}
 
 	if options.Download {
-		pulled, err := s.pull.Run(ctx, c)
+		pulled, err := s.pull.Run(ctx, c, progress)
 		res.Pulled = pulled
-		reportPulled(progress, pulled)
 
 		switch {
 		case errors.Is(err, gc.ErrNotLoggedIn):
@@ -139,20 +134,6 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 	}
 
 	return res, nil
-}
-
-// reportPulled tells the progress callback about each delivered message.
-func reportPulled(progress Progress, pulled []PulledFile) {
-	for _, p := range pulled {
-		switch {
-		case p.Error != "":
-			progress(fmt.Sprintf("%s (%s): %s", p.Name, p.Type, p.Error))
-		case p.Skipped != "":
-			progress(fmt.Sprintf("%s (%s): skipped, %s", p.Name, p.Type, p.Skipped))
-		default:
-			progress(fmt.Sprintf("%s (%s) -> %s", p.Name, p.Type, p.Path))
-		}
-	}
 }
 
 // StartSyncAction starts a sync of its own.

@@ -16,7 +16,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -31,7 +30,7 @@ func (tr rootConnectTransport) RoundTrip(req *http.Request) (*http.Response, err
 }
 
 //nolint:paralleltest // ConnectCLIEnvironment isolates process-global account paths and HTTP transport.
-func TestServeListenerConnectSharesAccountWatchAndSync(t *testing.T) {
+func TestServeConnectSharesAccountWatchAndSync(t *testing.T) {
 	local := http.DefaultTransport
 
 	testdump.ConnectCLIEnvironment(t, "")
@@ -148,6 +147,13 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 		t.Fatal(err)
 	}
 
+	open := func(context.Context) (device.Device, error) {
+		opens.Add(1)
+
+		dev, err := device.NewDirFS(root)
+
+		return trackedRootDevice{Device: dev, closes: closes, settingsReads: new(atomic.Int32)}, err
+	}
 	done := make(chan struct{})
 
 	var serveErr error
@@ -155,13 +161,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeListener(ctx, listener, func(context.Context) (device.Device, error) {
-			opens.Add(1)
-
-			dev, err := device.NewDirFS(root)
-
-			return trackedRootDevice{Device: dev, closes: closes, settingsReads: new(atomic.Int32)}, err
-		}, "", false, "connect-root-test", mcpx.Policy{})
+		serveErr = app.Server{Version: "connect-root-test", Host: app.ThisComputer(), Open: open}.Serve(ctx, listener)
 	}()
 
 	stop := sync.OnceFunc(func() {

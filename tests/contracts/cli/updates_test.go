@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,10 +18,12 @@ func TestUpdatesCLIContracts(t *testing.T) { //nolint:paralleltest // replaces p
 		name, command, mode string
 		args                []string
 		json                bool
+		onWatch             bool // the offered file is there already
 		exit                int
 		hash                string
 	}{
 		{name: "check text", command: updatesCommand, hash: "045c1cd7db8a7b48ec62a2658363a7b9429d058180b02a9c7b5272b8bb27a515"},
+		{name: "check text with a file on the watch", command: updatesCommand, onWatch: true, hash: "20db06463c75f38a46a02b9183c58074d1713a51925f7b9d67925b11487ee03d"},
 		{name: "check JSON", command: updatesCommand, json: true, hash: "5c19662e94af69c1d5053e2df450d98ee41f5af300fd93a1ac446bda4e180c0b"},
 		{name: "software failure JSON", command: updatesCommand, mode: "software", json: true, exit: 1, hash: "8bf96dfef9f5edc69e49ca7de4083dccd7011fc387f2f44079aba4c9cac85825"},
 		{name: "app failure JSON", command: updatesCommand, mode: "app", json: true, exit: 1, hash: "27593a0a26134125b5771e1f39431cabd4ae5a6ee7ef704631fe605dd7d66d83"},
@@ -34,6 +37,13 @@ func TestUpdatesCLIContracts(t *testing.T) { //nolint:paralleltest // replaces p
 			updates.HTTPClient = testdump.UpdateEnvironment(t, test.mode)
 			t.Cleanup(func() { updates.HTTPClient = previous })
 			root := testdump.UpdateRoot(t)
+			staged := filepath.Join(root, "GARMIN", "RemoteSW", "GUPDATE.GCD")
+
+			if test.onWatch {
+				if err := errors.Join(os.Mkdir(filepath.Dir(staged), 0o700), os.WriteFile(staged, []byte(testdump.UpdatePayload), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			args := []string{rootFlag, root}
 			if test.json {
@@ -50,7 +60,7 @@ func TestUpdatesCLIContracts(t *testing.T) { //nolint:paralleltest // replaces p
 			}
 
 			if len(test.args) != 0 {
-				data, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", "GUPDATE.GCD"))
+				data, err := os.ReadFile(staged)
 				if err != nil || string(data) != testdump.UpdatePayload {
 					t.Fatalf("staged data=%q error=%v", data, err)
 				}

@@ -22,16 +22,17 @@ type Account interface {
 	PostForm(context.Context, string, any) error
 }
 
-// Delivery borrows the caller's watch scope and pulls only workout messages.
-// Queue routing, retry timing, acknowledgement and app-cache policy stay with
-// Connect; the implementation must not acquire an already-held lease again.
+// Delivery pulls workout messages to one connection of the watch, which it borrows
+// for each step. Queue routing, retry timing and acknowledgement stay with Connect.
 type Delivery interface {
 	DeviceXML(context.Context) (*deviceinfo.DeviceXML, error)
-	PullQueued(context.Context) ([]PulledFile, error)
+	// Deliver has Connect queue the workout with request and fetches it. queued
+	// tells that request succeeded.
+	Deliver(ctx context.Context, request func() error) (pulled []PulledFile, queued bool, err error)
 }
 
-// DeliveryFor binds the Connect queue to the watch session an action runs in.
-type DeliveryFor func(*watchsession.Session) Delivery
+// DeliveryFor binds the Connect queue to a connection of the watch.
+type DeliveryFor func(watchsession.ConnectionEpoch) Delivery
 
 // Actions are the operations of the workouts feature, ready to call.
 type Actions struct {
@@ -58,9 +59,9 @@ type Actions struct {
 	RemovePlan  RemovePlanAction
 }
 
-// New builds the actions over one account. FindExercises, WriteLocal and
-// Create.Preview use neither.
-func New(account Account, deliveryFor DeliveryFor) Actions {
+// New builds the actions over one account and the watch. FindExercises, WriteLocal
+// and Create.Preview use neither.
+func New(account Account, watch *watchsession.Manager, deliveryFor DeliveryFor) Actions {
 	return Actions{
 		FindExercises: FindExercisesAction{},
 		List:          ListAction{account},
@@ -69,7 +70,7 @@ func New(account Account, deliveryFor DeliveryFor) Actions {
 		Update:        UpdateAction{account},
 		Delete:        DeleteAction{account},
 		WriteLocal:    WriteLocalAction{},
-		Send:          SendAction{account, deliveryFor},
+		Send:          SendAction{client: account, watch: watch, deliveryFor: deliveryFor},
 
 		Month:         MonthAction{account},
 		Week:          WeekAction{account},
@@ -172,14 +173,19 @@ func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout
 // SendAction puts a Connect workout on the watch.
 type SendAction struct {
 	client      Account
-	deliveryFor func(*watchsession.Session) Delivery
+	watch       *watchsession.Manager
+	deliveryFor DeliveryFor
 }
 
 // Run queues the workout for the watch and pulls it. Garmin Connect refuses a
 // queue message without a name, so an empty name is read from the workout.
-func (a SendAction) Run(ctx context.Context, sess *watchsession.Session, id int64, name string) ([]PulledFile, error) {
-	queue := a.deliveryFor(sess)
+func (a SendAction) Run(ctx context.Context, id int64, name string) ([]PulledFile, error) {
+	return a.watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) ([]PulledFile, error) {
+		return a.send(ctx, a.deliveryFor(epoch), id, name)
+	})
+}
 
+func (a SendAction) send(ctx context.Context, queue Delivery, id int64, name string) ([]PulledFile, error) {
 	dx, err := queue.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -192,12 +198,11 @@ func (a SendAction) Run(ctx context.Context, sess *watchsession.Session, id int6
 	}
 
 	body := []map[string]any{{"deviceId": dx.UnitID, "messageUrl": fmt.Sprintf("workout-service/workout/FIT/%d", id), "messageType": "workouts", "groupName": nil, "messageName": name, "priority": 1, "fileType": "FIT", "metaDataId": id}}
-	if err := a.client.SendJSON(ctx, http.MethodPost, "/device-service/devicemessage/messages", body, nil); err != nil {
-		return nil, err
-	}
 
-	pulled, err := queue.PullQueued(ctx)
-	if err != nil {
+	pulled, queued, err := queue.Deliver(ctx, func() error {
+		return a.client.SendJSON(ctx, http.MethodPost, "/device-service/devicemessage/messages", body, nil)
+	})
+	if queued && err != nil {
 		err = fmt.Errorf("the workout is queued for the watch, but the delivery ended early: %w", err)
 	}
 

@@ -108,8 +108,5 @@ func (b *Builder) Write(globalNum uint16, fields []FieldDef, values map[uint8]an
 	return nil
 }
 
-// File returns the file built so far.
-func (b *Builder) File() *File { return b.file }
-
 // Bytes encodes the file built so far.
 func (b *Builder) Bytes() []byte { return b.file.Encode() }

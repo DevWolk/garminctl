@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
@@ -25,10 +27,15 @@ func (c *cli) serve(ctx context.Context, line *clix.Line) error {
 		return refusal.Invalidf("%v", err)
 	}
 
-	host := devicehost.New(c.root, c.devID)
-	err = app.Serve(ctx, *addr, host.Open, app.ServerSource(c.root, c.devID, policy), *autoSync && c.root == "", c.buildVersion, policy)
+	watch := devicehost.New(c.root, c.devID)
+	server := app.Server{
+		Host: c.host, Open: watch.Open, Source: app.ServerSource(c.root, c.devID, policy),
+		Version: c.buildVersion, AutoSync: *autoSync && c.root == "", Policy: policy,
+	}
 
-	return errors.Join(err, host.Close())
+	err = server.Listen(ctx, *addr)
+
+	return errors.Join(err, watch.Close())
 }
 
 func (c *cli) mcp(ctx context.Context, line *clix.Line) error {
@@ -43,10 +50,14 @@ func (c *cli) mcp(ctx context.Context, line *clix.Line) error {
 		return refusal.Invalidf("%v", err)
 	}
 
-	host := devicehost.New(c.root, c.devID)
-	err = app.ServeMCP(ctx, host.Open, c.buildVersion, policy)
+	watch := devicehost.New(c.root, c.devID)
+	server := app.Server{
+		Host: c.host, Open: watch.Open, Source: "", // only the page of a server asks for it
+		Version: c.buildVersion, AutoSync: false, Policy: policy,
+	}
+	err = server.ServeMCP(ctx, &mcp.StdioTransport{})
 
-	return errors.Join(err, host.Close())
+	return errors.Join(err, watch.Close())
 }
 
 // toolFlags adds the MCP tool selection options to a line.

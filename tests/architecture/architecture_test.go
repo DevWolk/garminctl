@@ -257,7 +257,7 @@ func checkArchitectureTestPackage(t *testing.T, pkg *packages.Package) {
 
 // architectureTestImportViolation keeps feature tests inside the production
 // feature boundaries. Shell and infrastructure tests are not checked: they may
-// drive the production composition (desktop runs app.ServeListener).
+// drive the production composition (desktop runs app.Server.Serve).
 func architectureTestImportViolation(from, to string) string {
 	feature := architectureFeature(strings.TrimSuffix(from, "_test"))
 	if feature == "" {

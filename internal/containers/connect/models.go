@@ -1,6 +1,8 @@
 // Package connect owns Garmin Connect synchronization contracts.
 package connect
 
+import "fmt"
+
 // PulledFile is one message delivered to the watch.
 type PulledFile struct {
 	MessageID int64  `json:"messageId"`
@@ -10,6 +12,18 @@ type PulledFile struct {
 	Bytes     int    `json:"bytes"`
 	Error     string `json:"error,omitempty"`
 	Skipped   string `json:"skipped,omitempty"` // why a message was acknowledged without writing it
+}
+
+// line describes the delivery in the log of a sync.
+func (p PulledFile) line() string {
+	switch {
+	case p.Error != "":
+		return fmt.Sprintf("%s (%s): %s", p.Name, p.Type, p.Error)
+	case p.Skipped != "":
+		return fmt.Sprintf("%s (%s): skipped, %s", p.Name, p.Type, p.Skipped)
+	default:
+		return fmt.Sprintf("%s (%s) -> %s", p.Name, p.Type, p.Path)
+	}
 }
 
 // Written counts the deliveries that are complete and returns the first error of the

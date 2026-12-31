@@ -7,7 +7,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -68,21 +67,21 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Sync with Garmin Connect", false, true),
 	}, t.sync)
 
-	mcpx.AddWatchTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_settings",
 		Description: "Read watch settings saved in Garmin Connect. Use cloud_set_settings to keep Connect's values consistent with local changes.",
 		Annotations: mcpx.ReadOnly("Garmin Connect settings", true),
-	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (cloudSettingsResult, error) {
-		items, err := t.Actions.Settings.Run(ctx, sess)
+	}, func(ctx context.Context, _ empty) (cloudSettingsResult, error) {
+		items, err := t.Actions.Settings.Run(ctx)
 		return cloudSettingsResult{Settings: items}, err
 	})
 
-	mcpx.AddWatchTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_set_settings",
 		Description: "Save Garmin Connect settings and fetch any settings file it queues. Unplug to apply downloaded changes. Use for fields marked managedByConnect.",
 		Annotations: mcpx.Writes("Change Connect settings", false, true),
-	}, func(ctx context.Context, sess *watchsession.Session, in cloudSetIn) (*connect.CloudApplyResult, error) {
-		return t.Actions.ApplySettings.Run(ctx, sess, in.Changes)
+	}, func(ctx context.Context, in cloudSetIn) (*connect.CloudApplyResult, error) {
+		return t.Actions.ApplySettings.Run(ctx, in.Changes)
 	})
 
 	t.registerQueue(srv)
@@ -91,12 +90,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 // registerQueue adds the tools that show what is waiting and what the last
 // sync did.
 func (t *Tools) registerQueue(srv *mcpx.Server) {
-	mcpx.AddWatchTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_messages",
 		Description: "List what Garmin Connect has queued for the watch: workouts, courses, settings and apps that cloud_sync downloads. Delivers nothing.",
 		Annotations: mcpx.ReadOnly("Queued for the watch", true),
-	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (messagesResult, error) {
-		msgs, err := t.Actions.Messages.Run(ctx, sess)
+	}, func(ctx context.Context, _ empty) (messagesResult, error) {
+		msgs, err := t.Actions.Messages.Run(ctx)
 		if err != nil {
 			return messagesResult{}, err
 		}

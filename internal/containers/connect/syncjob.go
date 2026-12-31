@@ -49,9 +49,6 @@ type SyncJob struct {
 	err     error
 }
 
-// Options returns the parameters belonging to this job, not a later sync.
-func (j *SyncJob) Options() SyncOptions { return j.options }
-
 // Done is closed after result publication and admission release.
 func (j *SyncJob) Done() <-chan struct{} { return j.done }
 
@@ -148,20 +145,20 @@ func NewSyncCoordinator(parent context.Context, gate *lifecycle.Gate) *SyncCoord
 }
 
 // Start never joins a running job, preserving HTTP start's conflict behavior.
-func (c *SyncCoordinator) Start(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, bool, error) {
+func (c *SyncCoordinator) Start(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
 	return c.start(ctx, options, run, false)
 }
 
 // JoinOrStart joins compatible work for synchronous clients. Conflicting
 // parameters or connection epochs return ErrSyncBusy without a second runner.
-func (c *SyncCoordinator) JoinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, bool, error) {
+func (c *SyncCoordinator) JoinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
 	return c.start(ctx, options, run, true)
 }
 
-func (c *SyncCoordinator) start(ctx context.Context, options SyncOptions, run SyncRunner, join bool) (*SyncJob, bool, error) {
+func (c *SyncCoordinator) start(ctx context.Context, options SyncOptions, run SyncRunner, join bool) (*SyncJob, error) {
 	release, err := c.gate.EnterJob(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	c.mu.Lock()
@@ -169,14 +166,14 @@ func (c *SyncCoordinator) start(ctx context.Context, options SyncOptions, run Sy
 		c.mu.Unlock()
 		release()
 
-		return nil, false, errors.Join(lifecycle.ErrStopped, c.ctx.Err())
+		return nil, errors.Join(lifecycle.ErrStopped, c.ctx.Err())
 	}
 
 	if err := ctx.Err(); err != nil {
 		c.mu.Unlock()
 		release()
 
-		return nil, false, err
+		return nil, err
 	}
 
 	if c.current != nil && c.current.running() {
@@ -186,17 +183,10 @@ func (c *SyncCoordinator) start(ctx context.Context, options SyncOptions, run Sy
 		release()
 
 		if compatible {
-			return job, false, nil
+			return job, nil
 		}
 
-		return nil, false, ErrSyncBusy
-	}
-
-	if run == nil {
-		c.mu.Unlock()
-		release()
-
-		return nil, false, errors.New("sync runner is required")
+		return nil, ErrSyncBusy
 	}
 
 	job := &SyncJob{options: options, done: make(chan struct{}), state: SyncSnapshot{StartedAt: time.Now()}}
@@ -205,7 +195,7 @@ func (c *SyncCoordinator) start(ctx context.Context, options SyncOptions, run Sy
 	c.mu.Unlock()
 	go c.run(job, run, release)
 
-	return job, true, nil
+	return job, nil
 }
 
 func (c *SyncCoordinator) run(job *SyncJob, run SyncRunner, release func()) {

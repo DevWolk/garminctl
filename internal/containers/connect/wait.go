@@ -5,9 +5,12 @@ import (
 	"time"
 )
 
-// pullRetryDelay is how long to wait for Connect to queue a file before
-// pulling again.
-const pullRetryDelay = 1500 * time.Millisecond
+// How often a delivery looks for the file that Connect was asked to queue, and how
+// long it waits in between.
+const (
+	deliveryTries = 4
+	deliveryDelay = 1500 * time.Millisecond
+)
 
 // sleepCtx waits for d unless ctx ends first.
 func sleepCtx(ctx context.Context, d time.Duration) error {

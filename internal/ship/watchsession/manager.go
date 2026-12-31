@@ -23,7 +23,7 @@ var ErrSessionChanged = errors.New("watch connection changed; restart the operat
 
 // errEpochEnded is what every use of a retired epoch gets. It is one value, so a
 // job can tell whether its error already names it.
-var errEpochEnded = errors.Join(ErrSessionChanged, device.ErrDisconnected)
+var errEpochEnded = fmt.Errorf("%w: %w", device.ErrDisconnected, ErrSessionChanged)
 
 // operationLimit bounds one lease independently of a long sync/decode job.
 const operationLimit = 10 * time.Minute

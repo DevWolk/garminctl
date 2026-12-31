@@ -56,8 +56,8 @@ var cloudFixedOptions = map[string][]CloudOption{
 type SettingsAction struct{ cloudFor CloudFor }
 
 // Run leaves out null keys, which the device does not support.
-func (a SettingsAction) Run(ctx context.Context, sess *watchsession.Session) ([]CloudSetting, error) {
-	cloud := a.cloudFor(sess)
+func (a SettingsAction) Run(ctx context.Context) ([]CloudSetting, error) {
+	cloud := a.cloudFor(0)
 
 	id, err := cloud.deviceID(ctx)
 	if err != nil {
@@ -172,18 +172,23 @@ type CloudApplyResult struct {
 // ApplySettingsAction changes device settings in Connect.
 type ApplySettingsAction struct {
 	cloudFor CloudFor
+	watch    *watchsession.Manager
 	pull     PullTask
 }
 
 // Run sends a sparse PUT to Connect, then pulls the generated settings-change
 // file into GARMIN/NewFiles for application on disconnect.
-func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, changes map[string]any) (*CloudApplyResult, error) {
+func (a ApplySettingsAction) Run(ctx context.Context, changes map[string]any) (*CloudApplyResult, error) {
 	if len(changes) == 0 {
 		return nil, refusal.Invalidf("nothing to change")
 	}
 
-	cloud := a.cloudFor(sess)
+	return a.watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*CloudApplyResult, error) {
+		return a.apply(ctx, a.cloudFor(epoch), changes)
+	})
+}
 
+func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes map[string]any) (*CloudApplyResult, error) {
 	id, err := cloud.deviceID(ctx)
 	if err != nil {
 		return nil, err
@@ -205,27 +210,28 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 	sort.Strings(keys)
 
 	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", id)
-	if err := cloud.gc.SendJSON(ctx, http.MethodPut, p, body, nil); err != nil {
+
+	pulled, saved, err := a.pull.Deliver(ctx, cloud, "settings-change", func() error {
+		return cloud.gc.SendJSON(ctx, http.MethodPut, p, body, nil)
+	})
+	if !saved {
 		return nil, err
 	}
 
-	res := &CloudApplyResult{Applied: keys}
-
-	pulled, delivering, err := a.pull.Queued(ctx, cloud, "settings-change")
-	res.Pulled = pulled
+	res := &CloudApplyResult{Applied: keys, Pulled: pulled}
 
 	written, failure := Written(pulled)
 	if err != nil {
-		failure = err.Error()
+		written, failure = 0, err.Error()
 	}
 
 	switch {
-	case failure != "":
-		res.Note = "Saved in Garmin Connect, but the delivery to the watch is not complete: " + failure + ". Press Sync to try again."
+	case written > 0 && failure != "": // a file that waited before
+		res.Note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply. Another file from the queue was not delivered: " + failure + "."
 	case written > 0:
 		res.Note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
-	case delivering:
-		res.Note = "Saved in Garmin Connect. A running sync is writing the settings file to the watch; unplug the watch when it finishes."
+	case failure != "":
+		res.Note = "Saved in Garmin Connect, but the delivery to the watch is not complete: " + failure + ". Press Sync to try again."
 	default:
 		res.Note = "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
 	}

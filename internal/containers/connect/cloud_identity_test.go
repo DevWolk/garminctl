@@ -54,7 +54,7 @@ func TestHealthIdentitySkipsWatchRegistrationButStatusRetainsIt(t *testing.T) {
 		}
 	})
 
-	cloud := NewCloud(nil, client, Config{})
+	cloud := NewCloud(nil, 0, client, Config{})
 	for range 2 {
 		name, err := cloud.DisplayName(t.Context())
 		if err != nil || name != "opaque-user-id" {
@@ -95,7 +95,7 @@ func TestCloudProfileCacheRemainsPerCloud(t *testing.T) {
 		return syncResponse(req, []byte(`{"displayName":"cached-identity","userName":"Synthetic User"}`)), nil
 	})
 
-	first, second := NewCloud(nil, client, Config{}), NewCloud(nil, client, Config{})
+	first, second := NewCloud(nil, 0, client, Config{}), NewCloud(nil, 0, client, Config{})
 	for _, cloud := range []*Cloud{first, first, second} {
 		st := statusOf(t, cloud, nil)
 		if st.Profile == nil || st.Profile.Name != "Synthetic User" || st.Error != "" {
@@ -147,7 +147,7 @@ func TestCloudStatusRegistrationErrorsRemainDistinctFromIdentity(t *testing.T) {
 				return resp, nil
 			})
 
-			st := statusOf(t, NewCloud(nil, client, Config{}), &identityWatch{})
+			st := statusOf(t, NewCloud(nil, 0, client, Config{}), &identityWatch{})
 			if !st.LoggedIn || st.Profile == nil || !reflect.DeepEqual(st.Registered, tt.registered) || (st.Error != "") != tt.failed {
 				t.Fatalf("status=%+v", st)
 			}
@@ -188,7 +188,7 @@ func TestCloudIdentityNamesTheFailureOfTheProfile(t *testing.T) {
 
 				return resp, nil
 			})
-			cloud := NewCloud(nil, client, Config{})
+			cloud := NewCloud(nil, 0, client, Config{})
 
 			st := statusOf(t, cloud, nil)
 			if st.LoggedIn != tt.loggedIn || st.Profile != nil && st.Profile.DisplayName != "" {
@@ -213,7 +213,7 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 			t.Parallel()
 
 			watch := &identityWatch{}
-			cloud := NewCloud(nil, gc.New(store), Config{})
+			cloud := NewCloud(nil, 0, gc.New(store), Config{})
 
 			st := statusOf(t, cloud, watch)
 			if st.LoggedIn || st.Profile != nil || watch.reads != 0 {
@@ -283,7 +283,7 @@ func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
 			account = gc.New(filepath.Join(t.TempDir(), "missing.json"))
 		}
 
-		action := StatusAction{cloudFor: func(*watchsession.Session) *Cloud { return NewCloud(nil, account, Config{}) }, watch: manager}
+		action := StatusAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return NewCloud(nil, 0, account, Config{}) }, watch: manager}
 
 		st := action.Run(t.Context(), tt.open)
 		if !reflect.DeepEqual(st.Registered, tt.registered) || st.Error != tt.want || st.LoggedIn == tt.signedOut || opens != tt.opens || requests != tt.requests {
@@ -314,7 +314,7 @@ func TestCloudStatusReportsWatchReadError(t *testing.T) {
 		return syncResponse(req, []byte(`{"displayName":"status-identity"}`)), nil
 	})
 
-	st := statusOf(t, NewCloud(nil, client, Config{}), &unreadableWatch{})
+	st := statusOf(t, NewCloud(nil, 0, client, Config{}), &unreadableWatch{})
 	if !st.LoggedIn || st.Registered != nil || !strings.Contains(st.Error, "synthetic read failure") {
 		t.Fatalf("status=%+v, want the watch read error", st)
 	}

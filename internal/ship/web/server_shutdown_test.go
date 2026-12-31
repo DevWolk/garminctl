@@ -37,7 +37,7 @@ func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		serveErr = ServeRuntime(&headerReadListener{Listener: listener, started: sync.OnceFunc(func() { close(reading) })}, watch, false, "test", Features{})
+		serveErr = ServeRuntime(&headerReadListener{Listener: listener, started: sync.OnceFunc(func() { close(reading) })}, watch, Options{Version: "test"}, Features{})
 	}()
 
 	t.Cleanup(func() {

@@ -17,15 +17,10 @@ import (
 // Every Cloud it creates shares one account client and one configuration.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (connect.CloudFor, error) {
-		account, config := di.Need[connect.OpenAccount](r), di.Need[connect.Config](r)
-
-		return func(sess *watchsession.Session) *connect.Cloud { return connect.NewCloud(sess, account(), config) }, nil
-	})
-	di.Provide(r, func(r *di.Resolver) (connect.JobFor, error) {
 		manager, account, config := di.Need[*watchsession.Manager](r), di.Need[connect.OpenAccount](r), di.Need[connect.Config](r)
 
 		return func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
-			return connect.NewJobCloud(manager, epoch, account(), config)
+			return connect.NewCloud(manager, epoch, account(), config)
 		}, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (connect.Actions, error) {
@@ -33,7 +28,6 @@ func Feature(r *di.Registry) {
 			di.Need[connect.OpenAccount](r),
 			di.Need[*watchsession.Manager](r),
 			di.Need[connect.CloudFor](r),
-			di.Need[connect.JobFor](r),
 			di.Need[*connect.SyncCoordinator](r),
 		), nil
 	})

@@ -1,11 +1,11 @@
 package testdump
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -24,25 +24,28 @@ func CheckDigest(tb testing.TB, data []byte, want string) {
 	}
 }
 
-// NormalizePendingPath checks a real UUID filename and normalizes only that
-// generated path in an apply response, including MCP text/structured copies.
+// NormalizePendingPath checks real UUID filenames and normalizes only these generated
+// paths in an apply response, including MCP text/structured copies. Each file keeps a
+// name of its own, so two copies of an answer cannot name different files unnoticed.
 func NormalizePendingPath(tb testing.TB, data []byte) []byte {
 	tb.Helper()
 
 	pattern := regexp.MustCompile(`GARMIN/NewFiles/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.FIT`)
+	names := map[string]string{}
 
-	paths := pattern.FindAll(data, -1)
-	if len(paths) == 0 {
+	data = pattern.ReplaceAllFunc(data, func(path []byte) []byte {
+		if names[string(path)] == "" {
+			names[string(path)] = "GARMIN/NewFiles/<uuid" + strings.Repeat("'", len(names)) + ">.FIT"
+		}
+
+		return []byte(names[string(path)])
+	})
+
+	if len(names) == 0 {
 		tb.Fatal("apply response has no UUID NewFiles path")
 	}
 
-	for _, path := range paths {
-		if !bytes.Equal(path, paths[0]) {
-			tb.Fatal("apply response contains different queued paths")
-		}
-	}
-
-	return bytes.ReplaceAll(data, paths[0], []byte("GARMIN/NewFiles/<uuid>.FIT"))
+	return data
 }
 
 // CheckJSON compares deterministic JSON encoding of a fixture result.

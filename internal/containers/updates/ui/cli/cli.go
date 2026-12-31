@@ -35,14 +35,14 @@ func (c *Commands) check(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	_, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		sw, swErr := c.Actions.CheckSoftware.Run(ctx, sess)
-		apps, appErr := c.Actions.CheckApps.Run(ctx, sess)
+	sw, swErr := c.Actions.CheckSoftware.Run(ctx, 0)
+	if none, ok := errors.AsType[*watchsession.OpenError](swErr); ok {
+		return none
+	}
 
-		return nil, errors.Join(c.reportUpdates(sw, swErr, apps, appErr), ctx.Err())
-	})
+	apps, appErr := c.Actions.CheckApps.Run(ctx)
 
-	return err
+	return errors.Join(c.reportUpdates(sw, swErr, apps, appErr), ctx.Err())
 }
 
 func (c *Commands) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps []updates.AppUpdate, appErr error) error {
@@ -72,7 +72,11 @@ func (c *Commands) reportUpdates(sw []updates.SoftwareUpdate, swErr error, apps 
 		}
 
 		state := "available"
-		if u.IsProductInstalled {
+
+		switch {
+		case u.OnWatch:
+			state = "on the watch"
+		case u.IsProductInstalled:
 			state = "installed"
 		}
 
@@ -107,9 +111,7 @@ func (c *Commands) install(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*updates.InstallResult, error) {
-		return c.Actions.InstallSoftware.Run(ctx, sess, words[0])
-	})
+	res, err := c.Actions.InstallSoftware.Run(ctx, words[0])
 	if err != nil {
 		return err
 	}
@@ -123,9 +125,7 @@ func (c *Commands) removeFile(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	r, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*updates.RemovedUpdateFile, error) {
-		return c.Actions.RemoveUpdateFile.Run(ctx, sess, words[0])
-	})
+	r, err := c.Actions.RemoveUpdateFile.Run(ctx, words[0])
 	if err != nil {
 		return err
 	}

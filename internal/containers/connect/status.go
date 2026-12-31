@@ -31,7 +31,7 @@ type StatusAction struct {
 // Run borrows the watch only to read its number, not while Garmin Connect answers.
 // open lets it open a watch; else it asks about the one that is open, if any.
 func (a StatusAction) Run(ctx context.Context, open bool) *CloudStatus {
-	cloud := a.cloudFor(nil)
+	cloud := a.cloudFor(0)
 
 	st := cloud.identity(ctx)
 	if st.Profile == nil {

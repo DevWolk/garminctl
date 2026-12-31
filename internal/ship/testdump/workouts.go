@@ -179,13 +179,22 @@ func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 }
 
-// queue is what Garmin Connect has for the watch.
+// queue is what Garmin Connect has for the watch: a workout only after it was sent.
 func (f *workoutTransport) queue() string {
-	if f.mode == ThreeWorkouts {
-		return `{"messages":[` + queuedWorkout("41") + `,` + queuedWorkout("42") + `,` + queuedWorkout("43") + `]}`
-	}
+	const settings = `{"messageId":99,"messageType":"settings-change","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/forbidden","messageName":"Leave queued"}}`
 
-	return `{"messages":[{"messageId":99,"messageType":"settings-change","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/forbidden","messageName":"Leave queued"}},{"messageId":42,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Fixture workout"}}]}`
+	f.mu.Lock()
+	sent := slices.ContainsFunc(f.writes, func(w string) bool { return strings.HasPrefix(w, "POST /device-service/devicemessage/messages") })
+	f.mu.Unlock()
+
+	switch {
+	case f.mode == ThreeWorkouts:
+		return `{"messages":[` + queuedWorkout("41") + `,` + queuedWorkout("42") + `,` + queuedWorkout("43") + `]}`
+	case sent:
+		return `{"messages":[` + settings + `,{"messageId":42,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Fixture workout"}}]}`
+	default:
+		return `{"messages":[` + settings + `]}`
+	}
 }
 
 // ThreeWorkouts is the mode in which Garmin Connect has three workouts for the watch.

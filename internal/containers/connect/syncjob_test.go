@@ -49,9 +49,9 @@ func TestSyncCoordinatorSharesHTTPConflictAndCompatibleMCPWaiter(t *testing.T) {
 		}
 	}
 
-	job, started, err := c.Start(t.Context(), options, run)
-	if err != nil || !started {
-		t.Fatalf("first start: %v %t", err, started)
+	job, err := c.Start(t.Context(), options, run)
+	if err != nil {
+		t.Fatalf("first start: %v", err)
 	}
 
 	<-entered
@@ -80,17 +80,17 @@ func TestSyncCoordinatorSharesHTTPConflictAndCompatibleMCPWaiter(t *testing.T) {
 func assertSyncCompatibility(t *testing.T, c *SyncCoordinator, job *SyncJob, options SyncOptions, run SyncRunner) *SyncJob {
 	t.Helper()
 
-	if _, _, err := c.Start(t.Context(), options, run); !errors.Is(err, ErrSyncBusy) {
+	if _, err := c.Start(t.Context(), options, run); !errors.Is(err, ErrSyncBusy) {
 		t.Fatalf("HTTP start joined instead of conflicting: %v", err)
 	}
 
-	joined, newJob, err := c.JoinOrStart(t.Context(), options, run)
-	if err != nil || newJob || joined != job {
-		t.Fatalf("compatible waiter: %v %t same=%t", err, newJob, joined == job)
+	joined, err := c.JoinOrStart(t.Context(), options, run)
+	if err != nil || joined != job {
+		t.Fatalf("compatible waiter: %v same=%t", err, joined == job)
 	}
 
 	for _, other := range []SyncOptions{{Upload: false, Download: true, Epoch: 7}, {Upload: true, Download: false, Epoch: 7}, {Upload: true, Download: true, Epoch: 8}} {
-		if _, _, err := c.JoinOrStart(t.Context(), other, run); !errors.Is(err, ErrSyncBusy) {
+		if _, err := c.JoinOrStart(t.Context(), other, run); !errors.Is(err, ErrSyncBusy) {
 			t.Fatalf("conflicting waiter joined: %v", err)
 		}
 	}
@@ -118,9 +118,8 @@ func TestSyncCoordinatorConcurrentStartsRunOnlyOneJob(t *testing.T) {
 	options := SyncOptions{Upload: true, Epoch: 1}
 
 	type result struct {
-		job     *SyncJob
-		started bool
-		err     error
+		job *SyncJob
+		err error
 	}
 
 	results := make(chan result, 16)
@@ -134,8 +133,8 @@ func TestSyncCoordinatorConcurrentStartsRunOnlyOneJob(t *testing.T) {
 				begin = c.JoinOrStart
 			}
 
-			job, started, err := begin(t.Context(), options, run)
-			results <- result{job, started, err}
+			job, err := begin(t.Context(), options, run)
+			results <- result{job, err}
 		}()
 	}
 
@@ -143,22 +142,19 @@ func TestSyncCoordinatorConcurrentStartsRunOnlyOneJob(t *testing.T) {
 
 	var winner *SyncJob
 
-	starts := 0
-
 	for range 16 {
 		r := <-results
 		if r.err != nil && !errors.Is(r.err, ErrSyncBusy) {
 			t.Fatal(r.err)
 		}
 
-		if r.started {
-			starts++
+		if winner != nil && r.job != nil && r.job != winner {
+			t.Fatal("two jobs at the same time")
+		}
+
+		if r.job != nil {
 			winner = r.job
 		}
-	}
-
-	if starts != 1 {
-		t.Fatalf("concurrent starts=%d", starts)
 	}
 
 	close(finish)
@@ -178,7 +174,7 @@ func TestSyncJobKeepsItsOwnResultAndDefensiveCopies(t *testing.T) {
 
 	var lateProgress Progress
 
-	first, _, err := c.Start(t.Context(), SyncOptions{Epoch: 1}, func(_ context.Context, progress Progress) (*SyncResult, error) {
+	first, err := c.Start(t.Context(), SyncOptions{Epoch: 1}, func(_ context.Context, progress Progress) (*SyncResult, error) {
 		lateProgress = progress
 		progress("first log")
 
@@ -204,7 +200,7 @@ func TestSyncJobKeepsItsOwnResultAndDefensiveCopies(t *testing.T) {
 
 	secondErr := errors.New("second job failed")
 
-	second, _, err := c.Start(t.Context(), SyncOptions{Epoch: 2}, func(context.Context, Progress) (*SyncResult, error) {
+	second, err := c.Start(t.Context(), SyncOptions{Epoch: 2}, func(context.Context, Progress) (*SyncResult, error) {
 		return &SyncResult{Pulled: []PulledFile{{Name: "second download"}}}, secondErr
 	})
 	if err != nil {
@@ -242,7 +238,7 @@ func TestSyncJobUsesRuntimeLifetimeAndExistingDeadline(t *testing.T) {
 
 	workerContext := make(chan context.Context, 1)
 
-	job, _, err := c.Start(callerCtx, SyncOptions{Epoch: 1}, func(ctx context.Context, _ Progress) (*SyncResult, error) {
+	job, err := c.Start(callerCtx, SyncOptions{Epoch: 1}, func(ctx context.Context, _ Progress) (*SyncResult, error) {
 		workerContext <- ctx
 
 		<-ctx.Done()
@@ -282,7 +278,7 @@ func TestSyncCoordinatorCloseTimeoutDoesNotReleaseRunningOwner(t *testing.T) {
 	c, gate := testSyncCoordinator(t.Context(), t)
 	entered, finish := make(chan struct{}), make(chan struct{})
 
-	job, _, err := c.Start(t.Context(), SyncOptions{}, func(context.Context, Progress) (*SyncResult, error) {
+	job, err := c.Start(t.Context(), SyncOptions{}, func(context.Context, Progress) (*SyncResult, error) {
 		close(entered)
 		<-finish
 
@@ -315,7 +311,7 @@ func TestSyncCoordinatorCloseTimeoutDoesNotReleaseRunningOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrStopped) {
+	if _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatalf("closed coordinator restarted: %v", err)
 	}
 }
@@ -324,20 +320,16 @@ func TestSyncCoordinatorRejectedStartsLeakNoAdmission(t *testing.T) {
 	t.Parallel()
 	c, gate := testSyncCoordinator(t.Context(), t)
 
-	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); err == nil {
-		t.Fatal("nil runner accepted")
-	}
-
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, _, err := c.Start(ctx, SyncOptions{}, nil); !errors.Is(err, context.Canceled) {
+	if _, err := c.Start(ctx, SyncOptions{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled start: %v", err)
 	}
 
 	gate.Stop()
 
-	if _, _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrStopped) {
+	if _, err := c.Start(t.Context(), SyncOptions{}, nil); !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatalf("start in a stopping process: %v", err)
 	}
 

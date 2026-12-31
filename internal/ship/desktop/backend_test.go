@@ -11,7 +11,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/device"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -19,9 +18,7 @@ func TestStartBackend(t *testing.T) {
 	t.Parallel()
 	root := testdump.Root(t)
 	open := func(_ context.Context) (device.Device, error) { return device.NewDirFS(root) }
-	serve := func(ctx context.Context, listener net.Listener) error {
-		return app.ServeListener(ctx, listener, open, "", false, "test-version", mcpx.Policy{})
-	}
+	serve := app.Server{Version: "test-version", Host: app.ThisComputer(), Open: open}.Serve
 
 	backend, err := StartBackend(t.Context(), "127.0.0.1:0", "", serve)
 	if err != nil {
@@ -104,9 +101,7 @@ func TestStartBackendReusesOnlyAServerForTheSameSource(t *testing.T) {
 	root := testdump.Root(t)
 	open := func(_ context.Context) (device.Device, error) { return device.NewDirFS(root) }
 	serveAs := func(source, version string) func(context.Context, net.Listener) error {
-		return func(ctx context.Context, listener net.Listener) error {
-			return app.ServeListener(ctx, listener, open, source, false, version, mcpx.Policy{})
-		}
+		return app.Server{Source: source, Version: version, Host: app.ThisComputer(), Open: open}.Serve
 	}
 
 	running, err := StartBackend(t.Context(), "127.0.0.1:0", "", serveAs("", "autostart"))

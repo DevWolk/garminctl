@@ -24,7 +24,9 @@ func (delivery) DeviceXML(context.Context) (*deviceinfo.DeviceXML, error) {
 	return &deviceinfo.DeviceXML{UnitID: 1}, nil
 }
 
-func (d delivery) PullQueued(context.Context) ([]workouts.PulledFile, error) { return d.pulled, d.err }
+func (d delivery) Deliver(context.Context, func() error) ([]workouts.PulledFile, bool, error) {
+	return d.pulled, true, d.err
+}
 
 func TestSendPrintsWhatWasWrittenBeforeTheWatchWasUnplugged(t *testing.T) {
 	t.Parallel()
@@ -40,7 +42,7 @@ func TestSendPrintsWhatWasWrittenBeforeTheWatchWasUnplugged(t *testing.T) {
 	commands := &Commands{
 		Out:     clix.NewPrinter(&out),
 		Manager: watch,
-		Actions: workouts.New(testdump.WorkoutClient(t, ""), func(*watchsession.Session) workouts.Delivery { return broken }),
+		Actions: workouts.New(testdump.WorkoutClient(t, ""), watch, func(watchsession.ConnectionEpoch) workouts.Delivery { return broken }),
 	}
 
 	err := clix.Dispatch(t.Context(), "garminctl", Table(), commands, []string{"workouts", "send", "42"}, clix.NewPrinter(&out))

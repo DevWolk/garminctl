@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,9 +9,11 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -37,8 +40,8 @@ type DeviceMessage struct {
 type MessagesAction struct{ cloudFor CloudFor }
 
 // Run delivers nothing.
-func (a MessagesAction) Run(ctx context.Context, sess *watchsession.Session) ([]DeviceMessage, error) {
-	return queuedMessages(ctx, a.cloudFor(sess))
+func (a MessagesAction) Run(ctx context.Context) ([]DeviceMessage, error) {
+	return queuedMessages(ctx, a.cloudFor(0))
 }
 
 func queuedMessages(ctx context.Context, c *Cloud) ([]DeviceMessage, error) {
@@ -57,119 +60,152 @@ func queuedMessages(ctx context.Context, c *Cloud) ([]DeviceMessage, error) {
 	return r.Messages, nil
 }
 
-// PullTask delivers what Connect has queued to the watch.
+// PullTask delivers what Connect has queued to the watch. A message that this process
+// has written is skipped; one it wrote without telling Connect is acknowledged and
+// reported with the earlier write.
 type PullTask struct{}
 
-// Run downloads every queued message, writes it where the watch expects it and
-// tells Connect it was received. A message
-// another pull of this process is delivering or has written is skipped; one it
-// wrote without telling Connect is acknowledged and reported with the earlier
-// write.
-func (t PullTask) Run(ctx context.Context, c *Cloud) ([]PulledFile, error) {
-	pass, err := t.pass(ctx, c, func(DeviceMessage) bool { return true })
+// Run downloads every queued message, writes it where the watch expects it and tells
+// Connect it was received; progress gets a line for each one. It takes a turn for each
+// message, so a delivery that comes meanwhile waits for one file, not for all of them.
+func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledFile, error) {
+	messages, err := waiting(ctx, c, func(DeviceMessage) bool { return true })
+	if err != nil {
+		return nil, err
+	}
 
-	return pass.files, err
-}
+	var pulled []PulledFile
 
-// Queued fetches what Connect queued for the watch under one message
-// type. Connect queues the file a moment after the request that caused it,
-// so this tries a few times. It stops waiting when another pull of this
-// process is already delivering such a message and reports that instead:
-// that pull cannot write before the caller releases the watch. What was
-// pulled before an error is returned with it.
-func (t PullTask) Queued(ctx context.Context, c *Cloud, messageType string) (pulled []PulledFile, delivering bool, err error) {
-	for range 4 {
-		pass, err := t.pass(ctx, c, func(m DeviceMessage) bool { return m.MessageType == messageType })
-		pulled = append(pulled, pass.files...)
-
+	for _, m := range messages {
+		files, err := pullInTurn(ctx, c, m)
 		if err != nil {
-			return pulled, false, err
+			return pulled, err
 		}
 
-		if pass.settled || pass.delivering {
-			return pulled, pass.delivering, nil
+		for _, file := range files {
+			progress(file.line())
 		}
 
-		if err := sleepCtx(ctx, pullRetryDelay); err != nil {
-			return pulled, false, err
-		}
+		pulled = append(pulled, files...)
 	}
 
-	return pulled, false, nil
+	return pulled, c.ended(ctx)
 }
 
-// pullPass is what one pass over Connect's queue did.
-type pullPass struct {
-	files []PulledFile
-	// settled: the pass delivered a message itself or reported a failure. A
-	// pass that only acknowledged an earlier write leaves it unset, because
-	// the file a caller waits for may still follow.
-	settled bool
-	// delivering: another pull of this process holds a matching message.
-	delivering bool
+// Deliver has Connect queue a file for the watch with request and brings it there, with
+// what is queued under the same message type already. Connect queues the file a moment
+// later, so this looks for it a few times and takes the first one that is new for the
+// file of the request. Its turn lasts from before request to the end, so no other pull
+// takes the file. queued tells that request succeeded: what has not come by then is
+// left to the next sync. What was pulled before an error is returned with it.
+func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
+	end, err := c.turn(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	defer end()
+
+	// Connect may do what request asks although it cannot list its queue now. What it
+	// lists first after that counts as earlier too.
+	earlier, err := waiting(ctx, c, func(m DeviceMessage) bool { return m.MessageType == messageType })
+	known := err == nil
+
+	if err := request(); err != nil {
+		return nil, false, err
+	}
+
+	if pulled, err = pullAll(ctx, c, earlier); err != nil {
+		return pulled, true, err
+	}
+
+	isNew := func(m DeviceMessage) bool {
+		return m.MessageType == messageType && !slices.ContainsFunc(earlier, func(e DeviceMessage) bool { return e.MessageID == m.MessageID })
+	}
+
+	for try := 1; ; try++ {
+		came, notListed := waiting(ctx, c, isNew)
+		files, err := pullAll(ctx, c, came)
+		pulled = append(pulled, files...)
+
+		switch {
+		case err != nil || known && len(came) > 0:
+			return pulled, true, err
+		case try == deliveryTries:
+			return pulled, true, notListed
+		case notListed == nil:
+			earlier, known = append(earlier, came...), true
+		}
+
+		if err := sleepCtx(ctx, deliveryDelay); err != nil {
+			return pulled, true, cmp.Or(c.ended(ctx), err)
+		}
+	}
 }
 
-func (PullTask) pass(ctx context.Context, c *Cloud, match func(DeviceMessage) bool) (pullPass, error) {
-	var pass pullPass
-
-	msgs, err := queuedMessages(ctx, c)
+// waiting lists the messages that Connect has for the watch and keep takes.
+func waiting(ctx context.Context, c *Cloud, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
+	messages, err := queuedMessages(ctx, c)
 	if err != nil {
-		return pass, err
+		return nil, cmp.Or(c.ended(ctx), err)
 	}
 
-	dx, err := c.deviceXML(ctx)
+	return slices.DeleteFunc(messages, func(m DeviceMessage) bool {
+		return m.MessageStatus != "new" && m.MessageStatus != "" || !keep(m)
+	}), nil
+}
+
+func pullInTurn(ctx context.Context, c *Cloud, m DeviceMessage) ([]PulledFile, error) {
+	end, err := c.turn(ctx)
 	if err != nil {
-		return pass, err
+		return nil, err
 	}
+	defer end()
 
-	for _, m := range msgs {
-		if m.MessageStatus != "new" && m.MessageStatus != "" {
-			continue
-		}
+	return pull(ctx, c, m), nil
+}
 
-		if !match(m) {
-			continue
-		}
+// pullAll pulls one message after another until the watch is gone.
+func pullAll(ctx context.Context, c *Cloud, messages []DeviceMessage) ([]PulledFile, error) {
+	var pulled []PulledFile
 
+	for _, m := range messages {
 		if err := c.ended(ctx); err != nil {
-			return pass, err
+			return pulled, err
 		}
 
-		pullClaimed(ctx, c, dx, m, &pass)
+		pulled = append(pulled, pull(ctx, c, m)...)
 	}
 
-	return pass, c.ended(ctx)
+	return pulled, c.ended(ctx)
 }
 
-// pullClaimed handles one matching message according to its claim.
-func pullClaimed(ctx context.Context, c *Cloud, dx *deviceinfo.DeviceXML, m DeviceMessage, pass *pullPass) {
-	state, written := c.claims.claim(m.MessageID)
+// pull delivers one message. Of one that was written before, it only tells Connect,
+// and does nothing when Connect knows.
+func pull(ctx context.Context, c *Cloud, m DeviceMessage) []PulledFile {
+	earlier, written := c.deliveries.written[m.MessageID]
+	if !written {
+		file := pullMessage(ctx, c, m)
+		c.deliveries.remember(file, file.Error == "")
 
-	switch state {
-	case claimSkip:
-	case claimBusy:
-		pass.delivering = true
-	case claimAck:
-		err := acknowledge(ctx, c, m.MessageID)
-		c.claims.finish(written, err == nil)
-
-		if err != nil {
-			written.Error = "written earlier, but Connect was not told: " + err.Error()
-			pass.settled = true
-		}
-
-		pass.files = append(pass.files, written)
-	case claimDeliver:
-		pf := pullMessage(ctx, c, dx, m)
-		c.claims.finish(pf, pf.Path != "" && pf.Error == "")
-
-		pass.files = append(pass.files, pf)
-		pass.settled = true
+		return []PulledFile{file}
 	}
+
+	if earlier.acked {
+		return nil
+	}
+
+	err := acknowledge(ctx, c, m.MessageID)
+	c.deliveries.remember(earlier.file, err == nil)
+
+	if err != nil {
+		earlier.file.Error = "written earlier, but Connect was not told: " + err.Error()
+	}
+
+	return []PulledFile{earlier.file}
 }
 
 // pullMessage downloads one queued message, writes it and acknowledges it.
-func pullMessage(ctx context.Context, c *Cloud, dx *deviceinfo.DeviceXML, m DeviceMessage) PulledFile {
+func pullMessage(ctx context.Context, c *Cloud, m DeviceMessage) PulledFile {
 	pf := PulledFile{MessageID: m.MessageID, Type: m.MessageType, Name: m.MetaData.MessageName}
 
 	data, err := c.gc.Download(ctx, m.MetaData.MessageURL)
@@ -184,6 +220,12 @@ func pullMessage(ctx context.Context, c *Cloud, dx *deviceinfo.DeviceXML, m Devi
 			pf.Error = "not written, and Connect was not told: " + err.Error()
 		}
 
+		return pf
+	}
+
+	dx, err := c.deviceXML(ctx)
+	if err != nil {
+		pf.Error = err.Error()
 		return pf
 	}
 
@@ -224,7 +266,13 @@ func deliver(ctx context.Context, c *Cloud, target string, data []byte) error {
 	return err
 }
 
+// acknowledge tells Connect that a message is done with. It goes on for a moment after
+// the caller has left or the watch is gone: the next process would write a message again
+// that Connect was not told about.
 func acknowledge(ctx context.Context, c *Cloud, id int64) error {
+	ctx, cancel := device.Lingering(ctx)
+	defer cancel()
+
 	p := fmt.Sprintf("/device-service/devicemessage/message/%d?status=received", id)
 	err := c.gc.SendJSON(ctx, http.MethodPut, p, nil, nil)
 
