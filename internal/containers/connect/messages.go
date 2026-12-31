@@ -41,15 +41,17 @@ type MessagesAction struct{ cloudFor CloudFor }
 
 // Run delivers nothing.
 func (a MessagesAction) Run(ctx context.Context) ([]DeviceMessage, error) {
-	return queuedMessages(ctx, a.cloudFor(0))
-}
+	cloud := a.cloudFor(0)
 
-func queuedMessages(ctx context.Context, c *Cloud) ([]DeviceMessage, error) {
-	id, err := c.deviceID(ctx)
+	id, err := cloud.deviceID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
+	return queuedMessages(ctx, cloud, id)
+}
+
+func queuedMessages(ctx context.Context, c *Cloud, id uint64) ([]DeviceMessage, error) {
 	var r struct {
 		Messages []DeviceMessage `json:"messages"`
 	}
@@ -69,7 +71,12 @@ type PullTask struct{}
 // Connect it was received; progress gets a line for each one. It takes a turn for each
 // message, so a delivery that comes meanwhile waits for one file, not for all of them.
 func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledFile, error) {
-	messages, err := waiting(ctx, c, func(DeviceMessage) bool { return true })
+	id, err := c.deviceID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	messages, err := waiting(ctx, c, id, func(DeviceMessage) bool { return true })
 	if err != nil {
 		return nil, err
 	}
@@ -95,9 +102,10 @@ func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledF
 // Deliver has Connect queue a file for the watch with request and brings it there, with
 // what is queued under the same message type already. Connect queues the file a moment
 // later, so this looks for it a few times and takes the first one that is new for the
-// file of the request. Its turn lasts from before request to the end, so no other pull
-// takes the file. queued tells that request succeeded: what has not come by then is
-// left to the next sync. What was pulled before an error is returned with it.
+// file of the request; the others are marked as Waited. Its turn lasts from before
+// request to the end, so no other pull takes the file. queued tells that request
+// succeeded: what has not come by then is left to the next sync. What was pulled before
+// an error is returned with it.
 func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
 	end, err := c.turn(ctx)
 	if err != nil {
@@ -105,46 +113,108 @@ func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, reque
 	}
 	defer end()
 
+	device, err := c.deviceID(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+
 	// Connect may do what request asks although it cannot list its queue now. What it
-	// lists first after that counts as earlier too.
-	earlier, err := waiting(ctx, c, func(m DeviceMessage) bool { return m.MessageType == messageType })
+	// lists first after that may have waited, too, so that does not end the search.
+	d := &delivery{cloud: c, device: device, messageType: messageType, seen: map[int64]bool{}}
+	earlier, err := d.look(ctx)
 	known := err == nil
 
 	if err := request(); err != nil {
 		return nil, false, err
 	}
 
-	if pulled, err = pullAll(ctx, c, earlier); err != nil {
-		return pulled, true, err
+	err = d.take(ctx, earlier)
+	if known {
+		d.markWaited()
 	}
 
-	isNew := func(m DeviceMessage) bool {
-		return m.MessageType == messageType && !slices.ContainsFunc(earlier, func(e DeviceMessage) bool { return e.MessageID == m.MessageID })
+	if err == nil {
+		err = d.search(ctx, known)
 	}
+
+	return d.pulled, true, err
+}
+
+// delivery brings the files that Connect queues under one message type to the watch.
+type delivery struct {
+	cloud       *Cloud
+	device      uint64
+	messageType string
+	seen        map[int64]bool // the messages that were listed
+	pulled      []PulledFile
+}
+
+// search looks for the file of the request. known tells that the queue was listed before
+// the request, so the next message is the one.
+func (d *delivery) search(ctx context.Context, known bool) error {
+	listed := false // since the request
 
 	for try := 1; ; try++ {
-		came, notListed := waiting(ctx, c, isNew)
-		files, err := pullAll(ctx, c, came)
-		pulled = append(pulled, files...)
-
-		switch {
-		case err != nil || known && len(came) > 0:
-			return pulled, true, err
-		case try == deliveryTries:
-			return pulled, true, notListed
-		case notListed == nil:
-			earlier, known = append(earlier, came...), true
+		came, missed := d.look(ctx)
+		if len(came) > 0 {
+			d.markWaited()
 		}
 
-		if err := sleepCtx(ctx, deliveryDelay); err != nil {
-			return pulled, true, cmp.Or(c.ended(ctx), err)
+		if err := d.take(ctx, came); err != nil || known && len(came) > 0 {
+			return err
+		}
+
+		if missed == nil {
+			known, listed = true, true
+		}
+
+		if try == deliveryTries {
+			if listed {
+				return nil
+			}
+
+			return missed
+		}
+
+		if sleepCtx(ctx, deliveryDelay) != nil {
+			return d.cloud.ended(ctx)
 		}
 	}
 }
 
-// waiting lists the messages that Connect has for the watch and keep takes.
-func waiting(ctx context.Context, c *Cloud, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
-	messages, err := queuedMessages(ctx, c)
+// look lists the messages that are new since the last look. Connect has a few seconds to
+// answer, because every other pull waits for its turn meanwhile.
+func (d *delivery) look(ctx context.Context) ([]DeviceMessage, error) {
+	ctx, cancel := context.WithTimeoutCause(ctx, lookLimit, errors.New("reading the queue took too long"))
+	defer cancel()
+
+	messages, err := waiting(ctx, d.cloud, d.device, func(m DeviceMessage) bool {
+		return m.MessageType == d.messageType && !d.seen[m.MessageID]
+	})
+	for _, m := range messages {
+		d.seen[m.MessageID] = true
+	}
+
+	return messages, err
+}
+
+func (d *delivery) take(ctx context.Context, messages []DeviceMessage) error {
+	files, err := pullAll(ctx, d.cloud, messages)
+	d.pulled = append(d.pulled, files...)
+
+	return err
+}
+
+// markWaited marks the files pulled so far as older than the one that was asked for.
+func (d *delivery) markWaited() {
+	for i := range d.pulled {
+		d.pulled[i].Waited = true
+	}
+}
+
+// waiting lists the messages that Connect has for the watch device and keep takes.
+func waiting(ctx context.Context, c *Cloud, device uint64, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
+	messages, err := queuedMessages(ctx, c, device)
 	if err != nil {
 		return nil, cmp.Or(c.ended(ctx), err)
 	}

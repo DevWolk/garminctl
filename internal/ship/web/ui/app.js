@@ -40,8 +40,8 @@ function humanize(s) {
 function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || humanize(s) : fmt(s); }
 function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }
 function writtenCount(files) { return (files || []).filter((f) => !f.error && f.path).length; }
-// Whether everything queued for the watch arrived and nothing failed.
-function delivered(files) { return writtenCount(files) > 0 && files.every((f) => !f.error); }
+// Whether the file that was asked for arrived and nothing failed.
+function delivered(files) { return writtenCount((files || []).filter((f) => !f.waited)) > 0 && files.every((f) => !f.error); }
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 function toast(msg, kind) {
@@ -353,7 +353,12 @@ let watchEpoch = 0;
 function resetWatchData() {
   watchEpoch++;
   state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
-  state.updates.checkedAt = null;
+  Object.assign(state.updates, { software: null, apps: null, inventory: null, checkedAt: null });
+  $('#badge-updates').hidden = true;
+  $('#updates-status').textContent = '';
+  for (const id of ['#sw-list', '#app-updates']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
+  $('#sw-inventory').innerHTML = '<span class="muted">Connect the watch to list its software.</span>';
+  $('#sw-inventory-more').hidden = true;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
   screensLoaded = false;
   $('#settings-screens').open = false;
@@ -963,6 +968,7 @@ function fmtSize(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 
 async function loadUpdates() {
   if (state.updates.busy) return;
   if (!state.connected) { toast('Connect the watch first', 'warn'); return; }
+  const epoch = watchEpoch;
   state.updates.busy = true;
   $('#btn-check-updates').disabled = true;
   $('#updates-status').textContent = 'Checking for updates…';
@@ -970,11 +976,13 @@ async function loadUpdates() {
   $('#app-updates').innerHTML = '<li class="muted">Checking the Connect IQ store…</li>';
   const [sw, apps, inv] = await Promise.allSettled([api('GET', '/api/updates/software'), api('GET', '/api/updates/apps'), api('GET', '/api/software')]);
   const u = state.updates;
+  u.busy = false;
+  $('#btn-check-updates').disabled = false;
+  if (epoch !== watchEpoch) { if (state.connected && state.tab === 'updates') loadUpdates(); return; } // the answers are about a connection that is gone
   u.software = sw.status === 'fulfilled' ? sw.value : null; u.softwareError = sw.reason && sw.reason.message;
   u.apps = apps.status === 'fulfilled' ? apps.value : null; u.appsError = apps.reason && apps.reason.message;
   u.inventory = inv.status === 'fulfilled' ? inv.value : null; u.inventoryError = inv.reason && inv.reason.message;
-  u.checkedAt = new Date(); u.busy = false;
-  $('#btn-check-updates').disabled = false;
+  u.checkedAt = new Date();
   renderUpdates();
 }
 function renderUpdates() {
@@ -1045,7 +1053,7 @@ async function installUpdate(x) {
     const res = await api('POST', '/api/updates/software/install', { partNumber: x.partNumber });
     for (const offer of state.updates.software || []) if (offer.partNumber === x.partNumber) offer.onWatch = true;
     toast(res.note);
-    renderUpdates();
+    if (state.updates.checkedAt) renderUpdates(); // else the list was dropped or is being read again
     loadNewFiles();
   } catch (e) { toast(e.message, 'bad'); }
 }

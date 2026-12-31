@@ -227,7 +227,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_send",
-		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
+		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if only files marked as waited are returned, or none.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
 	}, func(ctx context.Context, in wkSendIn) (pulledResult, error) {
 		pulled, err := t.Actions.Send.Run(ctx, in.ID, "")

@@ -60,7 +60,7 @@ var architectureAdapterCalls = map[string][]string{
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// Wording and counts of a result.
-	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.Written"},
+	"workouts": {"workouts.MuscleNames", "workouts.WorkoutSpec.Exercises", "workouts.OutcomeOf"},
 }
 
 // architectureOwner lists constructors of process-wide owners and the exact

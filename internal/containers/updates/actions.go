@@ -61,9 +61,9 @@ func (a CheckSoftwareAction) Run(ctx context.Context, epoch watchsession.Connect
 				continue
 			}
 
-			switch _, err := sess.Stat(ctx, target); {
+			switch file, err := sess.Stat(ctx, target); {
 			case err == nil:
-				offered[i].OnWatch = true
+				offered[i].OnWatch = offered[i].is(file)
 			case !errors.Is(err, device.ErrNotFound):
 				return nil, err
 			}
@@ -81,6 +81,12 @@ func stagedPath(u *SoftwareUpdate) (string, bool) {
 	}
 
 	return path.Join(dir, u.FileName), true
+}
+
+// is tells whether the file at the update's place is the update, waiting to be installed.
+// Of data like a language, the installed version lies there.
+func (u *SoftwareUpdate) is(file device.Entry) bool {
+	return !u.IsProductInstalled && u.SizeBytes == file.Size
 }
 
 // RemovedUpdateFile is an update file removed, or one a preview would remove.
@@ -139,8 +145,12 @@ func (a RemoveUpdateFileAction) find(ctx context.Context, partNumber string) (*R
 	entry, err := a.offer.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {
 		return sess.Stat(ctx, target)
 	})
-	if errors.Is(err, device.ErrNotFound) {
+
+	switch {
+	case errors.Is(err, device.ErrNotFound):
 		return nil, 0, refusal.Missingf("%s is not on the watch", target)
+	case err == nil && !u.is(entry):
+		return nil, 0, refusal.Unsupportedf("%s is the version that is installed; it is not removed", target)
 	}
 
 	return &RemovedUpdateFile{PartNumber: partNumber, Path: target, Bytes: entry.Size}, epoch, err
