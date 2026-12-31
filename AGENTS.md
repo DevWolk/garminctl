@@ -472,10 +472,11 @@ Module map:
   session/tool-call metadata for the web UI's AI & MCP tab.
 
 Quality gate: `make check` (module metadata, golangci-lint with govet and
-govulncheck for Linux and Windows code, race tests, the `integration`-tagged
-package-tool tests, headless UI tests) must pass; the tools are pinned in
-`tools.mod`. Make targets in `.make/` use `docker/docker-compose.yml` and a
-host-UID toolchain container. `make package` builds native installers in `dist/`.
+govulncheck for Linux and Windows code, actionlint and shellcheck, race tests,
+the `integration`-tagged package-tool tests, headless UI tests) must pass; the
+Go tools are pinned in `tools.mod`. `.github/workflows/gate.yml` runs the same
+steps; `tests/architecture/gate_test.go` compares the two lists. Make targets in
+`.make/` use `docker/docker-compose.yml` and a host-UID toolchain container. `make package` builds native installers in `dist/`.
 `make install` rebuilds the CLI and desktop binaries and rolls the CLI out on
 this machine (`scripts/install.sh`: restarts whichever server runs, WSL or
 the Windows autostart copy, keeping stopped servers stopped); `make update`

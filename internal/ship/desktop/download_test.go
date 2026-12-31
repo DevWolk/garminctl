@@ -28,7 +28,7 @@ func downloadURL(t *testing.T, raw string) *url.URL {
 func assertDownloadTarget(t *testing.T, target, want string) {
 	t.Helper()
 
-	got, err := os.ReadFile(target) //nolint:gosec // test-owned destination path
+	got, err := os.ReadFile(target)
 	if err != nil || string(got) != want {
 		t.Fatalf("destination changed: %q, %v; want %q", got, err, want)
 	}

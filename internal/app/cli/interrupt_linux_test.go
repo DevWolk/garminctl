@@ -18,7 +18,7 @@ func TestSecondInterruptEndsTheProgram(t *testing.T) {
 		os.Exit(interruptMyself())
 	}
 
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSecondInterruptEndsTheProgram$") //nolint:gosec // this test executable.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSecondInterruptEndsTheProgram$")
 
 	cmd.Env = append(os.Environ(), child+"=1")
 

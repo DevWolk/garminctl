@@ -174,7 +174,7 @@ func (w *testWire) PacketSize() int { return 512 }
 func (w *testWire) Close() error    { w.closed = true; return nil }
 
 func packet(kind, code uint16, id uint32, data []byte) []byte {
-	b := binary.LittleEndian.AppendUint32(nil, uint32(12+len(data))) //nolint:gosec // small test fixtures.
+	b := binary.LittleEndian.AppendUint32(nil, uint32(12+len(data)))
 	b = binary.LittleEndian.AppendUint16(b, kind)
 	b = binary.LittleEndian.AppendUint16(b, code)
 	b = binary.LittleEndian.AppendUint32(b, id)
@@ -312,37 +312,39 @@ func (w *slowWire) ReadContext(ctx context.Context, b []byte) (int, error) {
 func TestProtocolTimeoutAppliesPerTransfer(t *testing.T) {
 	t.Parallel()
 
-	payload := bytes.Repeat([]byte{0x42}, 40*64)
-	data := packet(containerData, 0x1009, 0, payload)
+	synctest.Test(t, func(t *testing.T) {
+		payload := bytes.Repeat([]byte{0x42}, 40*64)
+		data := packet(containerData, 0x1009, 0, payload)
 
-	w := &slowWire{delay: 5 * time.Millisecond}
+		w := &slowWire{delay: 5 * time.Millisecond}
 
-	for len(data) > 0 {
-		n := min(64, len(data))
-		w.packets = append(w.packets, data[:n])
-		data = data[n:]
-	}
-
-	w.packets = append(w.packets, packet(containerResponse, responseOK, 0, nil))
-
-	// The whole exchange takes longer than one transfer may.
-	p := protocol{wire: w, timeout: 100 * time.Millisecond}
-
-	got, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
-	if err != nil || !bytes.Equal(got, payload) {
-		t.Fatalf("slow read: %d bytes, %v", len(got), err)
-	}
-
-	for i := 1; i < len(w.deadlines); i++ {
-		if w.deadlines[i].IsZero() || !w.deadlines[i].After(w.deadlines[i-1]) {
-			t.Fatalf("transfer %d did not get its own deadline", i)
+		for len(data) > 0 {
+			n := min(64, len(data))
+			w.packets = append(w.packets, data[:n])
+			data = data[n:]
 		}
-	}
 
-	stalled := &slowWire{stall: true}
-	p = protocol{wire: stalled, timeout: 10 * time.Millisecond}
+		w.packets = append(w.packets, packet(containerResponse, responseOK, 0, nil))
 
-	if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, device.ErrDisconnected) {
-		t.Fatalf("stalled transfer = %v", err)
-	}
+		// The whole exchange takes longer than one transfer may.
+		p := protocol{wire: w, timeout: 100 * time.Millisecond}
+
+		got, _, err := p.exchange(t.Context(), 0x1009, nil, nil)
+		if err != nil || !bytes.Equal(got, payload) {
+			t.Fatalf("slow read: %d bytes, %v", len(got), err)
+		}
+
+		for i := 1; i < len(w.deadlines); i++ {
+			if w.deadlines[i].IsZero() || !w.deadlines[i].After(w.deadlines[i-1]) {
+				t.Fatalf("transfer %d did not get its own deadline", i)
+			}
+		}
+
+		stalled := &slowWire{stall: true}
+		p = protocol{wire: stalled, timeout: 10 * time.Millisecond}
+
+		if _, _, err := p.exchange(t.Context(), 0x1009, nil, nil); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, device.ErrDisconnected) {
+			t.Fatalf("stalled transfer = %v", err)
+		}
+	})
 }

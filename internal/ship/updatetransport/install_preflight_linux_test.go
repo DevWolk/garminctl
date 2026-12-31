@@ -14,7 +14,7 @@ func TestInstallToolsMustExistBeforeTheApplicationCloses(t *testing.T) {
 	present := filepath.Join(directory, "present")
 	plain := filepath.Join(directory, "not-executable")
 
-	if err := os.WriteFile(present, []byte("#!/bin/true\n"), 0o700); err != nil { //nolint:gosec // Inert executable fixture inside the test directory.
+	if err := os.WriteFile(present, []byte("#!/bin/true\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -61,7 +61,7 @@ func TestPrivilegedStepRunsOnlyASystemOwnedProgram(t *testing.T) {
 	}
 
 	own := filepath.Join(t.TempDir(), "garminctl")
-	if err := os.WriteFile(own, []byte("fixture"), 0o700); err != nil { //nolint:gosec // Inert executable fixture inside the test directory.
+	if err := os.WriteFile(own, []byte("fixture"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 

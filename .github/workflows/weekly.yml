@@ -10,19 +10,31 @@ permissions:
 
 jobs:
   # Catches advisories published since the last change; every pull request and
-  # push already runs govulncheck inside make check.
+  # push already runs govulncheck in the quality gate.
   govulncheck:
     name: Vulnerability check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          cache: lint
+      - run: make NATIVE=1 vuln
+      - run: make NATIVE=1 vuln-windows
 
-      - name: Check CLI and desktop dependencies
-        run: |
-          make image-build
-          make vuln
+  coverage:
+    name: Test coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          cache: race
+      - name: Measure the tests and put the total into the summary
+        shell: bash
+        run: make NATIVE=1 cover | tee /dev/stderr | tail -n 1 >> "$GITHUB_STEP_SUMMARY"
 
   codeql:
     uses: ./.github/workflows/codeql.yml

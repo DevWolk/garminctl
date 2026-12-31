@@ -86,7 +86,17 @@ func architectureRouteViolation(call *ast.CallExpr, info *types.Info) string {
 
 // architectureCalleeName returns the name a call uses, or nil.
 func architectureCalleeName(call *ast.CallExpr) *ast.Ident {
-	switch fun := ast.Unparen(call.Fun).(type) {
+	fun := ast.Unparen(call.Fun)
+
+	// A call may write the type arguments out.
+	switch generic := fun.(type) {
+	case *ast.IndexExpr:
+		fun = generic.X
+	case *ast.IndexListExpr:
+		fun = generic.X
+	}
+
+	switch fun := fun.(type) {
 	case *ast.Ident:
 		return fun
 	case *ast.SelectorExpr:
@@ -94,6 +104,38 @@ func architectureCalleeName(call *ast.CallExpr) *ast.Ident {
 	default:
 		return nil
 	}
+}
+
+// architectureRegistered returns the patterns of the routes and the names of the
+// tools that files register.
+func architectureRegistered(files []*ast.File, info *types.Info) []string {
+	var names []string
+
+	for _, file := range files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+
+			var name ast.Expr
+
+			switch {
+			case architectureRouteMethod(architectureCallee(call, info)):
+				name = call.Args[0]
+			case architectureCalls(call, info) == "mcpx.AddTool":
+				name = architectureToolFields(call.Args[1])["Name"]
+			}
+
+			if value := info.Types[name].Value; value != nil {
+				names = append(names, constant.StringVal(value))
+			}
+
+			return true
+		})
+	}
+
+	return names
 }
 
 // architectureCallee returns the function or method a call names, or nil.

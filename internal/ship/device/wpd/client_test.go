@@ -458,7 +458,7 @@ func mtpReply(id int, data []byte, params ...uint32) string {
 }
 
 func handleList(handles ...uint32) []byte {
-	b := binary.LittleEndian.AppendUint32(nil, uint32(len(handles))) //nolint:gosec // small test fixtures.
+	b := binary.LittleEndian.AppendUint32(nil, uint32(len(handles)))
 	for _, h := range handles {
 		b = binary.LittleEndian.AppendUint32(b, h)
 	}

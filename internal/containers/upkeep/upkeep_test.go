@@ -211,7 +211,7 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 
 	for i, name := range testdump.UpkeepDumps {
 		_, onWatch := os.Stat(filepath.Join(root, "GARMIN", "Debug", "dump", name))
-		copied, copyErr := os.ReadFile(filepath.Join(cache, "dumps", "20261202-100000", "dump_"+name)) //nolint:gosec // the test's temp dir
+		copied, copyErr := os.ReadFile(filepath.Join(cache, "dumps", "20261202-100000", "dump_"+name))
 
 		if i == 0 && (onWatch != nil || copyErr == nil) {
 			t.Fatalf("newest dump: on watch %v, copy %v", onWatch, copyErr)
@@ -252,7 +252,7 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 		t.Fatalf("update = %+v", up)
 	}
 
-	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", cpeName)) //nolint:gosec // the test's temp dir
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", cpeName))
 	if err != nil || string(got) != string(testdump.UpkeepCPE(2)) {
 		t.Fatalf("CPE.BIN = %d bytes, %v", len(got), err)
 	}
@@ -323,7 +323,7 @@ func TestSatelliteUpdateFinishesAReplaceItStarted(t *testing.T) {
 		t.Fatalf("update = %+v, %v", up, err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName))
 	if err != nil || len(got) != up.Files[0].Bytes {
 		t.Fatalf("%s holds %d bytes, want %d: %v", gpesName, len(got), up.Files[0].Bytes, err)
 	}
@@ -356,7 +356,7 @@ func TestSatelliteUpdateChangesNothingWhenTheCallerLeftBefore(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName))
 	if err != nil || string(got) != "old" {
 		t.Fatalf("%s holds %q, %v", gpesName, got, err)
 	}

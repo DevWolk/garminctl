@@ -42,7 +42,7 @@ func TestInstallerLostReplyDoesNotExitOnSIGPIPE(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestInstallerLostReplyDoesNotExitOnSIGPIPE$") //nolint:gosec // Only this test executable and fixed test selector; no installer or user-selected command.
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestInstallerLostReplyDoesNotExitOnSIGPIPE$")
 
 	child.Env = append(os.Environ(), marker+"=1")
 	child.Stdout = writer

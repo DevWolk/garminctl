@@ -22,6 +22,7 @@ import (
 const (
 	architectureModule      = "github.com/DevWolk/garminctl"
 	architectureCGODisabled = "CGO_ENABLED=0"
+	architectureLinux       = "GOOS=linux"
 	architectureContainer   = "github.com/samber/do"
 	architectureNew         = "New"
 	architectureGraph       = "ship/di"
@@ -173,13 +174,7 @@ func TestArchitecture(t *testing.T) {
 
 	active := architectureView{name: "active", tags: architectureBuildTags}
 
-	unused := map[string]bool{}
-
-	for feature, calls := range architectureAdapterCalls {
-		for _, call := range calls {
-			unused[feature+" "+call] = true
-		}
-	}
+	unused := architectureDeclaredNames()
 
 	for _, pkg := range loadArchitecture(ctx, t, active, packages.LoadSyntax, patterns...) {
 		checkArchitecturePackage(t, pkg, true)
@@ -188,17 +183,11 @@ func TestArchitecture(t *testing.T) {
 			t.Error(issue)
 		}
 
-		if architectureFeatureUI(pkg.PkgPath) {
-			for _, object := range pkg.TypesInfo.Uses {
-				if fn, ok := object.(*types.Func); ok && fn.Pkg() != nil {
-					delete(unused, architectureFeature(pkg.PkgPath)+" "+architectureCallName(fn))
-				}
-			}
-		}
+		architectureStrikeUsed(unused, pkg)
 	}
 
-	for call := range unused {
-		t.Errorf("architectureAdapterCalls declares %s, which no adapter calls", call)
+	for name := range unused {
+		t.Errorf("%s: nothing in the code matches it, so its rule checks nothing", name)
 	}
 
 	t.Run("tests", func(t *testing.T) {
@@ -212,8 +201,8 @@ func TestArchitecture(t *testing.T) {
 	})
 
 	for _, view := range []architectureView{
-		{name: "linux portable", env: []string{"GOOS=linux", architectureCGODisabled}},
-		{name: "linux desktop", tags: "desktop,production,gtk3", env: []string{"GOOS=linux", "CGO_ENABLED=1"}},
+		{name: "linux portable", env: []string{architectureLinux, architectureCGODisabled}},
+		{name: "linux desktop", tags: "desktop,production,gtk3", env: []string{architectureLinux, "CGO_ENABLED=1"}},
 		{name: "windows desktop", tags: "desktop,production", env: []string{"GOOS=windows", architectureCGODisabled}},
 	} {
 		t.Run(view.name, func(t *testing.T) {
@@ -245,6 +234,7 @@ func checkArchitecturePackage(t *testing.T, pkg *packages.Package, typed bool) {
 	if typed {
 		violations = append(violations, architectureTypedViolations(pkg.PkgPath, pkg.TypesInfo, pkg.Fset)...)
 		violations = append(violations, architectureRouteViolations(pkg.Syntax, pkg.TypesInfo, pkg.Fset)...)
+		violations = append(violations, architectureToolViolations(pkg.Syntax, pkg.TypesInfo, pkg.Fset)...)
 	}
 
 	sort.Strings(violations)
@@ -504,42 +494,22 @@ func architectureCoreImportViolation(from, to string) string {
 	return architectureLibraryViolation(from, to)
 }
 
+// architectureLibraries are the third-party packages that a core package may
+// import: exactly these, not what lies below them.
+var architectureLibraries = map[string][]string{
+	architectureGraph:        {architectureContainer + "/v2"},
+	"ship/device/mtp":        {"github.com/google/gousb"},
+	"ship/ciqstore":          {"golang.org/x/net/html"},
+	"ship/gc":                {"golang.org/x/net/publicsuffix"},
+	"ship/hostfile":          {architectureWindows},                                        // file protection
+	"ship/hostexec":          {architectureWindows},                                        // console hiding
+	"ship/hostinfo":          {architectureRegistry},                                       // read-only installation inventory
+	"ship/updatetransport":   {architectureUpdater, architectureUnix, architectureWindows}, // the headless updater and handles of the parent process
+	"containers/application": {"golang.org/x/mod/semver"},                                  // SemVer policy without the Wails runtime
+}
+
 func architectureApprovedLibrary(from, to string) bool {
-	// The release transport uses the headless updater and native parent-process
-	// handles. Exact packages exclude providers, registry and the native runtime.
-	if architectureInternal(from) == "ship/updatetransport" {
-		return to == architectureUpdater || to == architectureUnix || to == architectureWindows
-	}
-	// Read-only installation inventory may query this exact registry package.
-	if architectureInternal(from) == "ship/hostinfo" && to == architectureRegistry {
-		return true
-	}
-	// File protection and console hiding call this exact package, not registry.
-	switch architectureInternal(from) {
-	case "ship/hostfile", "ship/hostexec":
-		return to == architectureWindows
-	}
-
-	allow := map[string][]string{
-		"ship/device/mtp":        {"github.com/google/gousb"},
-		"ship/ciqstore":          {"golang.org/x/net/html"},
-		architectureGraph:        {architectureContainer},
-		"ship/gc":                {"golang.org/x/net/publicsuffix"},
-		"containers/application": {"golang.org/x/mod/semver"}, // pinned SemVer policy without the Wails runtime
-	}
-	for owner, libraries := range allow {
-		if !architectureWithin(architectureInternal(from), owner) {
-			continue
-		}
-
-		for _, prefix := range libraries {
-			if architectureWithin(to, prefix) {
-				return true
-			}
-		}
-	}
-
-	return false
+	return slices.Contains(architectureLibraries[architectureInternal(from)], to)
 }
 
 func architectureHTTPRole(name string) bool {

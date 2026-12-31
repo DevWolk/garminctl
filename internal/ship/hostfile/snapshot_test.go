@@ -85,7 +85,7 @@ func TestSnapshotPublishesOpaqueVerifiedPrivateCopy(t *testing.T) {
 	}
 
 	if runtime.GOOS != "windows" {
-		if err := os.Chmod(destination, 0o777); err != nil { //nolint:gosec // Fixture proves the store repairs a pre-existing public output directory.
+		if err := os.Chmod(destination, 0o777); err != nil {
 			t.Fatal(err)
 		}
 	}

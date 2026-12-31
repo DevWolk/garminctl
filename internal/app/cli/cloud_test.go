@@ -100,7 +100,7 @@ func runCloudAuthProcess(t *testing.T, server, config string, args ...string) st
 	}
 
 	command := append([]string{"-test.run=^TestCloudAuthProcess$", "--"}, args...)
-	cmd := exec.CommandContext(t.Context(), executable, command...) //nolint:gosec // run this test binary with fixed test-owned arguments
+	cmd := exec.CommandContext(t.Context(), executable, command...)
 
 	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_SSO_URL="+server, "HOME="+config,
 		"XDG_CONFIG_HOME="+config, "APPDATA="+config, "GARMIN_PASSWORD=test-password")

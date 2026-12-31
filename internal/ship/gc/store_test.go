@@ -189,7 +189,7 @@ func assertNoStoreTemps(t *testing.T, path string) {
 func assertSessionFile(t *testing.T, path, email string) {
 	t.Helper()
 
-	b, err := os.ReadFile(path) //nolint:gosec // test-owned session under t.TempDir
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

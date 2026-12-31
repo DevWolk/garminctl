@@ -30,7 +30,7 @@ func TestMFAAcceptedCodeSaveFailureKeepsPreviousSession(t *testing.T) {
 	c.HTTP.Transport = fakeSSOTransport{target: cookieURL(t, server.URL), base: transport}
 	startTestLogin(t, c)
 
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMFAWriteLimitHelper$") //nolint:gosec // execute this test binary with a fixed helper selector
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMFAWriteLimitHelper$")
 
 	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_MFA_LIMIT_STORE="+path, "GARMINCTL_TEST_MFA_LIMIT_SSO="+server.URL)
 

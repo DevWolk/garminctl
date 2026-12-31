@@ -278,7 +278,7 @@ func TestActivityCacheReplacementFailureCleansTemporaryFile(t *testing.T) {
 		t.Fatalf("temporary file leaked: %v", entries)
 	}
 
-	previous, err := os.ReadFile(filepath.Join(cp, "keep")) //nolint:gosec // fixed test filename under t.TempDir
+	previous, err := os.ReadFile(filepath.Join(cp, "keep"))
 	if err != nil || string(previous) != "previous" {
 		t.Fatalf("previous cache changed: %q, %v", previous, err)
 	}

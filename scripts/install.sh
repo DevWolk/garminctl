@@ -43,6 +43,7 @@ windows_serving() {
 stop_windows() { "$SYS32/taskkill.exe" /IM garminctl.exe /F >/dev/null; }
 
 start_windows() {
+	# shellcheck disable=SC2016 # PowerShell expands the variable
 	"$PS" -NoProfile -NonInteractive -Command \
 		'Start-Process -WindowStyle Hidden -FilePath (Join-Path $env:LOCALAPPDATA "garminctl\garminctl.exe") -ArgumentList serve'
 	echo "Windows server started from %LOCALAPPDATA%\\garminctl"

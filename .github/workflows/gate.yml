@@ -1,0 +1,53 @@
+# The steps of `make check`, side by side. They run on the system of the build
+# container, without building its image.
+name: Quality gate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  NATIVE: 1
+
+jobs:
+  lint:
+    name: Linters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          cache: lint
+      - run: make tidy
+      - run: make lint
+      - run: make lint-windows
+      - run: make lint-scripts
+      - run: make vuln
+      - run: make vuln-windows
+
+  race:
+    name: Race tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          cache: race
+      - run: make race
+
+  tools:
+    name: Package and page tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          cache: tools
+      - run: make test-ui
+      - run: make test-package-runner
+      - run: make test-integration

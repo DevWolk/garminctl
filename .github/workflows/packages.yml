@@ -29,8 +29,9 @@ permissions:
 
 jobs:
   build:
-    name: Build and check packages
+    name: Build packages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # Public values of the Connect app; read by Make and GoReleaser.
       GARMIN_OAUTH_CONSUMER_KEY: ${{ vars.GARMIN_OAUTH_CONSUMER_KEY }}
@@ -39,9 +40,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # No cache: a release builds everything from the sources of its commit.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - name: Validate build options
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
@@ -66,10 +69,8 @@ jobs:
           fi
           printf 'APPLICATION_UPDATE_PUBLIC_KEY=%s\n' "$(cat build/update-public-key.b64)" >> "$GITHUB_ENV"
           printf 'PACKAGE_VERSION_NO_V=%s\n' "${PACKAGE_VERSION#v}" >> "$GITHUB_ENV"
-      - name: Build toolchain and run quality gate
-        run: |
-          make image-build
-          make check
+      - name: Build the toolchain image
+        run: make image-build
       - name: Build native packages
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
@@ -163,6 +164,7 @@ jobs:
     name: Install and run on Windows
     needs: build
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -207,6 +209,7 @@ jobs:
     name: Install and run on ${{ matrix.distribution }}
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

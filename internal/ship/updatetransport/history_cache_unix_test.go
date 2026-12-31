@@ -23,11 +23,11 @@ func TestHistoryCacheUnixPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Deliberately permissive fixture checks that reads repair old permissions.
-	if err := os.Chmod(directory, 0o750); err != nil { //nolint:gosec // permissive temporary fixture must be repaired by Load.
+	if err := os.Chmod(directory, 0o750); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.Chmod(filepath.Join(directory, "history.json"), 0o640); err != nil { //nolint:gosec // permissive temporary fixture must be repaired by Load.
+	if err := os.Chmod(filepath.Join(directory, "history.json"), 0o640); err != nil {
 		t.Fatal(err)
 	}
 

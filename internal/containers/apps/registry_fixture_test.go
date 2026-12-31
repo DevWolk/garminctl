@@ -69,7 +69,6 @@ func registryFixtureApps() []registryFixtureApp {
 
 // decoded is the App the registry parser reports for the entry.
 func (a registryFixtureApp) decoded() App {
-	//nolint:gosec // fixture values are the small literals of registryFixtureApps
 	return App{
 		ID: a.id, Type: int(a.kind), TypeName: appTypeNames[int(a.kind)], Name: a.name, Hidden: a.hidden,
 		Version: int(a.version), FileName: a.file, Size: int(a.size), NativeID: int(a.nativeID), Native: a.file == "", Favourite: a.favourite,

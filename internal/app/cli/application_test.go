@@ -34,7 +34,7 @@ func TestApplicationRecoveryDispatchNeedsNoWatch(t *testing.T) {
 				t.Fatalf("code=%d error=%v", clix.ExitCode(err), err)
 			}
 
-			if bytes.Contains(diagnostics.Bytes(), []byte("unknown command")) || (err != nil && bytes.Contains([]byte(err.Error()), []byte("missing-watch"))) {
+			if bytes.Contains(diagnostics.Bytes(), []byte("unknown command")) || (err != nil && strings.Contains(err.Error(), "missing-watch")) {
 				t.Fatalf("recovery used watch dispatch: %v %s", err, &diagnostics)
 			}
 		})

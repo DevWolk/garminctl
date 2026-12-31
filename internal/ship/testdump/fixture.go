@@ -16,14 +16,14 @@ func CheckFixture(tb testing.TB, path string, generated []byte) {
 	tb.Helper()
 
 	if os.Getenv(UpdateFixturesEnv) == "1" {
-		if err := os.WriteFile(path, generated, 0o644); err != nil { //nolint:gosec // checked-in fixture named by its generator test, readable like other sources
+		if err := os.WriteFile(path, generated, 0o644); err != nil {
 			tb.Fatal(err)
 		}
 
 		return
 	}
 
-	current, err := os.ReadFile(path) //nolint:gosec // testdata fixture
+	current, err := os.ReadFile(path)
 	if err != nil {
 		tb.Fatal(err)
 	}

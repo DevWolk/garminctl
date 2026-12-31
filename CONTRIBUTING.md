@@ -45,14 +45,17 @@ sign-in; see [the Garmin Connect key](docs/releases.md#configure-the-garmin-conn
 Run `make help` for the complete target list. Build and quality targets start
 the shared container as needed; `make bash` opens its shell. Compose provides
 the toolchain without publishing an application port or passing through USB.
+With `NATIVE=1` a target runs on the machine itself, with the tools installed
+there; CI runs the steps of `make check` that way, side by side.
 
 | Target | Result |
 | --- | --- |
 | `make all` | Linux/WSL and Windows CLIs, plus Linux and Windows desktop binaries in `bin/`. |
 | `make build-linux-usb` | Native libusb CLI at `bin/garminctl-linux`; the portable `bin/garminctl` has CGO disabled. |
 | `make package VERSION=v1.2.3` | Windows Setup and Linux amd64 DEB/RPM packages in `dist/`, using the chosen version. See [releases](docs/releases.md). |
-| `make check` | Module consistency, pinned linters including govet and reachable-vulnerability checks for Linux and Windows code, race tests, package-tool and package-runner tests, and UI tests. |
+| `make check` | Module consistency, pinned linters including govet and reachable-vulnerability checks for Linux and Windows code, checks of the workflows and shell scripts, race tests, package-tool and package-runner tests, and UI tests. |
 | `make test`, `make race` | Go tests, with race detection and shuffled order for `race`. |
+| `make cover` | How much of the code all tests together run; CI measures it weekly. |
 | `make lint-fix`, `make fmt` | Available linter fixes, or Go formatting. |
 | `make test-windows` | Compile tests in Docker and execute them on a Windows host through PowerShell, using checkout fixtures. |
 | `make install`, `make update` | Rebuild the binaries, restart a server that runs as `./bin/garminctl serve` from the checkout, and refresh the CLI copy of `garminctl autostart on` when autostart is on; `update` first pulls the current branch with `--ff-only`. |
@@ -132,7 +135,7 @@ Two scheduled workflows open pull requests against `main`:
 
 | Workflow | Proposes |
 | --- | --- |
-| [Update pinned tools](.github/workflows/tools-update.yml), weekly | New golangci-lint and govulncheck versions in `tools.mod`. |
+| [Update pinned tools](.github/workflows/tools-update.yml), weekly | New versions of golangci-lint, govulncheck and actionlint in `tools.mod`. |
 | [Garmin Express watch](.github/workflows/express-watch.yml), daily | A new Garmin Express release in `docs/express-release.json`. |
 
 Both need the Actions secret `EXPRESS_WATCH_TOKEN`: a fine-grained personal

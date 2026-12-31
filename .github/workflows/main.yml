@@ -4,12 +4,14 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  # A release needs this run; a commit that changes only documentation has none.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: main
+  group: main-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,17 +21,7 @@ jobs:
   # The pull request already built and installed the packages; a release tag
   # builds them again.
   gate:
-    name: Quality gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build toolchain and run quality gate
-        run: |
-          make image-build
-          make check
+    uses: ./.github/workflows/gate.yml
 
   codeql:
     uses: ./.github/workflows/codeql.yml

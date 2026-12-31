@@ -1,0 +1,54 @@
+name: Go
+description: Go, the headers of the desktop and USB code on Linux, and the caches of one job
+inputs:
+  cache:
+    description: Name of the job, which keeps a cache of its own
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    - id: go
+      shell: bash
+      run: |
+        {
+          echo "modules=$(go env GOMODCACHE)"
+          echo "build=$(go env GOCACHE)"
+        } >> "$GITHUB_OUTPUT"
+
+    # Only the Main workflow writes caches: a pull request cannot read what another one
+    # saved, and a weekly job would save less than the gate needs under the same key.
+    - if: github.ref == 'refs/heads/main' && github.workflow == 'Main'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.go.outputs.modules }}
+          ${{ steps.go.outputs.build }}
+          ~/.cache/golangci-lint
+        key: ${{ inputs.cache }}-${{ hashFiles('go.mod', 'go.sum', 'tools.sum') }}
+        restore-keys: ${{ inputs.cache }}-
+
+    - if: github.ref != 'refs/heads/main' || github.workflow != 'Main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.go.outputs.modules }}
+          ${{ steps.go.outputs.build }}
+          ~/.cache/golangci-lint
+        key: ${{ inputs.cache }}-${{ hashFiles('go.mod', 'go.sum', 'tools.sum') }}
+        restore-keys: ${{ inputs.cache }}-
+
+    # Some tests install garminctl from this cache, without a module proxy.
+    - shell: bash
+      run: go mod download
+
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev libgtk-3-dev libwebkit2gtk-4.1-dev

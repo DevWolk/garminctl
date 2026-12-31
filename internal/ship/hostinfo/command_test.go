@@ -74,7 +74,7 @@ func TestOnlyExactNoOwnerDiagnosticsAreUnmanaged(t *testing.T) {
 
 	t.Setenv("GARMIN_HOSTINFO_FIXTURE", "fail")
 
-	err = exec.CommandContext(t.Context(), path, "version").Run() //nolint:gosec // bounded fixture child uses only this test executable, never a request-controlled program.
+	err = exec.CommandContext(t.Context(), path, "version").Run()
 	if err == nil {
 		t.Fatal("fixture child unexpectedly succeeded")
 	}

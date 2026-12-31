@@ -17,7 +17,7 @@ func TestArchitectureLoadsTheSelectedBuildMode(t *testing.T) {
 		race bool
 	}{
 		{name: "active", race: architectureRaceEnabled},
-		{name: "linux portable", env: []string{"GOOS=linux", architectureCGODisabled}},
+		{name: "linux portable", env: []string{architectureLinux, architectureCGODisabled}},
 		{name: "windows desktop", env: []string{"GOOS=windows", architectureCGODisabled}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

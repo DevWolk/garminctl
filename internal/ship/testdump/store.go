@@ -61,7 +61,10 @@ func (f *StoreRequests) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	p := strings.TrimPrefix(req.URL.Path, "/api/appsLibraryExternalServices/api/asw")
-	status, body := http.StatusOK, ""
+
+	var body string
+
+	status := http.StatusOK
 
 	switch p {
 	case "/deviceTypes":

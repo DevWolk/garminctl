@@ -27,11 +27,11 @@ func TestSnapshotRestoreCompletesWhenOnlyStagingCleanupFails(t *testing.T) {
 		if calls == 2 {
 			// Every reviewed file is in place; only the emptied staging tree stays.
 			staging := filepath.Dir(filepath.Dir(from))
-			if err := os.Chmod(staging, 0o500); err != nil { //nolint:gosec // G302: the fixture directory must stay listable while refusing removal
+			if err := os.Chmod(staging, 0o500); err != nil {
 				return err
 			}
 
-			t.Cleanup(func() { _ = os.Chmod(staging, 0o700) }) //nolint:gosec // G302: restores the fixture directory for TempDir cleanup
+			t.Cleanup(func() { _ = os.Chmod(staging, 0o700) })
 		}
 
 		return nil

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -91,7 +92,7 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 			text = err.Error()
 		}
 
-		if !bytes.Contains([]byte(text), []byte(step.want)) {
+		if !strings.Contains(text, step.want) {
 			t.Fatalf("%v: %q does not contain %q", step.args, text, step.want)
 		}
 	}

@@ -133,7 +133,7 @@ func (w *modelWire) objectInfo(handle uint32) ([]byte, error) {
 }
 
 func words(values ...uint32) []byte {
-	b := binary.LittleEndian.AppendUint32(nil, uint32(len(values))) //nolint:gosec // small test fixtures.
+	b := binary.LittleEndian.AppendUint32(nil, uint32(len(values)))
 	for _, v := range values {
 		b = binary.LittleEndian.AppendUint32(b, v)
 	}
