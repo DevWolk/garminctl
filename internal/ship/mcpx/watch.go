@@ -31,7 +31,7 @@ type Admitter interface {
 }
 
 // WithAccount runs a body that talks to Garmin Connect but not the watch. It
-// is admitted like watch work, so maintenance waits for it, but it holds no
+// is admitted like watch work, so a shutdown waits for it, but it holds no
 // watch lease and works with no watch connected.
 func WithAccount[In, Out any](owner Admitter, bind Binder, body func(context.Context, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {

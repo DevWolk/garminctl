@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 )
 
 type idleProbeDevice struct {
@@ -115,7 +116,7 @@ func TestIdleProbeClassifiesErrorsAndClosesOnlyBrokenEpoch(t *testing.T) {
 	}
 }
 
-func TestIdleProbeSkipsMaintenanceButMayObserveBetweenJobOperations(t *testing.T) {
+func TestIdleProbeObservesBetweenTheStepsOfAJobUntilTheGateStops(t *testing.T) {
 	t.Parallel()
 
 	dev := &idleProbeDevice{}
@@ -128,17 +129,6 @@ func TestIdleProbeSkipsMaintenanceButMayObserveBetweenJobOperations(t *testing.T
 		t.Fatal(err)
 	}
 
-	resume, err := manager.Gate().TryMaintenance(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if observation, err := manager.ProbeIfIdle(t.Context(), 0); observation != ProbeSkipped || err == nil || dev.stats.Load() != 0 {
-		t.Fatalf("probe entered maintenance: %v %v", observation, err)
-	}
-
-	resume()
-
 	releaseJob, err := manager.Gate().EnterJob(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +137,12 @@ func TestIdleProbeSkipsMaintenanceButMayObserveBetweenJobOperations(t *testing.T
 
 	if observation, err := manager.ProbeIfIdle(t.Context(), 0); observation != ProbeConnected || err != nil || dev.stats.Load() != 1 {
 		t.Fatalf("job activity substituted for real observation: %v %v", observation, err)
+	}
+
+	manager.Gate().Stop()
+
+	if observation, err := manager.ProbeIfIdle(t.Context(), 0); observation != ProbeSkipped || !errors.Is(err, lifecycle.ErrStopped) || dev.stats.Load() != 1 {
+		t.Fatalf("probe entered a stopped gate: %v %v", observation, err)
 	}
 }
 

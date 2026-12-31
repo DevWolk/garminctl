@@ -106,22 +106,23 @@ class NativeFixtureTests(unittest.TestCase):
                     body = response.read()
                     return response.status, json.loads(body) if body else None
 
-            self.assertEqual(request('/__native/next'), (204, None))
+            self.assertEqual(request('/__native/next?boot=first-page'), (204, None))
             request('/__native/trace', {'event': 'loader-start', 'readyState': 'interactive'})
             self.assertEqual(commands.events[-1], {'event': 'loader-start', 'readyState': 'interactive'})
             request('/__native/ready', {'boot': 'first-page'})
             self.assertEqual(commands.wait(lambda: commands.boots[0]), 'first-page')
             identifier = commands.send('snapshot')
-            status, command = request('/__native/next')
+            self.assertEqual(request('/__native/next?boot=replaced-page'), (204, None))
+            status, command = request('/__native/next?boot=first-page')
             self.assertEqual(status, 200)
             self.assertEqual(command, {'id': identifier, 'action': 'snapshot'})
             request('/__native/result', {'id': identifier, 'value': {'pending': True}})
             self.assertEqual(commands.wait(lambda: commands.results.pop(identifier, None))['value'], {'pending': True})
 
             def browser():
-                _, command = request('/__native/next')
+                _, command = request('/__native/next?boot=first-page')
                 while command is None:
-                    _, command = request('/__native/next')
+                    _, command = request('/__native/next?boot=first-page')
                 request('/__native/result', {'id': command['id'], 'error': 'real page assertion failed'})
 
             thread = threading.Thread(target=browser)

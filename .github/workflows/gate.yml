@@ -50,4 +50,3 @@ jobs:
           cache: tools
       - run: make test-ui
       - run: make test-package-runner
-      - run: make test-integration

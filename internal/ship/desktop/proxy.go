@@ -27,7 +27,7 @@ func Proxy(backend *url.URL, script []byte) http.Handler {
 
 var errNativePage = errors.New("native page unavailable")
 
-func proxyWithPageFailure(backend *url.URL, script []byte, pageFailed func(error)) http.Handler {
+func proxyWithPageFailure(backend *url.URL, script []byte, pageFailed func()) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(backend)
@@ -38,7 +38,7 @@ func proxyWithPageFailure(backend *url.URL, script []byte, pageFailed func(error
 		ModifyResponse: injectDesktopScript,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if pageFailed != nil && (errors.Is(err, errNativePage) || pageRequest(r)) {
-				pageFailed(err)
+				pageFailed()
 			}
 
 			slog.Error("desktop page unavailable", "error", err)

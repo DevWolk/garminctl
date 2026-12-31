@@ -1,6 +1,5 @@
 // Package provider registers the application feature in the dependency container
-// of the command line. The native window builds the same actions itself, once it
-// knows its backend.
+// of the command line.
 package provider
 
 import (
@@ -13,7 +12,7 @@ import (
 // Feature builds the feature's actions once.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (application.Actions, error) {
-		return application.New(di.Need[application.Ports](r)), nil
+		return application.New(di.Need[application.Releases](r), di.Need[application.Build](r)), nil
 	})
 }
 

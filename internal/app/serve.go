@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -55,18 +57,15 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 		return err
 	}
 
-	runtime := NewRuntime(ctx, open)
-
-	return serveListenerRuntime(listener, runtime, host(), source, autoSync, version, policy)
+	return ServeListener(ctx, listener, open, source, autoSync, version, policy)
 }
 
 // ServeListener assembles the shared HTTP/MCP/watch backend. The web shell owns
 // the listener and drains/closes the supplied runtime when serving ends. source
 // names what open reads (see WatchSource) so a desktop window reuses only a
 // server for the same watch or directory.
-func ServeListener(ctx context.Context, listener net.Listener, open watchsession.Opener, source string, autoSync bool, version string) error {
-	runtime := NewRuntime(ctx, open)
-	return serveListenerRuntime(listener, runtime, host(), source, autoSync, version, mcpx.Policy{})
+func ServeListener(ctx context.Context, listener net.Listener, open watchsession.Opener, source string, autoSync bool, version string, policy mcpx.Policy) error {
+	return serveListenerRuntime(listener, NewRuntime(ctx, open), host(), source, autoSync, version, policy)
 }
 
 // WatchSource names the data a server reads: "" for the first USB watch,
@@ -87,22 +86,21 @@ func WatchSource(root, deviceID string) string {
 }
 
 // NewCommandContainer registers the features for one command line, which ends
-// with its answer. version and updateKey name the build for the application
-// commands.
-func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, updateKey string) (*di.Container, error) {
+// with its answer. version names the build, and releaseKey is what the signature
+// of a newer one is checked with.
+func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, releaseKey string) (*di.Container, error) {
 	return container.NewCommand(runtime, host(), container.Command{
-		Output:      output,
-		Application: func() application.Ports { return ApplicationRecoveryPorts(version, updateKey) },
+		Output: output,
+		Build:  application.Build{Version: version, Key: releaseKey, OS: goruntime.GOOS, Arch: goruntime.GOARCH, File: os.Executable},
 	})
 }
 
-// host is what every process shares: the saved account, its copies and the
-// settings snapshots.
+// host is what every process shares: the saved account and the settings
+// snapshots.
 func host() container.Host {
 	return container.Host{
-		Account:      func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
-		Snapshots:    settings.DefaultSnapshotStore(),
-		ForgetCopies: ForgetApplicationSessionCopies,
+		Account:   func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
+		Snapshots: settings.DefaultSnapshotStore(),
 	}
 }
 

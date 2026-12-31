@@ -15,7 +15,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 
-def check_package(desktop, cli, repo, version, work, native_ui=False, state=None):
+def check_package(desktop, cli, repo, version, work, native_ui=False):
     dump = work / "watch"
     for folder in ("Apps", "Settings", "Activity", "Music"):
         (dump / "GARMIN" / folder).mkdir(parents=True, exist_ok=True)
@@ -46,12 +46,10 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
         return result["result"]
 
     log_path = work / "desktop.log"
-    state = work if state is None else state
-    env = dict(os.environ, XDG_CONFIG_HOME=str(state / "config"), XDG_CACHE_HOME=str(state / "cache"),
-               APPDATA=str(state / "appdata"), LOCALAPPDATA=str(state / "localappdata"))
-    operation, ticket = startup_ticket(state)
+    env = dict(os.environ, XDG_CONFIG_HOME=str(work / "config"), XDG_CACHE_HOME=str(work / "cache"),
+               APPDATA=str(work / "appdata"), LOCALAPPDATA=str(work / "localappdata"))
     with log_path.open("wb") as log:
-        app = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env | ticket, start_new_session=os.name != "nt")
+        app = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env, start_new_session=os.name != "nt")
     try:
         deadline = time.monotonic() + 45
         while True:
@@ -65,7 +63,6 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
             assert time.monotonic() < deadline, "Native window did not become ready"
             time.sleep(0.25)
         assert server["application"] == "garminctl" and server["version"] == version, server
-        check_startup_report(operation, version, base)
         initialized, response_headers = request("/mcp", "POST", {
             "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                 "protocolVersion": "2025-06-18", "capabilities": {},
@@ -110,32 +107,6 @@ def check_package(desktop, cli, repo, version, work, native_ui=False, state=None
             print(log_path.read_text(errors="replace"))
 
 
-def startup_ticket(state):
-    """What the updater hands to a window it restarts: a folder for the report and a ticket."""
-    cache = state / ("localappdata" if os.name == "nt" else "cache") / "garminctl" / "application-installing"
-    operation = Path(tempfile.mkdtemp(prefix="stage-", dir=make_private(cache)))
-    ticket = {"protocol": 1, "directory": operation.name, "operation": "c" * 64, "token": "d" * 64}
-    (operation / ".stage-operation").write_text(ticket["operation"])
-    return operation, {"GARMINCTL_APPLICATION_STARTUP": json.dumps(ticket)}
-
-
-def make_private(folder):
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return folder
-
-
-def check_startup_report(operation, version, base):
-    """The restarted window must tell the updater that it is ready."""
-    receipt = operation / "startup-ready.json"
-    deadline = time.monotonic() + 10
-    while not receipt.exists():
-        assert not (operation / "startup-error.json").exists(), (operation / "startup-error.json").read_text()
-        assert time.monotonic() < deadline, "The window did not report its start"
-        time.sleep(0.1)
-    report = json.loads(receipt.read_text())
-    assert report == {"protocol": 1, "operation": "c" * 64, "token": "d" * 64, "desktopVersion": version, "backendURL": base, "backendOwned": True}, report
-
-
 def free_port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -143,22 +114,13 @@ def free_port():
 
 
 def check_second_launch(first, desktop, dump, env, work):
-    """A second instance must exit before starting a backend at a different port.
-
-    For the user that is a normal start; a window the updater restarted says so.
-    """
-    ticket = {"protocol": 1, "directory": "stage-second-launch", "operation": "a" * 64, "token": "b" * 64}
-    launch_second(first, desktop, dump, env, work, 0)
-    launch_second(first, desktop, dump, {**env, "GARMINCTL_APPLICATION_STARTUP": json.dumps(ticket)}, work, 3)
-
-
-def launch_second(first, desktop, dump, env, work, code):
+    """A second instance must exit before starting a backend at a different port."""
     port = free_port()
     log_path = work / "second-instance.log"
     with log_path.open("wb") as log:
         second = subprocess.Popen([str(desktop), "-root", str(dump), "-addr", f"127.0.0.1:{port}"], stdout=log, stderr=log, env=env, start_new_session=os.name != "nt")
     try:
-        assert second.wait(timeout=10) == code, f"Second desktop instance ended with {second.returncode}, want {code}"
+        assert second.wait(timeout=10) == 0, f"Second desktop instance ended with {second.returncode}"
         assert first.poll() is None, "Second launch stopped the primary desktop"
         with socket.socket() as connection:
             connection.settimeout(2)
@@ -318,11 +280,10 @@ if __name__ == "__main__":
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--version", required=True)
     parser.add_argument("--native-ui", action="store_true", help="Run dialog/edit/origin checks on an isolated CI desktop")
-    parser.add_argument("--state", type=Path, help="Reuse synthetic application state across package versions")
     args = parser.parse_args()
     directory = tempfile.TemporaryDirectory(prefix="garminctl-package-")
     try:
-        result = check_package(args.desktop, args.cli, args.repo, args.version, Path(directory.name), args.native_ui, args.state)
+        result = check_package(args.desktop, args.cli, args.repo, args.version, Path(directory.name), args.native_ui)
         if evidence := os.environ.get('NATIVE_RESULTS_DIR'):
             output = Path(evidence)
             output.mkdir(parents=True, exist_ok=True)

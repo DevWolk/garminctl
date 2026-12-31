@@ -16,6 +16,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -160,7 +161,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 			dev, err := device.NewDirFS(root)
 
 			return trackedRootDevice{Device: dev, closes: closes, settingsReads: new(atomic.Int32)}, err
-		}, "", false, "connect-root-test")
+		}, "", false, "connect-root-test", mcpx.Policy{})
 	}()
 
 	stop := sync.OnceFunc(func() {

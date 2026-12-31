@@ -19,7 +19,7 @@ import (
 // configure a different positive timeout without changing file-export routes.
 const defaultDownloadTimeout = 10 * time.Minute
 
-// nativeOperations joins window-scoped reads and file exports. Watch/session/job
+// nativeOperations joins file exports to the life of the window. Watch/session/job
 // ownership remains in the shared backend; a reused backend is never stopped here.
 type nativeOperations struct {
 	mu      sync.Mutex
@@ -57,20 +57,6 @@ func (d *nativeOperations) contextLocked() (context.Context, error) {
 	}
 
 	return d.ctx, d.ctx.Err()
-}
-
-func (d *nativeOperations) begin() (context.Context, func(), error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	ctx, err := d.contextLocked()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	d.active.Add(1)
-
-	return ctx, sync.OnceFunc(d.active.Done), nil
 }
 
 func (d *nativeOperations) save(u *url.URL, target string) error {

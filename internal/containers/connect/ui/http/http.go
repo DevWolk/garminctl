@@ -91,8 +91,8 @@ func (h *Handler) cloudMFA(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (h *Handler) cloudLogout(w http.ResponseWriter, r *http.Request) {
-	if err := h.Actions.Logout.Run(r.Context()); err != nil {
+func (h *Handler) cloudLogout(w http.ResponseWriter, _ *http.Request) {
+	if err := h.Actions.Logout.Run(); err != nil {
 		httpx.WriteErr(w, err)
 		return
 	}

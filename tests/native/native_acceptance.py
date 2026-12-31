@@ -253,7 +253,7 @@ def ui_scenarios(commands, driver, app, dump, work, log_path, result):
     for choice in ('escape', 'close'):
         check('native-replacement-' + choice, lambda choice=choice: replacement(choice))
 
-    check('native-application-versions-and-channel', lambda: application_scenario(commands, result))
+    check('native-application-versions', lambda: application_scenario(commands, result))
 
     def final_close():
         assert commands.call('edit')['pending']
@@ -265,21 +265,9 @@ def ui_scenarios(commands, driver, app, dump, work, log_path, result):
 
 
 def application_scenario(commands, result):
-    initial = commands.call('application-open')
-    result['application'] = [initial]
-    facts = initial['facts']
-    for role in ('Desktop', 'CLI', 'Backend (reused)'):
-        assert facts.get(role) == result['version'], {'role': role, 'observed': initial}
-    kind = 'Windows Setup' if os.name == 'nt' else {'deb': 'DEB', 'rpm': 'RPM'}.get(os.environ.get('PACKAGE_FORMAT'))
-    assert kind is not None and facts.get('Installation') == kind, initial
-    assert facts.get('Platform') == ('windows / amd64' if os.name == 'nt' else 'linux / amd64'), initial
-    assert initial['includePrerelease'] is False and initial['downloadDisabled'], initial
-    # Only saved-history channel reads; never click Check or start a download.
-    for include in (True, False):
-        changed = commands.call('application-channel', includePrerelease=include)
-        result['application'].append(changed)
-        assert changed['includePrerelease'] is include and changed['downloadDisabled'], changed
-        assert changed['facts'] == facts, changed
+    """The window works with a server that was started separately; both have the version of the package."""
+    result['application'] = commands.call('application-versions')
+    assert result['application'] == {'Desktop app': result['version'], 'Server': result['version']}, result['application']
 
 
 def replace_export(commands, driver, target, expected, choice, finished):

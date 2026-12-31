@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,25 +91,32 @@ func dispatch(t *testing.T, c *Commands, args ...string) error {
 	return clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"cloud"}, args...), clix.NewPrinter(io.Discard))
 }
 
-func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
+func TestLogoutDeletesTheSavedSessionBeforeItSaysSo(t *testing.T) {
 	t.Parallel()
 
-	for _, failure := range []error{nil, errors.New("fixture backup is read-only")} {
+	saved := filepath.Join(t.TempDir(), "garmin-connect.json")
+	if err := os.WriteFile(saved, []byte(`{"email":"reader@example.invalid"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	stuck := t.TempDir() // a folder with content cannot be deleted like a file
+	if err := os.WriteFile(filepath.Join(stuck, "file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for store, want := range map[string]string{saved: "signed out\n", stuck: ""} {
 		var out bytes.Buffer
 
-		calls := 0
-		account := gc.New(filepath.Join(t.TempDir(), "garmin-connect.json"))
-		actions := connect.New(func() *gc.Client { return account }, nil, nil, nil, func(context.Context) error {
-			calls++
+		account := gc.New(store)
+		commands := &Commands{Out: clix.NewPrinter(&out), Actions: connect.New(func() *gc.Client { return account }, nil, nil, nil)}
 
-			return failure
-		})
-		commands := &Commands{Out: clix.NewPrinter(&out), Actions: actions}
-
-		err := dispatch(t, commands, "logout")
-		if !errors.Is(err, failure) || calls != 1 || (failure == nil) != strings.Contains(out.String(), "signed out") {
-			t.Fatalf("failure=%v: error=%v calls=%d out=%q", failure, err, calls, &out)
+		if err := dispatch(t, commands, "logout"); (err == nil) != (want != "") || out.String() != want {
+			t.Errorf("logout = %v, output %q", err, &out)
 		}
+	}
+
+	if _, err := os.Stat(saved); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the session is still there: %v", err)
 	}
 }
 
@@ -135,7 +143,7 @@ func syncCommands(t *testing.T, mode string, asJSON bool) (*Commands, *bytes.Buf
 
 	return &Commands{
 		Out: clix.NewPrinter(out), JSON: asJSON, Manager: manager,
-		Actions: connect.New(func() *gc.Client { return account }, nil, jobFor, jobs, nil),
+		Actions: connect.New(func() *gc.Client { return account }, nil, jobFor, jobs),
 	}, out
 }
 

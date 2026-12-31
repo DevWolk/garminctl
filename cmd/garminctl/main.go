@@ -5,14 +5,20 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/DevWolk/garminctl/internal/app/cli"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
-// version is set at build time: -ldflags "-X main.version=v1.2.3".
-var version = "dev"
+// A build sets the version: -ldflags "-X main.version=v1.2.3". The program of a
+// release archive also gets updatePublicKey, the base64 key that releases are signed
+// with; without it a program cannot update itself.
+var (
+	version         = "dev"
+	updatePublicKey string
+)
 
 func main() {
-	err := runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	err := cli.Run(version, updatePublicKey, os.Args[1:], os.Stdout, os.Stderr)
 
 	code := clix.ExitCode(err)
 	if code != 0 {

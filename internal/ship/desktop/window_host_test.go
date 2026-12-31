@@ -29,13 +29,6 @@ type fakeWindowHost struct {
 	reveals int
 }
 
-// quietApp is a window whose start nobody follows.
-func quietApp(host windowHost) *App { return &App{host: host, report: quietStartup()} }
-
-func quietStartup() Startup {
-	return Startup{Ready: func(context.Context, Scope) {}, Failed: func(error) {}, Trouble: func(error) {}}
-}
-
 func (h *fakeWindowHost) Reveal() { h.reveals++ }
 
 func (h *fakeWindowHost) Emit(action string) { h.actions = append(h.actions, action) }
@@ -65,7 +58,7 @@ func TestWindowCloseWaitsForFrontendConsent(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
-	app := quietApp(host)
+	app := &App{host: host}
 	app.startup(t.Context())
 	t.Cleanup(app.operations.close)
 	app.Ready()
@@ -91,7 +84,7 @@ func TestWindowCloseBeforeReadyIsNotAskedAboutLater(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
-	app := quietApp(host)
+	app := &App{host: host}
 
 	if app.beforeClose(t.Context()) {
 		t.Fatal("unready frontend vetoed window closure")
@@ -120,7 +113,7 @@ func TestWindowCanCloseAfterNativePageFailureOnReload(t *testing.T) {
 	}
 
 	host := new(fakeWindowHost)
-	app := quietApp(host)
+	app := &App{host: host}
 	app.Ready()
 
 	proxy := proxyWithPageFailure(target, nil, app.pageFailed)
@@ -175,7 +168,7 @@ func TestWindowCanCloseAfterReloadFailsOnAnUnreachableBackend(t *testing.T) {
 			t.Parallel()
 
 			host := new(fakeWindowHost)
-			app := quietApp(host)
+			app := &App{host: host}
 			app.Ready()
 
 			proxy := proxyWithPageFailure(gone, nil, app.pageFailed)
@@ -201,115 +194,12 @@ func TestWindowCanCloseAfterReloadFailsOnAnUnreachableBackend(t *testing.T) {
 	}
 }
 
-func TestWindowCloseWaitsForConfirmedWorkThatHoldsTheWindow(t *testing.T) {
-	t.Parallel()
-
-	host := new(fakeWindowHost)
-	app := quietApp(host)
-	app.startup(t.Context())
-	t.Cleanup(app.operations.close)
-	app.Ready()
-
-	scope := serviceScope{app: app}
-
-	ctx, release, err := scope.Acquire()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	unhold, err := scope.HoldClose()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Close button, Quit and signals arrive here; the page's own request arrives as FinishClose.
-	for range 2 {
-		if !app.beforeClose(t.Context()) {
-			t.Fatal("window closed during held work")
-		}
-	}
-
-	app.FinishClose()
-	app.ready.Store(false)
-
-	if !app.beforeClose(t.Context()) || len(host.actions) != 0 || host.quits != 0 || ctx.Err() != nil {
-		t.Fatalf("held work interrupted: actions=%v quits=%d ctx=%v", host.actions, host.quits, ctx.Err())
-	}
-
-	host.quit = func() {
-		if !errors.Is(ctx.Err(), context.Canceled) || app.beforeClose(t.Context()) {
-			t.Error("postponed close did not cancel the window or was vetoed again")
-		}
-	}
-
-	release()
-	unhold()
-	unhold()
-
-	if host.quits != 1 {
-		t.Fatalf("postponed close ran %d times", host.quits)
-	}
-
-	if _, err := scope.HoldClose(); err == nil {
-		t.Fatal("closing window accepted new work")
-	}
-}
-
-func TestWindowStaysOpenAfterHeldWorkWhenNoCloseWasRequested(t *testing.T) {
-	t.Parallel()
-
-	host := new(fakeWindowHost)
-	app := quietApp(host)
-	app.startup(t.Context())
-	t.Cleanup(app.operations.close)
-	app.Ready()
-
-	unhold, err := serviceScope{app: app}.HoldClose()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	unhold()
-
-	if host.quits != 0 || !app.beforeClose(t.Context()) || !reflect.DeepEqual(host.actions, []string{"close"}) {
-		t.Fatalf("quits=%d actions=%v", host.quits, host.actions)
-	}
-}
-
-func TestWindowUpdateExitEndsHeldWorkWithoutASecondQuit(t *testing.T) {
-	t.Parallel()
-
-	host := new(fakeWindowHost)
-	app := quietApp(host)
-	app.startup(t.Context())
-	t.Cleanup(app.operations.close)
-	app.Ready()
-
-	scope := serviceScope{app: app}
-
-	unhold, err := scope.HoldClose()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !app.beforeClose(t.Context()) {
-		t.Fatal("window closed during held work")
-	}
-
-	scope.ExitForUpdate()
-	unhold()
-
-	if host.quits != 1 || app.beforeClose(t.Context()) {
-		t.Fatalf("quits=%d", host.quits)
-	}
-}
-
 func TestWindowExternalLinksAreValidatedBeforeHostCall(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
 
-	app := quietApp(host)
+	app := &App{host: host}
 	for _, raw := range []string{"file:///tmp/file", "https://user:password@example.com", "javascript:alert(1)"} {
 		if err := app.OpenExternal(raw); err == nil {
 			t.Fatalf("untrusted link accepted: %q", raw)
@@ -333,7 +223,7 @@ func TestWindowDownloadDialogKeepsExportBoundaryAndCancellation(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
-	app := &App{host: host, report: quietStartup(), backend: &Backend{URL: &url.URL{Scheme: "http", Host: "127.0.0.1:8787"}}}
+	app := &App{host: host, backend: &Backend{URL: &url.URL{Scheme: "http", Host: "127.0.0.1:8787"}}}
 	app.startup(t.Context())
 	t.Cleanup(app.operations.close)
 
@@ -361,7 +251,7 @@ func TestWindowIsRevealedEachTimeThePageBecomesReady(t *testing.T) {
 	t.Parallel()
 
 	host := new(fakeWindowHost)
-	app := quietApp(host)
+	app := &App{host: host}
 
 	if host.reveals != 0 {
 		t.Fatal("the window was revealed before its page loaded")

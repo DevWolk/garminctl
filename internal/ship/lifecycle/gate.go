@@ -1,4 +1,4 @@
-// Package lifecycle coordinates process-local work admission and maintenance.
+// Package lifecycle coordinates process-local work admission and its end.
 // It owns no devices, job results, cancellation callbacks or platform resources.
 package lifecycle
 
@@ -8,22 +8,19 @@ import (
 	"sync"
 )
 
-// Admission errors distinguish temporary maintenance, active work and shutdown.
+// ErrStopped refuses new work, and ErrNotStopped a wait that nothing would end.
 var (
-	ErrMaintenance = errors.New("application maintenance is in progress")
-	ErrStopped     = errors.New("application is stopping")
-	ErrBusy        = errors.New("application has active operations or jobs")
-	ErrNotStopped  = errors.New("work admission must stop before waiting for shutdown")
+	ErrStopped    = errors.New("application is stopping")
+	ErrNotStopped = errors.New("work admission must stop before waiting for shutdown")
 )
 
 // State describes admission, not the lifetime of external resources. Closed
 // means permits drained; the owner still closes its devices and server workers.
 type State uint8
 
-// Admission states transition from Running through maintenance or shutdown.
+// Admission states follow each other in this order.
 const (
 	Running State = iota
-	Maintenance
 	Stopping
 	Closed
 )
@@ -36,9 +33,9 @@ type Snapshot struct {
 	Jobs       int
 }
 
-// Gate atomically admits operations/jobs or an exclusive maintenance owner.
-// Its zero value accepts work. The runtime owns cancellation and calls Stop
-// before cancelling/joining workers; Gate never invokes callbacks under its lock.
+// Gate atomically admits operations and jobs until it is stopped. Its zero value
+// accepts work. The runtime owns cancellation and calls Stop before
+// cancelling/joining workers; Gate never invokes callbacks under its lock.
 type Gate struct {
 	mu         sync.Mutex
 	state      State
@@ -71,8 +68,8 @@ func (g *Gate) enter(ctx context.Context, job bool) (func(), error) {
 		return nil, err
 	}
 
-	if err := g.admissionError(); err != nil {
-		return nil, err
+	if g.state != Running {
+		return nil, ErrStopped
 	}
 
 	if g.operations+g.jobs == 0 {
@@ -88,18 +85,6 @@ func (g *Gate) enter(ctx context.Context, job bool) (func(), error) {
 	var once sync.Once
 
 	return func() { once.Do(func() { g.release(job) }) }, nil
-}
-
-// admissionError is called with mu held.
-func (g *Gate) admissionError() error {
-	switch g.state {
-	case Maintenance:
-		return ErrMaintenance
-	case Stopping, Closed:
-		return ErrStopped
-	default:
-		return nil
-	}
 }
 
 func (g *Gate) release(job bool) {
@@ -120,45 +105,6 @@ func (g *Gate) release(job bool) {
 			g.state = Closed
 		}
 	}
-}
-
-// TryMaintenance enters only when no operation or job is reserved. Busy leaves
-// ordinary admission running. The returned resume is idempotent; it cannot
-// reopen a Gate that has subsequently been stopped.
-func (g *Gate) TryMaintenance(ctx context.Context) (resume func(), err error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	g.mu.Lock()
-	defer g.mu.Unlock()
-
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	if err := g.admissionError(); err != nil {
-		return nil, err
-	}
-
-	if g.operations+g.jobs != 0 {
-		return nil, ErrBusy
-	}
-
-	g.state = Maintenance
-
-	var once sync.Once
-
-	return func() {
-		once.Do(func() {
-			g.mu.Lock()
-			defer g.mu.Unlock()
-
-			if g.state == Maintenance {
-				g.state = Running
-			}
-		})
-	}, nil
 }
 
 // Stop irreversibly rejects new work. It does not cancel existing work; the

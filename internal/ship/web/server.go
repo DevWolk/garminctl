@@ -249,14 +249,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"endpoint": "http://" + r.Host + "/mcp", "status": s.mcp.Snapshot()})
 	})
 	mux.HandleFunc("GET /api/server", func(w http.ResponseWriter, _ *http.Request) {
-		identity := map[string]string{"application": "garminctl", "version": s.version, "desktopAPI": "1"}
-		// The update helper of v0.10.0 and older refuses an answer with any other
-		// field, and it is the old helper that checks the new version.
-		if s.features.Source != "" {
-			identity["source"] = s.features.Source
-		}
-
-		httpx.WriteJSON(w, http.StatusOK, identity)
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{
+			"application": "garminctl", "version": s.version, "source": s.features.Source,
+			"desktopAPI": "2", // goes up when the page and the window can no longer work with an older other side
+		})
 	})
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("POST /api/connect", httpx.Admit(s.manager.Gate(), s.connect))

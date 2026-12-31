@@ -30,22 +30,18 @@ disabled; native Linux USB support is supplied by the DEB/RPM packages.
 
 ## Configure Windows signing
 
-Application update packages reuse this Windows signing identity. No additional
-updater signing secret is required. `build/update-public-key.b64` contains only
-the existing certificate's public RSA key, compiled into CLI and desktop builds.
-It is not a private key or an extra certificate to install.
+The key of the Windows certificate also signs the Linux archives of a release, so
+there is no second signing secret. `build/update-public-key.b64` holds only its public RSA
+key. The CLI of the archives has it compiled in, and `garminctl self-update` replaces
+that program only with an archive whose signature fits the key. Make builds, and
+with them the packages, do not get the key: they refuse to replace themselves.
 
 The release workflow enables `sign_updates` and requires `certificate` mode.
-After Authenticode and packaging, it signs every Setup/DEB/RPM/archive with the
-same PFX and verifies each raw `.sig` against the compiled public key. Checksums
-include those signatures. Publication verifies them again without the PFX.
+After Authenticode and packaging, it signs the two Linux archives, the only files
+that `garminctl self-update` downloads, with the same PFX and verifies each raw
+`.sig` against the public key. Checksums include those signatures. Publication verifies them again without the PFX.
 Ordinary PR package checks leave `sign_updates` disabled and receive no signing
 secrets.
-
-In the app, downloading a release verifies these signatures; it does not
-install or roll back anything. The app refuses to download a release that lacks
-the required `.sig` assets. The Releases page remains available for manual
-downloads.
 
 [`sign-windows.sh`](../scripts/sign-windows.sh) defaults to
 `WINDOWS_SIGNING_MODE=none`. Its supported modes are:

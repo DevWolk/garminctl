@@ -72,10 +72,6 @@ its path. Windows and WSL have separate files.
   be read, garminctl reports the error. It does not fall back to another
   directory.
 - `cloud logout` can remove a damaged sign-in file.
-- Signing out, from the CLI or the app, also deletes the copies of the sign-in
-  and pending-verification files that
-  [application data backups](updating.md#what-garminctl-keeps-for-updates)
-  hold. Those backups stay usable for their other files.
 
 ## Manual sync
 
@@ -171,9 +167,6 @@ The app has no switch for it. There are two ways:
     plugging it in.
   - The server keeps running when the app's window closes. Stop it with
     Ctrl+C in the terminal.
-  - The **Application** tab cannot install garminctl updates while the app
-    uses a server that you started;
-    [update by hand](updating.md#update-by-hand).
 
 On Windows, see [run the CLI on Windows](desktop.md#run-the-cli-on-windows) for
 how to type the command. Reading a directory (`-root`) also turns automatic

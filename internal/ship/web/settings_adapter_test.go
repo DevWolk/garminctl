@@ -106,16 +106,12 @@ func TestSettingsAdapterAdmitsBeforeReadingBody(t *testing.T) {
 	t.Parallel()
 
 	s := newServer(t, func(context.Context) (device.Device, error) {
-		t.Error("maintenance must reject before watch acquisition")
+		t.Error("a stopping server opened the watch")
 		return nil, errors.New("unexpected watch open")
 	}, nil)
 	t.Cleanup(func() { closeSettingsTestRuntime(t, s) })
 
-	resume, err := s.manager.Gate().TryMaintenance(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resume()
+	s.manager.Gate().Stop()
 
 	mux := http.NewServeMux()
 	for _, registrar := range s.features.HTTP {
@@ -126,8 +122,8 @@ func TestSettingsAdapterAdmitsBeforeReadingBody(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, settingsApplyPath, body))
 
-	if w.Code != http.StatusConflict || body.read {
-		t.Fatalf("maintenance status=%d body read=%v", w.Code, body.read)
+	if w.Code != http.StatusServiceUnavailable || body.read {
+		t.Fatalf("status=%d body read=%v", w.Code, body.read)
 	}
 }
 

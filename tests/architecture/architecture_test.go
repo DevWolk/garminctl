@@ -26,9 +26,7 @@ const (
 	architectureContainer   = "github.com/samber/do"
 	architectureNew         = "New"
 	architectureGraph       = "ship/di"
-	architectureUpdater     = "github.com/wailsapp/wails/v3/pkg/updater"
 	architectureWindows     = "golang.org/x/sys/windows"
-	architectureUnix        = "golang.org/x/sys/unix"
 	architectureRegistry    = "golang.org/x/sys/windows/registry"
 )
 
@@ -55,9 +53,6 @@ var architectureFeatureEdges = map[string][]string{
 // actions, leases and the helpers of their interface: the wording and counts of
 // a returned result, input parsing. Any other use case is an action.
 var architectureAdapterCalls = map[string][]string{
-	// The wording of an installation's result, and the review of a prepared
-	// rollback, which the window holds until the user confirms it.
-	"application": {"application.InstallationOutcome.Incomplete", "application.InstallationOutcome.Resolved", "application.InstallationOutcome.Summary", "application.PreparedRollback.View", "application.PreparedRollback.Close"},
 	// One field of a returned schema.
 	architectureAppsFeature: {"ciqstore.Schema.Get"},
 	// The end of a started sync and counts in its result.
@@ -269,8 +264,7 @@ func checkArchitectureTestPackage(t *testing.T, pkg *packages.Package) {
 
 // architectureTestImportViolation keeps feature tests inside the production
 // feature boundaries. Shell and infrastructure tests are not checked: they may
-// drive the production composition (desktop runs app.ServeListener) or the
-// transport helper app injects into them (updatetransport probes through mcpx).
+// drive the production composition (desktop runs app.ServeListener).
 func architectureTestImportViolation(from, to string) string {
 	feature := architectureFeature(strings.TrimSuffix(from, "_test"))
 	if feature == "" {
@@ -289,8 +283,8 @@ func architectureTestImportViolation(from, to string) string {
 }
 
 // architectureForbiddenPackage names packages that must not exist. The
-// application feature has no HTTP or MCP adapter, so neither transport can
-// reach installation or maintenance.
+// application feature has no HTTP or MCP adapter, so no request can replace the
+// program.
 func architectureForbiddenPackage(path string) string {
 	rel := architectureInternal(path)
 	if architectureWithin(rel, "containers/application/ui/http") || architectureWithin(rel, "containers/application/ui/mcp") {
@@ -500,11 +494,9 @@ var architectureLibraries = map[string][]string{
 	"ship/device/mtp":        {"github.com/google/gousb"},
 	"ship/ciqstore":          {"golang.org/x/net/html"},
 	"ship/gc":                {"golang.org/x/net/publicsuffix"},
-	"ship/hostfile":          {architectureWindows},                                        // file protection
-	"ship/hostexec":          {architectureWindows},                                        // console hiding
-	"ship/hostinfo":          {architectureRegistry},                                       // read-only installation inventory
-	"ship/updatetransport":   {architectureUpdater, architectureUnix, architectureWindows}, // the headless updater and handles of the parent process
-	"containers/application": {"golang.org/x/mod/semver"},                                  // SemVer policy without the Wails runtime
+	"ship/hostfile":          {architectureWindows},       // file protection
+	"ship/hostexec":          {architectureWindows},       // console hiding
+	"containers/application": {"golang.org/x/mod/semver"}, // which release is newer
 }
 
 func architectureApprovedLibrary(from, to string) bool {

@@ -133,8 +133,7 @@ func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Serv
 	services, err := container.NewServer(runtime, container.Host{
 		Account: func() *gc.Client { return account },
 		// The settings adapters record what they apply; keep that out of the user's cache.
-		Snapshots:    &settings.SnapshotStore{Dir: t.TempDir()},
-		ForgetCopies: func(context.Context) error { return nil },
+		Snapshots: &settings.SnapshotStore{Dir: t.TempDir()},
 	})
 	if err != nil {
 		t.Fatal(err)

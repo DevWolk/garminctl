@@ -44,20 +44,16 @@ type cli struct {
 	out    *clix.Printer // program output
 	errOut *clix.Printer // prompts and diagnostics
 	// buildVersion names the build for the version command and the servers.
-	buildVersion    string
-	updatePublicKey string
+	buildVersion string
+	releaseKey   string
 }
 
 // Run executes one command line, writing program output to stdout and
-// prompts and diagnostics to stderr. version names the build.
-func Run(version string, args []string, stdout, stderr io.Writer) error {
-	return RunWithUpdateKey(version, "", args, stdout, stderr)
-}
-
-// RunWithUpdateKey adds only the build-time public pin for application recovery.
-// Command arguments and environment variables cannot choose the trust root.
-func RunWithUpdateKey(version, compiledKey string, args []string, stdout, stderr io.Writer) error {
-	c := &cli{out: clix.NewPrinter(stdout), errOut: clix.NewPrinter(stderr), buildVersion: version, updatePublicKey: compiledKey}
+// prompts and diagnostics to stderr. version names the build. releaseKey checks
+// the signature of a newer release; no argument and no environment variable can
+// choose another one.
+func Run(version, releaseKey string, args []string, stdout, stderr io.Writer) error {
+	c := &cli{out: clix.NewPrinter(stdout), errOut: clix.NewPrinter(stderr), buildVersion: version, releaseKey: releaseKey}
 
 	return errors.Join(c.run(args), c.out.Err())
 }
@@ -118,7 +114,7 @@ func (c *cli) withFeatures(ctx context.Context, body func(context.Context, *di.C
 		err = errors.Join(err, runtime.Close(closeCtx), host.Close())
 	}()
 
-	services, err := app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.updatePublicKey)
+	services, err := app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.releaseKey)
 	if err != nil {
 		return err
 	}

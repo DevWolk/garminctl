@@ -23,15 +23,15 @@ type v3WindowHost struct {
 
 // Run initializes single-instance ownership before starting an owned backend.
 // Native shutdown joins that backend even on framework-specific exit paths.
-func Run(start func() (*Backend, error), report Startup, registrars ...ServiceRegistrar) (runErr error) {
+func Run(version string, start func() (*Backend, error)) (runErr error) {
 	dataDir, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
 
-	service := &App{report: report}
+	service := &App{version: version}
 	assets := new(nativeAssets)
-	host := newV3WindowHost(service, dataDir, assets, nativeServices(service, registrars))
+	host := newV3WindowHost(service, dataDir, assets)
 
 	service.host = host
 	defer func() { runErr = errors.Join(runErr, service.shutdown()) }()
@@ -40,7 +40,6 @@ func Run(start func() (*Backend, error), report Startup, registrars ...ServiceRe
 
 	startupErr := err
 	if startupErr != nil {
-		report.Failed(startupErr)
 		assets.set(startupErrorHandler(startupErr))
 	} else {
 		assets.set(proxyWithPageFailure(service.backend.URL, desktopScript, service.pageFailed))
@@ -59,22 +58,22 @@ func Run(start func() (*Backend, error), report Startup, registrars ...ServiceRe
 	return errors.Join(startupErr, host.app.Run())
 }
 
-func newV3WindowHost(service *App, dataDir string, assets http.Handler, services []application.Service) *v3WindowHost {
+func newV3WindowHost(service *App, dataDir string, assets http.Handler) *v3WindowHost {
 	host := new(v3WindowHost)
 	host.app = application.New(application.Options{
 		Name: applicationName, Icon: appIcon,
 		Assets:     nativeAssetOptions(assets),
-		Services:   services,
+		Services:   []application.Service{application.NewService(service)},
 		ShouldQuit: func() bool { return !service.beforeClose(context.Background()) },
 		// The production logger discards output, so a fatal host error (for
 		// example a session bus that refuses the single-instance name) is reported here.
-		ErrorHandler: service.hostFailed,
+		ErrorHandler: func(err error) { slog.Error("desktop host error", "error", err) },
 		OnShutdown: func() {
 			if err := service.shutdown(); err != nil {
 				slog.Error("desktop backend shutdown failed", "error", err)
 			}
 		},
-		SingleInstance: singleInstance(host, service.report.AlreadyOpenExit),
+		SingleInstance: singleInstance(host),
 		Windows:        application.WindowsOptions{WebviewUserDataPath: filepath.Join(dataDir, applicationName, "desktop")},
 		Linux:          application.LinuxOptions{ProgramName: applicationName},
 	})
@@ -83,11 +82,10 @@ func newV3WindowHost(service *App, dataDir string, assets http.Handler, services
 	return host
 }
 
-// singleInstance makes a second copy show the open window and end with exit.
-func singleInstance(host *v3WindowHost, exit int) *application.SingleInstanceOptions {
+// singleInstance makes a second copy show the open window and end.
+func singleInstance(host *v3WindowHost) *application.SingleInstanceOptions {
 	return &application.SingleInstanceOptions{
 		UniqueID: "b89eb2b5-b293-455c-b89d-f903a72ae681",
-		ExitCode: exit,
 		OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
 			if window := host.window.Load(); window != nil {
 				window.Restore()
@@ -98,35 +96,8 @@ func singleInstance(host *v3WindowHost, exit int) *application.SingleInstanceOpt
 	}
 }
 
-// hostFailed receives every error of the native host. A fatal one ends the
-// program as soon as this returns; its own text is the cause it wraps.
-func (a *App) hostFailed(err error) {
-	slog.Error("desktop host error", "error", err)
-
-	if fatal, ok := errors.AsType[*application.FatalError](err); ok {
-		err = fatal.Unwrap()
-	}
-
-	a.report.Trouble(err)
-}
-
-// pageFailed also takes the unsaved-edit guard away, which the page answered. A
-// page request the window itself gave up, by closing or reloading, shows no error.
-func (a *App) pageFailed(err error) {
-	a.ready.Store(false)
-
-	if errors.Is(err, context.Canceled) {
-		return
-	}
-
-	if a.backend != nil && a.backend.failure != nil {
-		if cause := a.backend.failure(); cause != nil {
-			err = cause
-		}
-	}
-
-	a.report.Failed(err)
-}
+// pageFailed takes the unsaved-edit guard away, which the page answered.
+func (a *App) pageFailed() { a.ready.Store(false) }
 
 func nativeAssetOptions(handler http.Handler) application.AssetOptions {
 	return application.AssetOptions{Handler: handler, Middleware: guardNativeAssets}
@@ -185,7 +156,7 @@ func (h *v3WindowHost) Quit()              { h.app.Quit() }
 
 // Reveal shows the main window when its page has loaded but the window is not
 // on screen. Windows ignores a program's first show request when its starter
-// asked for a hidden window, as the updater of v0.6.0 did on restart.
+// asked for a hidden window.
 func (h *v3WindowHost) Reveal() {
 	if window := h.window.Load(); window != nil && !window.IsVisible() {
 		window.Show()

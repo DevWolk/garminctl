@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Reuse the configured Windows PFX for full-file updater signatures.
+# Check the files of a release and sign its Linux archives with the key of the Windows
+# certificate. "garminctl self-update" downloads such an archive and checks it with the
+# public key built into the program.
 set -euo pipefail
 
 die() { echo "sign-update-packages: $*" >&2; exit 1; }
-[[ $# -ge 2 && $# -le 3 && ( $1 == sign || $1 == verify ) ]] || die 'usage: sign-update-packages.sh sign|verify ASSET_DIR [--native-fixtures]'
-[[ $# == 2 || ${3:-} == --native-fixtures ]] || die 'unsupported signing option'
-if [[ ${3:-} == --native-fixtures && ${GITHUB_ACTIONS:-} != true ]]; then
-  die 'native fixtures are restricted to CI'
-fi
+[[ $# == 2 && ( $1 == sign || $1 == verify ) ]] || die 'usage: sign-update-packages.sh sign|verify ASSET_DIR'
 operation=$1
 assets=$(cd "$2" && pwd)
 project_root=$(cd "$(dirname "$0")/.." && pwd)
@@ -21,23 +19,23 @@ tag=${tag%_windows_amd64_setup.exe}
 [[ $tag =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die 'unsupported package version'
 version=${tag#v}
 linux_version=${version//-/.}
+archives=(
+  "garminctl_${version}_linux_amd64.tar.gz"
+  "garminctl_${version}_linux_arm64.tar.gz"
+)
 names=(
+  "${archives[@]}"
   "garminctl_${tag}_windows_amd64_setup.exe"
   "garminctl_${linux_version}_linux_amd64.deb"
   "garminctl_${linux_version}_linux_amd64.rpm"
+  "garminctl_${version}_windows_amd64.zip"
+  "garminctl_${version}_windows_arm64.zip"
 )
-if [[ ${3:-} != --native-fixtures ]]; then
-  names+=(
-    "garminctl_${version}_linux_amd64.tar.gz"
-    "garminctl_${version}_linux_arm64.tar.gz"
-    "garminctl_${version}_windows_amd64.zip"
-    "garminctl_${version}_windows_arm64.zip"
-  )
-fi
 
-is_payload_name() {
-  local expected
-  for expected in "${names[@]}"; do [[ $expected != "$1" ]] || return 0; done
+is_one_of() {
+  local name=$1 expected
+  shift
+  for expected; do [[ $expected != "$name" ]] || return 0; done
   return 1
 }
 
@@ -57,8 +55,8 @@ for path in "$assets"/*; do
   name=${path##*/}
   case $name in
     checksums.txt|windows-signing-certificate.pem) ;;
-    *.sig) is_payload_name "${name%.sig}" || die "unexpected signature: $name" ;;
-    *) is_payload_name "$name" || die "unexpected payload: $name" ;;
+    *.sig) is_one_of "${name%.sig}" "${archives[@]}" || die "unexpected signature: $name" ;;
+    *) is_one_of "$name" "${names[@]}" || die "unexpected payload: $name" ;;
   esac
 done
 for name in "${names[@]}"; do check_size "$assets/$name"; done
@@ -88,19 +86,15 @@ if [[ $operation == sign ]]; then
   openssl pkey -pubin -in "$work/certificate-public.pem" -outform DER > "$work/certificate-public.der"
   cmp -s "$work/public.der" "$work/certificate-public.der" || die 'existing PFX does not match compiled public key'
 
-  for name in "${names[@]}"; do
+  for name in "${archives[@]}"; do
     if [[ -e $assets/$name.sig ]]; then verify_pair "$assets/$name" "$assets/$name.sig"; fi
     openssl dgst -sha256 -keyform P12 -sign "$signing_dir/signing.pfx" \
       -passin "file:$signing_dir/password" -sigopt rsa_padding_mode:pkcs1 \
       -out "$work/$name.sig" "$assets/$name"
     verify_pair "$assets/$name" "$work/$name.sig"
   done
-  for name in "${names[@]}"; do mv -f "$work/$name.sig" "$assets/$name.sig"; done
+  for name in "${archives[@]}"; do mv -f "$work/$name.sig" "$assets/$name.sig"; done
 fi
 
-for name in "${names[@]}"; do verify_pair "$assets/$name" "$assets/$name.sig"; done
-if [[ ${3:-} == --native-fixtures ]]; then
-  echo 'Native fixture payload signatures verified against the compiled public key.'
-else
-  echo 'All updater payload signatures verified against the compiled public key.'
-fi
+for name in "${archives[@]}"; do verify_pair "$assets/$name" "$assets/$name.sig"; done
+echo 'The signatures of the Linux archives fit the compiled public key.'

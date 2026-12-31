@@ -13,6 +13,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -107,7 +108,7 @@ func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeListener(ctx, listener, open, "", false, contractVersion)
+		serveErr = app.ServeListener(ctx, listener, open, "", false, contractVersion, mcpx.Policy{})
 	}()
 
 	client := &http.Client{Transport: new(http.Transport), Timeout: contractLimit}
