@@ -92,10 +92,12 @@ func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[str
 	return files, nil
 }
 
-// DiffAction compares two snapshots, or a snapshot with the watch now.
+// DiffAction compares two snapshots, or a snapshot with the watch now. It borrows
+// the watch itself, so two snapshots need none.
 type DiffAction struct {
 	profile *fit.Profile
 	store   *SnapshotStore
+	watch   *watchsession.Manager
 }
 
 // CurrentWatch names the watch's current files as one side of a diff.
@@ -136,7 +138,7 @@ type SnapshotDiff struct {
 
 // Run compares from with to. An empty from is the newest snapshot, and an
 // empty to, or "watch", is the watch now.
-func (a DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, to string) (*SnapshotDiff, error) {
+func (a DiffAction) Run(ctx context.Context, from, to string) (*SnapshotDiff, error) {
 	if from == "" {
 		snaps, err := a.store.snapshots()
 		if err != nil {
@@ -154,12 +156,12 @@ func (a DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, t
 		to = CurrentWatch
 	}
 
-	before, err := a.side(ctx, sess, from)
+	before, err := a.side(ctx, from)
 	if err != nil {
 		return nil, err
 	}
 
-	after, err := a.side(ctx, sess, to)
+	after, err := a.side(ctx, to)
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +172,9 @@ func (a DiffAction) Run(ctx context.Context, sess *watchsession.Session, from, t
 	return diff, nil
 }
 
-func (a DiffAction) side(ctx context.Context, sess *watchsession.Session, id string) (map[string][]byte, error) {
+func (a DiffAction) side(ctx context.Context, id string) (map[string][]byte, error) {
 	if id == CurrentWatch {
-		return readSettingsFiles(ctx, sess)
+		return a.watch.Use(ctx, readSettingsFiles)
 	}
 
 	_, files, err := a.store.Load(id)

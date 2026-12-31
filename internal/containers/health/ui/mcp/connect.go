@@ -6,7 +6,6 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -95,8 +94,8 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 		Name:        "connect_activities",
 		Description: "List activities stored in Garmin Connect, newest first, including ones the watch has already deleted. Filter by day range, type key or words in the name. Use id with connect_activity. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Connect activities", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in connectListIn) (connectListResult, error) {
-		list, err := t.Actions.ConnectActivities.Run(ctx, sess, health.ConnectQuery(in))
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in connectListIn) (connectListResult, error) {
+		list, err := t.Actions.ConnectActivities.Run(ctx, health.ConnectQuery(in))
 
 		return connectListResult{Activities: list}, err
 	}))
@@ -106,8 +105,8 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 		Name:        "connect_activity",
 		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather (°C, km/h) and strength sets (weight in kg). Sign-in required.",
 		Annotations: mcpx.ReadOnly("Connect activity", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in connectIDIn) (*health.ConnectActivityDetail, error) {
-		return t.Actions.ConnectActivity.Run(ctx, sess, in.ID)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in connectIDIn) (*health.ConnectActivityDetail, error) {
+		return t.Actions.ConnectActivity.Run(ctx, in.ID)
 	}))
 }
 
@@ -116,25 +115,25 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 		Name:        "connect_activity_update",
 		Description: "Change a Garmin Connect activity's name, description, type key, perceived effort (rpe 1-10) or feel (normal, weak, very weak, strong or very strong). Only the given fields change.",
 		Annotations: mcpx.Writes("Edit activity", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in connectUpdateIn) (*health.ConnectActivityDetail, error) {
-		return t.Actions.UpdateActivity.Run(ctx, sess, in.ID, in.ActivityChange)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in connectUpdateIn) (*health.ConnectActivityDetail, error) {
+		return t.Actions.UpdateActivity.Run(ctx, in.ID, in.ActivityChange)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity_sets",
 		Description: "Replace the strength sets of a Garmin Connect activity: exercise (category and name from workout_exercises), reps, weight in kg and rest sets. Pass every set; sets left out are removed.",
 		Annotations: mcpx.Writes("Edit strength sets", true, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in connectSetsIn) (*health.ConnectActivityDetail, error) {
-		return t.Actions.SetExercises.Run(ctx, sess, in.ID, in.Sets)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in connectSetsIn) (*health.ConnectActivityDetail, error) {
+		return t.Actions.SetExercises.Run(ctx, in.ID, in.Sets)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity_delete",
 		Description: "Delete an activity from Garmin Connect. Without confirm it only names the activity; with confirm=true it is deleted and cannot be restored. The file on the watch is not touched.",
 		Annotations: mcpx.Writes("Delete activity", true, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in connectDeleteIn) (connectDeleteResult, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in connectDeleteIn) (connectDeleteResult, error) {
 		if !in.Confirm {
-			act, err := t.Actions.DeleteActivity.Preview(ctx, sess, in.ID)
+			act, err := t.Actions.DeleteActivity.Preview(ctx, in.ID)
 			if err != nil {
 				return connectDeleteResult{}, err
 			}
@@ -142,7 +141,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 			return connectDeleteResult{WouldDelete: act, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
 		}
 
-		act, err := t.Actions.DeleteActivity.Run(ctx, sess, in.ID)
+		act, err := t.Actions.DeleteActivity.Run(ctx, in.ID)
 		if err != nil {
 			return connectDeleteResult{}, err
 		}
@@ -154,13 +153,13 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 		Name:        "connect_import",
 		Description: "Import a FIT, GPX or TCX activity that did not come from the watch into Garmin Connect. duplicate=true means Connect already has it.",
 		Annotations: mcpx.Writes("Import activity", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in importIn) (*health.Imported, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in importIn) (*health.Imported, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
 			return nil, err
 		}
 
-		return t.Actions.Import.Run(ctx, sess, in.Name, data)
+		return t.Actions.Import.Run(ctx, in.Name, data)
 	}))
 }
 
@@ -169,17 +168,17 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 		Name:        "health_log_hydration",
 		Description: "Add water (ml) to a day's intake in Garmin Connect; a negative amount takes it away. Returns the day's new total.",
 		Annotations: mcpx.Writes("Log water", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in hydrationIn) (*health.Hydration, error) {
-		return t.Actions.LogHydration.Run(ctx, sess, in.ML, in.Date, time.Time{})
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in hydrationIn) (*health.Hydration, error) {
+		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_delete_weight",
 		Description: "Delete a weight entry from Garmin Connect, such as one health_log_weight added by mistake. Without confirm it lists the day's entries; with confirm=true it deletes the one named by id.",
 		Annotations: mcpx.Writes("Delete weight entry", true, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in weightDeleteIn) (weightDeleteResult, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in weightDeleteIn) (weightDeleteResult, error) {
 		if !in.Confirm {
-			w, list, err := t.Actions.DeleteWeighIn.Preview(ctx, sess, in.Date, in.ID)
+			w, list, err := t.Actions.DeleteWeighIn.Preview(ctx, in.Date, in.ID)
 			if err != nil && list == nil {
 				return weightDeleteResult{}, err
 			}
@@ -192,7 +191,7 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 			return weightDeleteResult{WouldDelete: w, Entries: list, Note: note}, nil
 		}
 
-		w, err := t.Actions.DeleteWeighIn.Run(ctx, sess, in.Date, in.ID)
+		w, err := t.Actions.DeleteWeighIn.Run(ctx, in.Date, in.ID)
 		if err != nil {
 			return weightDeleteResult{}, err
 		}
@@ -204,8 +203,8 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 		Name:        "health_goals",
 		Description: "List Garmin Connect goals that are active, future or past, with Connect's own fields. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Goals", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in goalsIn) (goalsResult, error) {
-		goals, err := t.Actions.Goals.Run(ctx, sess, in.Status)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in goalsIn) (goalsResult, error) {
+		goals, err := t.Actions.Goals.Run(ctx, in.Status)
 
 		return goalsResult{Goals: goals}, err
 	}))
@@ -214,16 +213,16 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 		Name:        "health_challenges",
 		Description: "List Garmin Connect badge challenges (in progress, available, completed), ad hoc challenges (in progress, past) and virtual challenges in progress. unit applies to progress and target; premium needs Garmin Connect+. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Challenges", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (*health.Challenges, error) {
-		return t.Actions.Challenges.Run(ctx, sess)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (*health.Challenges, error) {
+		return t.Actions.Challenges.Run(ctx)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "gear_list",
 		Description: "List gear in Garmin Connect, such as shoes, with total distance, activity count and the distance at which to retire it. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Gear", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (gearResult, error) {
-		gear, err := t.Actions.Gear.Run(ctx, sess)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (gearResult, error) {
+		gear, err := t.Actions.Gear.Run(ctx)
 
 		return gearResult{Gear: gear}, err
 	}))
@@ -232,8 +231,8 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 		Name:        "gear_link",
 		Description: "Add gear to a Garmin Connect activity so its distance counts toward the gear, or remove it with unlink=true.",
 		Annotations: mcpx.Writes("Link gear", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in gearLinkIn) (gearLinkResult, error) {
-		if err := t.Actions.LinkGear.Run(ctx, sess, in.Gear, in.Activity, in.Unlink); err != nil {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in gearLinkIn) (gearLinkResult, error) {
+		if err := t.Actions.LinkGear.Run(ctx, in.Gear, in.Activity, in.Unlink); err != nil {
 			return gearLinkResult{}, err
 		}
 

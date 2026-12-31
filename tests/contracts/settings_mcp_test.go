@@ -2,13 +2,17 @@ package contracts
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -59,11 +63,11 @@ func TestSettingsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 
 	schemas := map[string]string{
 		settingsReadTool:   "e4d9153032bc94a62073da49d5ec6c0a0dfc1fcdb6c4892adfe46456856669fe",
-		settingsSchemaTool: "899386e1fb7892873a91c03e84268a5fd489f0bd2a97474a44df676a32e4c3c3",
+		settingsSchemaTool: "f58f3ac6edf53ef8b6e64c75a3d4b825b80f5ce759c60328069719fda56b36ef",
 		settingsApplyTool:  "fc3b38aae2138dea9d521949357630b60b20466a5d9206715c85307e85d7e499",
 		settingsSnapTool:   "c21756b4d0e35083d8ed345f46e4e7979784b73ffb43e077725467585edd26ed",
 		settingsScreenTool: "1f09b1187f55b4abea83cf67739089d40cdb756068cc20b10041faad92ff4e16",
-		settingsDiffTool:   "c7b19c8251eca88c71b4e92a85f43ace5570722e3c4be46a606d3b87c1346554",
+		settingsDiffTool:   "6e84e48955248b69a8ce1bff58601211f3b06f1100f0fa6896bec625e80601ad",
 		settingsVerifyTool: "d889e156303a25130f129f843ed2da3cca8869f456f1567c6c477188c60aa781",
 	}
 
@@ -225,4 +229,37 @@ func callSettingsTool(t *testing.T, client *mcp.ClientSession, tool string, args
 	if err := json.Unmarshal(data, out); err != nil {
 		t.Fatalf("%s content=%s error=%v", tool, data, err)
 	}
+}
+
+func TestTwoSnapshotsAreComparedWithoutTheWatch(t *testing.T) { //nolint:paralleltest // the store lies in the cache folder of the process
+	isolateContractAccount(t)
+	testdump.HealthEnvironment(t)
+
+	taken := time.Date(2000, time.January, 2, 3, 4, 5, 0, time.UTC)
+	ids := make([]string, 0, 2)
+
+	for i := range 2 {
+		snap, err := settings.DefaultSnapshotStore().Save(taken.Add(time.Duration(i)*time.Hour), map[string][]byte{settings.PathSettings: make([]byte, i+1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ids = append(ids, snap.ID)
+	}
+
+	want := settings.SnapshotDiff{From: ids[0], To: ids[1], Files: []settings.FileDiff{{Path: settings.PathSettings, Change: "changed", Before: 1, After: 2}}, Fields: []settings.FieldDiff{}}
+
+	var tool, route settings.SnapshotDiff
+
+	callSettingsTool(t, newMCPContractClientWithOpener(t, noWatch), settingsDiffTool, map[string]any{"from": ids[0], "to": ids[1]}, &tool)
+
+	server := serveContractRoot(t, noWatch)
+
+	_, data := contractAnswer(t, server, http.MethodGet, "/api/settings/diff?from="+ids[0]+"&to="+ids[1], "", http.StatusOK)
+	if err := json.Unmarshal(data, &route); err != nil || !reflect.DeepEqual(tool, want) || !reflect.DeepEqual(route, want) {
+		t.Fatalf("tool=%+v route=%+v (%v), want %+v", tool, route, err, want)
+	}
+
+	// Compared with the watch it is needed.
+	contractAnswer(t, server, http.MethodGet, "/api/settings/diff?from="+ids[0], "", http.StatusServiceUnavailable)
 }

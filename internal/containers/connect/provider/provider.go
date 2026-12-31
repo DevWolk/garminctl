@@ -31,6 +31,7 @@ func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (connect.Actions, error) {
 		return connect.New(
 			di.Need[connect.OpenAccount](r),
+			di.Need[*watchsession.Manager](r),
 			di.Need[connect.CloudFor](r),
 			di.Need[connect.JobFor](r),
 			di.Need[*connect.SyncCoordinator](r),

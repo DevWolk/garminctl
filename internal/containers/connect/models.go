@@ -12,8 +12,8 @@ type PulledFile struct {
 	Skipped   string `json:"skipped,omitempty"` // why a message was acknowledged without writing it
 }
 
-// Written reports how many files reached the watch and the first delivery
-// error. A failed delivery is listed with Error set and no Path.
+// Written counts the deliveries that are complete and returns the first error of the
+// others. A file that was written, but not reported to Connect, has a Path and an Error.
 func Written(files []PulledFile) (count int, failure string) {
 	for _, f := range files {
 		switch {

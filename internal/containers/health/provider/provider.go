@@ -20,7 +20,7 @@ func Feature(r *di.Registry) {
 		return health.New(
 			di.Need[*fit.Profile](r),
 			di.Need[*health.ActivityCoordinator](r),
-			di.Need[health.AccessFor](r),
+			di.Need[health.OpenAccount](r),
 			di.Need[health.DecodeFirst](r),
 			di.Need[health.ExportDir](r),
 		), nil

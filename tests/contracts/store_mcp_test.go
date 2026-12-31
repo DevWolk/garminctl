@@ -2,12 +2,11 @@ package contracts
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/DevWolk/garminctl/internal/containers/store"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
@@ -48,23 +47,25 @@ func TestStoreMCPContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 	}
 }
 
-func TestStoreMCPRequiresDeviceXML(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	fixture := testdump.StoreEnvironment(t, "")
-
-	root := testdump.Root(t)
-	if err := os.Remove(filepath.Join(root, "GARMIN", "GarminDevice.xml")); err != nil {
-		t.Fatal(err)
-	}
-
+// Without a watch the assistant gets every app and learns that none was matched.
+func TestStoreMCPWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
+	testdump.StoreEnvironment(t, "")
 	isolateContractAccount(t)
-	client := newMCPContractClientForRoot(t, root)
+	client := newMCPContractClientWithOpener(t, noWatch)
 
-	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: storeSearchTool, Arguments: map[string]any{}})
-	if err != nil || !result.IsError || fixture.Count() != 0 {
-		t.Fatalf("result=%+v error=%v requests=%d", result, err, fixture.Count())
+	var (
+		view   store.View
+		detail store.Detail
+	)
+
+	callSettingsTool(t, client, storeSearchTool, map[string]any{}, &view)
+	callSettingsTool(t, client, "store_app", map[string]any{"id": testdump.StoreAppID}, &detail)
+
+	if len(view.Apps) != 2 || view.WatchError != errNoWatch.Error() || detail.ID == "" || detail.WatchError != errNoWatch.Error() {
+		t.Fatalf("search=%+v app=%+v", view, detail)
 	}
 }
 
 func TestStoreMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{storeSearchTool: "9a580206d665955ce1a3e9ae25f06518e9d5969ed3f50a9e3857b388f1134675", "store_app": "9d86aede301630ac4ad4d2e3b5dbfd95bf9a61dbb49b1ff09849d6adeed784e2"})
+	checkToolContracts(t, map[string]string{storeSearchTool: "027f80c249e7d438c2f14ab33cb3b473f6ed66e265ed051b92ac27aa2e5fc9fe", "store_app": "a5388374536007b29883ae54187aaf8e61d1f7ba6db4ec0339a607e495e5f775"})
 }

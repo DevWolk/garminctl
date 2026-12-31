@@ -17,7 +17,7 @@ import (
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (settings.Actions, error) {
-		return settings.New(di.Need[*fit.Profile](r), di.Need[*settings.SnapshotStore](r)), nil
+		return settings.New(di.Need[*fit.Profile](r), di.Need[*settings.SnapshotStore](r), di.Need[*watchsession.Manager](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[settings.Actions](r)}, nil

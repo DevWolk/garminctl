@@ -2,6 +2,7 @@ package testdump
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 )
 
@@ -159,10 +161,10 @@ func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 			status, body = http.StatusBadRequest, `{"message":"Missing messageName","error":"BadRequestException"}` // as Garmin Connect answers
 		}
 	case "GET /device-service/devicemessage/messages":
-		body = `{"messages":[{"messageId":99,"messageType":"settings-change","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/forbidden","messageName":"Leave queued"}},{"messageId":42,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Fixture workout"}}]}`
+		body = f.queue()
 	case "GET /fixture-workout":
 		body = WorkoutPayload
-	case "PUT /device-service/devicemessage/message/42":
+	case "PUT /device-service/devicemessage/message/41", "PUT /device-service/devicemessage/message/42":
 		if req.URL.Query().Get("status") != "received" {
 			return nil, fmt.Errorf("unexpected ack query: %s", req.URL)
 		}
@@ -175,6 +177,43 @@ func (f *workoutTransport) answer(req *http.Request) (*http.Response, error) {
 	}
 
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+// queue is what Garmin Connect has for the watch.
+func (f *workoutTransport) queue() string {
+	if f.mode == ThreeWorkouts {
+		return `{"messages":[` + queuedWorkout("41") + `,` + queuedWorkout("42") + `,` + queuedWorkout("43") + `]}`
+	}
+
+	return `{"messages":[{"messageId":99,"messageType":"settings-change","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/forbidden","messageName":"Leave queued"}},{"messageId":42,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Fixture workout"}}]}`
+}
+
+// ThreeWorkouts is the mode in which Garmin Connect has three workouts for the watch.
+const ThreeWorkouts = "three workouts"
+
+func queuedWorkout(id string) string {
+	return `{"messageId":` + id + `,"messageType":"workouts","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/fixture-workout","messageName":"Workout ` + id + `"}}`
+}
+
+// UnpluggedAfter returns dev, which goes away when it gets one file more than written.
+func UnpluggedAfter(dev device.Device, written int) device.Device {
+	return &unpluggedDevice{Device: dev, left: written}
+}
+
+type unpluggedDevice struct {
+	device.Device
+
+	left int
+}
+
+func (d *unpluggedDevice) Write(ctx context.Context, path string, data []byte) error {
+	if d.left == 0 {
+		return device.ErrDisconnected
+	}
+
+	d.left--
+
+	return d.Device.Write(ctx, path, data)
 }
 
 // queueMessagesNamed reports whether every queued message carries a name.

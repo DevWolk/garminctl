@@ -20,14 +20,14 @@ func TestConnectHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		status                         int
 		hash                           string
 	}{
-		{name: "account without current watch", method: http.MethodGet, path: "/api/cloud/status", status: 200, hash: "6b41f8169921773631d466f8ec45aa8374debb5a2801f2345764131b4ff08426"},
+		{name: "account without current watch", method: http.MethodGet, path: "/api/cloud/status", status: 200, hash: "b983b17c70b5671d46f8413575c5f59856d29006f26e8fe7bcf15a366f1af701"},
 		{name: "registered account", method: http.MethodGet, path: "/api/cloud/status", current: true, status: 200, hash: "a6e81a6a9a7cba80822972b566201db5dd5a51be5fe115ae39d50f2d83c22098"},
 		{name: "queue items", method: http.MethodGet, path: "/api/cloud/messages", status: 200, hash: "7a5023cffbd72a76b8d7f4ffe1e9085f7412cdd799d8dfcf951e3f12e36469fb"},
 		{name: "empty queue", method: http.MethodGet, path: "/api/cloud/messages", mode: "empty messages", status: 200, hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
 		{name: "connect settings", method: http.MethodGet, path: connectSettingsPath, status: 200, hash: "879872dc433ffc2031e01cb0314103b9d0bb83e7d1a5c960ce6bbdb4d4e8937b"},
 		{name: "settings unavailable", method: http.MethodGet, path: connectSettingsPath, mode: "settings read failure", status: 500, hash: "11c459d0fa398911bff488de88186c93c38e70a96ba6ccf1c584886679998848"},
 		{name: "settings apply", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"timeFormat":"time_twelve_hr","language":2}}`, normalize: true, status: 200, hash: "5f8cf35d263d585fcda7bc558ad0eed563907b390741036ecef27ed75852042e"},
-		{name: "settings partial pull", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: contractQueueFailure, status: 200, hash: "65e3cc668140d4da23a4c1ff597ecfd39a7260841841907ab1d5eeb0a09021b8"},
+		{name: "settings partial pull", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: contractQueueFailure, status: 200, hash: "5f2f0f8c599a5fc3c05a8ba4094a57d7a9ea3d336c6e1a44fa25ad38c3e2f2c5"},
 		{name: "settings rejected", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: "settings put failure", status: 500, hash: "11c459d0fa398911bff488de88186c93c38e70a96ba6ccf1c584886679998848"},
 		{name: "empty changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{}}`, status: 400, hash: "dc6d9d2ab481fe6e8dbaca9d6933762be4b28316e3cc4bda4c316433ae32c58f"},
 		{name: "forbidden changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"deviceId":9}}`, status: 500, hash: "d7a73d3bdd243abbcf12951f8b18fe161f57a112b308574f6ac4afcc49f77ef0"},

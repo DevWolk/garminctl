@@ -138,4 +138,10 @@ func TestLostTellsAGoneWatchFromAnUnreadableFile(t *testing.T) {
 	if err := Lost(job, nil); !errors.Is(err, ErrDisconnected) || errors.Is(err, context.Canceled) {
 		t.Fatalf("the connection of the job ended = %v", err)
 	}
+
+	for _, ended := range []context.Context{gone, job} {
+		if reason := context.Cause(ended); Lost(ended, fmt.Errorf("read: %w", reason)).Error() != "read: "+reason.Error() {
+			t.Fatalf("a reason that the read names already = %v", Lost(ended, fmt.Errorf("read: %w", reason)))
+		}
+	}
 }

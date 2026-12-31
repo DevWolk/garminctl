@@ -16,7 +16,7 @@ import (
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (store.Actions, error) {
-		return store.New(di.Need[store.InstalledApps](r)), nil
+		return store.New(di.Need[*watchsession.Manager](r), di.Need[store.InstalledApps](r)), nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[store.Actions](r)}, nil
@@ -29,6 +29,6 @@ func Feature(r *di.Registry) {
 // CLI adds the commands of the feature to a command line.
 func CLI(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*cli.Commands, error) {
-		return &cli.Commands{Output: di.Need[clix.Output](r), Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[store.Actions](r)}, nil
+		return &cli.Commands{Output: di.Need[clix.Output](r), Actions: di.Need[store.Actions](r)}, nil
 	})
 }

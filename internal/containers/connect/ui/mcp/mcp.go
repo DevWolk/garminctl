@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
@@ -61,21 +60,9 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "cloud_status",
 		Description: "Read Garmin Connect sign-in and account status, plus watch registration when connected. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Garmin Connect status", true),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, *connect.CloudStatus, error) {
-		ctx, cancel := t.BindContext(ctx)
-		defer cancel()
-
-		status := func(ctx context.Context, sess *watchsession.Session) (*connect.CloudStatus, error) {
-			return t.Actions.Status.Run(ctx, sess), nil
-		}
-
-		out, err := t.Manager.Use(ctx, status)
-		if _, unopened := errors.AsType[*watchsession.OpenError](err); unopened {
-			out, err = t.Manager.UseCurrent(ctx, status) // the account answers without a watch
-		}
-
-		return nil, out, err
-	})
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (*connect.CloudStatus, error) {
+		return t.Actions.Status.Run(ctx, true), nil
+	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_sync",

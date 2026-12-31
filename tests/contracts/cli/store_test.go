@@ -2,7 +2,7 @@ package cli
 
 import (
 	"bytes"
-	"os"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,18 +59,24 @@ func TestStoreCLIContracts(t *testing.T) { //nolint:paralleltest // fixture repl
 	}
 }
 
-func TestStoreCLIRequiresDeviceXML(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
-	fixture := testdump.StoreEnvironment(t, "")
+// The answers say why they are not matched with the watch.
+func TestStoreCLIWithoutAWatch(t *testing.T) { //nolint:paralleltest // fixture replaces the process store client
+	testdump.StoreEnvironment(t, "")
 
-	root := testdump.Root(t)
-	if err := os.Remove(filepath.Join(root, "GARMIN", "GarminDevice.xml")); err != nil {
-		t.Fatal(err)
-	}
+	missing := filepath.Join(t.TempDir(), "no-watch")
+	line := "matching with the watch failed: " + missingFolder(missing)
 
-	var out, diagnostics bytes.Buffer
+	for command, want := range map[string]string{
+		"store list":                              line,
+		"store info " + testdump.StoreAppID:       line,
+		"store search face -type watchface":       line,
+		"-json store info " + testdump.StoreAppID: `"watchError": `,
+		"-json store list":                        `"watchError": `,
+	} {
+		var out bytes.Buffer
 
-	err := run([]string{rootFlag, root, "store", "list"}, &out, &diagnostics)
-	if err == nil || !strings.Contains(err.Error(), "GarminDevice.xml") || out.Len() != 0 || fixture.Count() != 0 {
-		t.Fatalf("error=%v output=%s requests=%d", err, &out, fixture.Count())
+		if err := run(append([]string{rootFlag, missing}, strings.Fields(command)...), &out, io.Discard); err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %v, output %s", command, err, &out)
+		}
 	}
 }

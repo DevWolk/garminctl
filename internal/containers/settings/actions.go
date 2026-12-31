@@ -29,8 +29,8 @@ type Actions struct {
 }
 
 // New builds the actions. The profile names FIT fields; store keeps snapshots
-// and the applied plans Verify checks.
-func New(profile *fit.Profile, store *SnapshotStore) Actions {
+// and the applied plans Verify checks. Diff borrows watch when it compares with it.
+func New(profile *fit.Profile, store *SnapshotStore, watch *watchsession.Manager) Actions {
 	return Actions{
 		Read:    ReadAction{profile},
 		Screens: ScreensAction{profile},
@@ -40,7 +40,7 @@ func New(profile *fit.Profile, store *SnapshotStore) Actions {
 
 		Snapshot:      SnapshotAction{store},
 		ListSnapshots: ListSnapshotsAction{store},
-		Diff:          DiffAction{profile: profile, store: store},
+		Diff:          DiffAction{profile: profile, store: store, watch: watch},
 	}
 }
 

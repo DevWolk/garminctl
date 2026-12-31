@@ -3,7 +3,6 @@ package contracts
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -16,7 +15,10 @@ const contractQueueFailure = "queue failure"
 
 const ackFailureMode = "ack failure"
 
-const workoutCreateTool = "workout_create"
+const (
+	workoutCreateTool = "workout_create"
+	specArg           = "spec"
+)
 
 const workoutExercisesTool = "workout_exercises"
 
@@ -37,12 +39,12 @@ const (
 const exerciseWorkoutJSON = `{"name":"Flow","sport":"yoga","steps":[{"exercise":"pose/downward facing dog","duration":"30s"},{"repeat":2,"steps":[{"exercise":"HIP_RAISE/CLAMS","duration":"20s"},{"type":"rest","duration":"10s"}]}]}`
 
 func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "3ca0ed3813e802638b68b22ba3afb9ebef4bd72b4e68155ba5d87205b6249a6a", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "3617948a18437008b671081c0b7107015262915fcc91decfb5adc14e5612491b", "workout_preview": "ec207ffe37a8e60721c257b47e693a65a7b78c4829eaad052843209ebc5c3642", workoutDeleteTool: "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
+	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "240904c9d547f4a3025d1a9f1489aab37e62660709b7d5fc34658aa4d1b38be0", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "57ef2be44e00a3111c758a340116425bbfc6096831dc139a648b829d3d2700ed", "workout_preview": "ec207ffe37a8e60721c257b47e693a65a7b78c4829eaad052843209ebc5c3642", workoutDeleteTool: "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
 }
 
 func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
-		"workout_get": "4b8482409fd815c8909bd4b8d1a5c48db2792d1b5382bcd8977fed08aed9cf84", workoutUpdateTool: "28942496b26d2ee5bdd5dd54a10b8d3a344210ff4f1e51e3f4af0d04a0ff38e4", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
+		"workout_get": "4b8482409fd815c8909bd4b8d1a5c48db2792d1b5382bcd8977fed08aed9cf84", workoutUpdateTool: "28c8bb43428ce5aa590953ac28c91a8b4e29a7ba67575f8f9e19294eb98cbe3d", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
 		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
 	})
 }
@@ -51,39 +53,45 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 	for _, test := range []struct { //nolint:paralleltest // cases use isolated process account paths and transports.
 		name, tool, args, mode string
 		normalize              bool
+		watch                  bool // the others need none
 		hash                   string
 	}{
 		{name: "workout library", tool: "workouts_list", args: `{}`, hash: "f9bbdf5d67b34dd9a3e62ae081a71c0952910186aa7cb13081e3aa6959a428e1"},
 		{name: "empty workouts", tool: "workouts_list", args: `{}`, mode: emptyFixtureMode, hash: "8638c9341225a8f59bbb7e823296497a0748bbe970d9ce4f74aafb72d10c315b"},
-		{name: "create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, normalize: true, hash: "95944d8a0ace56116a5f2e954d022352db175c17e1b8c7927fd4bbcc40f7dd99"},
-		{name: "local", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `,"local":true}`, normalize: true, hash: "b76fee8348c1a7f6d6c4c2a2b3c146dcfd5feed2472b1549b034ed0b530b38db"},
-		{name: "partial create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, mode: contractQueueFailure, hash: "3dfef41c179fda15ed2260a287c9fe093d1698b6781ce3dfdac72586e774b3b6"},
+		{name: "create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, normalize: true, watch: true, hash: "95944d8a0ace56116a5f2e954d022352db175c17e1b8c7927fd4bbcc40f7dd99"},
+		{name: "local", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `,"local":true}`, normalize: true, watch: true, hash: "b76fee8348c1a7f6d6c4c2a2b3c146dcfd5feed2472b1549b034ed0b530b38db"},
+		{name: "partial create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, mode: contractQueueFailure, watch: true, hash: "3dfef41c179fda15ed2260a287c9fe093d1698b6781ce3dfdac72586e774b3b6"},
 		{name: "invalid create", tool: workoutCreateTool, args: `{"spec":{"name":"","sport":"running","steps":[]}}`, hash: "c6a8ac10ada4398ff9a8b1577d891802efdfbfed62102a9939c26dd85cf58ae2"},
 		{name: "zero id", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, mode: "zero", hash: "895bfe78c313d25e70440a9bba470561733690470772f27ca29ca14cfcf1b1b7"},
 		{name: "exercises", tool: workoutExercisesTool, args: `{"query":"downward dog","catalog":"yoga"}`, hash: "3c2904ce2a0cdf888e274afaa3b10346bf9f30f2e5b7ee534131cbae7d22655a"},
 		{name: "truncated exercises", tool: workoutExercisesTool, args: `{}`, hash: "f8c12212594a8b1c460daa368b7030389be9c964938fa0faae147590cd430a64"},
 		{name: "unknown exercise catalog", tool: workoutExercisesTool, args: `{"catalog":"running"}`, hash: "4004f065853bb50108d3b6dcfb063f5cbd7be984e7028da38943cbde13377713"},
-		{name: "local with exercises", tool: workoutCreateTool, args: `{"spec":` + exerciseWorkoutJSON + `,"local":true}`, normalize: true, hash: "74bec649d1ab5823633e41540f416fcd23c70a2ba4ac13ad13bc1a67507d5069"},
+		{name: "local with exercises", tool: workoutCreateTool, args: `{"spec":` + exerciseWorkoutJSON + `,"local":true}`, normalize: true, watch: true, hash: "74bec649d1ab5823633e41540f416fcd23c70a2ba4ac13ad13bc1a67507d5069"},
 		{name: "unknown exercise", tool: workoutCreateTool, args: `{"spec":{"name":"x","sport":"yoga","steps":[{"exercise":"POSE/FLYING_DOG","duration":"30s"}]}}`, hash: "9bdbf6ca5e431fdded6cb1a6cbdfa21a1f66802ed7edc85a68171298469f9121"},
 		{name: "exercises by title", tool: workoutExercisesTool, args: `{"query":"child's pose"}`, hash: "0e9f25137fe87f1924e5e654f2f298e7015993739dd781f7663fc9baf7b8da0d"},
 		{name: "exercises after an offset", tool: workoutExercisesTool, args: `{"catalog":"yoga","offset":200}`, hash: "b8490a76768fa083637a44a8faed5a0db643f3f0cadbf22c506bea7e149d59e7"},
 		{name: "exercises short-word query", tool: workoutExercisesTool, args: `{"query":"v up","catalog":"strength"}`, hash: "fe613cf2670fb7ced9f15988ea27da474e724d7be7974edd0277b1d1460b9948"},
 		{name: "negative exercise offset", tool: workoutExercisesTool, args: `{"offset":-1}`, hash: "6aeb8a1facf26225ecfb83ed529d2d9c483da16a1d61faf226592e655aaf08b4"},
-		{name: "create with exercises", tool: workoutCreateTool, args: `{"spec":` + exerciseWorkoutJSON + `}`, normalize: true, hash: "ca835cf861996acb13c90921e7167bb8fad1ea7adab7a327b0fc1bb839250048"},
+		{name: "create with exercises", tool: workoutCreateTool, args: `{"spec":` + exerciseWorkoutJSON + `}`, normalize: true, watch: true, hash: "ca835cf861996acb13c90921e7167bb8fad1ea7adab7a327b0fc1bb839250048"},
 		{name: "exercise without a category", tool: workoutCreateTool, args: `{"spec":{"name":"x","sport":"strength","steps":[{"exercise":"deadlift","duration":"30s"}]}}`, hash: "2cf9d3ce5b0d1199b25eeda52a5ba48abc6cb70c17712054ffb9501fe5db1ff0"},
 		{name: "exercise in a running workout", tool: workoutCreateTool, args: `{"spec":{"name":"x","sport":"running","steps":[{"exercise":"POSE/CAT","duration":"30s"}]}}`, hash: "b1895ef56add237cccbacab8c7ff53095240832fe83c8343bdaeac847a122fa7"},
 		{name: "exercises by muscle", tool: workoutExercisesTool, args: `{"catalog":"mobility","muscle":"Lower back","query":"cat"}`, hash: "6a230a7f3eed7b597b17972423c3bcda7fdb7b12545caf4378c26f9edeb17a02"},
 		{name: "unknown exercise muscle", tool: workoutExercisesTool, args: `{"muscle":"wings"}`, hash: "54c715df1532a9ae497a07c95bebad51267cde88a9706f237a3e99cd413ff3c1"},
-		{name: "local mobility workout with exercises", tool: workoutCreateTool, args: `{"spec":{"name":"Flow","sport":"mobility","steps":[{"exercise":"POSE/CHILDS","name":"Breathe into the back","duration":"30s"},{"type":"rest","name":"Switch side","duration":"10s"}]},"local":true}`, normalize: true, hash: "cb7d52c00688d6d72a1e765ea6c839b726655a2d55708737c16b705670202a1a"},
-		{name: "send", tool: workoutSendTool, args: workoutID, normalize: true, hash: "d8c5747f1cec9a966344196f2ab3f8fb1a21629c0f759cdd2ef8846889e5cd1a"},
-		{name: "send failure", tool: workoutSendTool, args: workoutID, mode: contractQueueFailure, hash: "2576d86064c53f6c54fcdae41dc6ca4713506f81252174ede7d3723ca7e9da75"},
+		{name: "local mobility workout with exercises", tool: workoutCreateTool, args: `{"spec":{"name":"Flow","sport":"mobility","steps":[{"exercise":"POSE/CHILDS","name":"Breathe into the back","duration":"30s"},{"type":"rest","name":"Switch side","duration":"10s"}]},"local":true}`, normalize: true, watch: true, hash: "cb7d52c00688d6d72a1e765ea6c839b726655a2d55708737c16b705670202a1a"},
+		{name: "send", tool: workoutSendTool, args: workoutID, normalize: true, watch: true, hash: "d8c5747f1cec9a966344196f2ab3f8fb1a21629c0f759cdd2ef8846889e5cd1a"},
+		{name: "send failure", tool: workoutSendTool, args: workoutID, mode: contractQueueFailure, watch: true, hash: "2576d86064c53f6c54fcdae41dc6ca4713506f81252174ede7d3723ca7e9da75"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.WorkoutCLIEnvironment(t, test.mode)
-			root := testdump.WorkoutRoot(t)
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
-			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
+			open := noWatch
+
+			if test.watch {
+				root := testdump.WorkoutRoot(t)
+				open = func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
+			}
+
+			result, err := newMCPContractClientWithOpener(t, open).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -129,10 +137,8 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testdump.WorkoutCLIEnvironment(t, "")
-			// Connect-only tools must not need the watch.
-			client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return nil, errNoWatch })
 
-			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
+			result, err := newMCPContractClientWithOpener(t, noWatch).CallTool(t.Context(), &mcp.CallToolParams{Name: test.tool, Arguments: json.RawMessage(test.args)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,7 +157,7 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 // workout_update, and a delete through its preview.
 func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
 	writes := testdump.WorkoutCLIEnvironment(t, "")
-	client := newMCPContractClientWithOpener(t, func(context.Context) (device.Device, error) { return nil, errNoWatch })
+	client := newMCPContractClientWithOpener(t, noWatch)
 
 	call := func(tool string, args any) map[string]any {
 		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
@@ -172,11 +178,35 @@ func TestWorkoutMCPWrites(t *testing.T) { //nolint:paralleltest // isolates the 
 		t.Fatal("no workout")
 	}
 
-	call(workoutUpdateTool, map[string]any{"id": 42, "spec": map[string]any{"name": record["name"], "sport": record["sport"], "description": record["description"], "steps": record["steps"]}})
+	call(workoutUpdateTool, map[string]any{"id": 42, specArg: map[string]any{"name": record["name"], "sport": record["sport"], "description": record["description"], "steps": record["steps"]}})
 	call(workoutDeleteTool, json.RawMessage(workoutID))
 	call(workoutDeleteTool, json.RawMessage(`{"id":42,"confirm":true}`))
 
 	testdump.CheckDigest(t, []byte(strings.Join(writes(), "\n")), "cab6c2f01ae8a6ff4852cc298bcf8113a8343fdbd60999a72f159b8a58e039cd")
 }
 
-var errNoWatch = errors.New("no watch connected")
+// The assistant can prepare a workout while the watch is on the wrist.
+func TestAWorkoutIsSavedWithoutTheWatch(t *testing.T) { //nolint:paralleltest // isolates the account path and process HTTP transport
+	writes := testdump.WorkoutCLIEnvironment(t, "")
+	client := newMCPContractClientWithOpener(t, noWatch)
+
+	var saved struct {
+		Workout   struct{ ID int64 } `json:"workout"`
+		SendError string             `json:"sendError"`
+	}
+
+	callSettingsTool(t, client, workoutCreateTool, map[string]any{specArg: json.RawMessage(testdump.WorkoutSpecJSON)}, &saved)
+
+	if saved.Workout.ID != 42 || saved.SendError != errNoWatch.Error() {
+		t.Fatalf("answer=%+v", saved)
+	}
+
+	if sent := writes(); len(sent) != 1 || !strings.HasPrefix(sent[0], "POST /workout-service/workout ") {
+		t.Fatalf("sent to Garmin Connect: %q", sent)
+	}
+
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: workoutCreateTool, Arguments: map[string]any{specArg: json.RawMessage(testdump.WorkoutSpecJSON), "local": true}})
+	if err != nil || !result.IsError || len(writes()) != 1 {
+		t.Fatalf("only for the watch: %+v, %v, sent to Garmin Connect: %q", result, err, writes())
+	}
+}

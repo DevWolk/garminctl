@@ -44,6 +44,16 @@ func (s *Session) notice(err error) error {
 	return err
 }
 
+// Err returns device.ErrDisconnected once a call found that the watch is gone: no
+// other call of this session can succeed.
+func (s *Session) Err() error {
+	if s.lost.Load() {
+		return device.ErrDisconnected
+	}
+
+	return nil
+}
+
 // Close releases the device after the connection owner has joined its users.
 func (s *Session) Close() error { return s.dev.Close() }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"os"
 
 	appcli "github.com/DevWolk/garminctl/internal/app/cli"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -18,3 +19,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 }
 
 func exitCode(err error) int { return clix.ExitCode(err) }
+
+// missingFolder is how the error of a -root that does not exist starts.
+func missingFolder(path string) string {
+	_, err := os.Stat(path)
+
+	return err.Error()
+}

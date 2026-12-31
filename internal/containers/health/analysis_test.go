@@ -1,11 +1,13 @@
 package health
 
 import (
+	"context"
 	"errors"
 	"math"
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -238,12 +240,11 @@ func TestStrengthProgress(t *testing.T) {
 	}
 }
 
-func TestStrengthSetsFromFIT(t *testing.T) {
-	t.Parallel()
+// strengthFile is an activity: ten bench presses at 45 kg, a rest and the session.
+func strengthFile(t *testing.T) []byte {
+	t.Helper()
 
-	p := fit.MustProfile()
-
-	cat, name, ok := p.Exercise("BENCH_PRESS", "BARBELL_BENCH_PRESS")
+	cat, name, ok := fit.MustProfile().Exercise("BENCH_PRESS", "BARBELL_BENCH_PRESS")
 	if !ok {
 		t.Fatal("no bench press in the profile")
 	}
@@ -259,7 +260,7 @@ func TestStrengthSetsFromFIT(t *testing.T) {
 	}
 
 	for _, v := range []map[uint8]any{
-		{0: 45000, 3: 10, 4: 40 * 16, 5: 1, 7: cat, 8: name},
+		{0: 45000, 3: 10, 4: 45 * 16, 5: 1, 7: cat, 8: name},
 		{0: 90000, 5: 0},
 	} {
 		if err := b.Write(225, fields, v); err != nil {
@@ -267,13 +268,23 @@ func TestStrengthSetsFromFIT(t *testing.T) {
 		}
 	}
 
-	f, err := fit.Decode(b.Bytes())
+	if err := b.Write(18, []fit.FieldDef{{Num: 2, Size: 4, BaseType: fit.BaseUint32}}, map[uint8]any{2: fit.Timestamp(analysisDay)}); err != nil {
+		t.Fatal(err)
+	}
+
+	return b.Bytes()
+}
+
+func TestStrengthSetsFromFIT(t *testing.T) {
+	t.Parallel()
+
+	f, err := fit.Decode(strengthFile(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got := strengthSets(p, f)
-	want := StrengthSet{Exercise: "BENCH_PRESS/BARBELL_BENCH_PRESS", Reps: 10, WeightKg: 40, DurationSec: 45}
+	got := strengthSets(fit.MustProfile(), f)
+	want := StrengthSet{Exercise: "BENCH_PRESS/BARBELL_BENCH_PRESS", Reps: 10, WeightKg: 45, DurationSec: 45}
 
 	if len(got) != 1 || got[0] != want {
 		t.Fatalf("sets = %+v", got)
@@ -366,10 +377,7 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 	t.Parallel()
 
 	access, sent := connectAccess(t, "", nil)
-	a := StrengthAction{history: historyTask{
-		accessFor: func(*watchsession.Session) AccountAccess { return access },
-		watch:     emptyWatch(t, nil),
-	}}
+	a := StrengthAction{history: historyTask{account: func() AccountAccess { return access }}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
 		{File: "a.fit", Sport: sportTraining, SubSport: subStrength, Start: start, Source: "journal", ConnectID: 1001},
@@ -396,7 +404,7 @@ func TestEffortNamesTheFileOnlyWhenItCannotBeRead(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("no watch connected")
-	a := EffortAction{watch: emptyWatch(t, failure)}
+	a := EffortAction{watch: watchsession.NewManager(func(context.Context) (device.Device, error) { return nil, failure })}
 
 	if _, err := a.Run(t.Context(), "RIDE.FIT"); err == nil || err.Error() != failure.Error() {
 		t.Fatalf("error=%v", err)

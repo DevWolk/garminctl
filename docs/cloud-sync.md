@@ -10,6 +10,9 @@ still works. Sign in to:
   workout can also be written straight to the watch without sign-in);
 - change the settings that Connect manages.
 
+Health data and the workouts in Garmin Connect are there while the watch is
+unplugged too.
+
 ## Sign in
 
 In the app or web UI, open **Garmin Connect**, enter your Garmin email address

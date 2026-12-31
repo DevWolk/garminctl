@@ -83,14 +83,14 @@ func ports(r *di.Registry) {
 			Claims:      di.Need[*process.Runtime](r).MessageClaims(),
 		}, nil
 	})
-	di.Provide(r, func(r *di.Resolver) (health.AccessFor, error) {
+	di.Provide(r, func(r *di.Resolver) (health.OpenAccount, error) {
 		cloudFor := di.Need[connect.CloudFor](r)
 
-		return func(sess *watchsession.Session) health.AccountAccess {
-			cloud := cloudFor(sess)
+		return func() health.AccountAccess {
+			cloud := cloudFor(nil)
 			client := cloud.Client()
 
-			return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, DeviceXML: cloud.DeviceXML, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
+			return health.AccountAccess{Client: client, DisplayName: cloud.DisplayName, CacheDir: cloud.CacheDirectory(), ProfileID: client.ProfileID}
 		}, nil
 	})
 	di.Provide(r, func(*di.Resolver) (health.ExportDir, error) {

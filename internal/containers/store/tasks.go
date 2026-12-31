@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"sync"
 
@@ -40,17 +41,54 @@ func storeDeviceType(ctx context.Context, part string) string {
 	return id
 }
 
-// installedMap returns the installed store apps of sess by apps.IDKey.
-func installedMap(ctx context.Context, sess *watchsession.Session, read InstalledApps) map[string]apps.App {
-	m := map[string]apps.App{}
-	if sess == nil {
-		return m
+// owned is what the watch adds to the catalog. All of it is empty without a watch.
+type owned struct {
+	part    string              // the store lists what suits this part number
+	apps    map[string]apps.App // installed store apps by apps.IDKey
+	failure string              // why matching with the watch failed
+}
+
+// ownedTask asks the watch what it adds to the catalog.
+type ownedTask struct {
+	watch     *watchsession.Manager
+	installed InstalledApps
+}
+
+// read borrows the watch before the store is asked, not meanwhile. open lets it open
+// a watch; else it asks the one that is open, if any.
+func (t ownedTask) read(ctx context.Context, open bool) owned {
+	borrow := t.watch.UseCurrent[owned]
+	if open {
+		borrow = t.watch.Use[owned]
 	}
 
-	entries, err := read(ctx, sess)
+	mine, err := borrow(ctx, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
+		if sess == nil {
+			return owned{}, nil
+		}
+
+		var mine owned
+
+		dx, modelErr := sess.DeviceXML(ctx)
+		if modelErr == nil {
+			mine.part = dx.PartNumber
+		}
+
+		installed, appsErr := t.installed(ctx, sess)
+		mine.apps = storeApps(installed)
+
+		return mine, cmp.Or(modelErr, appsErr)
+	})
 	if err != nil {
-		return m
+		mine.failure = err.Error()
 	}
+
+	return mine
+}
+
+// storeApps returns the entries that came from the store by apps.IDKey.
+func storeApps(entries []apps.App) map[string]apps.App {
+	m := map[string]apps.App{}
 
 	for _, a := range entries {
 		if a.FileName != "" {

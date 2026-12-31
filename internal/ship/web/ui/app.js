@@ -39,8 +39,9 @@ function humanize(s) {
 }
 function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || humanize(s) : fmt(s); }
 function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }
-// A failed delivery is listed with an error and no path; only the rest reached the watch.
 function writtenCount(files) { return (files || []).filter((f) => !f.error && f.path).length; }
+// Whether everything queued for the watch arrived and nothing failed.
+function delivered(files) { return writtenCount(files) > 0 && files.every((f) => !f.error); }
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 function toast(msg, kind) {
@@ -58,13 +59,15 @@ function setConn(kind, text) {
 }
 
 // ---------- tabs ----------
+// These have something to show without the watch too.
+const tabsWithoutWatch = new Set(['cloud', 'store', 'health', 'training']);
 document.querySelectorAll('.nav-item[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(tab, fromRoute) {
   state.tab = tab;
   document.querySelectorAll('.nav-item').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + tab));
   if (!fromRoute) { const [item, params] = tabRoute(tab); setRoute(tab, item, params); }
-  if (state.connected) loadTab(tab); else if (tab === 'cloud') loadCloud(); else if (tab === 'store' && !state.store.loaded) loadStore();
+  if (state.connected || tabsWithoutWatch.has(tab)) loadTab(tab);
   if (tab === 'application') window.applicationPage.activate();
   if (tab === 'ai' && window.loadMCP) window.loadMCP();
   updateActionBar();
@@ -232,7 +235,7 @@ async function pollStatus() {
       if (t <= autoSeen) continue;
       autoSeen = t;
       toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
-      if (ev.kind === 'synced') { loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+      if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
     }
     if (st.connected && (!state.connected || st.connection !== state.connection)) {
       followConnection(st.connection);
@@ -1059,7 +1062,7 @@ $('#prg-file').addEventListener('change', async () => {
 });
 
 // ---------- health & activities ----------
-state.health = { days: 14, daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0 };
+state.health = { days: 14, daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null };
 function svgChart(w, h, inner) { return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`; }
 // Fields the source could not provide read zero; they are not measurements.
 const lacks = (row, key) => (row.unavailable || []).includes(key);
@@ -1105,21 +1108,31 @@ function seriesChart(series, opts) {
   return svgChart(W, H, g);
 }
 const healthDays = () => Number($('#health-days').value) || 14;
+// The activities come from the watch and everything else from Garmin Connect.
 async function loadHealth() {
-  if (!state.connected) return;
+  if (!state.health.acts) $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${state.connected ? 'Loading…' : 'Connect the watch to see its activities.'}</td></tr>`;
+  if (state.connected) loadActivities();
   const days = healthDays();
+  if (state.health.asked?.days === days) return; // the answer is on its way
   if (!state.health.daily || state.health.loadedDays !== days) {
     $('#health-status').textContent = 'Loading from Garmin Connect…';
+    const asked = state.health.asked = { days };
+    const outdated = () => state.health.asked !== asked; // by another range or a sync
     try {
       const daily = await api('GET', '/api/health/daily?days=' + days);
-      if (days !== healthDays()) return; // another range was chosen meanwhile
+      if (outdated()) return;
       state.health.daily = daily; state.health.loadedDays = days;
       $('#health-status').textContent = days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '';
       loadExtras();
-    } catch (e) { if (days !== healthDays()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${/signed in/.test(e.message) ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    finally { if (!outdated()) state.health.asked = null; }
   }
   if (state.health.daily) renderDaily();
-  loadActivities();
+}
+// A sync brings what the watch has recorded, so what the tab read or asked for before is old.
+function healthChanged() {
+  state.health.daily = state.health.extras = state.health.asked = state.health.askedExtras = null;
+  if (state.tab === 'health') loadHealth();
 }
 function renderDaily() {
   const rows = state.health.daily.filter((r) => !r.error);
@@ -1146,8 +1159,13 @@ function renderDaily() {
 async function loadExtras() {
   if (state.health.extras) return;
   $('#extras-status').textContent = 'Loading from Garmin Connect…';
-  try { state.health.extras = await api('GET', '/api/health/extras'); $('#extras-status').textContent = ''; renderExtras(); }
-  catch (e) { $('#extras-status').textContent = e.message; $('#extras-tiles').replaceChildren(); }
+  const asked = state.health.askedExtras = {};
+  const outdated = () => state.health.askedExtras !== asked; // by a sync or a logged weight
+  try {
+    const extras = await api('GET', '/api/health/extras');
+    if (outdated()) return;
+    state.health.extras = extras; $('#extras-status').textContent = ''; renderExtras();
+  } catch (e) { if (outdated()) return; $('#extras-status').textContent = e.message; $('#extras-tiles').replaceChildren(); }
 }
 function renderExtras() {
   const x = state.health.extras;
@@ -1185,7 +1203,8 @@ function fmtDur(sec) { sec = Math.round(sec || 0); const h = Math.floor(sec / 36
 function pad2(n) { return String(n).padStart(2, '0'); }
 function fmtHM(sec) { const min = Math.round(sec / 60), h = Math.floor(min / 60), m = min % 60; return h ? `${h}h ${pad2(m)}m` : `${m}m`; }
 async function showDay(date) {
-  state.health.selDay = date; renderDaily();
+  state.health.selDay = date;
+  if (state.health.daily) renderDaily(); // else it is being read again
   const box = $('#day-detail'); box.hidden = false; box.innerHTML = `<p class="muted">Loading ${date}…</p>`;
   try {
     const d = await api('GET', '/api/health/day?date=' + date);
@@ -1300,7 +1319,6 @@ function drawMap(gps) {
 
 // ---------- workouts ----------
 async function loadWorkouts() {
-  if (!state.connected) return;
   previewWorkout();
   const ul = $('#wk-list');
   try {
@@ -1309,7 +1327,7 @@ async function loadWorkouts() {
     for (const w of list) {
       const li = el(`<li><div><div class="what">${esc(w.name)}</div><div class="meta">${esc(humanize(w.sport))} · ${fmtDur(w.estimatedSec)}${w.updated ? ' · ' + esc(w.updated) : ''}</div></div><div class="side-btns"><button class="btn small">Send to watch</button><button class="btn small danger">Delete</button></div></li>`);
       const [send, del] = li.querySelectorAll('button');
-      send.onclick = async () => { send.disabled = true; try { const r = await api('POST', `/api/workouts/${w.id}/send?name=${encodeURIComponent(w.name)}`); const failed = (r.pulled || []).find((f) => f.error); toast(writtenCount(r.pulled) ? 'Written to the watch; unplug it to see the workout' : failed ? 'Not written to the watch: ' + failed.error : 'Queued for the watch; sync later', writtenCount(r.pulled) ? '' : failed ? 'bad' : 'warn'); loadNewFiles(); } catch (e) { toast(e.message, 'bad'); } finally { send.disabled = false; } };
+      send.onclick = async () => { send.disabled = true; try { const r = await api('POST', `/api/workouts/${w.id}/send?name=${encodeURIComponent(w.name)}`); toast(r.note, delivered(r.pulled) ? '' : 'warn'); loadNewFiles(); } catch (e) { toast(e.message, 'bad'); } finally { send.disabled = false; } };
       del.onclick = async () => { if (!await confirmDialog({ title: `Delete “${w.name}” from Garmin Connect?`, body: '<p>The workout stays on the watch if it was sent already.</p>', ok: 'Delete' })) return; try { await api('DELETE', '/api/workouts/' + w.id); loadWorkouts(); } catch (e) { toast(e.message, 'bad'); } };
       ul.appendChild(li);
     }
@@ -1328,12 +1346,19 @@ function describeSteps(steps, depth) {
 }
 async function createWorkout(local) {
   const spec = wkSpec(); if (!spec) return;
+  const buttons = [$('#wk-create'), $('#wk-local')];
+  for (const b of buttons) b.disabled = true; // a second click would save a second workout
   $('#wk-status').textContent = local ? 'Writing to the watch…' : 'Saving in Garmin Connect…';
   try {
-    const r = await api('POST', '/api/workouts', { spec, send: !local, local });
-    $('#wk-status').textContent = ''; toast(r.note, /failed|queued/.test(r.note) ? 'warn' : '');
+    if (!local && !state.connected) await connect(); // a watch may be plugged in that nobody opened
+    const send = !local && state.connected;
+    const r = await api('POST', '/api/workouts', { spec, send, local });
+    $('#wk-status').textContent = '';
+    if (send || local) toast(r.note, local || delivered(r.pulled) ? '' : 'warn');
+    else toast(r.note + ' Connect the watch and use “Send to watch” to put it there.', 'warn');
     loadWorkouts(); loadNewFiles();
   } catch (e) { $('#wk-status').textContent = ''; toast(e.message, 'bad'); }
+  finally { for (const b of buttons) b.disabled = false; }
 }
 $('#wk-create').onclick = () => createWorkout(false);
 $('#wk-local').onclick = () => createWorkout(true);
@@ -1617,7 +1642,7 @@ async function showStoreApp(id) {
   try {
     const d = await api('GET', '/api/store/apps/' + encodeURIComponent(id));
     if (generation !== state.store.generation || state.store.selected !== id) return;
-    const status = !state.connected ? '<span class="tag">Connect a watch to check compatibility</span>' : d.updateAvailable ? `<span class="tag new">Installed v${d.installedVersion} · store has v${d.internalVersion}</span>` : d.installed ? `<span class="tag ok">Installed v${d.installedVersion}</span>` : d.compatible ? '<span class="tag">Not installed</span>' : '<span class="tag">Not for this watch</span>';
+    const status = !state.connected ? '<span class="tag">Connect a watch to check compatibility</span>' : d.watchError ? `<span class="tag" title="${esc(d.watchError)}">Matching with the watch failed</span>` : d.updateAvailable ? `<span class="tag new">Installed v${d.installedVersion} · store has v${d.internalVersion}</span>` : d.installed ? `<span class="tag ok">Installed v${d.installedVersion}</span>` : d.compatible ? '<span class="tag">Not installed</span>' : '<span class="tag">Not for this watch</span>';
     box.innerHTML = `
       <div class="head">${d.iconUrl ? `<img class="icon" src="${esc(d.iconUrl)}" alt="">` : ''}<div><h2>${esc(d.name)}</h2><div class="hint">${esc(d.developer)} · ${esc(d.type)}</div></div></div>
       <div>${status}</div>
@@ -1656,8 +1681,8 @@ async function loadCloud() {
   $('#cloud-main').hidden = !st.loggedIn;
   if (!st.loggedIn) { $('#mfa-form').hidden = true; $('#login-form').hidden = false; return; }
   const name = st.profile && st.profile.name ? `${st.profile.name} · ${st.email}` : st.email;
-  const reg = st.deviceRegistered ? `watch registered as “${st.deviceName}”` : 'this watch is not on the account';
-  $('#cloud-who').innerHTML = `Signed in as <b>${esc(name)}</b> <span class="hint">· ${esc(reg)}${st.error ? ' · ' + esc(st.error) : ''}</span>`;
+  const reg = st.deviceRegistered ? `watch registered as “${st.deviceName}”` : st.deviceRegistered === false ? 'this watch is not on the account' : '';
+  $('#cloud-who').innerHTML = `Signed in as <b>${esc(name)}</b> <span class="hint">${[reg, st.error].filter(Boolean).map((text) => '· ' + esc(text)).join(' ')}</span>`;
   if (!state.connected) { $('#cloud-messages').innerHTML = '<li class="muted">Connect the watch to see its queue.</li>'; $('#cloud-settings').innerHTML = '<p class="muted">Connect the watch to load its settings.</p>'; return; }
   loadCloudMessages();
   loadCloudSettings();
@@ -1722,7 +1747,7 @@ async function applyCloudChanges() {
   try {
     const res = await api('PUT', '/api/cloud/settings', { changes: Object.fromEntries(list) });
     state.cloudPending.clear(); updateActionBar();
-    toast(res.note, writtenCount(res.pulled) ? '' : 'warn');
+    toast(res.note, delivered(res.pulled) ? '' : 'warn');
     loadCloudSettings(); loadCloudMessages(); loadNewFiles();
   } catch (e) { toast(e.message, 'bad'); }
 }
@@ -1772,6 +1797,8 @@ async function pollSync() {
   }
   $('#btn-sync').disabled = !!j.running;
   if (j.running) { $('#sync-status').textContent = `Syncing… ${j.log ? j.log.length : 0} files so far`; cloudTimer = setTimeout(pollSync, 1000); return; }
+  // A sync that failed in the end has a result too: what it did until then.
+  if (j.result && state.cloud.syncSeen !== j.endedAt) { state.cloud.syncSeen = j.endedAt; healthChanged(); loadCloudMessages(); loadNewFiles(); if ((j.result.pulled || []).length) { state.apps = []; } }
   if (j.error) { $('#sync-status').textContent = 'Failed: ' + j.error; return; }
   if (j.result) {
     const u = j.result.upload;
@@ -1780,7 +1807,6 @@ async function pollSync() {
     const pulled = writtenCount(j.result.pulled);
     parts.push(`${pulled} item${pulled === 1 ? '' : 's'} written to the watch`);
     $('#sync-status').textContent = `Done ${new Date(j.endedAt).toLocaleTimeString()}: ${parts.join('; ')}`;
-    if (!state.cloud.syncSeen || state.cloud.syncSeen !== j.endedAt) { state.cloud.syncSeen = j.endedAt; loadCloudMessages(); loadNewFiles(); if ((j.result.pulled || []).length) { state.apps = []; } }
   } else $('#sync-status').textContent = '';
 }
 

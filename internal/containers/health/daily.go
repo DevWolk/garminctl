@@ -8,8 +8,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // DailyHealth is one day as Garmin Connect summarises it.
@@ -191,11 +189,11 @@ func pairs(v any, idxVal int) Series {
 }
 
 // DayAction reads intraday series and sleep.
-type DayAction struct{ accessFor AccessFor }
+type DayAction struct{ account OpenAccount }
 
 // Run retains date validation and endpoint-specific warnings.
-func (a DayAction) Run(ctx context.Context, sess *watchsession.Session, date string) (*DayDetail, error) {
-	c := newAccountReader(a.accessFor(sess))
+func (a DayAction) Run(ctx context.Context, date string) (*DayDetail, error) {
+	c := newAccountReader(a.account())
 
 	dn, err := c.displayName(ctx)
 	if err != nil {

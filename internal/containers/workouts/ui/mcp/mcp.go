@@ -142,13 +142,14 @@ type workoutsResult struct {
 }
 
 type pulledResult struct {
-	Pulled []workouts.PulledFile `json:"pulled"`
+	Pulled    []workouts.PulledFile `json:"pulled"`
+	SendError string                `json:"sendError,omitempty" jsonschema:"why the delivery ended early; pulled lists what was tried before"`
 }
 
 type workoutResult struct {
 	Workout   *workouts.CloudWorkout `json:"workout,omitempty"`
 	Pulled    []workouts.PulledFile  `json:"pulled,omitempty"`
-	SendError string                 `json:"sendError,omitempty"`
+	SendError string                 `json:"sendError,omitempty" jsonschema:"why the delivery failed; pulled lists what was tried before"`
 	Path      string                 `json:"path,omitempty"`
 	Note      string                 `json:"note,omitempty"`
 	Exercises []workouts.Exercise    `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
@@ -167,16 +168,18 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_create",
-		Description: "Create a workout in Garmin Connect and attempt USB delivery. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
+		Description: "Create a workout in Garmin Connect and deliver it to a connected watch. sendError says why the delivery failed; the workout stays in Connect. When it is queued, cloud_sync delivers it later, otherwise workout_send. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in wkIn) (workoutResult, error) {
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in wkIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
 			return workoutResult{}, err
 		}
 
 		if in.Local {
-			p, err := t.Actions.WriteLocal.Run(ctx, sess, &spec)
+			p, err := t.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (string, error) {
+				return t.Actions.WriteLocal.Run(ctx, sess, &spec)
+			})
 			if err != nil {
 				return workoutResult{}, err
 			}
@@ -191,12 +194,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
 
-		pulled, err := t.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
+		pulled, err := t.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
+			return t.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
+		})
 		if err != nil {
 			out.SendError = err.Error()
-		} else {
-			out.Pulled = pulled
 		}
+
+		out.Pulled = pulled
 
 		return out, nil
 	}))
@@ -229,7 +234,13 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
 	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in wkSendIn) (pulledResult, error) {
 		pulled, err := t.Actions.Send.Run(ctx, sess, in.ID, "")
-		return pulledResult{Pulled: pulled}, err
+		out := pulledResult{Pulled: pulled}
+
+		if len(pulled) > 0 && err != nil { // returned as an error, it would hide what was written
+			out.SendError, err = err.Error(), nil
+		}
+
+		return out, err
 	}))
 
 	t.registerReview(srv)
@@ -303,8 +314,8 @@ func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
 1. Choose the sport and write the steps: warmup, intervals or repeat groups (up to three deep), cooldown. Each step ends on a time, distance, calories, reps or the lap button; a rest in a swim may end at a sendOff. For a swim give poolLength, and stroke, drill and equipment where the user names them.
 2. For strength, cardio, HIIT, yoga, Pilates or mobility steps, find exercise ids with workout_exercises and put them in the steps; a set takes reps and weightKg.
 3. Call workout_preview and show the user the steps; fix what the preview refuses. Garmin Connect has no walking or hiking workouts: for those, skip the preview and use local=true in the next step.
-4. After the user agrees, call workout_create. It creates the workout in Garmin Connect and delivers it over USB; local=true writes it to the watch only.
-5. Ask the user to unplug the watch to load the workout.`
+4. After the user agrees, call workout_create. It creates the workout in Garmin Connect and delivers it to a connected watch; local=true writes it to the watch only. When sendError says why the delivery failed, the workout is in Garmin Connect: ask the user to connect the watch, then call cloud_sync when the workout is queued, otherwise workout_send.
+5. After the delivery ask the user to unplug the watch to load the workout.`
 
 		return &mcp.GetPromptResult{
 			Description: "Build and send a workout",

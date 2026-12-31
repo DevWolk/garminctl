@@ -50,7 +50,7 @@ func TestHealthAnalysisMCPContracts(t *testing.T) { //nolint:paralleltest // iso
 		{name: "load without resting hr", tool: loadTool, args: `{}`, mode: "daily error", hash: "07d3a80fd41f9dba9d606d551f0540492b14396f3061dd10e139b3d371e0bff0"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			testdump.CheckDigest(t, callHealthTool(t, test.mode, test.tool, test.args), test.hash)
+			testdump.CheckDigest(t, callHealthTool(t, healthContractClient(t, test.mode), test.tool, test.args), test.hash)
 		})
 	}
 }
@@ -74,7 +74,7 @@ func TestHealthAnalysisMCPLoad(t *testing.T) { //nolint:paralleltest // isolates
 		IsError bool `json:"isError"`
 	}
 
-	if err := json.Unmarshal(callHealthTool(t, "", loadTool, `{"days":5,"connect":true}`), &result); err != nil {
+	if err := json.Unmarshal(callHealthTool(t, healthContractClient(t, ""), loadTool, `{"days":5,"connect":true}`), &result); err != nil {
 		t.Fatal(err)
 	}
 

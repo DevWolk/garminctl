@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
-	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // SpO2 is one day's blood oxygen in percent.
@@ -129,10 +128,10 @@ const maxHydrationML = 5000
 
 // LogHydrationAction adds water to a day's intake in Garmin Connect; a
 // negative amount takes it away.
-type LogHydrationAction struct{ accessFor AccessFor }
+type LogHydrationAction struct{ account OpenAccount }
 
 // Run logs ml on date (YYYY-MM-DD, today when empty) and returns the new total.
-func (a LogHydrationAction) Run(ctx context.Context, sess *watchsession.Session, ml float64, date string, now time.Time) (*Hydration, error) {
+func (a LogHydrationAction) Run(ctx context.Context, ml float64, date string, now time.Time) (*Hydration, error) {
 	if ml == 0 || ml > maxHydrationML || ml < -maxHydrationML {
 		return nil, fmt.Errorf("ml must be from -%d to %d and not 0", maxHydrationML, maxHydrationML)
 	}
@@ -152,7 +151,7 @@ func (a LogHydrationAction) Run(ctx context.Context, sess *watchsession.Session,
 		when = time.Date(d.Year(), d.Month(), d.Day(), now.Hour(), now.Minute(), now.Second(), 0, time.Local)
 	}
 
-	c := newAccountReader(a.accessFor(sess))
+	c := newAccountReader(a.account())
 
 	pid, err := c.profile(ctx)
 	if err != nil {
@@ -180,11 +179,11 @@ type WeighIn struct {
 
 // WeighInsAction lists a day's weight entries with the ids
 // DeleteWeighInAction takes.
-type WeighInsAction struct{ accessFor AccessFor }
+type WeighInsAction struct{ account OpenAccount }
 
 // Run reads the day view of date (YYYY-MM-DD).
-func (a WeighInsAction) Run(ctx context.Context, sess *watchsession.Session, date string) ([]WeighIn, error) {
-	return weighIns(ctx, a.accessFor(sess), date)
+func (a WeighInsAction) Run(ctx context.Context, date string) ([]WeighIn, error) {
+	return weighIns(ctx, a.account(), date)
 }
 
 func weighIns(ctx context.Context, access AccountAccess, date string) ([]WeighIn, error) {
@@ -226,11 +225,11 @@ func weighIns(ctx context.Context, access AccountAccess, date string) ([]WeighIn
 
 // DeleteWeighInAction deletes one weight entry from Garmin Connect, for
 // instance one health_log_weight added by mistake.
-type DeleteWeighInAction struct{ accessFor AccessFor }
+type DeleteWeighInAction struct{ account OpenAccount }
 
 // Preview returns the entry Run would delete. id 0 picks the day's only entry.
-func (a DeleteWeighInAction) Preview(ctx context.Context, sess *watchsession.Session, date string, id int64) (*WeighIn, []WeighIn, error) {
-	list, err := weighIns(ctx, a.accessFor(sess), date)
+func (a DeleteWeighInAction) Preview(ctx context.Context, date string, id int64) (*WeighIn, []WeighIn, error) {
+	list, err := weighIns(ctx, a.account(), date)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -256,14 +255,14 @@ func (a DeleteWeighInAction) Preview(ctx context.Context, sess *watchsession.Ses
 }
 
 // Run deletes the entry.
-func (a DeleteWeighInAction) Run(ctx context.Context, sess *watchsession.Session, date string, id int64) (*WeighIn, error) {
-	w, _, err := a.Preview(ctx, sess, date, id)
+func (a DeleteWeighInAction) Run(ctx context.Context, date string, id int64) (*WeighIn, error) {
+	w, _, err := a.Preview(ctx, date, id)
 	if err != nil {
 		return nil, err
 	}
 
 	p := fmt.Sprintf("/weight-service/weight/%s/byversion/%d", date, w.ID)
-	if err := a.accessFor(sess).Client.SendJSON(ctx, http.MethodDelete, p, nil, nil); err != nil {
+	if err := a.account().Client.SendJSON(ctx, http.MethodDelete, p, nil, nil); err != nil {
 		return nil, err
 	}
 
@@ -308,10 +307,10 @@ var goalStatuses = []string{"active", "future", "past"}
 
 // GoalsAction lists the account's Connect goals. Fields are passed on as
 // Connect returns them, without account identifiers.
-type GoalsAction struct{ accessFor AccessFor }
+type GoalsAction struct{ account OpenAccount }
 
 // Run lists goals of status active (default), future or past.
-func (a GoalsAction) Run(ctx context.Context, sess *watchsession.Session, status string) ([]any, error) {
+func (a GoalsAction) Run(ctx context.Context, status string) ([]any, error) {
 	if status == "" {
 		status = "active"
 	}
@@ -323,7 +322,7 @@ func (a GoalsAction) Run(ctx context.Context, sess *watchsession.Session, status
 	var raw []any
 
 	ctx = gc.WithHeader(ctx, "Sec-Fetch-Site", "same-origin")
-	if err := a.accessFor(sess).Client.GetJSON(ctx, fmt.Sprintf("/goal-service/goal/goals?status=%s&start=1&limit=%d", status, listLimit), &raw); err != nil {
+	if err := a.account().Client.GetJSON(ctx, fmt.Sprintf("/goal-service/goal/goals?status=%s&start=1&limit=%d", status, listLimit), &raw); err != nil {
 		return nil, err
 	}
 
@@ -368,10 +367,10 @@ type Challenges struct {
 }
 
 // ChallengesAction reads badge, ad hoc and virtual challenges.
-type ChallengesAction struct{ accessFor AccessFor }
+type ChallengesAction struct{ account OpenAccount }
 
 // Run reads every list.
-func (a ChallengesAction) Run(ctx context.Context, sess *watchsession.Session) (*Challenges, error) {
+func (a ChallengesAction) Run(ctx context.Context) (*Challenges, error) {
 	// Badge lists count from 1 and answer HTTP 400 to 0; ad hoc lists count from 0.
 	// Without includeExclusive the challenges of Garmin Connect+ are left out.
 	lists := []struct{ kind, status, path string }{
@@ -383,7 +382,7 @@ func (a ChallengesAction) Run(ctx context.Context, sess *watchsession.Session) (
 		{"virtual", "in progress", "/badgechallenge-service/virtualChallenge/inProgress?start=1"},
 	}
 
-	account := a.accessFor(sess).Client
+	account := a.account().Client
 	out := &Challenges{Challenges: []Challenge{}}
 
 	for _, l := range lists {
@@ -442,11 +441,11 @@ type Gear struct {
 }
 
 // GearAction lists the account's gear with distance and activity totals.
-type GearAction struct{ accessFor AccessFor }
+type GearAction struct{ account OpenAccount }
 
 // Run reads the gear list and each item's totals.
-func (a GearAction) Run(ctx context.Context, sess *watchsession.Session) ([]Gear, error) {
-	c := newAccountReader(a.accessFor(sess))
+func (a GearAction) Run(ctx context.Context) ([]Gear, error) {
+	c := newAccountReader(a.account())
 
 	pid, err := c.profile(ctx)
 	if err != nil {
@@ -497,10 +496,10 @@ func (a GearAction) Run(ctx context.Context, sess *watchsession.Session) ([]Gear
 }
 
 // LinkGearAction adds gear to a Connect activity, or removes it.
-type LinkGearAction struct{ accessFor AccessFor }
+type LinkGearAction struct{ account OpenAccount }
 
 // Run links gear id to the activity, or unlinks it.
-func (a LinkGearAction) Run(ctx context.Context, sess *watchsession.Session, gearID string, activity int64, unlink bool) error {
+func (a LinkGearAction) Run(ctx context.Context, gearID string, activity int64, unlink bool) error {
 	if gearID == "" || activity <= 0 {
 		return errors.New("give a gear id from gear_list and an activity id")
 	}
@@ -512,5 +511,5 @@ func (a LinkGearAction) Run(ctx context.Context, sess *watchsession.Session, gea
 
 	p := fmt.Sprintf("/gear-service/gear/%s/%s/activity/%d", verb, url.PathEscape(gearID), activity)
 
-	return a.accessFor(sess).Client.SendJSON(ctx, http.MethodPut, p, nil, nil)
+	return a.account().Client.SendJSON(ctx, http.MethodPut, p, nil, nil)
 }

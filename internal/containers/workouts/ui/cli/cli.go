@@ -133,16 +133,17 @@ func (c *Commands) deliver(ctx context.Context, id int64, name string) error {
 	pulled, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]workouts.PulledFile, error) {
 		return c.Actions.Send.Run(ctx, sess, id, name)
 	})
-	if err != nil {
-		return err
-	}
 
 	for _, p := range pulled {
 		if p.Error != "" {
-			c.Out.Println("not written to the watch:", p.Error)
+			c.Out.Println("delivery failed:", p.Error)
 		} else {
 			c.Out.Println("written to the watch:", p.Path)
 		}
+	}
+
+	if err != nil {
+		return err
 	}
 
 	if written, _ := workouts.Written(pulled); written == 0 {

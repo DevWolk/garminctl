@@ -27,6 +27,7 @@ type activityBarrierDevice struct {
 	gate         <-chan struct{}
 	trace        chan string
 	ignoreCancel bool
+	reason       error // a cancelled read names it
 	closeOnce    sync.Once
 	closeErr     error
 }
@@ -67,7 +68,7 @@ func (d *activityBarrierDevice) Read(ctx context.Context, path string) ([]byte, 
 			select {
 			case <-d.gate:
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return nil, errors.Join(ctx.Err(), d.reason)
 			}
 		}
 	}

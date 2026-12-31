@@ -155,7 +155,11 @@ func (c *ActivityCoordinator) decode(ctx context.Context, key activityJobKey, en
 		}
 	}
 
-	return errors.Join(err, c.watch.EpochError(bound, key.epoch))
+	if ended := c.watch.EpochError(bound, key.epoch); ended != nil && !errors.Is(err, ended) {
+		err = errors.Join(err, ended)
+	}
+
+	return err
 }
 
 func (c *ActivityCoordinator) decodeFile(ctx context.Context, key activityJobKey, entry device.Entry) error {

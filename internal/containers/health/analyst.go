@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Analysis bounds and defaults.
 const (
-	connectPages       = 10 // of 100 activities; the watch is held while they are read
+	connectPages       = 10 // of 100 activities, a request each
 	restHRDays         = 7
 	maxStrengthConnect = 20
 	loadWarmupDays     = 120
@@ -26,10 +27,10 @@ const (
 // The watch's part comes from the shared ActivityCoordinator, which borrows the
 // watch itself; watch is for what an analysis reads beside it.
 type historyTask struct {
-	jobs      *ActivityCoordinator
-	watch     *watchsession.Manager
-	accessFor AccessFor
-	wait      bool
+	jobs    *ActivityCoordinator
+	watch   *watchsession.Manager
+	account OpenAccount
+	wait    bool
 }
 
 // HistoryQuery narrows the activity history; an empty field does not narrow.
@@ -64,9 +65,7 @@ func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) 
 		return h, err
 	}
 
-	acts, err := s.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]ConnectActivity, error) {
-		return ConnectHistory(ctx, s.accessFor(sess), from, to)
-	})
+	acts, err := ConnectHistory(ctx, s.account(), from, to)
 	h.MergeConnect(acts)
 
 	if err != nil {
@@ -213,9 +212,7 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 	in.RestSource = "Garmin Connect, last 7 days"
 
-	daily, err := a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]DailyHealth, error) {
-		return dailyHealth(ctx, newAccountReader(a.history.accessFor(sess)), restHRDays)
-	})
+	daily, err := dailyHealth(ctx, newAccountReader(a.history.account()), restHRDays)
 	in.RestHR = RestingHR(daily)
 
 	switch {
@@ -260,58 +257,64 @@ func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) 
 func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise string) (*StrengthReport, error) {
 	out := &StrengthReport{Coverage: h.coverage(), Exercises: []ExerciseProgress{}}
 
-	workouts, err := a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthWorkout, error) {
-		var workouts []StrengthWorkout
+	var workouts []StrengthWorkout
 
-		connectRead := 0
+	connectRead := 0
 
-		for _, e := range h.Activities {
-			if !IsStrength(e.ActivitySummary) {
-				continue
-			}
-
-			w := StrengthWorkout{Date: e.Start.Local().Format(time.DateOnly), Source: e.File}
-
-			switch {
-			case e.ConnectID != 0 && connectRead < maxStrengthConnect: // Connect keeps the sets as the user edited them
-				connectRead++
-
-				sets, err := ConnectSets(ctx, a.history.accessFor(sess), e.ConnectID)
-				if err != nil {
-					out.Errors = append(out.Errors, e.File+": "+err.Error())
-					continue
-				}
-
-				w.Sets = sets
-			case e.Source == "watch":
-				d, err := newActivityReader(a.profile, sess).Activity(ctx, e.File, -1)
-				if err != nil {
-					out.Errors = append(out.Errors, e.File+": "+err.Error())
-					continue
-				}
-
-				w.Sets = d.Sets
-			case e.ConnectID != 0:
-				out.NotRead++
-				continue
-			default: // the watch deleted the file; only the summary is kept
-				out.WithoutSets++
-				continue
-			}
-
-			workouts = append(workouts, w)
+	for _, e := range h.Activities {
+		if !IsStrength(e.ActivitySummary) {
+			continue
 		}
 
-		return workouts, nil
-	})
-	if err != nil {
-		return out, err
+		w := StrengthWorkout{Date: e.Start.Local().Format(time.DateOnly), Source: e.File}
+
+		var unread error
+
+		switch {
+		case e.ConnectID != 0 && connectRead < maxStrengthConnect: // Connect keeps the sets as the user edited them
+			connectRead++
+			w.Sets, unread = ConnectSets(ctx, a.history.account(), e.ConnectID)
+		case e.Source == "watch":
+			var err error
+			if w.Sets, unread, err = a.watchSets(ctx, e.File); err != nil {
+				return nil, err
+			}
+		case e.ConnectID != 0:
+			out.NotRead++
+			continue
+		default: // the watch deleted the file; only the summary is kept
+			out.WithoutSets++
+			continue
+		}
+
+		if unread != nil {
+			out.Errors = append(out.Errors, e.File+": "+unread.Error())
+			continue
+		}
+
+		workouts = append(workouts, w)
 	}
 
 	out.Workouts = len(workouts)
 	out.Exercises = StrengthProgress(workouts, exercise)
 
 	return out, nil
+}
+
+// watchSets borrows the watch for one file. unread is about that file alone; err
+// ends the report, because the watch gives no other file either.
+func (a StrengthAction) watchSets(ctx context.Context, file string) (sets []StrengthSet, unread, err error) {
+	sets, err = a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
+		d, failure := newActivityReader(a.profile, sess).Activity(ctx, file, -1)
+		if failure != nil {
+			unread = failure
+			return nil, device.Lost(ctx, failure)
+		}
+
+		return d.Sets, nil
+	})
+
+	return sets, unread, err
 }
 
 // Effort is the drift and climbs of one activity.

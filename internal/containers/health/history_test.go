@@ -11,8 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 )
 
 // historyUser is the display name of the synthetic account.
@@ -100,13 +98,12 @@ func TestHistoryDoesNotCacheWindowWithFailedFetch(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      account,
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
 	// 40 days span two windows; the older one ends before the final-day cutoff
 	// and would be served entirely from the cache on the next call.
-	first, err := action.Run(t.Context(), nil, 40)
+	first, err := action.Run(t.Context(), 40)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +114,7 @@ func TestHistoryDoesNotCacheWindowWithFailedFetch(t *testing.T) {
 
 	account.failSleep.Store(false)
 
-	second, err := action.Run(t.Context(), nil, 40)
+	second, err := action.Run(t.Context(), 40)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,11 +133,10 @@ func TestHistoryKeepsPartialRowsAndNamesFailedFields(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      account,
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
-	rows, err := action.Run(t.Context(), nil, 3)
+	rows, err := action.Run(t.Context(), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,11 +166,10 @@ func TestHistoryReportsErrorForDaysWithoutData(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      account,
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
-	rows, err := action.Run(t.Context(), nil, 40)
+	rows, err := action.Run(t.Context(), 40)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,18 +194,17 @@ func TestHistoryKeepsCachedDaysOfWindowWithFailedFetch(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      account,
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
-	if _, err := action.Run(t.Context(), nil, 10); err != nil {
+	if _, err := action.Run(t.Context(), 10); err != nil {
 		t.Fatal(err)
 	}
 
 	// The window is fetched again for its two newest days, and sleep fails.
 	account.failSleep.Store(true)
 
-	rows, err := action.Run(t.Context(), nil, 10)
+	rows, err := action.Run(t.Context(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,55 +225,96 @@ func TestHistoryKeepsCachedDaysOfWindowWithFailedFetch(t *testing.T) {
 	}
 }
 
-func TestHistoryCacheIsPerWatchAndAccount(t *testing.T) {
+func TestHistoryCacheIsPerAccount(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 
-	for _, name := range []string{"alice", "bob"} {
+	for _, name := range []string{"alice", "bob", "alice"} {
 		action := accountActions(AccountAccess{
 			Client:      &historyAccount{},
 			DisplayName: func(context.Context) (string, error) { return name, nil },
-			DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return &deviceinfo.DeviceXML{UnitID: 7}, nil },
 			CacheDir:    dir,
 		}).History
 
-		if _, err := action.Run(t.Context(), nil, 3); err != nil {
+		if _, err := action.Run(t.Context(), 3); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	files, err := filepath.Glob(filepath.Join(dir, "history-7-*.json"))
+	files, err := filepath.Glob(filepath.Join(dir, "*"))
 	if err != nil || len(files) != 2 {
 		t.Fatalf("cache files %v (%v), want one per account", files, err)
 	}
 }
 
-func TestHistoryLoadsAndSavesOneCachePath(t *testing.T) {
+// callDuring runs call while the first request of another call waits for its answer.
+type callDuring struct {
+	historyAccount
+
+	started atomic.Bool
+	call    func()
+}
+
+func (a *callDuring) GetJSON(ctx context.Context, path string, out any) error {
+	if a.started.CompareAndSwap(false, true) {
+		a.call()
+	}
+
+	return a.historyAccount.GetJSON(ctx, path, out)
+}
+
+func TestHistoryCallsKeepEachOthersDays(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	account := new(callDuring)
+	access := AccountAccess{Client: account, DisplayName: func(context.Context) (string, error) { return historyUser, nil }, CacheDir: t.TempDir()}
+	action := accountActions(access).History
 
-	var lookups atomic.Uint64
+	account.call = func() {
+		if _, err := action.Run(t.Context(), 60); err != nil {
+			t.Error(err)
+		}
+	}
 
-	// The watch's identity changes between lookups, as it does when it is
-	// plugged in during a long fetch.
-	action := accountActions(AccountAccess{
-		Client:      &historyAccount{},
-		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML: func(context.Context) (*deviceinfo.DeviceXML, error) {
-			return &deviceinfo.DeviceXML{UnitID: lookups.Add(1)}, nil
-		},
-		CacheDir: dir,
-	}).History
-
-	if _, err := action.Run(t.Context(), nil, 3); err != nil {
+	if _, err := action.Run(t.Context(), 5); err != nil {
 		t.Fatal(err)
 	}
 
-	files, err := filepath.Glob(filepath.Join(dir, "*"))
-	if err != nil || len(files) != 1 || !strings.HasPrefix(filepath.Base(files[0]), "history-1-") {
-		t.Fatalf("cache files %v (%v), want only the path the call loaded", files, err)
+	days := loadHistoryCache(newAccountReader(access).historyCachePath(historyUser))
+	if len(days) != 58 { // the last two of the 60 days still change
+		t.Fatalf("%d days are cached", len(days))
+	}
+}
+
+func TestAHistoryCallWaitsWhileAnotherOneSaves(t *testing.T) {
+	t.Parallel()
+
+	action := accountActions(AccountAccess{
+		Client:      &historyAccount{},
+		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
+		CacheDir:    t.TempDir(),
+	}).History
+
+	ended := make(chan error, 1)
+
+	action.saving.Lock()
+
+	go func() {
+		_, err := action.Run(t.Context(), 3)
+		ended <- err
+	}()
+
+	select {
+	case err := <-ended:
+		t.Fatalf("the call did not wait: %v", err)
+	case <-time.After(50 * time.Millisecond): // far more than a call needs
+	}
+
+	action.saving.Unlock()
+
+	if err := <-ended; err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -289,11 +324,10 @@ func TestHistoryMarksValuesConnectDidNotReport(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      &historyAccount{},
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
-	rows, err := action.Run(t.Context(), nil, 3)
+	rows, err := action.Run(t.Context(), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,13 +356,12 @@ func TestHistoryRefetchesDaysTheWatchHadNotSynced(t *testing.T) {
 	action := accountActions(AccountAccess{
 		Client:      account,
 		DisplayName: func(context.Context) (string, error) { return historyUser, nil },
-		DeviceXML:   func(context.Context) (*deviceinfo.DeviceXML, error) { return nil, errors.New("no watch") },
 		CacheDir:    t.TempDir(),
 	}).History
 
 	// 30 days make an older window ending at the final-day cutoff; its last
 	// days had not been synced yet and must not be cached as final.
-	first, err := action.Run(t.Context(), nil, 30)
+	first, err := action.Run(t.Context(), 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +373,7 @@ func TestHistoryRefetchesDaysTheWatchHadNotSynced(t *testing.T) {
 
 	account.syncedThrough.Store("")
 
-	second, err := action.Run(t.Context(), nil, 30)
+	second, err := action.Run(t.Context(), 30)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -73,7 +74,11 @@ func TestHealthCLIContracts(t *testing.T) { //nolint:paralleltest // isolates ac
 		t.Run(test.name, func(t *testing.T) {
 			testdump.HealthEnvironment(t)
 			testdump.HealthCLIEnvironment(t, test.mode)
-			root := testdump.HealthRoot(t)
+
+			root := filepath.Join(t.TempDir(), "no-watch") // nothing of "health" comes from the watch
+			if test.cmd != healthCommandName {
+				root = testdump.HealthRoot(t)
+			}
 
 			argv := []string{rootFlag, root}
 			if test.json {

@@ -90,12 +90,13 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_schema",
-		Description: "List documented settings fields, types, units and options. Use before watch_set_settings.",
+		Description: "List documented settings fields, types, units and options. Use before watch_set_settings. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Settings field schema", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(_ context.Context, _ *watchsession.Session, in schemaIn) (fieldsResult, error) {
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in schemaIn) (*mcp.CallToolResult, fieldsResult, error) {
 		fields, err := t.Actions.Schema.Run(in.Message)
-		return fieldsResult{Fields: fields}, err
-	}))
+
+		return nil, fieldsResult{Fields: fields}, err
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_set_settings",
@@ -131,10 +132,10 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_diff",
-		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers.",
+		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers. Two snapshots need no watch.",
 		Annotations: mcpx.ReadOnly("Compare settings snapshots", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in diffIn) (*settings.SnapshotDiff, error) {
-		return t.Actions.Diff.Run(ctx, sess, in.From, in.To)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in diffIn) (*settings.SnapshotDiff, error) {
+		return t.Actions.Diff.Run(ctx, in.From, in.To)
 	}))
 
 	mcpx.AddTool(srv, &mcp.Tool{
