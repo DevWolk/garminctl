@@ -173,7 +173,7 @@ Module map:
   five commands, of which only `create -send`, `create -local` and `send` need the
   watch; ui/http owns five routes and ui/mcp 18
   typed tools and the `build_workout` prompt; only `workout_send` needs the watch.
-  `workout_create` saves without one and names the missing delivery in `sendError`,
+  `workout_create` saves without one and names a failed delivery in `sendError`,
   while HTTP and CLI save nothing that was to go to a watch that is not there.
   App supplies a Connect-backed filtered queue port without a
   nested lease. HTTP note and MCP sendError policies remain adapter-specific.

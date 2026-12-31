@@ -11,7 +11,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-const noteKey = "note"
+const (
+	noteKey   = "note"
+	pulledKey = "pulled"
+)
 
 // Handler borrows the process Manager.
 type Handler struct {
@@ -99,31 +102,28 @@ func (h *Handler) workoutsCreate(w http.ResponseWriter, r *http.Request) {
 			return h.Actions.Send.Run(ctx, sess, wk.ID, wk.Name)
 		})
 
-		written, failure := workouts.Written(pulled)
-		if err != nil && written == 0 {
-			res[noteKey] = "Saved in Garmin Connect, but sending to the watch failed: " + err.Error()
-
-			return res, nil
-		}
-
-		res["pulled"] = pulled
-		res[noteKey] = sendNote(written, failure)
+		res[pulledKey] = pulled
+		res[noteKey] = "Saved in Garmin Connect. " + sendNote(pulled, err)
 
 		return res, nil
 	})
 }
 
-// sendNote describes what happened after Connect was asked to queue a workout.
-func sendNote(written int, failure string) string {
-	if written > 0 {
-		return "Saved in Garmin Connect and written to the watch; unplug it to see the workout under Training > Workouts."
-	}
+// sendNote tells what became of the workouts that Connect has queued for the watch;
+// err is what ended their delivery.
+func sendNote(pulled []workouts.PulledFile, err error) string {
+	written, failure := workouts.Written(pulled)
 
-	if failure != "" {
-		return "Saved in Garmin Connect, but the workout was not written to the watch: " + failure + ". Sync later to try again."
+	switch {
+	case err != nil:
+		return "Sending to the watch failed: " + err.Error() + "."
+	case failure != "":
+		return "The delivery to the watch is not complete: " + failure + ". Sync later to try again."
+	case written > 0:
+		return "Written to the watch; unplug it to see the workout under Training > Workouts."
+	default:
+		return "Queued for the watch; Sync later or let the phone deliver it."
 	}
-
-	return "Saved in Garmin Connect and queued for the watch; Sync later or let the phone deliver it."
 }
 
 func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
@@ -135,11 +135,11 @@ func (h *Handler) workoutsSend(w http.ResponseWriter, r *http.Request) {
 
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		pulled, err := h.Actions.Send.Run(ctx, sess, id, r.URL.Query().Get("name"))
-		if err != nil {
+		if len(pulled) == 0 && err != nil {
 			return nil, err
 		}
 
-		return map[string]any{"pulled": pulled}, nil
+		return map[string]any{pulledKey: pulled, noteKey: sendNote(pulled, err)}, nil
 	})
 }
 

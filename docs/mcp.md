@@ -137,7 +137,7 @@ description says otherwise.
 | `cloud_set_settings` | Change Connect settings and fetch the file Connect generates. | Yes | Yes |
 | `cloud_messages` | List what Connect has queued for the watch. | | Yes |
 | `cloud_sync_status` | Log, result and error of the running or last sync. Works without a watch. | | |
-| `store_search` | Search the Connect IQ store for apps that fit the watch. Works without a watch: the apps are then for any watch, and `watchError` says so. | | |
+| `store_search` | Search the Connect IQ store for apps that fit the watch. Works without a watch: the apps are then for any watch, and `watchError` says why. | | |
 | `store_app` | App details, permissions and reviews. Works without a watch; whether the app is installed is then unknown. | | |
 | `activities_list` | List recorded activities from the watch; `from` and `to` limit the days. | | |
 | `activity_detail` | One activity with laps and a GPS track. | | |
@@ -167,7 +167,7 @@ description says otherwise.
 | `activity_effort` | Cardiac drift and climbs of one watch activity, from every record. | | |
 | `strength_progress` | Sets, reps, top and working weight, estimated one-rep max and the next weight to try, per exercise. | | With `connect` |
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
-| `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. Without a watch it is saved in Connect, and `sendError` says that it was not sent. | Yes | Unless local |
+| `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. Without a watch it is saved in Connect; `sendError` says why the delivery failed. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
 | `workout_preview` | Check a workout and show it as Connect will store it, without creating it. Works without a watch. | | |
 | `workout_delete` | Delete a Connect workout. Without `confirm` it only names the workout. Works without a watch. | Yes | Yes |

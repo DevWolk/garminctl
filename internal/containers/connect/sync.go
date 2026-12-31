@@ -201,7 +201,7 @@ func syncNotes(state SyncSnapshot) []string {
 	}
 
 	if failed := len(res.Pulled) - written; failure != "" {
-		parts = append(parts, fmt.Sprintf("%d item(s) from Connect not written: %s", failed, failure))
+		parts = append(parts, fmt.Sprintf("%d item(s) from Connect failed: %s", failed, failure))
 	}
 
 	if len(res.Errors) > 0 {

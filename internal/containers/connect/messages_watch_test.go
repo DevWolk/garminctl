@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -89,7 +88,7 @@ func settingsMessage(id int) string {
 	return fmt.Sprintf(`{"messageId":%d,"messageType":"settings-change","messageStatus":"new","metaData":{"fileType":"FIT","messageUrl":"https://connectapi.garmin.com/%d.fit"}}`, id, id)
 }
 
-func TestSettingsWrittenBeforeAnUnplugAreNotReportedAsMissing(t *testing.T) {
+func TestAnUnplugIsNamedAlthoughSettingsWereWrittenBefore(t *testing.T) {
 	t.Parallel()
 
 	files, err := device.NewDirFS(testdump.Root(t))
@@ -114,7 +113,7 @@ func TestSettingsWrittenBeforeAnUnplugAreNotReportedAsMissing(t *testing.T) {
 	cloudFor := func(sess *watchsession.Session) *Cloud { return NewCloud(sess, client, Config{CacheDir: t.TempDir()}) }
 
 	res, err := ApplySettingsAction{cloudFor: cloudFor}.Run(t.Context(), watchsession.New(watch), map[string]any{"language": 2})
-	if err != nil || !strings.Contains(res.Note, "written to GARMIN/NewFiles") || len(res.Pulled) != 2 {
+	if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected. Press Sync to try again." || len(res.Pulled) != 2 {
 		t.Fatalf("result=%+v error=%v", res, err)
 	}
 }

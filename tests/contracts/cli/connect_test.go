@@ -29,7 +29,7 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "settings JSON", args: []string{settingsContractCommand}, json: true, hash: "605988bcbdd33a34fd24415944aa18ddfe92b6296834d584be3646f2efe22e75"},
 		{name: "settings text apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, hash: "c0109f16638214290322ab8e8884d2ae205cf973294796cff32991e1165dc761"},
 		{name: "settings JSON apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, json: true, normalize: true, hash: "765330f9cc4769b03011af8656a2c33c987f2de1fdd7152f0da97587aa1b2d8d"},
-		{name: "settings partial", args: []string{settingsContractCommand, setSubcommand, "language=2"}, mode: "queue failure", hash: "135d5afeee804e6dc9dbdfee7e068346e1923f63bd623cec125c5e736e18e7c1"},
+		{name: "settings partial", args: []string{settingsContractCommand, setSubcommand, "language=2"}, mode: "queue failure", hash: "32c1c2dbf78c6878d222084acc7a2e0bc8b3b45839e1f62da5b93f04ac387b5f"},
 		{name: "malformed change", args: []string{settingsContractCommand, setSubcommand, "bad"}, code: 2, hash: "0bad0593d85181fa5dbbdbd2163c0e0904ee58e0b188b2983c3ab1d0aa3c3406"},
 		{name: "sync text", args: []string{"sync"}, normalize: true, hash: "376f6eb01da8b3f05c70bf63bbfa18cc167053fc76764a0dd7ececb30c1e0218"},
 		{name: "sync JSON", args: []string{"sync"}, json: true, normalize: true, hash: "3936a231b82af731faa149fbe46a308dfd6c0f437ce7e4290e5875f5f3670492"},

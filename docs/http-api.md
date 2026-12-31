@@ -148,7 +148,8 @@ routes use Garmin Connect: they need sign-in, but no watch.
 
 `spec` is a [workout specification](cli.md#workout-specification). Only a workout
 that goes to the watch needs it: `send` and `local` below, and the route that
-sends. Without a watch these save nothing in Garmin Connect either.
+sends. Without a watch these save nothing in Garmin Connect either. `note` says what
+became of the delivery, and `pulled` lists each file that was tried.
 
 | Route | Purpose |
 | --- | --- |
@@ -180,8 +181,8 @@ sends. Without a watch these save nothing in Garmin Connect either.
 ## Store and updates
 
 The two store routes need no sign-in and no watch. With a watch connected,
-results are filtered for it and show what is installed; `watchError` is set when
-it could not be asked.
+results are filtered for it and show what is installed; `watchError` says why that
+failed.
 
 | Route | Purpose |
 | --- | --- |

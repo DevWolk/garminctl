@@ -136,7 +136,7 @@ func (c *Commands) deliver(ctx context.Context, id int64, name string) error {
 
 	for _, p := range pulled {
 		if p.Error != "" {
-			c.Out.Println("not written to the watch:", p.Error)
+			c.Out.Println("delivery failed:", p.Error)
 		} else {
 			c.Out.Println("written to the watch:", p.Path)
 		}

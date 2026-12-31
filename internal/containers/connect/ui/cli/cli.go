@@ -340,7 +340,7 @@ func syncFailure(res *connect.SyncResult) error {
 
 	for _, p := range res.Pulled {
 		if p.Error != "" {
-			errs = append(errs, fmt.Errorf("%s (%s) not written: %s", p.Name, p.Type, p.Error))
+			errs = append(errs, fmt.Errorf("%s (%s) failed: %s", p.Name, p.Type, p.Error))
 		}
 	}
 

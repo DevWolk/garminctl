@@ -69,7 +69,7 @@ func TestSyncNotesDescribeTheOutcome(t *testing.T) {
 		},
 		{
 			name: "failed transfers", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{Failed: 1}, Pulled: []PulledFile{{Error: "watch full"}, {Error: "watch full"}}}},
-			want: []string{"1 upload(s) failed", "2 item(s) from Connect not written: watch full"},
+			want: []string{"1 upload(s) failed", "2 item(s) from Connect failed: watch full"},
 		},
 		{name: "nothing new", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{}}}},
 		{name: "failed", state: SyncSnapshot{Error: "synthetic failure"}, want: []string{"sync failed: synthetic failure"}},
