@@ -39,10 +39,8 @@ func Table() []clix.Command[*Commands] {
 		{Name: "cloud messages", Help: "what Garmin Connect has queued for the watch", Run: (*Commands).messages},
 		{Name: "cloud settings", Help: "device settings kept by Garmin Connect", Run: (*Commands).settings},
 		{Name: "cloud settings set", Args: "K=V...", Help: "save settings in Connect and fetch queued changes", Run: (*Commands).setSettings},
-		{Name: "cloud get", Args: "PATH", Help: "call a Connect API", Run: get(false)},
-		{Name: "cloud post", Args: "PATH [BODY]", Help: "send JSON to a Connect API", Run: post(false)},
-		{Name: "cloud get1", Args: "URL", Help: "cloud get with OAuth1", Run: get(true)},
-		{Name: "cloud post1", Args: "URL [BODY]", Help: "cloud post with OAuth1", Run: post(true)},
+		{Name: "cloud get", Args: "PATH", Help: "call a Connect API", Run: (*Commands).get},
+		{Name: "cloud post", Args: "PATH [BODY]", Help: "send JSON to a Connect API", Run: (*Commands).post},
 	}
 }
 
@@ -195,32 +193,27 @@ func (c *Commands) promptPassword() (string, error) {
 	return string(b), nil
 }
 
-// get and post use bearer authentication, or OAuth1.
-func get(oauth1 bool) func(*Commands, context.Context, *clix.Line) error {
-	return func(c *Commands, ctx context.Context, line *clix.Line) error {
-		words, err := line.Read(1, 1)
-		if err != nil {
-			return err
-		}
-
-		return c.request(ctx, connect.Request{Method: http.MethodGet, URL: words[0], OAuth1: oauth1})
+func (c *Commands) get(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
 	}
+
+	return c.request(ctx, connect.Request{Method: http.MethodGet, URL: words[0]})
 }
 
-func post(oauth1 bool) func(*Commands, context.Context, *clix.Line) error {
-	return func(c *Commands, ctx context.Context, line *clix.Line) error {
-		words, err := line.Read(1, 2)
-		if err != nil {
-			return err
-		}
-
-		request := connect.Request{Method: http.MethodPost, URL: words[0], ContentType: "application/json", OAuth1: oauth1}
-		if len(words) > 1 {
-			request.Body = []byte(words[1])
-		}
-
-		return c.request(ctx, request)
+func (c *Commands) post(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 2)
+	if err != nil {
+		return err
 	}
+
+	request := connect.Request{Method: http.MethodPost, URL: words[0], ContentType: "application/json"}
+	if len(words) > 1 {
+		request.Body = []byte(words[1])
+	}
+
+	return c.request(ctx, request)
 }
 
 func (c *Commands) request(ctx context.Context, request connect.Request) error {

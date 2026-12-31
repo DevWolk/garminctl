@@ -37,7 +37,7 @@ func TestDoRetriesTooManyRequests(t *testing.T) {
 
 	ctx := WithHeader(t.Context(), "Sec-Fetch-Site", "same-origin")
 
-	st, _, err := client.Do(ctx, http.MethodPost, "/x", "text/plain", strings.NewReader("payload"))
+	st, _, err := client.Do(ctx, http.MethodPost, "/x", "text/plain", []byte("payload"))
 	if err != nil || st != http.StatusOK || len(bodies) != 3 || bodies[2] != "payload" {
 		t.Fatalf("status %d, %v after %q", st, err, bodies)
 	}
@@ -96,5 +96,18 @@ func TestARecordThatConnectDoesNotHaveIsMissing(t *testing.T) {
 	err := client.GetJSON(t.Context(), "/x", nil)
 	if answer, ok := errors.AsType[*HTTPError](err); !ok || answer.Status != http.StatusNotFound || refusal.KindOf(err) != refusal.Missing {
 		t.Fatalf("error=%v", err)
+	}
+}
+
+// A part of a file must not pass for the whole.
+func TestAnAnswerAboveTheLimitIsAnError(t *testing.T) {
+	t.Parallel()
+
+	if body, err := readAll(strings.NewReader("12345"), 5); err != nil || string(body) != "12345" {
+		t.Errorf("at the limit: %q, %v", body, err)
+	}
+
+	if body, err := readAll(strings.NewReader("123456"), 5); err == nil || body != nil {
+		t.Errorf("above the limit: %q, %v", body, err)
 	}
 }

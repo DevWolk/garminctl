@@ -58,7 +58,7 @@ func TestAnAnswerOfGarminDecidesTheStatus(t *testing.T) { //nolint:paralleltest 
 		{
 			name:   "sign-in service down",
 			garmin: garminAnswers{signInPage: {200, ""}, login: {503, `{}`}},
-			call:   signIn, status: http.StatusInternalServerError, text: "sso answered 503 Service Unavailable",
+			call:   signIn, status: http.StatusInternalServerError, text: "sso: unexpected answer (HTTP 503)",
 		},
 		{
 			name: "wrong code",

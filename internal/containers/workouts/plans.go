@@ -138,7 +138,7 @@ func (a SearchPlansAction) Run(ctx context.Context, start, limit int) ([]Plan, e
 		Plans []rawPlan `json:"trainingPlanList"`
 	}
 
-	if err := a.client.SendForm(ctx, http.MethodPost, plansPath+"/search?"+q.Encode(), strings.NewReader(""), &raw); err != nil {
+	if err := a.client.PostForm(ctx, plansPath+"/search?"+q.Encode(), &raw); err != nil {
 		return nil, err
 	}
 

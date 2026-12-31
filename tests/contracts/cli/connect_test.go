@@ -35,7 +35,7 @@ func TestConnectCLIContracts(t *testing.T) { //nolint:paralleltest // isolates p
 		{name: "sync JSON", args: []string{"sync"}, json: true, normalize: true, hash: "3936a231b82af731faa149fbe46a308dfd6c0f437ce7e4290e5875f5f3670492"},
 		{name: "sync disabled", args: []string{"sync", "-no-upload", "-no-download"}, json: true, hash: "19e03c8e8bf38e91072bac82a807ad66a9dec52654c5bac50f4cee8f7cde2d3d"},
 		{name: "raw GET JSON", args: []string{"get", testdump.ConnectRawPath}, hash: "3b1999da618be700c53eb3428f3a7c6b2ab3458ca260cdb66dd24bd120e6163a"},
-		{name: "unknown cloud verb", args: []string{"other"}, code: 2, hash: "1a5a9e33684c960f579c3f8947047991831a8d4fe3601c7f1fbbfc85bd73ef63"},
+		{name: "unknown cloud verb", args: []string{"other"}, code: 2, hash: "3d8eda3bcd85f0e95329e5b7ab22ad634b03c35628dd02c6e44f59ae7175ec09"},
 		{name: "logout account", args: []string{"logout"}, hash: "872651e5cf8ba1c07b1cf0106d089b4b48a479674646bcfec0ff2e5d33885f06"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -168,7 +168,7 @@ func TestCloudIdentityNamesTheFailureOfTheProfile(t *testing.T) {
 	}{
 		{name: "missing display name", body: `{}`, status: http.StatusOK, loggedIn: true, want: "the Garmin Connect profile has no display name"},
 		{name: "profile failure", body: `{}`, status: http.StatusServiceUnavailable, loggedIn: true, want: "Garmin answered HTTP 503: {}"},
-		{name: "invalid profile", body: `{`, status: http.StatusOK, loggedIn: true, want: "unexpected end of JSON input"},
+		{name: "invalid profile", body: `{`, status: http.StatusOK, loggedIn: true, want: "unexpected answer from Garmin Connect for /userprofile-service/socialProfile: unexpected end of JSON input"},
 		{name: "rejected session", err: gc.ErrNotLoggedIn, want: `Get "https://connectapi.garmin.com/userprofile-service/socialProfile": not signed in to Garmin Connect`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

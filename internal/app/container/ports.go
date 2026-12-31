@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"io"
 	"path/filepath"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
@@ -113,8 +112,8 @@ func (a workoutAccount) SendJSON(ctx context.Context, method, path string, in, o
 	return a.open().SendJSON(ctx, method, path, in, out)
 }
 
-func (a workoutAccount) SendForm(ctx context.Context, method, path string, body io.Reader, out any) error {
-	return a.open().SendForm(ctx, method, path, body, out)
+func (a workoutAccount) PostForm(ctx context.Context, path string, out any) error {
+	return a.open().PostForm(ctx, path, out)
 }
 
 // workoutQueue narrows Connect delivery to the workouts consumer contract.

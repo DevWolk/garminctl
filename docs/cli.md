@@ -511,8 +511,6 @@ cloud settings                  Read the watch settings that Connect keeps.
 cloud settings set K=V [...]    Change Connect settings and fetch the file Connect generates.
 cloud get PATH                  Read from the API with the saved sign-in.
 cloud post PATH [BODY]          Send to the API with the saved sign-in.
-cloud get1 URL                  Read from an absolute URL with OAuth1.
-cloud post1 URL [BODY]          Send to an absolute URL with OAuth1.
 ```
 
 - `cloud sync` runs both directions unless you pass `-no-upload` or

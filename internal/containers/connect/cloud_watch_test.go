@@ -44,7 +44,7 @@ func syncTestClient(t *testing.T, transport syncTransport) *gc.Client {
 	t.Helper()
 	store := filepath.Join(t.TempDir(), "account.json")
 
-	data, err := json.Marshal(gc.Session{Email: "sync@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic", Domain: gc.DefaultDomain}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic-access", ExpiresAt: time.Now().Add(time.Hour).Unix()}})
+	data, err := json.Marshal(gc.Session{Email: "sync@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic"}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic-access", ExpiresAt: time.Now().Add(time.Hour).Unix()}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 const oldTestEmail = "old@example.invalid"
 
 func testSession(email string) Session {
-	return Session{Email: email, OAuth1: &OAuth1Token{Token: "test-token", Domain: "garmin.cn"}}
+	return Session{Email: email, OAuth1: &OAuth1Token{Token: "test-token"}}
 }
 
 func TestSessionStoreRoundTrip(t *testing.T) {
@@ -39,7 +39,7 @@ func TestSessionStoreRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !fresh.LoggedIn() || fresh.Email() != c.Email() || fresh.Domain != "garmin.cn" || fresh.sess.SavedAt.IsZero() {
+	if !fresh.LoggedIn() || fresh.Email() != c.Email() || fresh.sess.SavedAt.IsZero() {
 		t.Fatal("saved account was not restored")
 	}
 

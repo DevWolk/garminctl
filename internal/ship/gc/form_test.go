@@ -32,7 +32,7 @@ func (f *formTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: f.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"n":1}`)), Request: req}, nil
 }
 
-func TestSendFormPostsAFormAndReadsJSON(t *testing.T) {
+func TestPostFormPostsAnEmptyFormAndReadsJSON(t *testing.T) {
 	t.Parallel()
 
 	client := testdump.WorkoutClient(t, "")
@@ -40,7 +40,7 @@ func TestSendFormPostsAFormAndReadsJSON(t *testing.T) {
 	client.HTTP.Transport = tr
 
 	var out struct{ N int }
-	if err := client.SendForm(t.Context(), http.MethodPost, "/x/search?start=1", strings.NewReader(""), &out); err != nil {
+	if err := client.PostForm(t.Context(), "/x/search?start=1", &out); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,7 +55,7 @@ func TestSendFormPostsAFormAndReadsJSON(t *testing.T) {
 	tr.status = http.StatusBadRequest
 
 	var httpErr *gc.HTTPError
-	if err := client.SendForm(t.Context(), http.MethodPost, "/x", nil, nil); !errors.As(err, &httpErr) || httpErr.Status != http.StatusBadRequest {
+	if err := client.PostForm(t.Context(), "/x", nil); !errors.As(err, &httpErr) || httpErr.Status != http.StatusBadRequest {
 		t.Fatalf("error = %v, want an HTTPError 400", err)
 	}
 }
