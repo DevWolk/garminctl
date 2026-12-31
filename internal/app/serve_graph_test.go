@@ -16,7 +16,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -29,7 +28,7 @@ func TestServerOffersEveryFeature(t *testing.T) {
 	runtime := NewRuntime(t.Context(), nil)
 	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
-	host := host()
+	host := ThisComputer()
 	host.Account = func() *gc.Client { return gc.New(t.TempDir() + "/account.json") }
 
 	features, err := webFeatures(runtime, host)
@@ -63,7 +62,7 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
-	host := host()
+	host := ThisComputer()
 	host.Account = func() *gc.Client { return testdump.ConnectClient(t, "") }
 
 	features, err := webFeatures(runtime, host)
@@ -116,7 +115,7 @@ func adapterFeature(adapter any) string {
 func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 	t.Parallel()
 
-	broken := host()
+	broken := ThisComputer()
 	broken.Account = func() *gc.Client { return gc.New(t.TempDir() + "/account.json") }
 	broken.Snapshots = nil
 
@@ -143,7 +142,7 @@ func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 		}
 
 		runtime := NewRuntime(t.Context(), nil)
-		assertEnded(t, runtime, serveListenerRuntime(listener, runtime, broken, "", false, "test", mcpx.Policy{}))
+		assertEnded(t, runtime, Server{Host: broken}.serve(listener, runtime))
 
 		if _, err := listener.Accept(); !errors.Is(err, net.ErrClosed) {
 			t.Fatalf("listener=%v", err)
@@ -155,6 +154,6 @@ func TestServersCloseWhatTheyWereGivenWhenTheGraphIsBroken(t *testing.T) {
 
 		transport, _ := mcp.NewInMemoryTransports()
 		runtime := NewRuntime(t.Context(), nil)
-		assertEnded(t, runtime, serveMCPRuntime(runtime, broken, "test", transport, mcpx.Policy{}))
+		assertEnded(t, runtime, Server{Host: broken}.serveMCP(runtime, transport))
 	})
 }

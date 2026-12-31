@@ -27,17 +27,24 @@ var uiFS embed.FS
 // ShutdownTimeout bounds the end of a server and of the runtime it serves.
 const ShutdownTimeout = 3 * time.Second
 
+// Options is what the command line decides about a server.
+type Options struct {
+	// Source names the watch or directory this server reads; /api/server
+	// reports it so a desktop window reuses only a server for its own data.
+	Source  string
+	Version string
+	// AutoSync syncs, checks updates and notifies when a watch connects.
+	AutoSync bool
+	// Policy selects the MCP tools; the HTTP API is not affected.
+	Policy mcpx.Policy
+}
+
 // Features contains adapters assembled by the composition root. HTTP and MCP
 // shells receive registrations, never import the feature implementations.
 // Functions taking a Session borrow the caller's lease only for that call.
 type Features struct {
-	// Source names the watch or directory this server reads; /api/server
-	// reports it so a desktop window reuses only a server for its own data.
-	Source string
-	HTTP   []httpx.RouteRegistrar
-	MCP    []mcpx.ToolRegistrar
-	// MCPPolicy selects the MCP tools; the HTTP API is not affected.
-	MCPPolicy mcpx.Policy
+	HTTP []httpx.RouteRegistrar
+	MCP  []mcpx.ToolRegistrar
 	// WatchSummary is the connection-state view of the leased watch.
 	WatchSummary func(context.Context, *watchsession.Session) (any, error)
 	// WatchModel names the leased watch in notifications.
@@ -62,12 +69,12 @@ type Runtime interface {
 
 // Server holds the lazily connected device service.
 type Server struct {
+	options    Options
 	features   Features
 	manager    *watchsession.Manager
 	runtime    Runtime
 	watchDone  <-chan struct{}
 	auto       autoState
-	version    string
 	mcp        *mcpserver.HTTPServer
 	probeQuiet time.Duration
 	watchEvery time.Duration
@@ -86,13 +93,11 @@ type statusResponse struct {
 
 // ServeRuntime serves an already-bound listener with owners supplied by the
 // composition root. It owns the listener and closes the runtime on every exit.
-func ServeRuntime(listener net.Listener, runtime Runtime, autoSync bool, version string, features Features) error {
+func ServeRuntime(listener net.Listener, runtime Runtime, options Options, features Features) error {
 	ctx, cancel := context.WithCancel(runtime.Context())
 	defer cancel()
 
-	s := serverWithRuntime(runtime, autoSync, features)
-
-	s.version = version
+	s := serverWithRuntime(runtime, options, features)
 	addr := listener.Addr().String()
 
 	h, err := s.handler(addr)
@@ -103,7 +108,7 @@ func ServeRuntime(listener net.Listener, runtime Runtime, autoSync bool, version
 		return errors.Join(err, listener.Close(), s.runtime.Close(closeCtx))
 	}
 
-	if autoSync {
+	if options.AutoSync {
 		done := make(chan struct{})
 
 		s.watchDone = done
@@ -163,9 +168,9 @@ func ServeRuntime(listener net.Listener, runtime Runtime, autoSync bool, version
 	return shutdownErr
 }
 
-func serverWithRuntime(runtime Runtime, autoSync bool, features Features) *Server {
-	s := &Server{features: features, manager: runtime.Manager(), runtime: runtime, probeQuiet: watchTick, watchEvery: watchTick, notify: notify.Send}
-	s.auto.Enabled = autoSync
+func serverWithRuntime(runtime Runtime, options Options, features Features) *Server {
+	s := &Server{options: options, features: features, manager: runtime.Manager(), runtime: runtime, probeQuiet: watchTick, watchEvery: watchTick, notify: notify.Send}
+	s.auto.Enabled = options.AutoSync
 
 	return s
 }
@@ -240,7 +245,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		registrar.RegisterRoutes(mux)
 	}
 
-	s.mcp = mcpserver.NewHTTPServer(s.runtime, s.version, s.features.MCPPolicy, s.features.MCP...)
+	s.mcp = mcpserver.NewHTTPServer(s.runtime, s.options.Version, s.options.Policy, s.features.MCP...)
 	mux.Handle("GET /mcp", s.mcp)
 	mux.Handle("POST /mcp", s.mcp)
 	mux.Handle("DELETE /mcp", s.mcp)
@@ -249,7 +254,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/server", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{
-			"application": "garminctl", "version": s.version, "source": s.features.Source,
+			"application": "garminctl", "version": s.options.Version, "source": s.options.Source,
 			"desktopAPI": "2", // goes up when the page and the window can no longer work with an older other side
 		})
 	})

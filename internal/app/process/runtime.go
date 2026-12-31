@@ -55,9 +55,10 @@ func (r *Runtime) Stop() {
 	r.cancel()
 }
 
-// Close cancels and joins jobs, then closes the watch. One caller budget covers
-// every owner. A deadline is incomplete shutdown, never installer readiness.
+// Close cancels the jobs and requests, waits for them and closes the watch last: the
+// file that a started write replaces is gone already. One caller budget covers every
+// owner; what is still at work after it is cut off.
 func (r *Runtime) Close(ctx context.Context) error {
 	r.Stop()
-	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Close(ctx), r.manager.Gate().Wait(ctx))
+	return errors.Join(r.Sync.Close(ctx), r.Activities.Close(ctx), r.manager.Gate().Wait(ctx), r.manager.Close(ctx))
 }

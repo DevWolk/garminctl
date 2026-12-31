@@ -151,6 +151,7 @@ linters:
         - '.+/containers/connect\.Config'
         - '.+/ship/clix\.Output'
         - '.+/internal/app/container\.(Host|Command)'
+        - '.+/internal/app\.Server'
     gocyclo:
       # 15 rather than the stricter 13: the FIT, .SET and protobuf codecs are
       # switches over many fixed cases. Nothing is allowed above it.

@@ -15,8 +15,7 @@ var integerBaseTypes = []BaseType{
 }
 
 const (
-	elementMutation = "element"
-	sliceMutation   = "slice"
+	sliceMutation = "slice"
 )
 
 type integerValueCase struct {
@@ -99,16 +98,11 @@ func integerBytes(bt BaseType, bits uint64, big bool) []byte {
 func assertValidIntegerMutations(t *testing.T, bt BaseType, big bool, tc integerValueCase) {
 	t.Helper()
 
-	for _, mode := range []string{"scalar", sliceMutation, elementMutation} {
+	for _, mode := range []string{"scalar", sliceMutation} {
 		f := integerTestField(bt)
 		want := bytes.Clone(f.Raw)
 
-		offset := 0
-		if mode == elementMutation {
-			offset = bt.Size()
-		}
-
-		copy(want[offset:], integerBytes(bt, tc.bits, big))
+		copy(want, integerBytes(bt, tc.bits, big))
 
 		if err := mutateIntegerField(&f, mode, tc.value, big); err != nil {
 			t.Fatalf("%s(%v): %v", mode, tc.value, err)
@@ -121,20 +115,17 @@ func assertValidIntegerMutations(t *testing.T, bt BaseType, big bool, tc integer
 }
 
 func mutateIntegerField(f *Field, mode string, value any, big bool) error {
-	switch mode {
-	case elementMutation:
-		return f.SetElement(1, value, big)
-	case sliceMutation:
+	if mode == sliceMutation {
 		return f.SetValue([]any{value}, big)
-	default:
-		return f.SetValue(value, big)
 	}
+
+	return f.SetValue(value, big)
 }
 
 func assertRejectedIntegerMutations(t *testing.T, bt BaseType, big bool, value any) {
 	t.Helper()
 
-	for _, mode := range []string{"scalar", sliceMutation, elementMutation} {
+	for _, mode := range []string{"scalar", sliceMutation} {
 		f := integerTestField(bt)
 		before := bytes.Clone(f.Raw)
 
@@ -170,21 +161,6 @@ func TestFieldInvalidSentinelsAndBackingArray(t *testing.T) {
 
 			if !bytes.Equal(f.Raw[bt.Size():], bytes.Repeat([]byte{0xa5}, bt.Size())) {
 				t.Fatalf("%s short slice changed the existing tail", bt)
-			}
-		}
-	}
-}
-
-func TestFieldElementRejectsInvalidIndices(t *testing.T) {
-	t.Parallel()
-
-	for _, bt := range append([]BaseType{BaseString}, integerBaseTypes...) {
-		f := integerTestField(bt)
-
-		before := bytes.Clone(f.Raw)
-		for _, index := range []int{-1, math.MinInt, 2, math.MaxInt} {
-			if err := f.SetElement(index, 1, false); err == nil || !bytes.Equal(f.Raw, before) {
-				t.Fatalf("%s index=%d error=%v raw=%x", bt, index, err, f.Raw)
 			}
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
 	"github.com/DevWolk/garminctl/internal/ship/di"
@@ -47,14 +48,15 @@ type cli struct {
 	// buildVersion names the build for the version command and the servers.
 	buildVersion string
 	releaseKey   string
+	host         container.Host
 }
 
 // Run executes one command line, writing program output to stdout and
 // prompts and diagnostics to stderr. version names the build. releaseKey checks
 // the signature of a newer release; no argument and no environment variable can
-// choose another one.
-func Run(version, releaseKey string, args []string, stdout, stderr io.Writer) error {
-	c := &cli{out: clix.NewPrinter(stdout), errOut: clix.NewPrinter(stderr), buildVersion: version, releaseKey: releaseKey}
+// choose another one. host is app.ThisComputer outside tests.
+func Run(host container.Host, version, releaseKey string, args []string, stdout, stderr io.Writer) error {
+	c := &cli{out: clix.NewPrinter(stdout), errOut: clix.NewPrinter(stderr), buildVersion: version, releaseKey: releaseKey, host: host}
 
 	return errors.Join(c.run(args), c.out.Err())
 }
@@ -105,17 +107,17 @@ func untilInterrupted() (context.Context, context.CancelFunc) {
 // is built when body asks for it, and nothing opens the watch before a command
 // borrows it.
 func (c *cli) withFeatures(ctx context.Context, body func(context.Context, *di.Container) error) (err error) {
-	host := devicehost.New(c.root, c.devID)
-	runtime := app.NewRuntime(ctx, host.Open)
+	watch := devicehost.New(c.root, c.devID)
+	runtime := app.NewRuntime(ctx, watch.Open)
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 
-		err = errors.Join(err, runtime.Close(closeCtx), host.Close())
+		err = errors.Join(err, runtime.Close(closeCtx), watch.Close())
 	}()
 
-	services, err := app.NewCommandContainer(runtime, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.releaseKey)
+	services, err := app.NewCommandContainer(runtime, c.host, clix.Output{Out: c.out, ErrOut: c.errOut, JSON: c.asJSON}, c.buildVersion, c.releaseKey)
 	if err != nil {
 		return err
 	}

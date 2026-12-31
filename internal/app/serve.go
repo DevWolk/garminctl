@@ -47,8 +47,15 @@ func ServerSource(root, deviceID string, policy mcpx.Policy) string {
 	return source
 }
 
-// Serve binds an HTTP listener before constructing its backend owners.
-func Serve(ctx context.Context, addr string, open watchsession.Opener, source string, autoSync bool, version string, policy mcpx.Policy) error {
+// Server is one backend of garminctl over a watch.
+type Server struct {
+	web.Options
+	Host container.Host
+	Open watchsession.Opener
+}
+
+// Listen serves the page, the HTTP API and MCP on an address.
+func (s Server) Listen(ctx context.Context, addr string) error {
 	var config net.ListenConfig
 
 	listener, err := config.Listen(ctx, "tcp", addr)
@@ -56,15 +63,41 @@ func Serve(ctx context.Context, addr string, open watchsession.Opener, source st
 		return err
 	}
 
-	return ServeListener(ctx, listener, open, source, autoSync, version, policy)
+	return s.Serve(ctx, listener)
 }
 
-// ServeListener assembles the shared HTTP/MCP/watch backend. The web shell owns
-// the listener and drains/closes the supplied runtime when serving ends. source
-// names what open reads (see WatchSource) so a desktop window reuses only a
-// server for the same watch or directory.
-func ServeListener(ctx context.Context, listener net.Listener, open watchsession.Opener, source string, autoSync bool, version string, policy mcpx.Policy) error {
-	return serveListenerRuntime(listener, NewRuntime(ctx, open), host(), source, autoSync, version, policy)
+// Serve is Listen on a port that is bound already. It closes the listener.
+func (s Server) Serve(ctx context.Context, listener net.Listener) error {
+	return s.serve(listener, NewRuntime(ctx, s.Open))
+}
+
+func (s Server) serve(listener net.Listener, runtime *process.Runtime) error {
+	features, err := webFeatures(runtime, s.Host)
+	if err != nil {
+		return errors.Join(err, listener.Close(), closeUnserved(runtime))
+	}
+
+	return web.ServeRuntime(listener, runtime, s.Options, features)
+}
+
+// ServeMCP offers the MCP tools alone over transport, for a client that started
+// garminctl itself. Of the options it reads the version and the policy.
+func (s Server) ServeMCP(ctx context.Context, transport mcp.Transport) error {
+	return s.serveMCP(NewRuntime(ctx, s.Open), transport)
+}
+
+func (s Server) serveMCP(runtime *process.Runtime, transport mcp.Transport) error {
+	services, err := container.NewServer(runtime, s.Host)
+	if err != nil {
+		return errors.Join(err, closeUnserved(runtime))
+	}
+
+	tools, err := di.All[mcpx.ToolRegistrar](services)
+	if err != nil {
+		return errors.Join(err, closeUnserved(runtime))
+	}
+
+	return mcpserver.ServeRuntime(runtime, transport, s.Version, s.Policy, tools...)
 }
 
 // WatchSource names the data a server reads: "" for the first USB watch,
@@ -87,31 +120,20 @@ func WatchSource(root, deviceID string) string {
 // NewCommandContainer registers the features for one command line, which ends
 // with its answer. version names the build, and releaseKey is what the signature
 // of a newer one is checked with.
-func NewCommandContainer(runtime *process.Runtime, output clix.Output, version, releaseKey string) (*di.Container, error) {
-	return container.NewCommand(runtime, host(), container.Command{
+func NewCommandContainer(runtime *process.Runtime, host container.Host, output clix.Output, version, releaseKey string) (*di.Container, error) {
+	return container.NewCommand(runtime, host, container.Command{
 		Output: output,
 		Build:  application.Build{Version: version, Key: releaseKey, OS: goruntime.GOOS, Arch: goruntime.GOARCH, File: os.Executable},
 	})
 }
 
-// host is what every process shares: the saved account and the settings
-// snapshots.
-func host() container.Host {
+// ThisComputer is the host of a program: the saved account and the settings snapshots
+// of the user who runs it.
+func ThisComputer() container.Host {
 	return container.Host{
 		Account:   func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
 		Snapshots: settings.DefaultSnapshotStore(),
 	}
-}
-
-func serveListenerRuntime(listener net.Listener, runtime *process.Runtime, host container.Host, source string, autoSync bool, version string, policy mcpx.Policy) error {
-	features, err := webFeatures(runtime, host)
-	if err != nil {
-		return errors.Join(err, listener.Close(), closeUnserved(runtime))
-	}
-
-	features.MCPPolicy, features.Source = policy, source
-
-	return web.ServeRuntime(listener, runtime, autoSync, version, features)
 }
 
 // closeUnserved ends a runtime that no shell took over.
@@ -186,34 +208,4 @@ func softwareUpdateNames(actions updates.Actions) func(context.Context, watchses
 
 		return names, nil
 	}
-}
-
-// ServeMCP assembles a standalone stdio backend, with its own process owners.
-func ServeMCP(ctx context.Context, open watchsession.Opener, version string, policy mcpx.Policy) error {
-	return serveMCPTransport(ctx, open, version, &mcp.StdioTransport{}, policy)
-}
-
-// ServeMCPTransport assembles the same standalone backend over the caller's
-// transport under the policy. It builds its own process owners and account
-// client.
-func ServeMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
-	return serveMCPTransport(ctx, open, version, transport, policy)
-}
-
-func serveMCPTransport(ctx context.Context, open watchsession.Opener, version string, transport mcp.Transport, policy mcpx.Policy) error {
-	return serveMCPRuntime(NewRuntime(ctx, open), host(), version, transport, policy)
-}
-
-func serveMCPRuntime(runtime *process.Runtime, host container.Host, version string, transport mcp.Transport, policy mcpx.Policy) error {
-	services, err := container.NewServer(runtime, host)
-	if err != nil {
-		return errors.Join(err, closeUnserved(runtime))
-	}
-
-	tools, err := di.All[mcpx.ToolRegistrar](services)
-	if err != nil {
-		return errors.Join(err, closeUnserved(runtime))
-	}
-
-	return mcpserver.ServeRuntime(runtime, transport, version, policy, tools...)
 }

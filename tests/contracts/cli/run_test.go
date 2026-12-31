@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/DevWolk/garminctl/internal/app"
 	appcli "github.com/DevWolk/garminctl/internal/app/cli"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
@@ -15,7 +16,7 @@ const (
 
 // run is the garminctl command line of a development build.
 func run(args []string, stdout, stderr io.Writer) error {
-	return appcli.Run("dev", "", args, stdout, stderr)
+	return appcli.Run(app.ThisComputer(), "dev", "", args, stdout, stderr)
 }
 
 func exitCode(err error) int { return clix.ExitCode(err) }

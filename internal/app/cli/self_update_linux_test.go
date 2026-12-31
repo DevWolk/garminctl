@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
@@ -58,7 +59,7 @@ func TestSelfUpdateLooksOnGitHubForItsNextVersion(t *testing.T) { //nolint:paral
 
 			var out strings.Builder
 
-			err := Run("v1.2.0", strings.TrimSpace(string(key)), []string{"self-update"}, &out, io.Discard)
+			err := Run(app.ThisComputer(), "v1.2.0", strings.TrimSpace(string(key)), []string{"self-update"}, &out, io.Discard)
 			if clix.ExitCode(err) != tt.exit || (tt.err == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tt.err) {
 				t.Errorf("error = %v", err)
 			}

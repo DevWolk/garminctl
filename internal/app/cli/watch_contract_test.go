@@ -31,7 +31,7 @@ func watchCommand(t *testing.T, dev device.Device, asJSON bool, args ...string) 
 
 	var out, diagnostics bytes.Buffer
 
-	services, err := app.NewCommandContainer(runtime, clix.Output{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON}, "dev", "")
+	services, err := app.NewCommandContainer(runtime, app.ThisComputer(), clix.Output{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON}, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}

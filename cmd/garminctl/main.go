@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/app/cli"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
@@ -18,7 +19,7 @@ var (
 )
 
 func main() {
-	err := cli.Run(version, updatePublicKey, os.Args[1:], os.Stdout, os.Stderr)
+	err := cli.Run(app.ThisComputer(), version, updatePublicKey, os.Args[1:], os.Stdout, os.Stderr)
 
 	code := clix.ExitCode(err)
 	if code != 0 {

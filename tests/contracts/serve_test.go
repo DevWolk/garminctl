@@ -25,7 +25,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/web"
 )
@@ -82,7 +81,7 @@ func rootGetJSON(ctx context.Context, t *testing.T, base, path string, output an
 	}
 }
 
-func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
+func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("APPDATA", config)
@@ -137,7 +136,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeListener(ctx, listener, open, "", false, "root-test", mcpx.Policy{})
+		serveErr = app.Server{Version: "root-test", Host: app.ThisComputer(), Open: open}.Serve(ctx, listener)
 	}()
 
 	stop := sync.OnceFunc(func() {
@@ -395,7 +394,7 @@ func checkRootMCPAppSettings(ctx context.Context, t *testing.T, session *mcp.Cli
 	}
 }
 
-func TestServeListenerClosesRuntimeOnListenerFailure(t *testing.T) {
+func TestServeClosesRuntimeOnListenerFailure(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -415,7 +414,7 @@ func TestServeListenerClosesRuntimeOnListenerFailure(t *testing.T) {
 	// ownership without consulting any default account store.
 	runtime := app.NewRuntime(ctx, nil)
 
-	if err := web.ServeRuntime(listener, runtime, false, contractVersion, web.Features{}); !errors.Is(err, net.ErrClosed) {
+	if err := web.ServeRuntime(listener, runtime, web.Options{Version: contractVersion}, web.Features{}); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("closed listener error=%v", err)
 	}
 

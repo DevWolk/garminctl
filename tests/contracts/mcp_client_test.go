@@ -79,7 +79,7 @@ func newMCPPolicyClient(t *testing.T, open watchsession.Opener, policy mcpx.Poli
 	go func() {
 		defer close(done)
 
-		serveErr = app.ServeMCPTransport(ctx, open, contractVersion, st, policy)
+		serveErr = app.Server{Version: contractVersion, Policy: policy, Host: app.ThisComputer(), Open: open}.ServeMCP(ctx, st)
 	}()
 
 	var client *mcp.ClientSession

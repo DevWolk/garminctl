@@ -1,8 +1,12 @@
 package cli
 
-import "io"
+import (
+	"io"
+
+	"github.com/DevWolk/garminctl/internal/app"
+)
 
 // run is Run for a development build.
 func run(args []string, stdout, stderr io.Writer) error {
-	return Run("dev", "", args, stdout, stderr)
+	return Run(app.ThisComputer(), "dev", "", args, stdout, stderr)
 }

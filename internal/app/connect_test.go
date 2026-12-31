@@ -56,7 +56,7 @@ func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 func testServices(t *testing.T, runtime *process.Runtime, account *gc.Client) *di.Container {
 	t.Helper()
 
-	host := host()
+	host := ThisComputer()
 	host.Account = func() *gc.Client { return account }
 
 	services, err := container.NewServer(runtime, host)

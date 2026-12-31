@@ -331,16 +331,6 @@ func (f *Field) Value(bigEndian bool) any {
 	return out
 }
 
-// Count returns the number of elements in the field (1 for strings).
-func (f *Field) Count() int {
-	bt := f.Def.BaseType
-	if bt == BaseString || !bt.Known() {
-		return 1
-	}
-
-	return len(f.Raw) / bt.Size()
-}
-
 func decodeString(raw []byte) any {
 	end := 0
 	for end < len(raw) && raw[end] != 0 {
@@ -430,18 +420,6 @@ func (f *Field) SetValue(v any, bigEndian bool) error {
 
 		return encodeScalar(bt, f.Raw[:size], v, bigEndian)
 	}
-}
-
-// SetElement encodes v into element idx of an array field.
-func (f *Field) SetElement(idx int, v any, bigEndian bool) error {
-	bt := f.Def.BaseType
-
-	size := bt.Size()
-	if bt == BaseString || idx < 0 || idx >= len(f.Raw)/size {
-		return fmt.Errorf("field %d: element %d out of range", f.Def.Num, idx)
-	}
-
-	return encodeScalar(bt, f.Raw[idx*size:(idx+1)*size], v, bigEndian)
 }
 
 func encodeScalar(bt BaseType, dst []byte, v any, bigEndian bool) error {

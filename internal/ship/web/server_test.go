@@ -147,7 +147,7 @@ func newServer(t *testing.T, open watchsession.Opener, account *gc.Client) *Serv
 		t.Fatal(err)
 	}
 
-	return serverWithRuntime(runtime, false, Features{
+	return serverWithRuntime(runtime, Options{}, Features{
 		HTTP: routes,
 		MCP:  tools,
 		WatchSummary: func(ctx context.Context, sess *watchsession.Session) (any, error) {

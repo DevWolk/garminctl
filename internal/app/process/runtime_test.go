@@ -6,11 +6,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // orderDevice records whether the watch closed before the sync job finished.
@@ -91,6 +93,55 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 	if snapshot := runtime.Manager().Gate().Snapshot(); snapshot.State != lifecycle.Closed || snapshot.Jobs != 0 || snapshot.Operations != 0 {
 		t.Fatalf("runtime did not drain: %+v", snapshot)
 	}
+}
+
+// slowWrite needs half a second for a file. Like a transport it goes on without its
+// caller, and ends when the watch is closed under it.
+type slowWrite struct {
+	device.Device
+
+	started, aborted chan struct{}
+	written          bool
+}
+
+func (d *slowWrite) Abort() { close(d.aborted) }
+
+func (d *slowWrite) Write(context.Context, string, []byte) error {
+	close(d.started)
+
+	select {
+	case <-d.aborted:
+		return device.ErrDisconnected
+	case <-time.After(500 * time.Millisecond):
+		d.written = true
+
+		return nil
+	}
+}
+
+func TestAStartedWriteEndsBeforeTheWatchIsClosed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files, err := device.NewDirFS(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		watch := &slowWrite{Device: files, started: make(chan struct{}), aborted: make(chan struct{})}
+		runtime := New(t.Context(), func(context.Context) (device.Device, error) { return watch, nil })
+
+		go func() {
+			_, _ = runtime.Manager().Use(runtime.Context(), func(ctx context.Context, sess *watchsession.Session) (any, error) {
+				return nil, sess.WriteFile(ctx, "file", []byte("data"))
+			})
+		}()
+
+		<-watch.started
+
+		if err := runtime.Close(t.Context()); err != nil || !watch.written {
+			t.Fatalf("closed with %v, written: %t", err, watch.written)
+		}
+	})
 }
 
 func TestAStoppedRuntimeAdmitsNoWork(t *testing.T) {

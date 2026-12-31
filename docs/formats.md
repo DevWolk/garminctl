@@ -76,9 +76,8 @@ byte-identical output for the included fixtures.
 
 `Builder` uses local slot 0 and emits a definition whenever the message number
 or field layout changes. Absent values use FIT invalid values. Field edits keep
-the existing width; scalar writes affect the first array element, while
-`SetElement` addresses an individual element. Names and values of undocumented
-settings live in [device_settings.json](../internal/containers/settings/knowledge/device_settings.json).
+the existing width; scalar writes affect the first array element. Names and values of
+undocumented settings live in [device_settings.json](../internal/containers/settings/knowledge/device_settings.json).
 Explicit integer edits reject values outside the base type's signed/unsigned
 range while allowing its FIT invalid pattern. Failed edits leave `Raw` unchanged,
 including a failure late in an array; a shorter array edit retains the tail.
