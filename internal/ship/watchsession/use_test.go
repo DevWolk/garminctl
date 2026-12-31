@@ -340,3 +340,88 @@ func TestUseCurrentIsRefusedLikeOtherWork(t *testing.T) {
 		})
 	}
 }
+
+func TestJobKeepsItsPlaceButNotTheWatch(t *testing.T) {
+	t.Parallel()
+
+	manager, opens := useManager(t, &leaseDevice{})
+	t.Cleanup(func() { closeManager(t, manager) })
+
+	failure := errors.New("synthetic failure")
+
+	got, err := manager.Job(t.Context(), func(ctx context.Context, epoch ConnectionEpoch) (ConnectionEpoch, error) {
+		if state := manager.Gate().Snapshot(); state.Jobs != 1 || state.Operations != 0 {
+			t.Errorf("between two steps = %+v", state)
+		}
+
+		step, err := manager.UseAt(ctx, epoch, func(_ context.Context, sess *Session) (ConnectionEpoch, error) { return sess.Epoch(), nil })
+		if err != nil || step != epoch || ctx.Err() != nil {
+			t.Errorf("step on connection %d = %d, %v, %v", epoch, step, err, ctx.Err())
+		}
+
+		manager.Drop()
+
+		<-ctx.Done() // the job ends with its connection
+
+		return step, failure
+	})
+	if got == 0 || !errors.Is(err, failure) || opens.Load() != 1 {
+		t.Fatalf("Job = %d, %v after %d openings", got, err, opens.Load())
+	}
+
+	if state := manager.Gate().Snapshot(); state.Jobs != 0 || state.Operations != 0 {
+		t.Fatalf("after the job = %+v", state)
+	}
+}
+
+func TestJobSaysWhyItWasCancelled(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		end       func(manager *Manager, leave func())
+		want, not error
+	}{
+		"the connection ended": {end: func(manager *Manager, _ func()) { manager.Drop() }, want: ErrSessionChanged, not: context.Canceled},
+		"the caller left":      {end: func(_ *Manager, leave func()) { leave() }, want: context.Canceled, not: ErrSessionChanged},
+		"the caller left in the middle of a call": { // which ends the connection too
+			end: func(manager *Manager, leave func()) { leave(); manager.Drop() }, want: context.Canceled, not: ErrSessionChanged,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			manager, _ := useManager(t, &leaseDevice{})
+			t.Cleanup(func() { closeManager(t, manager) })
+
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+
+			_, err := manager.Job(ctx, func(ctx context.Context, _ ConnectionEpoch) (any, error) {
+				tt.end(manager, leave)
+				<-ctx.Done()
+
+				return nil, ctx.Err()
+			})
+			if !errors.Is(err, tt.want) || errors.Is(err, tt.not) {
+				t.Fatalf("Job = %v", err)
+			}
+		})
+	}
+}
+
+func TestJobNeedsAWatchToBegin(t *testing.T) {
+	t.Parallel()
+
+	missing := errors.New("no Garmin watch found")
+	manager := NewManager(func(context.Context) (device.Device, error) { return nil, missing })
+
+	t.Cleanup(func() { closeManager(t, manager) })
+
+	_, err := manager.Job(t.Context(), func(context.Context, ConnectionEpoch) (any, error) {
+		t.Error("the job began without a watch")
+		return nil, nil
+	})
+	if !errors.Is(err, missing) || manager.Gate().Snapshot().Jobs != 0 {
+		t.Fatalf("Job = %v", err)
+	}
+}

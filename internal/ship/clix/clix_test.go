@@ -126,3 +126,43 @@ func TestPrinterRetainsFirstErrorFromEveryOutputMethod(t *testing.T) {
 		})
 	}
 }
+
+func TestPairsReadsKeysAndValues(t *testing.T) {
+	t.Parallel()
+
+	got, err := Pairs([]string{"language=2", "name=a=b", "empty="}, ParseScalar)
+	if want := map[string]any{"language": float64(2), "name": "a=b", "empty": ""}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Pairs = %#v, %v", got, err)
+	}
+
+	if _, err := Pairs([]string{"language=2", "name"}, ParseScalar); ExitCode(err) != 2 || err.Error() != `expected KEY=VALUE, got "name"` {
+		t.Fatalf("a word without a value = %v", err)
+	}
+}
+
+func TestIDTakesOnlyAStoredID(t *testing.T) {
+	t.Parallel()
+
+	if id, err := ID("42"); id != 42 || err != nil {
+		t.Fatalf("ID = %d, %v", id, err)
+	}
+
+	for _, word := range []string{"", "x", "0", "-1", "4.2"} {
+		if _, err := ID(word); ExitCode(err) != 2 {
+			t.Errorf("ID(%q) = %v", word, err)
+		}
+	}
+}
+
+func TestPrintChoosesTheForm(t *testing.T) {
+	t.Parallel()
+
+	for asJSON, want := range map[bool]string{true: "\"value\"\n", false: "text"} {
+		var out bytes.Buffer
+
+		output := Output{Out: NewPrinter(&out), JSON: asJSON}
+		if err := output.Print("value", func() { output.Out.Print("text") }); err != nil || out.String() != want {
+			t.Errorf("JSON %t: %q, %v", asJSON, &out, err)
+		}
+	}
+}

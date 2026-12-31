@@ -22,12 +22,13 @@ var ErrBusy = errors.New("watch is busy")
 var ErrInvalidArgument = errors.New("invalid device argument")
 
 // Lost returns the error of a read after which nothing else can be read either,
-// because the watch is gone or the work was cancelled. It is nil for every other
-// failure, so a caller may leave out a part it can do without.
+// because the watch is gone or the work was cancelled, with the reason for that.
+// It is nil for every other failure, so a caller may leave out a part it can do
+// without.
 func Lost(ctx context.Context, err error) error {
 	cancelled := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 	if errors.Is(err, ErrDisconnected) || cancelled || ctx.Err() != nil {
-		return errors.Join(err, ctx.Err())
+		return errors.Join(err, context.Cause(ctx))
 	}
 
 	return nil

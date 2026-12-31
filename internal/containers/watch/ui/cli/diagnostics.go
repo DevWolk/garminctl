@@ -13,26 +13,27 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Hidden uses the vendor MTP listing to include hidden folders.
-// -write-test writes, reads and deletes a temporary file in the same session.
-func (c *Commands) Hidden(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := c.flagSet("hidden")
-	writeTest := fs.Bool("write-test", false, "write and delete a temporary file in the folder")
+// hidden lists a folder as the vendor's MTP operation does, with what an ordinary
+// listing leaves out. -write-test writes, reads and deletes a temporary file too.
+func (c *Commands) hidden(ctx context.Context, line *clix.Line) error {
+	writeTest := line.Bool("write-test", false, "write and delete a temporary file in the folder")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	words, err := line.Read(1, 1)
+	if err != nil {
 		return err
 	}
 
-	if fs.NArg() != 1 {
-		return clix.UsageErrorf("usage: hidden [-write-test] PATH")
-	}
+	path, listing := words[0], c.printHidden(words[0])
 
-	path, listing := fs.Arg(0), c.printHidden(fs.Arg(0))
-	if *writeTest {
-		return c.Actions.TestHiddenWrite.Run(ctx, sess, path, c.printHiddenTest(listing))
-	}
+	_, err = c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		if *writeTest {
+			return nil, c.Actions.TestHiddenWrite.Run(ctx, sess, path, c.printHiddenTest(listing))
+		}
 
-	return c.Actions.ListHidden.Run(ctx, sess, path, listing)
+		return nil, c.Actions.ListHidden.Run(ctx, sess, path, listing)
+	})
+
+	return err
 }
 
 func (c *Commands) printHidden(path string) watch.HiddenObserver {
@@ -69,24 +70,27 @@ func (c *Commands) printHiddenTest(listing watch.HiddenObserver) watch.HiddenTes
 	}
 }
 
-// MTP reads a raw PTP operation; opcodes and parameters use hexadecimal.
-func (c *Commands) MTP(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if !sess.SupportsRawMTP() || len(args) < 1 {
-		return clix.UsageErrorf("usage: mtp OPCODE [PARAM...]  (requires the Windows MTP bridge)")
+// mtp runs one raw PTP operation; the opcode and the parameters are hexadecimal.
+func (c *Commands) mtp(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, clix.Any)
+	if err != nil {
+		return err
 	}
 
-	nums := make([]uint32, 0, len(args))
+	nums := make([]uint32, 0, len(words))
 
-	for _, a := range args {
-		n, err := parseHex32(a)
+	for _, word := range words {
+		n, err := parseHex32(word)
 		if err != nil {
-			return err
+			return clix.UsageErrorf("%v", err)
 		}
 
 		nums = append(nums, n)
 	}
 
-	reply, err := c.Actions.ReadMTP.Run(ctx, sess, nums[0], nums[1:])
+	reply, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*watch.MTPReply, error) {
+		return c.Actions.ReadMTP.Run(ctx, sess, nums[0], nums[1:])
+	})
 	if err != nil {
 		return err
 	}

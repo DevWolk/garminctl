@@ -130,4 +130,12 @@ func TestLostTellsAGoneWatchFromAnUnreadableFile(t *testing.T) {
 	if err := Lost(gone, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("the caller left after a read = %v", err)
 	}
+
+	// The end of its connection cancels a job, which is no interruption.
+	job, end := context.WithCancelCause(t.Context())
+	end(unplugged)
+
+	if err := Lost(job, nil); !errors.Is(err, ErrDisconnected) || errors.Is(err, context.Canceled) {
+		t.Fatalf("the connection of the job ended = %v", err)
+	}
 }

@@ -43,20 +43,14 @@ Module map:
   composed over the same owned backend; installer/GUI execution and rollback
   acceptance remain open.
   Normal dispatch
-  calls `cli.Run` in `internal/app/cli`, which parses global flags (output goes
-  to the `cli` writers so tests can run commands over a dump) and dispatches through
-  `plainCommand` (no watch: devices, desktop, serve, mcp, autostart, cloud login) and
-  `sessionCommands` (settings, apps, store, updates/software, cloud, bounded music and watch commands) and `jobCommands`
-  (`cloud sync` and the activities and backup jobs).
-  `sessionJob` routes music add/rm through the same job/epoch guard with direct
-  per-file Session leases. Both watch paths use the same runtime/Manager lifecycle;
-  bounded commands receive a scoped Session, while jobs start after releasing
-  the initial lease and use their existing coordinator or per-file leases.
-  `commands.go` is the table of feature commands; `session` and `job` build the
-  feature's `ui/cli` command from the graph when it runs, and
-  `watchFreeCommands` lists those that leave the watch alone. `session_commands.go`
-  holds the leases and jobs around them, `serve.go` and `autostart.go` the
-  program's own commands.
+  calls `cli.Run` in `internal/app/cli`, which parses the global flags (output goes
+  to the `cli` writers so tests can run commands over a dump) and hands the rest to
+  `clix.Dispatch`. `commands.go` joins the tables of the features' `ui/cli`
+  packages with the program's own commands (`serve.go`, `autostart.go`,
+  `desktop.go`); help and dispatch come from that one list. A feature is built
+  from the graph when one of its commands runs. A command reads its line first
+  and then borrows the watch from the Manager itself: `Use` for one bounded
+  operation, `Job` for one lease per file.
 - `cmd/garmin-desktop`, `internal/ship/desktop`: pinned Wails v3 native window (build tag
   `desktop`), owned/reused loopback backend, private-origin proxy, native Save
   dialog and lifecycle/edit protection. A failed page navigation disarms the edit
@@ -211,8 +205,9 @@ Module map:
   shells receive it through their own Runtime interfaces. One MCP registrar
   list serves HTTP and stdio; protocol contracts use the production composition
   with fixture transports.
-  `internal/ship/clix` owns CLI printing, errors and
-  parsing; the entry point and the feature CLI adapters call it directly.
+  `internal/ship/clix` owns the command table (`Command`, `Dispatch`), the
+  reading of one line (`Line`: flags anywhere, `-h`, counted arguments), printing
+  and errors; the entry point and the feature CLI adapters call it directly.
 - `internal/ship/httpx` owns local HTTP guards, request limits, JSON/error output
   and shared status mapping, watch lease responses, mutating admission and the
   route registrar contract; the web shell calls it directly. Wails-specific
@@ -245,8 +240,7 @@ Module map:
   raw settings snapshots and the applied-plan record under `<cache>/settings`;
   Diff keys FIT values by message, index, field and element numbers, and
   Verify checks recorded plans against Settings.fit after unplug.
-  `ui/cli` owns CLI settings flags/output and uses the entry point's leased
-  Session. `ui/http` registers the settings, schema, apply, snapshot, diff and verify routes through the shared
+  `ui/cli` owns CLI settings flags/output. `ui/http` registers the settings, schema, apply, snapshot, diff and verify routes through the shared
   Manager. `ui/mcp` registers the six typed settings tools and the
   `change_watch_setting` prompt through mcpx.
   App supplies route/tool registrars to HTTP and stdio shells with the same
@@ -262,21 +256,19 @@ Module map:
   retains one cache, for the newest connection that asked; the current
   Session's first lookup replaces it, other lookups never do, and Close drops
   it. PRG staging and removal Actions are apps-owned and use the same
-  Session/cache; `WriteAppFile` is the delivery step connect shares. `ui/cli` owns ten app commands and calls Actions
-  over scoped Sessions. The process runtime's
+  Session/cache; `WriteAppFile` is the delivery step connect shares. `ui/cli` owns the app commands. The process runtime's
   AppSchemaCacheFor supplies the current connection's cache under the caller's
   lease without acquiring/opening again. `ui/http` registers ten app
   routes and `ui/mcp` registers eight typed app tools with that same Manager and
   Actions. App supplies both registrars and watch's count from apps.
 - `internal/containers/watch` owns device listing, Summary/FIT Decode, file and
-  hidden-folder Actions over Session and the two backup Actions over a
-  caller-supplied file source.
+  hidden-folder Actions over Session and the two backup Actions: `BackupAction`
+  borrows the watch once per file, `BackupToCacheAction` works in the caller's
+  lease.
   Summary receives an AppCount capability from its caller; registry parsing
   stays with its existing owner. `ui/cli` owns the output of devices, file
   commands, summary/decode and the scoped diagnostics. App supplies the
-  registry-count adapter without device ownership. Backup CLI flags/output live in
-  `ui/cli`; the existing CLI job wrapper owns admission/epoch binding, with each
-  source call leasing Session separately and host writes outside that lease.
+  registry-count adapter without device ownership.
   `ui/http` owns file/list/decode/download handlers. App injects their registrar
   and a Session-based Summary reader into web's connection-state aggregation.
   Watcher/auto/disconnect remain shell-owned; the shell's refresh route calls
@@ -295,8 +287,8 @@ Module map:
   workout-only Delivery ports are supplied by callers. Connect owns PulledFile;
   workouts retains an alias. `record.go` turns Connect's JSON back into a
   WorkoutSpec for `workout_get` and names what a spec cannot say. ui/cli owns
-  list/create/send output over the entry point's scoped Session, and rm and
-  exercises, which need none; ui/http owns five routes and ui/mcp 18
+  five commands, of which only `create -send`, `create -local` and `send` need the
+  watch; ui/http owns five routes and ui/mcp 18
   typed tools and the `build_workout` prompt; only `workout_create` and
   `workout_send` need the watch, the Connect-only tools enter the gate through
   `mcpx.WithAccount` without a lease. App supplies a Connect-backed filtered queue port without a
@@ -315,7 +307,7 @@ Module map:
   caller-owned Connect identity/metadata, cache path and the profile id. The
   process runtime builds the one ActivityCoordinator; no second
   decoder or watch owner is created. ui/cli owns health/activity output; `DefaultDays`
-  is where the daily summaries end and the history begins; activities keeps its initial connect/release dispatch.
+  is where the daily summaries end and the history begins.
   ui/http owns 21 routes and ui/mcp 27 typed tools and five analysis prompts
   over the shared decoder, plus the `garminctl://health/today` resource.
 - `internal/containers/connect` owns the account, status, cloud settings, queue
@@ -357,9 +349,8 @@ Module map:
   It reads provider metadata from device XML, with no apps registry dependency.
   Music and health each keep an identical private title-case helper; music
   does not import health. ui/cli owns list/
-  playlist formatting and host reads with supplied per-file lease callbacks.
-  CLI routing retains initial connect, job admission and epoch binding; add
-  progress stays inside its lease and rm progress follows release. ui/http owns
+  playlist formatting and host reads; add and rm are Manager jobs with one lease
+  per file. ui/http owns
   four guarded routes and ui/mcp four typed tools, supplied by app to both shells.
 - `internal/containers/updates` owns watch software manifest/staging/inventory
   and app-version comparison Actions, DTOs and private HTTP helpers. Config
@@ -374,7 +365,7 @@ Module map:
   installed-version decoration and the process device-type cache. A scoped
   InstalledApps callback supplies the apps registry; nil/error leaves records
   undecorated. Three ui adapters
-  use the same Actions; app supplies Registry over the existing leased Session.
+  use the same Actions; app supplies Registry over the borrowed Session.
   HTTP borrows only a current watch, while CLI/MCP require its XML.
 - `internal/ship/hostinfo` owns regular executable discovery, a bounded CLI
   version child and read-only dpkg/rpm/Windows InstallDir queries. It imports

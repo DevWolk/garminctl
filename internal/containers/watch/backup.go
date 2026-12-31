@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// BackupSource supplies bounded file operations. The caller owns job admission
-// and connection epochs; each call may acquire/release its own Session lease.
+// BackupSource reads the files of the watch: a session, or stepwise.
 type BackupSource interface {
 	List(context.Context, string) ([]device.Entry, error)
 	ReadFile(context.Context, string) ([]byte, error)
@@ -29,18 +29,39 @@ type BackupResult struct {
 	Bytes int
 }
 
-// BackupObserver receives synchronous progress outside device operation leases.
+// stepwise borrows the watch anew for every file.
+type stepwise struct {
+	watch *watchsession.Manager
+	epoch watchsession.ConnectionEpoch
+}
+
+func (s stepwise) List(ctx context.Context, path string) ([]device.Entry, error) {
+	return s.watch.UseAt(ctx, s.epoch, func(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
+		return sess.List(ctx, path)
+	})
+}
+
+func (s stepwise) ReadFile(ctx context.Context, path string) ([]byte, error) {
+	return s.watch.UseAt(ctx, s.epoch, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
+		return sess.ReadFile(ctx, path)
+	})
+}
+
+// BackupObserver hears of every file.
 type BackupObserver struct {
 	Copied  func(path string, bytes int)
 	Skipped func(path string, err error)
 }
 
 // BackupAction copies the storage of the watch into a folder the caller names.
-type BackupAction struct{}
+type BackupAction struct{ watch *watchsession.Manager }
 
-// Run reads through source, which may take a lease for every file.
-func (BackupAction) Run(ctx context.Context, source BackupSource, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
-	return copyStorage(ctx, source, request, observer)
+// Run borrows the watch for one file at a time: a full copy may take longer than
+// one lease lasts.
+func (a BackupAction) Run(ctx context.Context, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
+	return a.watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*BackupResult, error) {
+		return copyStorage(ctx, stepwise{a.watch, epoch}, request, observer)
+	})
 }
 
 // CacheBackup is a backup in a folder garminctl chose.

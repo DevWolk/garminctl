@@ -83,6 +83,13 @@ func TestVerificationPromptEOF(t *testing.T) {
 	}
 }
 
+// dispatch runs one cloud command.
+func dispatch(t *testing.T, c *Commands, args ...string) error {
+	t.Helper()
+
+	return clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"cloud"}, args...), clix.NewPrinter(io.Discard))
+}
+
 func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -96,18 +103,17 @@ func TestLogoutCommandDeletesSessionCopiesBeforeReportingSuccess(t *testing.T) {
 
 			return failure
 		})
-		command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(io.Discard), Actions: actions}
+		commands := &Commands{Out: clix.NewPrinter(&out), Actions: actions}
 
-		err := command.Account(t.Context(), []string{"logout"})
+		err := dispatch(t, commands, "logout")
 		if !errors.Is(err, failure) || calls != 1 || (failure == nil) != strings.Contains(out.String(), "signed out") {
 			t.Fatalf("failure=%v: error=%v calls=%d out=%q", failure, err, calls, &out)
 		}
 	}
 }
 
-// syncCommand runs syncs of a fixture watch against a Connect that behaves as
-// mode says.
-func syncCommand(t *testing.T, mode string, asJSON bool) (command *Command, epoch watchsession.ConnectionEpoch, out *bytes.Buffer) {
+// syncCommands sync a fixture watch with a Connect that behaves as mode says.
+func syncCommands(t *testing.T, mode string, asJSON bool) (*Commands, *bytes.Buffer) {
 	t.Helper()
 
 	root := testdump.ConnectRoot(t)
@@ -121,21 +127,16 @@ func syncCommand(t *testing.T, mode string, asJSON bool) (command *Command, epoc
 		}
 	})
 
-	epoch, err := manager.Connect(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	account, cache := testdump.ConnectClient(t, mode), t.TempDir()
 	jobFor := func(epoch watchsession.ConnectionEpoch) *connect.Cloud {
 		return connect.NewJobCloud(manager, epoch, account, connect.Config{CacheDir: cache})
 	}
-	out = new(bytes.Buffer)
+	out := new(bytes.Buffer)
 
-	return &Command{
-		Out: clix.NewPrinter(out), ErrOut: clix.NewPrinter(io.Discard), JSON: asJSON,
+	return &Commands{
+		Out: clix.NewPrinter(out), JSON: asJSON, Manager: manager,
 		Actions: connect.New(func() *gc.Client { return account }, nil, jobFor, jobs, nil),
-	}, epoch, out
+	}, out
 }
 
 func TestCloudSyncFailsWhenSomethingWasNotSynced(t *testing.T) {
@@ -159,8 +160,10 @@ func TestCloudSyncFailsWhenSomethingWasNotSynced(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			command, epoch, out := syncCommand(t, tt.mode, false)
-			if err := command.Sync(t.Context(), epoch, tt.args); (err != nil) != tt.fails {
+			args := append([]string{"sync"}, tt.args...)
+
+			commands, out := syncCommands(t, tt.mode, false)
+			if err := dispatch(t, commands, args...); (err != nil) != tt.fails {
 				t.Fatalf("error=%v", err)
 			}
 
@@ -170,8 +173,8 @@ func TestCloudSyncFailsWhenSomethingWasNotSynced(t *testing.T) {
 				}
 			}
 
-			command, epoch, out = syncCommand(t, tt.mode, true)
-			if err := command.Sync(t.Context(), epoch, tt.args); (err != nil) != tt.fails || !strings.Contains(out.String(), `"pulled"`) {
+			commands, out = syncCommands(t, tt.mode, true)
+			if err := dispatch(t, commands, args...); (err != nil) != tt.fails || !strings.Contains(out.String(), `"pulled"`) {
 				t.Fatalf("JSON output %q error=%v", out, err)
 			}
 		})

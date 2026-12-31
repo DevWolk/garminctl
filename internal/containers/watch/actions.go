@@ -44,9 +44,9 @@ type Actions struct {
 	ReadMTP         ReadMTPAction
 }
 
-// New builds the actions. The profile names FIT records, apps counts the
-// installed entries of a session.
-func New(profile *fit.Profile, apps AppCount, backups BackupRoot, discover Discover) Actions {
+// New builds the actions. The manager lends the watch to a backup, the profile
+// names FIT records, apps counts the installed entries of a session.
+func New(manager *watchsession.Manager, profile *fit.Profile, apps AppCount, backups BackupRoot, discover Discover) Actions {
 	return Actions{
 		ListDevices: ListDevicesAction{discover},
 
@@ -59,7 +59,7 @@ func New(profile *fit.Profile, apps AppCount, backups BackupRoot, discover Disco
 		DeleteFile:    DeleteFileAction{},
 		MakeDirectory: MakeDirectoryAction{},
 
-		Backup:        BackupAction{},
+		Backup:        BackupAction{manager},
 		BackupToCache: BackupToCacheAction{backups},
 
 		ListHidden:      ListHiddenAction{},

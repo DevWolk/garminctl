@@ -8,20 +8,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
-func (c *Command) snapshots(ctx context.Context, args []string) error {
-	if args[0] == snapshotsCommand {
-		return c.listSnapshots(ctx)
+func (c *Commands) inspect(ctx context.Context, line *clix.Line) error {
+	id, err := readID(line)
+	if err != nil {
+		return err
 	}
 
-	if args[0] == removeSnapshotCommand {
-		if err := c.Actions.RemoveBackup.Run(ctx, args[1]); err != nil {
-			return err
-		}
-
-		return c.removed("data snapshot", args[1])
-	}
-
-	value, err := c.Actions.VerifyBackup.Run(ctx, args[1])
+	value, err := c.Actions.VerifyBackup.Run(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -50,7 +43,7 @@ func (c *Command) snapshots(ctx context.Context, args []string) error {
 
 	c.Out.Println("Files match the local backup manifest. No data was restored; data compatibility is not checked.")
 
-	return c.Out.Err()
+	return nil
 }
 
 type snapshotSummary struct {
@@ -78,7 +71,11 @@ func summarizeSnapshot(value application.RecoverySnapshot) snapshotSummary {
 	return result
 }
 
-func (c *Command) listSnapshots(ctx context.Context) error {
+func (c *Commands) snapshots(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
 	rows, unusable, err := c.Actions.ListBackups.Run(ctx)
 	if err != nil {
 		return err
@@ -95,9 +92,9 @@ func (c *Command) listSnapshots(ctx context.Context) error {
 		c.Out.Printf("%s  before %s -> %s  %d files  %d bytes\n", value.SnapshotID, value.From, value.To, value.Files, value.Bytes)
 	}
 
-	c.warnUnusable("data snapshot", removeSnapshotCommand, unusable)
+	c.warnUnusable("data snapshot", "remove-snapshot", unusable)
 
-	return c.Out.Err()
+	return nil
 }
 
 type snapshotListResult struct {

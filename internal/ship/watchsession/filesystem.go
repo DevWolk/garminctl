@@ -207,9 +207,3 @@ func (s *Session) RawMTPRead(ctx context.Context, opcode uint32, params []uint32
 
 	return data, code, answer, s.notice(err)
 }
-
-// SupportsRawMTP reports availability without exposing or invoking the device.
-func (s *Session) SupportsRawMTP() bool {
-	_, ok := s.dev.(device.RawMTPReader)
-	return ok
-}

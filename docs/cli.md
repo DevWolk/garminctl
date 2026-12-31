@@ -45,6 +45,7 @@ To replace an installed CLI with a newer one, see
 
 ```sh
 garminctl [global flags] COMMAND [args]
+garminctl COMMAND -h               # the arguments and flags of one command
 ```
 
 | Flag | Default | Use |
@@ -53,7 +54,13 @@ garminctl [global flags] COMMAND [args]
 | `-root DIR` | `GARMINCTL_ROOT`, otherwise USB | Read a directory instead of USB: a mounted watch or a copy that contains `GARMIN/`. |
 | `-json` | Off | Print JSON, where the command supports it. |
 
-Global flags come before the command: `garminctl -root ./watch-dump info`.
+Global flags come before the command: `garminctl -root ./watch-dump info`. The
+flags of a command may stand before or after its arguments; `--` ends them, for
+a name that starts with `-`.
+
+The command line is read before anything else happens. An unknown flag, a
+missing or an extra argument ends the command with exit status 2, without
+opening the watch or asking Garmin.
 
 **Which watch is used.** On Windows and WSL, garminctl lists Windows portable
 devices and picks the first Garmin. On native Linux it lists Garmin USB devices;
@@ -119,7 +126,7 @@ put FILE PATH                   Write a local file to the watch.
 rm PATH                         Delete a watch file; folders are refused.
 mkdir PATH                      Create a watch directory.
 decode PATH                     Decode a FIT file on the watch.
-backup DIR [-skip FOLDERS]      Copy the watch's storage to a directory.
+backup [-skip FOLDERS] DIR      Copy the watch's storage to a directory.
 hidden [-write-test] PATH       List hidden entries.
 mtp OPCODE [PARAM...]           Run a raw read operation; numbers are hexadecimal.
 ```
@@ -148,7 +155,7 @@ settings screens [TEXT]         List the data screens of each activity, or of th
 settings set [-dry-run] M.F=V   Queue watch settings changes; -dry-run only shows them.
 settings verify                 Check that the watch took the queued changes.
 settings snapshot               Save the watch's settings files on the computer.
-settings snapshots              List the saved snapshots.
+settings snapshots              List the saved snapshots; needs no watch.
 settings diff [FROM [TO]]       Compare two snapshots, or a snapshot with the watch.
 apps                            List installed apps, watch faces, glances and activities.
 app-settings APP                Read a Connect IQ app's settings.
@@ -165,6 +172,7 @@ app-favourite [-off] [-layout registry|request] KIND REF...
 app-rm APP                      Remove a Connect IQ app.
 updates                         Check for watch software, data and app updates.
 updates install PART            Download, verify and write one software or data update.
+updates rm PART                 Delete the file of an update the watch did not install.
 software                        List installed software components.
 ```
 
@@ -259,8 +267,6 @@ deleted.
   app stay on that app's row. Successful output has no `errors`.
 - A failed check exits with status 1 in text and JSON modes; an interrupted
   check exits with 130.
-- `updates -h` and malformed arguments print usage before anything is sent to
-  the update service or the store.
 
 ## Health and activities
 
@@ -283,7 +289,7 @@ health challenges               List badge, ad hoc and virtual challenges.
 health activities [-n N] [-start N] [-from DAY] [-to DAY] [-type KEY] [-search WORDS]
                                 List activities stored in Garmin Connect, newest first.
 health activity ID              Show a Connect activity with effort, laps, zones and sets.
-health edit ID [-name TEXT] [-description TEXT] [-type KEY] [-rpe 1-10] [-feel FEEL]
+health edit [-name TEXT] [-description TEXT] [-type KEY] [-rpe 1-10] [-feel FEEL] ID
                                 Change the given fields of a Connect activity.
 health sets ID SETS.json        Replace the strength sets of a Connect activity.
 health rm-activity ID           Delete an activity from Garmin Connect.
@@ -332,7 +338,7 @@ Details of the `health` ranges:
 
 ```text
 workouts                        List Garmin Connect workouts.
-workouts create FILE.json [-send] [-local]
+workouts create [-send] [-local] FILE.json
 workouts send ID                Queue a Connect workout and fetch it to the watch.
 workouts rm ID                  Delete a workout from Garmin Connect.
 workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [WORDS]
@@ -342,13 +348,14 @@ workouts exercises [-catalog yoga|pilates|mobility|strength] [-muscle MUSCLE] [W
 | Command | Result |
 | --- | --- |
 | `workouts create FILE.json` | Saves the workout in Garmin Connect. |
-| `workouts create FILE.json -send` | Saves it in Connect and fetches the queued workout to the watch. |
-| `workouts create FILE.json -local` | Writes the workout to `GARMIN/NewFiles` without Connect. |
+| `workouts create -send FILE.json` | Saves it in Connect and fetches the queued workout to the watch. Without a watch nothing is saved. |
+| `workouts create -local FILE.json` | Writes the workout to `GARMIN/NewFiles` without Connect. |
 
 Connect workouts need [sign-in](#garmin-connect). `workouts create` also prints
 the exercises the workout's steps name.
 
-`workouts rm` works without a watch and does not remove a copy already on it.
+Only `-send`, `-local` and `workouts send` need the watch. `workouts rm` does
+not remove a copy already on it.
 
 `workouts exercises` needs neither the watch nor Connect. It lists the
 exercises whose id or title holds every word, with the Garmin Connect lists
@@ -475,7 +482,7 @@ upkeep satellite [update]       The satellite data file, with the age of a GPE f
 ## Store
 
 ```text
-store search WORDS [-type T] [-sort S] [-page N]
+store search [-type T] [-sort S] [-page N] WORDS
 store list [-type T] [-sort S] [-page N]
 store info APP_ID               Show app details and reviews.
 ```
@@ -498,13 +505,15 @@ cloud sync [-no-upload] [-no-download]
 cloud messages                  Show the files Garmin Connect has queued for the watch.
 cloud settings                  Read the watch settings that Connect keeps.
 cloud settings set K=V [...]    Change Connect settings and fetch the file Connect generates.
-cloud get|post PATH [BODY]      Make a raw API request with the saved sign-in.
-cloud get1|post1 URL [BODY]     Make a raw OAuth1 request to an absolute URL.
+cloud get PATH                  Read from the API with the saved sign-in.
+cloud post PATH [BODY]          Send to the API with the saved sign-in.
+cloud get1 URL                  Read from an absolute URL with OAuth1.
+cloud post1 URL [BODY]          Send to an absolute URL with OAuth1.
 ```
 
 - `cloud sync` runs both directions unless you pass `-no-upload` or
   `-no-download`.
-- `login`, `mfa` and `logout` need no watch.
+- `login`, `mfa`, `logout` and the raw requests need no watch.
 - Enter the verification code at the `cloud login` prompt, or run
   `cloud mfa CODE` afterwards.
 
@@ -551,7 +560,8 @@ application recovery inspect ID
 application recovery remove-snapshot ID
 ```
 
-Sources: [command help and global flags](../internal/app/cli/cli.go),
-[command dispatch](../internal/app/cli), each feature's `ui/cli` package under
-[`internal/containers`](../internal/containers),
+Sources: [global flags](../internal/app/cli/cli.go),
+[command table](../internal/app/cli/commands.go), each feature's `ui/cli`
+package under [`internal/containers`](../internal/containers),
+[how a command line is read](../internal/ship/clix/line.go),
 [workout schema](../internal/containers/workouts/codec.go).

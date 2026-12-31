@@ -17,9 +17,9 @@ import (
 // desktop opens the installed native app; WSL launches the Windows installation.
 // The global -root and -device options reach the app, which then starts its own
 // server instead of reusing one that may serve another watch.
-func (c *cli) desktop(ctx context.Context, args []string) error {
-	if len(args) != 0 {
-		return clix.UsageErrorf("usage: garminctl [-root DIR] [-device ID] desktop")
+func (c *cli) desktop(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
 	}
 
 	if ps := hostexec.PowerShellPath(); ps != "" {

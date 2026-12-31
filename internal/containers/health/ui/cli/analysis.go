@@ -2,9 +2,8 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,53 +11,22 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
-// analyzeUsage lists the analyze subcommands.
-const analyzeUsage = "analyze history|compare|similar|volume|load|effort|strength"
+// The analyses borrow the watch themselves.
 
-// Analyze runs one analysis over the activity history.
-func (c *Command) Analyze(ctx context.Context, args []string) error {
-	if len(args) == 0 {
-		return errors.New("usage: " + analyzeUsage)
-	}
+func (c *Commands) analyzeHistory(ctx context.Context, line *clix.Line) error {
+	from := line.String("from", "", "first `DAY`, YYYY-MM-DD")
+	to := line.String("to", "", "last `DAY`, YYYY-MM-DD")
+	sport := line.String("sport", "", "`SPORT`, sub-sport or Garmin Connect activity type")
+	n := line.Int("n", 0, "how many of the newest to show (default all)")
+	connect := line.Bool("connect", false, "add activities from Garmin Connect")
 
-	run := map[string]func(context.Context, []string) error{
-		"history":  c.analyzeHistory,
-		"compare":  c.analyzeCompare,
-		"similar":  c.analyzeSimilar,
-		"volume":   c.analyzeVolume,
-		"load":     c.analyzeLoad,
-		"effort":   c.analyzeEffort,
-		"strength": c.analyzeStrength,
-	}[args[0]]
-	if run == nil {
-		return fmt.Errorf("unknown analysis %q; usage: %s", args[0], analyzeUsage)
-	}
-
-	return run(ctx, args[1:])
-}
-
-func (c *Command) flags(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet("analyze "+name, flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-
-	return fs
-}
-
-func (c *Command) analyzeHistory(ctx context.Context, args []string) error {
-	fs := c.flags("history")
-	from := fs.String("from", "", "first day, YYYY-MM-DD")
-	to := fs.String("to", "", "last day, YYYY-MM-DD")
-	sport := fs.String("sport", "", "sport, sub-sport or Garmin Connect activity type")
-	n := fs.Int("n", 0, "how many of the newest to show (default all)")
-	connect := fs.Bool("connect", false, "add activities from Garmin Connect")
-
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
 	start, end, err := health.DayRange(*from, *to)
 	if err != nil {
-		return err
+		return clix.UsageErrorf("%v", err)
 	}
 
 	h, err := c.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: *sport, From: start, To: end, Limit: *n, Connect: *connect})
@@ -66,105 +34,89 @@ func (c *Command) analyzeHistory(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, h)
-	}
-
-	for _, e := range h.Activities {
-		c.Out.Printf("%-28s %-8s %-16s %-14s %7.2f km %8s  HR %3d/%3d\n", e.File, e.Source, startText(e.ActivitySummary), health.SportName(e.ActivitySummary), e.Distance/1000, health.FormatDuration(e.Timer), e.AvgHR, e.MaxHR)
-	}
-
-	c.Out.Printf("%d activities: %d on the watch, %d kept after the watch deleted the file, %d from Garmin Connect\n", len(h.Activities), h.OnWatch, h.Journal, h.Connect)
-	c.notes(h.Pending, h.Errors)
-
-	return nil
-}
-
-func (c *Command) analyzeCompare(ctx context.Context, args []string) error {
-	if len(args) < 2 {
-		return errors.New("usage: analyze compare FILE1 FILE2 [FILE...]")
-	}
-
-	cmp, err := c.Actions.CompareActivities.Run(ctx, args)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, cmp)
-	}
-
-	c.Out.Printf("%-10s", "")
-
-	for _, act := range cmp.Activities {
-		c.Out.Printf(" %16s", act.Start.Local().Format("2006-01-02 15:04"))
-	}
-
-	c.Out.Println()
-
-	for _, m := range cmp.Metrics {
-		c.Out.Printf("%-10s", m.Metric)
-
-		for _, v := range m.Values {
-			c.Out.Printf(" %16s", metricValue(m.Metric, v))
+	return c.Print(h, func() {
+		for _, e := range h.Activities {
+			c.Out.Printf("%-28s %-8s %-16s %-14s %7.2f km %8s  HR %3d/%3d\n", e.File, e.Source, startText(e.ActivitySummary), health.SportName(e.ActivitySummary), e.Distance/1000, health.FormatDuration(e.Timer), e.AvgHR, e.MaxHR)
 		}
 
-		c.Out.Printf("  %s (%.1f %%)\n", m.Level, m.SpreadPct)
-	}
-
-	return nil
+		c.Out.Printf("%d activities: %d on the watch, %d kept after the watch deleted the file, %d from Garmin Connect\n", len(h.Activities), h.OnWatch, h.Journal, h.Connect)
+		c.notes(h.Pending, h.Errors)
+	})
 }
 
-func (c *Command) analyzeSimilar(ctx context.Context, args []string) error {
-	fs := c.flags("similar")
-	n := fs.Int("n", health.DefaultSimilar, "how many to show")
-	connect := fs.Bool("connect", false, "also search Garmin Connect")
-
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
-		return err
-	}
-
-	if fs.NArg() != 1 {
-		return errors.New("usage: analyze similar [-n N] [-connect] FILE")
-	}
-
-	r, err := c.Actions.SimilarActivities.Run(ctx, fs.Arg(0), *n, *connect)
+func (c *Commands) analyzeCompare(ctx context.Context, line *clix.Line) error {
+	files, err := line.Read(2, clix.Any)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
+	r, err := c.Actions.CompareActivities.Run(ctx, files)
+	if err != nil {
+		return err
 	}
 
-	if len(r.Similar) == 0 {
-		c.Out.Println("no similar activities")
-	}
+	return c.Print(r, func() {
+		c.Out.Printf("%-10s", "")
 
-	for _, s := range r.Similar {
-		c.Out.Printf("%.2f  %-28s %-16s %7.2f km %8s  HR %3d\n", s.Score, s.File, s.Start.Local().Format("2006-01-02 15:04"), s.Distance/1000, health.FormatDuration(s.Timer), s.AvgHR)
-	}
+		for _, act := range r.Activities {
+			c.Out.Printf(" %16s", act.Start.Local().Format("2006-01-02 15:04"))
+		}
 
-	c.notes(r.Pending, r.Errors)
+		c.Out.Println()
 
-	return nil
+		for _, m := range r.Metrics {
+			c.Out.Printf("%-10s", m.Metric)
+
+			for _, v := range m.Values {
+				c.Out.Printf(" %16s", metricValue(m.Metric, v))
+			}
+
+			c.Out.Printf("  %s (%.1f %%)\n", m.Level, m.SpreadPct)
+		}
+	})
 }
 
-func (c *Command) analyzeVolume(ctx context.Context, args []string) error {
-	fs := c.flags("volume")
-	period := fs.String("period", health.PeriodWeek, "week, month or range")
-	from := fs.String("from", "", "first day of a range, YYYY-MM-DD")
-	to := fs.String("to", "", "last day, YYYY-MM-DD (default today)")
-	count := fs.Int("count", health.DefaultVolumeCount, "how many weeks or months")
-	connect := fs.Bool("connect", false, "also count activities from Garmin Connect")
+func (c *Commands) analyzeSimilar(ctx context.Context, line *clix.Line) error {
+	n := line.Int("n", health.DefaultSimilar, "how many to show")
+	connect := line.Bool("connect", false, "also search Garmin Connect")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return err
+	}
+
+	r, err := c.Actions.SimilarActivities.Run(ctx, words[0], *n, *connect)
+	if err != nil {
+		return err
+	}
+
+	return c.Print(r, func() {
+		if len(r.Similar) == 0 {
+			c.Out.Println("no similar activities")
+		}
+
+		for _, s := range r.Similar {
+			c.Out.Printf("%.2f  %-28s %-16s %7.2f km %8s  HR %3d\n", s.Score, s.File, s.Start.Local().Format("2006-01-02 15:04"), s.Distance/1000, health.FormatDuration(s.Timer), s.AvgHR)
+		}
+
+		c.notes(r.Pending, r.Errors)
+	})
+}
+
+func (c *Commands) analyzeVolume(ctx context.Context, line *clix.Line) error {
+	period := line.String("period", health.PeriodWeek, "week, month or range")
+	from := line.String("from", "", "first `DAY` of a range, YYYY-MM-DD")
+	to := line.String("to", "", "last `DAY`, YYYY-MM-DD (default today)")
+	count := line.Int("count", health.DefaultVolumeCount, "how many weeks or months")
+	connect := line.Bool("connect", false, "also count activities from Garmin Connect")
+
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
 	start, end, err := health.DayRange(*from, *to)
 	if err != nil {
-		return err
+		return clix.UsageErrorf("%v", err)
 	}
 
 	r, err := c.Actions.TrainingVolume.Run(ctx, *period, start, end, *count, *connect)
@@ -172,40 +124,30 @@ func (c *Command) analyzeVolume(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
-	}
+	return c.Print(r, func() { c.printVolume(r) })
+}
 
+func (c *Commands) printVolume(r *health.VolumeReport) {
 	for _, p := range r.Periods {
 		c.Out.Printf("%-22s %3d  %8s %8.2f km %5d m %6d kcal%s\n", p.Label, p.Total.Count, health.FormatDuration(p.Total.DurationSec), p.Total.DistanceM/1000, p.Total.AscentM, p.Total.Calories, changeText(p.Change.DurationPct))
 
-		sports := make([]string, 0, len(p.Sports))
-		for s := range p.Sports {
-			sports = append(sports, s)
-		}
-
-		slices.Sort(sports)
-
-		for _, s := range sports {
-			t := p.Sports[s]
-			c.Out.Printf("  %-20s %3d  %8s %8.2f km\n", s, t.Count, health.FormatDuration(t.DurationSec), t.DistanceM/1000)
+		for _, sport := range slices.Sorted(maps.Keys(p.Sports)) {
+			t := p.Sports[sport]
+			c.Out.Printf("  %-20s %3d  %8s %8.2f km\n", sport, t.Count, health.FormatDuration(t.DurationSec), t.DistanceM/1000)
 		}
 	}
 
 	c.notes(r.Pending, r.Errors)
-
-	return nil
 }
 
-func (c *Command) analyzeLoad(ctx context.Context, args []string) error {
-	fs := c.flags("load")
-	days := fs.Int("days", health.DefaultLoadDays, "days to show, ending today")
-	rest := fs.Float64("rest", 0, "resting heart rate (default the last 7 days from Garmin Connect)")
-	maxHR := fs.Float64("max", 0, "maximum heart rate (default the highest in an activity)")
-	threshold := fs.Float64("threshold", 0, "lactate threshold heart rate (default 90 % of the maximum)")
-	connect := fs.Bool("connect", false, "also use activities from Garmin Connect")
+func (c *Commands) analyzeLoad(ctx context.Context, line *clix.Line) error {
+	days := line.Int("days", health.DefaultLoadDays, "days to show, ending today")
+	rest := line.Float64("rest", 0, "resting heart rate, `BPM` (default the last 7 days from Garmin Connect)")
+	maxHR := line.Float64("max", 0, "maximum heart rate, `BPM` (default the highest in an activity)")
+	threshold := line.Float64("threshold", 0, "lactate threshold heart rate, `BPM` (default 90 % of the maximum)")
+	connect := line.Bool("connect", false, "also use activities from Garmin Connect")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -214,67 +156,59 @@ func (c *Command) analyzeLoad(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, m)
-	}
+	return c.Print(m, func() {
+		c.Out.Printf("resting HR %.0f (%s), maximum HR %.0f (%s), threshold HR %.0f\n", m.Inputs.RestHR, m.Inputs.RestSource, m.Inputs.MaxHR, m.Inputs.MaxSource, m.Inputs.ThresholdHR)
+		c.Out.Printf("%-10s %6s %8s %8s %7s\n", "day", "hrTSS", "fitness", "fatigue", "form")
 
-	c.Out.Printf("resting HR %.0f (%s), maximum HR %.0f (%s), threshold HR %.0f\n", m.Inputs.RestHR, m.Inputs.RestSource, m.Inputs.MaxHR, m.Inputs.MaxSource, m.Inputs.ThresholdHR)
-	c.Out.Printf("%-10s %6s %8s %8s %7s\n", "day", "hrTSS", "fitness", "fatigue", "form")
+		for _, d := range m.Days {
+			c.Out.Printf("%-10s %6.0f %8.1f %8.1f %7.1f\n", d.Date, d.TSS, d.CTL, d.ATL, d.TSB)
+		}
 
-	for _, d := range m.Days {
-		c.Out.Printf("%-10s %6.0f %8.1f %8.1f %7.1f\n", d.Date, d.TSS, d.CTL, d.ATL, d.TSB)
-	}
+		c.Out.Println(m.Scale)
 
-	c.Out.Println(m.Scale)
+		if m.WithoutHR > 0 {
+			c.Out.Printf("%d activities have no heart rate and add no load\n", m.WithoutHR)
+		}
 
-	if m.WithoutHR > 0 {
-		c.Out.Printf("%d activities have no heart rate and add no load\n", m.WithoutHR)
-	}
-
-	c.notes(m.Pending, m.Errors)
-
-	return nil
+		c.notes(m.Pending, m.Errors)
+	})
 }
 
-func (c *Command) analyzeEffort(ctx context.Context, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: analyze effort FILE")
-	}
-
-	e, err := c.Actions.Effort.Run(ctx, args[0])
+func (c *Commands) analyzeEffort(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, e)
+	e, err := c.Actions.Effort.Run(ctx, words[0])
+	if err != nil {
+		return err
 	}
 
-	c.Out.Printf("%s %s %s, %d records\n", e.Activity.File, e.Activity.Start.Local().Format("2006-01-02 15:04"), health.SportName(e.Activity), e.Points)
+	return c.Print(e, func() {
+		c.Out.Printf("%s %s %s, %d records\n", e.Activity.File, e.Activity.Start.Local().Format("2006-01-02 15:04"), health.SportName(e.Activity), e.Points)
 
-	if e.Drift != nil {
-		c.Out.Printf("cardiac drift %.1f %% (%s): %.2f then %.2f m/s per 100 bpm\n", e.Drift.Pct, e.Drift.Level, e.Drift.FirstHalf, e.Drift.SecondHalf)
-	} else {
-		c.Out.Println(e.DriftNote)
-	}
+		if e.Drift != nil {
+			c.Out.Printf("cardiac drift %.1f %% (%s): %.2f then %.2f m/s per 100 bpm\n", e.Drift.Pct, e.Drift.Level, e.Drift.FirstHalf, e.Drift.SecondHalf)
+		} else {
+			c.Out.Println(e.DriftNote)
+		}
 
-	if len(e.Climbs) == 0 {
-		c.Out.Println("no climbs")
-	}
+		if len(e.Climbs) == 0 {
+			c.Out.Println("no climbs")
+		}
 
-	for _, cl := range e.Climbs {
-		c.Out.Printf("climb at %s: %.0f m gain over %.2f km, %.1f %%, %.0f m/h\n", health.FormatDuration(cl.StartSec), cl.GainM, cl.DistanceM/1000, cl.GradePct, cl.VAM)
-	}
-
-	return nil
+		for _, cl := range e.Climbs {
+			c.Out.Printf("climb at %s: %.0f m gain over %.2f km, %.1f %%, %.0f m/h\n", health.FormatDuration(cl.StartSec), cl.GainM, cl.DistanceM/1000, cl.GradePct, cl.VAM)
+		}
+	})
 }
 
-func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
-	fs := c.flags("strength")
-	exercise := fs.String("exercise", "", "part of an exercise name, e.g. BENCH_PRESS")
-	connect := fs.Bool("connect", false, "also read sets from Garmin Connect")
+func (c *Commands) analyzeStrength(ctx context.Context, line *clix.Line) error {
+	exercise := line.String("exercise", "", "part of an exercise `NAME`, e.g. BENCH_PRESS")
+	connect := line.Bool("connect", false, "also read sets from Garmin Connect")
 
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -283,10 +217,10 @@ func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
-	}
+	return c.Print(r, func() { c.printStrength(r) })
+}
 
+func (c *Commands) printStrength(r *health.StrengthReport) {
 	if len(r.Exercises) == 0 {
 		c.Out.Printf("no strength sets in %d workouts\n", r.Workouts)
 	}
@@ -312,11 +246,9 @@ func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
 	}
 
 	c.notes(r.Pending, r.Errors)
-
-	return nil
 }
 
-func (c *Command) notes(pending int, errs []string) {
+func (c *Commands) notes(pending int, errs []string) {
 	if pending > 0 {
 		c.Out.Printf("%d watch files still being decoded; run again for the rest\n", pending)
 	}

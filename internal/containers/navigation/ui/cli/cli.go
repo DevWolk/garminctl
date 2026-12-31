@@ -1,4 +1,4 @@
-// Package cli adapts navigation Actions to the gpx command.
+// Package cli offers GPX files, courses and saved locations on the command line.
 package cli
 
 import (
@@ -14,52 +14,39 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command receives output writers from the entry point.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions navigation.Actions
 }
 
-const usage = "usage: gpx ls | gpx send FILE | gpx course FILE | gpx places FILE | gpx rm PATH SIZE"
-
-// Run handles gpx ls, send, course and rm within an already held Session.
-func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) == 0 {
-		args = []string{"ls"}
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "gpx ls", Help: "GPX files waiting for the watch, courses and saved locations", Run: (*Commands).list},
+		{Name: "gpx send", Args: "FILE", Help: "copy a GPX file to the watch; a watch may ignore it", Run: (*Commands).send},
+		{Name: "gpx course", Args: "FILE", Help: "turn a GPX track or route into a course file on the watch", Run: (*Commands).course},
+		{Name: "gpx places", Args: "FILE", Help: "turn a GPX file's waypoints into a saved-locations file on the watch", Run: (*Commands).places},
+		{Name: "gpx rm", Args: "PATH SIZE", Help: "delete a file gpx ls listed, if its size still matches", Run: (*Commands).remove},
 	}
-
-	switch {
-	case args[0] == "ls" && len(args) == 1:
-		return c.list(ctx, sess)
-	case args[0] == "send" && len(args) == 2:
-		return c.send(ctx, sess, args[1])
-	case args[0] == "course" && len(args) == 2:
-		return c.course(ctx, sess, args[1])
-	case args[0] == "places" && len(args) == 2:
-		return c.places(ctx, sess, args[1])
-	case args[0] == "rm" && len(args) == 3:
-		size, err := strconv.ParseInt(args[2], 10, 64)
-		if err != nil {
-			return clix.UsageErrorf("SIZE is the file size in bytes from gpx ls")
-		}
-
-		return c.remove(ctx, sess, args[1], size)
-	}
-
-	return clix.UsageErrorf(usage)
 }
 
-func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
-	lib, err := c.Actions.List.Run(ctx, sess)
+func (c *Commands) list(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
+	lib, err := c.Manager.Use(ctx, c.Actions.List.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, lib)
-	}
+	return c.Print(lib, func() { c.printLibrary(lib) })
+}
 
+func (c *Commands) printLibrary(lib *navigation.Library) {
 	if lib.GPXInput == "" {
 		c.Out.Println("This watch takes no GPX files over USB.")
 	}
@@ -92,8 +79,66 @@ func (c *Command) list(ctx context.Context, sess *watchsession.Session) error {
 	if len(lib.Waiting)+len(lib.Courses)+len(lib.Locations) == 0 {
 		c.Out.Println("No GPX files, courses or saved locations.")
 	}
+}
 
-	return nil
+func (c *Commands) send(ctx context.Context, line *clix.Line) error {
+	sent, err := deliver(ctx, c, line, c.Actions.SendGPX.Run)
+	if err != nil {
+		return err
+	}
+
+	return c.Print(sent, func() {
+		c.Out.Printf("wrote %s: %d tracks, %d routes, %d waypoints, %d bytes. %s\n", sent.Path, sent.Tracks, sent.Routes, sent.Waypoints, sent.Bytes, sent.Note)
+	})
+}
+
+func (c *Commands) course(ctx context.Context, line *clix.Line) error {
+	sent, err := deliver(ctx, c, line, c.Actions.SendCourse.Run)
+	if err != nil {
+		return err
+	}
+
+	return c.Print(sent, func() {
+		c.Out.Printf("wrote %s: course %q, %d points, %.1f km, %d course points. %s\n", sent.Path, sent.Name, sent.Points, float64(sent.DistanceM)/1000, sent.CoursePoints, sent.Note)
+
+		if len(sent.LeftOut) > 0 {
+			c.Out.Printf("left out, too far from the path: %s\n", strings.Join(sent.LeftOut, ", "))
+		}
+	})
+}
+
+func (c *Commands) places(ctx context.Context, line *clix.Line) error {
+	sent, err := deliver(ctx, c, line, c.Actions.SendPlaces.Run)
+	if err != nil {
+		return err
+	}
+
+	return c.Print(sent, func() {
+		c.Out.Printf("wrote %s: %d places. %s\n", sent.Path, len(sent.Places), sent.Note)
+
+		if len(sent.Shortened) > 0 {
+			c.Out.Printf("shortened, the watch takes 15 bytes of a name: %s\n", strings.Join(sent.Shortened, ", "))
+		}
+	})
+}
+
+// deliver reads the one GPX file the line names and hands it to an action.
+func deliver[T any](ctx context.Context, c *Commands, line *clix.Line, run func(context.Context, *watchsession.Session, string, []byte) (T, error)) (T, error) {
+	var none T
+
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return none, err
+	}
+
+	data, err := readGPX(words[0])
+	if err != nil {
+		return none, err
+	}
+
+	return c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (T, error) {
+		return run(ctx, sess, filepath.Base(words[0]), data)
+	})
 }
 
 // readGPX reads a GPX file, refusing a size the watch side refuses too.
@@ -110,85 +155,23 @@ func readGPX(file string) ([]byte, error) {
 	return os.ReadFile(file) //nolint:gosec // the user names the file to send
 }
 
-func (c *Command) course(ctx context.Context, sess *watchsession.Session, file string) error {
-	data, err := readGPX(file)
+func (c *Commands) remove(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(2, 2)
 	if err != nil {
 		return err
 	}
 
-	sent, err := c.Actions.SendCourse.Run(ctx, sess, filepath.Base(file), data)
+	size, err := strconv.ParseInt(words[1], 10, 64)
+	if err != nil {
+		return clix.UsageErrorf("SIZE is the file size in bytes from gpx ls, got %q", words[1])
+	}
+
+	r, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*navigation.Removable, error) {
+		return c.Actions.Remove.Run(ctx, sess, words[0], size)
+	})
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, sent)
-	}
-
-	c.Out.Printf("wrote %s: course %q, %d points, %.1f km, %d course points. %s\n", sent.Path, sent.Name, sent.Points, float64(sent.DistanceM)/1000, sent.CoursePoints, sent.Note)
-
-	if len(sent.LeftOut) > 0 {
-		c.Out.Printf("left out, too far from the path: %s\n", strings.Join(sent.LeftOut, ", "))
-	}
-
-	return nil
-}
-
-func (c *Command) places(ctx context.Context, sess *watchsession.Session, file string) error {
-	data, err := readGPX(file)
-	if err != nil {
-		return err
-	}
-
-	sent, err := c.Actions.SendPlaces.Run(ctx, sess, filepath.Base(file), data)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, sent)
-	}
-
-	c.Out.Printf("wrote %s: %d places. %s\n", sent.Path, len(sent.Places), sent.Note)
-
-	if len(sent.Shortened) > 0 {
-		c.Out.Printf("shortened, the watch takes 15 bytes of a name: %s\n", strings.Join(sent.Shortened, ", "))
-	}
-
-	return nil
-}
-
-func (c *Command) send(ctx context.Context, sess *watchsession.Session, file string) error {
-	data, err := readGPX(file)
-	if err != nil {
-		return err
-	}
-
-	sent, err := c.Actions.SendGPX.Run(ctx, sess, filepath.Base(file), data)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, sent)
-	}
-
-	c.Out.Printf("wrote %s: %d tracks, %d routes, %d waypoints, %d bytes. %s\n", sent.Path, sent.Tracks, sent.Routes, sent.Waypoints, sent.Bytes, sent.Note)
-
-	return nil
-}
-
-func (c *Command) remove(ctx context.Context, sess *watchsession.Session, p string, size int64) error {
-	r, err := c.Actions.Remove.Run(ctx, sess, p, size)
-	if err != nil {
-		return err
-	}
-
-	if c.JSON {
-		return clix.PrintJSON(c.Out, r)
-	}
-
-	c.Out.Printf("removed %s (%s)\n", r.Path, r.What)
-
-	return nil
+	return c.Print(r, func() { c.Out.Printf("removed %s (%s)\n", r.Path, r.What) })
 }

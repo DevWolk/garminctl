@@ -59,8 +59,8 @@ unsaved edits, and installing garminctl updates. See
 **Why several front ends over one implementation.** A feature such as
 "change a watch setting" is written once, as an action. The CLI command, the
 HTTP route and the MCP tool are thin adapters that call it. Not every feature
-has all three: sideloading an app is in the HTTP API only, and `backup` is in
-the CLI only.
+has all three: installing an app from a file is in the web UI and MCP, not in the
+CLI.
 
 **Why the UI is embedded.** The web UI is plain HTML, CSS and
 JavaScript, compiled into the binary with its fonts and map library. Building
@@ -246,8 +246,8 @@ are connected.
   the folders and that a tool call ends with the process.
 - A **command** builds only what it asks for, and the account is opened with its
   first use, so a command that needs none leaves the account file alone. Tests
-  build the whole graph of a command and look up the feature of every command in
-  the tables of `internal/app/cli`, because a missing one compiles.
+  build the whole graph of a command line and ask every command for its help,
+  which builds its feature, because a missing one compiles.
 - The graph holds objects that live as long as the process. A watch session, a
   lease or a cloud of one connection is never in it; the function that makes one
   is.
@@ -298,8 +298,8 @@ adapters in `architectureAdapterCalls` and the library allowances in
 | An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
 | An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch`, or `mcpx.WithAccount` when it needs only Garmin Connect, and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
-| A CLI command | Add it to the feature's `ui/cli` package, then to a command table in [`internal/app/cli`](../internal/app/cli): `sessionCommands` for one bounded operation, `jobCommands` for long jobs, `watchFreeCommands` for what needs no watch. `plainCommands` holds the commands of the program itself, such as `serve`. Add the line to the usage text in `cli.go`. |
-| A new feature | Create the directories above, with `Feature` and `CLI` in `provider`. Add both on one line to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and the commands to [`internal/app/cli`](../internal/app/cli/commands.go). |
+| A CLI command | Add a method and its line to `Table` in the feature's `ui/cli` package. The method declares its flags and reads the [line](../internal/ship/clix/line.go) first. If the action takes a session, the method then borrows the watch with `Manager.Use`, or with `Manager.Job` when it works on many files. Help and dispatch follow from the table. The commands of the program itself, such as `serve`, stand in [`commands.go`](../internal/app/cli/commands.go). |
+| A new feature | Create the directories above, with `Feature` and `CLI` in `provider`. Add both on one line to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and its `Table` to [`commands.go`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#documentation) lists the guides to update

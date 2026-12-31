@@ -66,6 +66,39 @@ func (l *Manager) Connect(ctx context.Context) (ConnectionEpoch, error) {
 	return l.Use(ctx, func(_ context.Context, sess *Session) (ConnectionEpoch, error) { return sess.Epoch(), nil })
 }
 
+// Job runs work that takes longer than one lease or should let others use the
+// watch in between. It borrows the watch step by step, with UseAt and the epoch it
+// gets, and ends when that connection does.
+func (l *Manager) Job[T any](ctx context.Context, work func(context.Context, ConnectionEpoch) (T, error)) (T, error) {
+	var none T
+
+	epoch, err := l.Connect(ctx)
+	if err != nil {
+		return none, err
+	}
+
+	release, err := l.gate.EnterJob(ctx)
+	if err != nil {
+		return none, err
+	}
+	defer release()
+
+	bound, unbind, err := l.BindEpoch(ctx, epoch)
+	if err != nil {
+		return none, err
+	}
+	defer unbind()
+
+	value, err := work(bound, epoch)
+
+	cancelled := errors.Is(err, context.Canceled) && ctx.Err() == nil // not by the caller
+	if ended := l.EpochError(ctx, epoch); cancelled && ended != nil {
+		err = ended
+	}
+
+	return value, err
+}
+
 // use runs body with the lease and gives it back, also when body panics: the HTTP
 // server goes on after that. A watch that could not be closed does not take an
 // answer back: the next use reports it, and so does Close.

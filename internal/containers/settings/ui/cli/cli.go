@@ -1,10 +1,9 @@
-// Package cli adapts watch settings Actions to command-line flags and output.
+// Package cli offers the watch settings on the command line.
 package cli
 
 import (
 	"cmp"
 	"context"
-	"flag"
 	"fmt"
 	"path"
 	"strings"
@@ -15,45 +14,51 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command uses the entry point's output writers and an already leased Session.
-// Run never opens, closes or retains the Session.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions settings.Actions
 }
 
-// Run reads settings or queues one settings-change file for the set subcommand.
-func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) > 0 {
-		if sub, ok := c.subcommands()[args[0]]; ok {
-			return sub(ctx, sess, args[1:])
-		}
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "settings", Args: "[-all] [-find TEXT]", Help: "show watch settings; -all adds fields without a name or a value", Run: (*Commands).read},
+		{Name: "settings screens", Args: "[TEXT]", Help: "list the data screens of each activity", Run: (*Commands).screens},
+		{Name: "settings set", Args: "[-dry-run] M.F=V...", Help: "change settings, e.g. deviceSettings.backlightMode=manual", Run: (*Commands).set},
+		{Name: "settings verify", Help: "check that the watch took the changes after unplugging", Run: (*Commands).verify},
+		{Name: "settings snapshot", Help: "save the settings files on the computer", Run: (*Commands).snapshot},
+		{Name: "settings snapshots", Help: "list the saved settings files", Run: (*Commands).snapshots},
+		{Name: "settings diff", Args: "[FROM [TO]]", Help: "compare snapshots, or the newest snapshot with the watch", Run: (*Commands).diff},
 	}
+}
 
-	fs := flag.NewFlagSet("settings", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	all := fs.Bool("all", false, "include fields without a name or a value")
-	find := fs.String("find", "", "show only rows that contain this text, ignoring case")
+func (c *Commands) read(ctx context.Context, line *clix.Line) error {
+	all := line.Bool("all", false, "include fields without a name or a value")
+	find := line.String("find", "", "show only rows that contain this `TEXT`, ignoring case")
 
-	if err := clix.ParseFlags(fs, args); err != nil {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	rows, err := c.Actions.Read.Run(ctx, sess, *find)
+	rows, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]settings.Row, error) {
+		return c.Actions.Read.Run(ctx, sess, *find)
+	})
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, rows)
-	}
+	return c.Print(rows, func() { c.printRows(rows, *all || *find != "") })
+}
 
+func (c *Commands) printRows(rows []settings.Row, hidden bool) {
 	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)
 	last := ""
 
 	for _, r := range rows {
-		if !*all && *find == "" && r.Hidden {
+		if r.Hidden && !hidden {
 			continue
 		}
 
@@ -66,7 +71,7 @@ func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []st
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", fieldText(r), valueText(r), r.Type, noteText(r))
 	}
 
-	return tw.Flush()
+	_ = tw.Flush() // Out keeps the error
 }
 
 // fieldText names the field; an undocumented one also shows the numbers that
@@ -106,34 +111,20 @@ func noteText(r settings.Row) string {
 	return note
 }
 
-// subcommands maps the settings subcommands to their handlers.
-func (c *Command) subcommands() map[string]func(context.Context, *watchsession.Session, []string) error {
-	return map[string]func(context.Context, *watchsession.Session, []string) error{
-		"set":       c.set,
-		"screens":   c.screens,
-		"snapshot":  c.snapshot,
-		"snapshots": func(_ context.Context, _ *watchsession.Session, args []string) error { return c.snapshots(args) },
-		"diff":      c.diff,
-		"verify":    c.verify,
-	}
-}
+func (c *Commands) set(ctx context.Context, line *clix.Line) error {
+	dryRun := line.Bool("dry-run", false, "show the changes and previous values without writing anything")
 
-func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []string) error {
-	fs := flag.NewFlagSet("settings set", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	dryRun := fs.Bool("dry-run", false, "show the changes and previous values without writing anything")
-
-	if err := clix.ParseFlags(fs, clix.FlagsFirst(fs, args)); err != nil {
+	specs, err := line.Read(1, clix.Any)
+	if err != nil {
 		return err
 	}
 
-	specs := fs.Args()
 	changes := make([]settings.Change, 0, len(specs))
 
 	for _, spec := range specs {
 		ch, err := settings.ParseChangeSpec(spec)
 		if err != nil {
-			return err
+			return clix.UsageErrorf("%v", err)
 		}
 
 		changes = append(changes, ch)
@@ -144,15 +135,17 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 		run = c.Actions.Apply.Preview
 	}
 
-	res, err := run(ctx, sess, changes)
+	res, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*settings.ApplyResult, error) {
+		return run(ctx, sess, changes)
+	})
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, res)
-	}
+	return c.Print(res, func() { c.printApplied(res) })
+}
 
+func (c *Commands) printApplied(res *settings.ApplyResult) {
 	for _, ch := range res.Changes {
 		c.Out.Printf("%s.%s", ch.Mesg, ch.Field)
 
@@ -169,33 +162,32 @@ func (c *Command) set(ctx context.Context, sess *watchsession.Session, args []st
 		c.Out.Printf("\n")
 	}
 
-	if res.DryRun {
-		c.Out.Printf("%s\n", res.Note)
-		return nil
+	if !res.DryRun {
+		c.Out.Printf("wrote %s (%d bytes)\n", res.Path, res.Bytes)
 	}
 
-	c.Out.Printf("wrote %s (%d bytes)\n%s\n", res.Path, res.Bytes, res.Note)
-
-	return nil
+	c.Out.Printf("%s\n", res.Note)
 }
 
-func (c *Command) screens(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) > 1 {
-		return clix.UsageErrorf("usage: settings screens [TEXT]")
-	}
-
-	profiles, err := c.Actions.Screens.Run(ctx, sess, strings.Join(args, ""))
+func (c *Commands) screens(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(0, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, profiles)
+	profiles, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]settings.ActivityProfile, error) {
+		return c.Actions.Screens.Run(ctx, sess, strings.Join(words, ""))
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(profiles, func() { c.printProfiles(profiles) })
+}
+
+func (c *Commands) printProfiles(profiles []settings.ActivityProfile) {
 	if len(profiles) == 0 {
 		c.Out.Printf("no such activity profiles on the watch\n")
-		return nil
 	}
 
 	for _, p := range profiles {
@@ -210,32 +202,24 @@ func (c *Command) screens(ctx context.Context, sess *watchsession.Session, args 
 			c.Out.Printf("  %-3s  %-18s %s\n", state, s.Kind, strings.Join(s.Fields, ", "))
 		}
 	}
-
-	return nil
 }
 
-func (c *Command) snapshot(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if err := noArgs("settings snapshot", args); err != nil {
+func (c *Commands) snapshot(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	snap, err := c.Actions.Snapshot.Run(ctx, sess)
+	snap, err := c.Manager.Use(ctx, c.Actions.Snapshot.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, snap)
-	}
-
-	c.Out.Printf("saved snapshot %s (%d files)\n", snap.ID, len(snap.Files))
-
-	return nil
+	return c.Print(snap, func() { c.Out.Printf("saved snapshot %s (%d files)\n", snap.ID, len(snap.Files)) })
 }
 
-// snapshots lists the saved snapshots. It reads only the computer's files.
-func (c *Command) snapshots(args []string) error {
-	if err := noArgs("settings snapshots", args); err != nil {
+// snapshots reads only the computer's files.
+func (c *Commands) snapshots(_ context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
@@ -244,49 +228,47 @@ func (c *Command) snapshots(args []string) error {
 		return err
 	}
 
-	if c.JSON {
-		if snaps == nil {
-			snaps = []settings.Snapshot{}
+	if snaps == nil {
+		snaps = []settings.Snapshot{}
+	}
+
+	return c.Print(snaps, func() {
+		for _, s := range snaps {
+			c.Out.Printf("%s  %s  %d files\n", s.ID, s.Created.Local().Format("2006-01-02 15:04:05"), len(s.Files))
 		}
-
-		return clix.PrintJSON(c.Out, snaps)
-	}
-
-	for _, s := range snaps {
-		c.Out.Printf("%s  %s  %d files\n", s.ID, s.Created.Local().Format("2006-01-02 15:04:05"), len(s.Files))
-	}
-
-	return nil
+	})
 }
 
-func (c *Command) diff(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) > 2 {
-		return clix.UsageErrorf("settings diff takes at most two snapshot ids")
-	}
-
-	from, to := "", ""
-	if len(args) > 0 {
-		from = args[0]
-	}
-
-	if len(args) > 1 {
-		to = args[1]
-	}
-
-	diff, err := c.Actions.Diff.Run(ctx, sess, from, to)
+func (c *Commands) diff(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(0, 2)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, diff)
+	var from, to string
+	if len(words) > 0 {
+		from = words[0]
 	}
 
+	if len(words) > 1 {
+		to = words[1]
+	}
+
+	diff, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*settings.SnapshotDiff, error) {
+		return c.Actions.Diff.Run(ctx, sess, from, to)
+	})
+	if err != nil {
+		return err
+	}
+
+	return c.Print(diff, func() { c.printDiff(diff) })
+}
+
+func (c *Commands) printDiff(diff *settings.SnapshotDiff) {
 	c.Out.Printf("%s -> %s\n", diff.From, diff.To)
 
 	if len(diff.Files) == 0 {
 		c.Out.Printf("no differences\n")
-		return nil
 	}
 
 	for _, f := range diff.Files {
@@ -307,23 +289,23 @@ func (c *Command) diff(ctx context.Context, sess *watchsession.Session, args []s
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s -> %s\n", where, name, d.Change, show(d.Before), show(d.After))
 	}
 
-	return tw.Flush()
+	_ = tw.Flush() // Out keeps the error
 }
 
-func (c *Command) verify(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if err := noArgs("settings verify", args); err != nil {
+func (c *Commands) verify(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
 		return err
 	}
 
-	res, err := c.Actions.Verify.Run(ctx, sess)
+	res, err := c.Manager.Use(ctx, c.Actions.Verify.Run)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, res)
-	}
+	return c.Print(res, func() { c.printVerified(res) })
+}
 
+func (c *Commands) printVerified(res *settings.VerifyResult) {
 	for _, p := range res.Plans {
 		c.Out.Printf("%s %s\n", p.Applied, p.Path)
 
@@ -338,16 +320,6 @@ func (c *Command) verify(ctx context.Context, sess *watchsession.Session, args [
 	}
 
 	c.Out.Printf("%s\n", res.Note)
-
-	return nil
-}
-
-func noArgs(command string, args []string) error {
-	if len(args) > 0 {
-		return clix.UsageErrorf("%s takes no arguments", command)
-	}
-
-	return nil
 }
 
 func show(v any) string {

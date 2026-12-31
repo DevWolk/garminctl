@@ -1,5 +1,7 @@
-// Package clix provides shared CLI output, flag and scalar parsing primitives.
-// It owns no watch, account or feature behavior.
+// Package clix is what every command line has in common: the table of commands,
+// from which dispatch and help come, the line of one command with its flags and
+// words, the output and the exit status. It owns no watch, account or feature
+// behavior.
 package clix
 
 import (
@@ -13,6 +15,17 @@ type Output struct {
 	Out    *Printer // the result
 	ErrOut *Printer // prompts and diagnostics
 	JSON   bool
+}
+
+// Print writes value as JSON when that is asked for, else what text prints.
+func (o Output) Print(value any, text func()) error {
+	if o.JSON {
+		return PrintJSON(o.Out, value)
+	}
+
+	text()
+
+	return nil
 }
 
 // Printer retains the first output error for run to report.

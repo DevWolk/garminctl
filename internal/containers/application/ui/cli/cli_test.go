@@ -5,12 +5,31 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
+
+const (
+	statusCommand         = "status"
+	recoveryCommand       = "recovery"
+	listCommand           = "list"
+	exportCommand         = "export"
+	removePackageCommand  = "remove-package"
+	snapshotsCommand      = "snapshots"
+	inspectCommand        = "inspect"
+	removeSnapshotCommand = "remove-snapshot"
+)
+
+// dispatch runs one application command.
+func dispatch(t *testing.T, c *Commands, args ...string) error {
+	t.Helper()
+
+	return clix.Dispatch(t.Context(), "garminctl", Table(), c, append([]string{"application"}, args...), clix.NewPrinter(io.Discard))
+}
 
 type recoveryStore struct {
 	calls int
@@ -28,14 +47,14 @@ func (s *recoveryStore) Export(context.Context, string) (*application.RecoveryEx
 	return &application.RecoveryExport{Record: s.row, Directory: "/private/recovery", Path: "/private/recovery/pkg.deb", SignaturePath: "/private/recovery/pkg.deb.sig"}, s.err
 }
 
-func newRecoveryCommand(t *testing.T, asJSON bool) (*Command, *recoveryStore, *bytes.Buffer) {
+func newRecoveryCommand(t *testing.T, asJSON bool) (*Commands, *recoveryStore, *bytes.Buffer) {
 	t.Helper()
 
 	store := &recoveryStore{row: application.PackageRecord{ID: strings.Repeat("a", 64), Tag: "v1.2.0", Digest: strings.Repeat("b", 64), OS: "linux", Arch: "amd64", Installation: "deb", Bytes: 20}}
 
 	var out, diagnostics bytes.Buffer
 
-	command := &Command{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON, Actions: application.New(recoveryPorts(store))}
+	command := &Commands{Out: clix.NewPrinter(&out), ErrOut: clix.NewPrinter(&diagnostics), JSON: asJSON, Actions: application.New(recoveryPorts(store))}
 
 	return command, store, &out
 }
@@ -57,7 +76,7 @@ func TestRecoveryCLIDistinguishesMetadataAndVerifiedExport(t *testing.T) {
 				args = append(args, store.row.ID)
 			}
 
-			if err := cli.Run(t.Context(), args); err != nil {
+			if err := dispatch(t, cli, args...); err != nil {
 				t.Fatal(err)
 			}
 
@@ -91,7 +110,7 @@ func TestRecoveryCLIValidatesBeforeReadingTheStore(t *testing.T) {
 			t.Parallel()
 			cli, store, _ := newRecoveryCommand(t, false)
 
-			if err := cli.Run(t.Context(), args); clix.ExitCode(err) != 2 || store.calls != 0 {
+			if err := dispatch(t, cli, args...); clix.ExitCode(err) != 2 || store.calls != 0 {
 				t.Fatalf("usage error=%v store calls=%d", err, store.calls)
 			}
 		})
@@ -103,7 +122,7 @@ func TestRecoveryCLINeverReportsVerifiedOnFailure(t *testing.T) {
 	cli, store, out := newRecoveryCommand(t, true)
 
 	store.err = errors.New("invalid signature")
-	if err := cli.Run(t.Context(), []string{recoveryCommand, exportCommand, store.row.ID}); err == nil || out.Len() != 0 {
+	if err := dispatch(t, cli, recoveryCommand, exportCommand, store.row.ID); err == nil || out.Len() != 0 {
 		t.Fatalf("failed export output=%q error=%v", out, err)
 	}
 }
@@ -125,7 +144,7 @@ func (s *cleanupStore) Remove(_ context.Context, id string) error {
 }
 
 // skippedPackageCommand lists one usable package beside one the store skipped.
-func skippedPackageCommand(t *testing.T, asJSON bool) (*Command, *cleanupStore, *bytes.Buffer, *bytes.Buffer) {
+func skippedPackageCommand(t *testing.T, asJSON bool) (*Commands, *cleanupStore, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
 
 	cli, base, out := newRecoveryCommand(t, asJSON)
@@ -145,7 +164,7 @@ func TestRecoveryCLIWarnsAboutSkippedPackages(t *testing.T) {
 	cli, store, out, diagnostics := skippedPackageCommand(t, false)
 	skipped := store.unusable[0].ID
 
-	if err := cli.Run(t.Context(), []string{recoveryCommand, listCommand}); err != nil {
+	if err := dispatch(t, cli, recoveryCommand, listCommand); err != nil {
 		t.Fatal(err)
 	}
 
@@ -154,7 +173,7 @@ func TestRecoveryCLIWarnsAboutSkippedPackages(t *testing.T) {
 	}
 
 	cli, _, out, diagnostics = skippedPackageCommand(t, true)
-	if err := cli.Run(t.Context(), []string{recoveryCommand, listCommand}); err != nil {
+	if err := dispatch(t, cli, recoveryCommand, listCommand); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +192,7 @@ func TestRecoveryCLIRemovesOnePackageAndReportsAFailedRemoval(t *testing.T) {
 	cli, store, out, _ := skippedPackageCommand(t, false)
 	skipped := store.unusable[0].ID
 
-	if err := cli.Run(t.Context(), []string{recoveryCommand, removePackageCommand, skipped}); err != nil || len(store.removed) != 1 || store.removed[0] != skipped || !strings.Contains(out.String(), skipped) {
+	if err := dispatch(t, cli, recoveryCommand, removePackageCommand, skipped); err != nil || len(store.removed) != 1 || store.removed[0] != skipped || !strings.Contains(out.String(), skipped) {
 		t.Fatalf("removed=%v out=%q error=%v", store.removed, out, err)
 	}
 
@@ -181,7 +200,7 @@ func TestRecoveryCLIRemovesOnePackageAndReportsAFailedRemoval(t *testing.T) {
 
 	out.Reset()
 
-	if err := cli.Run(t.Context(), []string{recoveryCommand, removePackageCommand, skipped}); err == nil || out.Len() != 0 {
+	if err := dispatch(t, cli, recoveryCommand, removePackageCommand, skipped); err == nil || out.Len() != 0 {
 		t.Fatalf("failed removal out=%q error=%v", out, err)
 	}
 }

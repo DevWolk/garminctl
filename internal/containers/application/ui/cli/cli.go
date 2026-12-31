@@ -1,79 +1,57 @@
-// Package cli adapts manual application recovery to command-line input and output.
+// Package cli offers the manual recovery of the application on the command line.
 package cli
 
 import (
 	"context"
 	"encoding/hex"
-	"flag"
-	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 )
 
-const (
-	listCommand           = "list"
-	recoveryCommand       = "recovery"
-	exportCommand         = "export"
-	removePackageCommand  = "remove-package"
-	snapshotsCommand      = "snapshots"
-	inspectCommand        = "inspect"
-	removeSnapshotCommand = "remove-snapshot"
-
-	recoveryUsage = "application recovery list|export CACHE_ID|remove-package CACHE_ID|snapshots|inspect SNAPSHOT_ID|remove-snapshot SNAPSHOT_ID"
-)
-
-// Command handles saved packages and data backups without a watch or a window.
-type Command struct {
+// Commands has a method for every command of the table. None needs a watch.
+type Commands struct {
 	clix.Output
 
 	Actions application.Actions
 }
 
-// Run lists retained metadata, exports one authenticated manual-recovery copy
-// or removes one retained entry.
-func (c *Command) Run(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("application", flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-
-	fs.Usage = func() {
-		c.ErrOut.Println("Usage: garminctl [-json] " + statusUsage + " | " + recoveryUsage)
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "application status", Help: "show the result of the last update installed from the app", Run: (*Commands).status},
+		{Name: "application recovery list", Help: "list retained application packages (metadata only)", Run: (*Commands).list},
+		{Name: "application recovery export", Args: "ID", Help: "verify and export a package for manual recovery", Run: (*Commands).export},
+		{Name: "application recovery remove-package", Args: "ID", Help: "delete one saved application package", Run: (*Commands).removePackage},
+		{Name: "application recovery snapshots", Help: "list local application backup metadata", Run: (*Commands).snapshots},
+		{Name: "application recovery inspect", Args: "ID", Help: "verify a backup's files without restoring data", Run: (*Commands).inspect},
+		{Name: "application recovery remove-snapshot", Args: "ID", Help: "delete one application data backup", Run: (*Commands).removeSnapshot},
 	}
-	if err := clix.ParseFlags(fs, args); err != nil {
+}
+
+// readID reads the one id of a saved package or backup.
+func readID(line *clix.Line) (string, error) {
+	words, err := line.Read(1, 1)
+	if err != nil {
+		return "", err
+	}
+
+	id := words[0]
+	if decoded, err := hex.DecodeString(id); err != nil || len(decoded) != 32 || strings.ToLower(id) != id {
+		return "", clix.UsageErrorf("%q is not an id from application recovery list or snapshots", id)
+	}
+
+	return id, nil
+}
+
+func (c *Commands) export(ctx context.Context, line *clix.Line) error {
+	id, err := readID(line)
+	if err != nil {
 		return err
 	}
 
-	args = fs.Args()
-	if len(args) == 1 && args[0] == statusCommand {
-		return c.status(ctx)
-	}
-
-	if !validRecoveryArgs(args) {
-		return clix.UsageErrorf("usage: %s | %s", statusUsage, recoveryUsage)
-	}
-
-	if args[1] == snapshotsCommand || args[1] == inspectCommand || args[1] == removeSnapshotCommand {
-		return c.snapshots(ctx, args[1:])
-	}
-
-	return c.packages(ctx, args)
-}
-
-func (c *Command) packages(ctx context.Context, args []string) error {
-	if args[1] == listCommand {
-		return c.list(ctx)
-	}
-
-	if args[1] == removePackageCommand {
-		if err := c.Actions.RemovePackage.Run(ctx, args[2]); err != nil {
-			return err
-		}
-
-		return c.removed("saved package", args[2])
-	}
-
-	result, err := c.Actions.ExportPackage.Run(ctx, args[2])
+	result, err := c.Actions.ExportPackage.Run(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -85,25 +63,32 @@ func (c *Command) packages(ctx context.Context, args []string) error {
 	c.Out.Printf("Verified recovery package for %s (%s/%s, %s).\nPackage: %q\nSignature: %q\n", result.Record.Tag, result.Record.OS, result.Record.Arch, result.Record.Installation, result.Path, result.SignaturePath)
 	c.Out.Println("No installation was started and no data was restored. Data compatibility is not checked. Use the OS installer or package manager for manual recovery after stopping the application and its server.")
 
-	return c.Out.Err()
+	return nil
 }
 
-func validRecoveryArgs(args []string) bool {
-	if len(args) < 2 || args[0] != recoveryCommand {
-		return false
+func (c *Commands) removePackage(ctx context.Context, line *clix.Line) error {
+	return c.remove(ctx, line, "saved package", c.Actions.RemovePackage.Run)
+}
+
+func (c *Commands) removeSnapshot(ctx context.Context, line *clix.Line) error {
+	return c.remove(ctx, line, "data snapshot", c.Actions.RemoveBackup.Run)
+}
+
+func (c *Commands) remove(ctx context.Context, line *clix.Line, kind string, run func(context.Context, string) error) error {
+	id, err := readID(line)
+	if err != nil {
+		return err
 	}
 
-	if args[1] == listCommand || args[1] == snapshotsCommand {
-		return len(args) == 2
+	if err := run(ctx, id); err != nil {
+		return err
 	}
 
-	if !slices.Contains([]string{exportCommand, inspectCommand, removePackageCommand, removeSnapshotCommand}, args[1]) || len(args) != 3 {
-		return false
-	}
+	removed := struct {
+		Removed string `json:"removed"`
+	}{id}
 
-	decoded, err := hex.DecodeString(args[2])
-
-	return err == nil && len(decoded) == 32 && strings.ToLower(args[2]) == args[2]
+	return c.Print(removed, func() { c.Out.Printf("Removed %s %s.\n", kind, id) })
 }
 
 type packageInfo struct {
@@ -131,7 +116,11 @@ func recoveryInfo(row application.PackageRecord) packageInfo {
 	return packageInfo{CacheID: row.ID, Tag: row.Tag, OS: row.OS, Arch: row.Arch, Installation: row.Installation, Bytes: row.Bytes, Digest: row.Digest, Prerelease: row.Prerelease}
 }
 
-func (c *Command) list(ctx context.Context) error {
+func (c *Commands) list(ctx context.Context, line *clix.Line) error {
+	if _, err := line.Read(0, 0); err != nil {
+		return err
+	}
+
 	rows, unusable, err := c.Actions.ListPackages.Run(ctx)
 	if err != nil {
 		return err
@@ -156,9 +145,9 @@ func (c *Command) list(ctx context.Context) error {
 		c.Out.Printf("%s  %s  %s/%s  %s\n", row.CacheID, row.Tag, row.OS, row.Arch, row.Installation)
 	}
 
-	c.warnUnusable("saved package", removePackageCommand, unusable)
+	c.warnUnusable("saved package", "remove-package", unusable)
 
-	return c.Out.Err()
+	return nil
 }
 
 type unusableInfo struct {
@@ -177,20 +166,8 @@ func unusableList(entries []application.UnusableEntry) []unusableInfo {
 
 // warnUnusable keeps the listing readable by scripts: skipped entries go to
 // the diagnostic stream together with the command that deletes them.
-func (c *Command) warnUnusable(kind, remove string, entries []application.UnusableEntry) {
+func (c *Commands) warnUnusable(kind, remove string, entries []application.UnusableEntry) {
 	for _, entry := range entries {
 		c.ErrOut.Printf("warning: %s %s was skipped: %s\n  remove it with: garminctl application recovery %s %s\n", kind, entry.ID, entry.Reason, remove, entry.ID)
 	}
-}
-
-func (c *Command) removed(kind, id string) error {
-	if c.JSON {
-		return clix.PrintJSON(c.Out, struct {
-			Removed string `json:"removed"`
-		}{Removed: id})
-	}
-
-	c.Out.Printf("Removed %s %s.\n", kind, id)
-
-	return c.Out.Err()
 }

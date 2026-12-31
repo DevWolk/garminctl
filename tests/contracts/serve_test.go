@@ -84,6 +84,13 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("APPDATA", config)
+
+	// The server takes this client when it is built, and the one of the store with
+	// every request.
+	updateClient, previousUpdates := testdump.UpdateEnvironment(t, ""), updates.HTTPClient
+	updates.HTTPClient = updateClient
+
+	t.Cleanup(func() { updates.HTTPClient = previousUpdates })
 	testdump.AppEnvironment(t)
 
 	fixture, root := testdump.Apps(t)
@@ -178,7 +185,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	}
 
 	checkRootStore(ctx, t, base)
-	checkRootUpdates(ctx, t, base, stop)
+	checkRootUpdates(ctx, t, base, updateClient, stop)
 	checkRootMusic(ctx, t, base)
 
 	if settingsReads.Load() != 1 {
@@ -238,12 +245,13 @@ func checkRootMusic(ctx context.Context, t *testing.T, base string) {
 	}
 }
 
-func checkRootUpdates(ctx context.Context, t *testing.T, base string, stop func()) {
+func checkRootUpdates(ctx context.Context, t *testing.T, base string, client *http.Client, stop func()) {
 	t.Helper()
 
-	previous := updates.HTTPClient
-	updates.HTTPClient = testdump.UpdateEnvironment(t, "")
-	t.Cleanup(func() { updates.HTTPClient = previous })
+	previous := ciqstore.HTTPClient
+	ciqstore.HTTPClient = client
+
+	t.Cleanup(func() { ciqstore.HTTPClient = previous })
 	// Cleanups run last to first: a server still busy with a call would read the
 	// clients while they are restored.
 	t.Cleanup(stop)
@@ -255,9 +263,11 @@ func checkRootUpdates(ctx context.Context, t *testing.T, base string, stop func(
 	rootGetJSON(ctx, t, base, "/api/updates/software", &expected.Software)
 	rootGetJSON(ctx, t, base, "/api/updates/apps", &expected.Apps)
 
-	client := mcp.NewClient(&mcp.Implementation{Name: "root-updates", Version: "1"}, nil)
+	if len(expected.Software) != 2 || len(expected.Apps) == 0 {
+		t.Fatalf("root updates=%+v", expected)
+	}
 
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-updates", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

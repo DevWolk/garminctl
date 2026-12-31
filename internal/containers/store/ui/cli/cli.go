@@ -1,9 +1,9 @@
-// Package cli adapts catalog Actions to command-line flags and output.
+// Package cli offers the Connect IQ store on the command line.
 package cli
 
 import (
+	"cmp"
 	"context"
-	"flag"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/containers/store"
@@ -12,50 +12,47 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Command uses an existing watch lease.
-type Command struct {
+// Commands has a method for every command of the table.
+type Commands struct {
 	clix.Output
 
+	Manager *watchsession.Manager
 	Actions store.Actions
 }
 
-// Run preserves the required watch XML before dispatching store subcommands.
-func (c *Command) Run(ctx context.Context, sess *watchsession.Session, args []string) error {
-	if len(args) == 0 {
-		return clix.UsageErrorf("usage: store search WORDS | store list | store info APP_ID")
+// Table lists the commands.
+func Table() []clix.Command[*Commands] {
+	return []clix.Command[*Commands]{
+		{Name: "store search", Args: "[-type TYPE] [-sort ORDER] [-page N] WORDS...", Help: "search the Connect IQ store for this watch", Run: (*Commands).search},
+		{Name: "store list", Args: "[-type TYPE] [-sort ORDER] [-page N]", Help: "browse the store by type", Run: (*Commands).list},
+		{Name: "store info", Args: "APP_ID", Help: "details and reviews of one store app", Run: (*Commands).info},
 	}
-
-	dx, err := sess.DeviceXML(ctx)
-	if err != nil {
-		return err
-	}
-
-	switch args[0] {
-	case "info":
-		if len(args) < 2 {
-			return clix.UsageErrorf("usage: store info APP_ID")
-		}
-
-		return c.storeInfo(ctx, sess, dx.PartNumber, args[1])
-	case "search", "list":
-		return c.storeSearch(ctx, sess, dx.PartNumber, args)
-	}
-
-	return clix.UsageErrorf("unknown store command %q", args[0])
 }
 
-func (c *Command) storeInfo(ctx context.Context, sess *watchsession.Session, part, id string) error {
-	d, err := c.Actions.Detail.Run(ctx, sess, part, id)
+func (c *Commands) info(ctx context.Context, line *clix.Line) error {
+	words, err := line.Read(1, 1)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, d)
+	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*store.Detail, error) {
+		dx, err := sess.DeviceXML(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return c.Actions.Detail.Run(ctx, sess, dx.PartNumber, words[0])
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(d, func() { c.printDetail(d) })
+}
+
+func (c *Commands) printDetail(d *store.Detail) {
 	c.Out.Printf("%s by %s (%s)\n", d.Name, d.Developer, d.Type)
-	c.Out.Printf("version %s (internal %d), %.1f★ from %d reviews, %d downloads, %s\n", d.Version, d.InternalVersion, d.Rating, d.ReviewCount, d.Downloads, ifEmpty(d.Price, "free"))
+	c.Out.Printf("version %s (internal %d), %.1f★ from %d reviews, %d downloads, %s\n", d.Version, d.InternalVersion, d.Rating, d.ReviewCount, d.Downloads, cmp.Or(d.Price, "free"))
 
 	if d.Installed {
 		c.Out.Printf("installed on the watch: v%d%s\n", d.InstalledVersion, onOff(d.UpdateAvailable, " (update available)", ""))
@@ -72,42 +69,43 @@ func (c *Command) storeInfo(ctx context.Context, sess *watchsession.Session, par
 	for _, r := range d.Reviews {
 		c.Out.Printf("  %d★ %s: %s\n", r.Rating, r.Reviewer, r.Text)
 	}
-
-	return nil
 }
 
-func (c *Command) storeSearch(ctx context.Context, sess *watchsession.Session, part string, args []string) error {
-	fs := flag.NewFlagSet("store "+args[0], flag.ContinueOnError)
-	fs.SetOutput(c.ErrOut)
-	typ := fs.String("type", "", "watchface, watch-app, widget, datafield, audio-content-provider-app")
-	sortBy := fs.String("sort", "", "mostPopular, highestRated, mostRecent, trending")
-	page := fs.Int("page", 0, "page number")
+func (c *Commands) search(ctx context.Context, line *clix.Line) error {
+	return c.browse(ctx, line, 1, clix.Any)
+}
 
-	var words []string
+func (c *Commands) list(ctx context.Context, line *clix.Line) error { return c.browse(ctx, line, 0, 0) }
 
-	for _, a := range args[1:] {
-		if strings.HasPrefix(a, "-") {
-			break
-		}
+// browse shows one page of the store, of the apps that match the words of the line.
+func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int) error {
+	typ := line.String("type", "", "`TYPE`: watchface, watch-app, widget, datafield or audio-content-provider-app")
+	order := line.String("sort", "", "`ORDER`: mostPopular, highestRated, mostRecent or trending")
+	page := line.Int("page", 0, "page number, from 0")
 
-		words = append(words, a)
-	}
-
-	if err := clix.ParseFlags(fs, args[1+len(words):]); err != nil {
-		return err
-	}
-
-	q := ciqstore.StoreQuery{Keywords: strings.Join(words, " "), Type: *typ, Sort: *sortBy, Page: *page, PageSize: 0} // the store's default page
-
-	view, err := c.Actions.Browse.Run(ctx, sess, part, q)
+	words, err := line.Read(least, most)
 	if err != nil {
 		return err
 	}
 
-	if c.JSON {
-		return clix.PrintJSON(c.Out, view)
+	query := ciqstore.StoreQuery{Keywords: strings.Join(words, " "), Type: *typ, Sort: *order, Page: *page}
+
+	view, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*store.View, error) {
+		dx, err := sess.DeviceXML(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return c.Actions.Browse.Run(ctx, sess, dx.PartNumber, query)
+	})
+	if err != nil {
+		return err
 	}
 
+	return c.Print(view, func() { c.printView(view, *page) })
+}
+
+func (c *Commands) printView(view *store.View, page int) {
 	for _, a := range view.Apps {
 		state := ""
 
@@ -118,7 +116,7 @@ func (c *Command) storeSearch(ctx context.Context, sess *watchsession.Session, p
 			state = "  [installed]"
 		}
 
-		c.Out.Printf("%-36s %-24s %-10s %3.1f★(%d) %7d dl  %-10s %s%s\n", a.ID, trunc(a.Name, 24), a.Type, a.Rating, a.ReviewCount, a.Downloads, ifEmpty(a.Price, "free"), a.Developer, state)
+		c.Out.Printf("%-36s %-24s %-10s %3.1f★(%d) %7d dl  %-10s %s%s\n", a.ID, trunc(a.Name, 24), a.Type, a.Rating, a.ReviewCount, a.Downloads, cmp.Or(a.Price, "free"), a.Developer, state)
 	}
 
 	if view.Total >= 0 {
@@ -126,18 +124,8 @@ func (c *Command) storeSearch(ctx context.Context, sess *watchsession.Session, p
 	}
 
 	if view.More {
-		c.Out.Printf("-page %d shows more\n", *page+1)
+		c.Out.Printf("-page %d shows more\n", page+1)
 	}
-
-	return nil
-}
-
-func ifEmpty(s, d string) string {
-	if s == "" {
-		return d
-	}
-
-	return s
 }
 
 func trunc(s string, n int) string {
