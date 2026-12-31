@@ -70,20 +70,17 @@ type AppSettingItem struct {
 	Options    int    `json:"options,omitempty"` // number of dropdown options (see schema)
 }
 
-// AppSettings is the settings of one Connect IQ app.
+// AppSettings is the settings of one Connect IQ app, in the order of its file.
 type AppSettings struct {
 	App          App              `json:"app"`
 	Path         string           `json:"path"`
-	Settings     ciq.Dict         `json:"-"`
-	Values       map[string]any   `json:"values"`
-	Order        []string         `json:"order"`
 	Items        []AppSettingItem `json:"items"`
 	SchemaSource string           `json:"schemaSource,omitempty"`
 	SchemaError  string           `json:"schemaError,omitempty"`
 	// SchemaMissing says that the store has no settings page for the app, so its
 	// values have no known limits.
-	SchemaMissing bool      `json:"schemaMissing,omitempty"`
-	Hints         *AppHints `json:"hints,omitempty"`
+	SchemaMissing bool `json:"schemaMissing,omitempty"`
 
-	raw []byte // the .SET bytes as read, kept for the backup before a rewrite
+	values ciq.Dict
+	raw    []byte // the .SET bytes as read, kept for the backup before a rewrite
 }

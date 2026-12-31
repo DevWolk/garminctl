@@ -107,8 +107,10 @@ How garminctl writes each change:
 - **`app-order` and `app-favourite`** make the same copy. They, `app-hide` and
   `app-show` add up in one pending `IN.BIN`, so one unplug applies them all.
   With `-layout request` the arrangement cannot be combined: it refuses a
-  pending `IN.BIN`, and later changes wait for the unplug.
-- **`app-restore`** writes the given file to `IN.BIN` without a copy.
+  pending `IN.BIN`, and later changes wait for the unplug or `app-pending cancel`.
+- **`app-restore`** makes the same copy, then writes the given file to `IN.BIN`. It
+  replaces the app-list changes that were waiting.
+- **`app-pending cancel`** deletes `IN.BIN`; the watch keeps its lists as they are.
 - **`app-settings set`** rewrites the app's `.SET` file after a private copy of
   the current file. If that copy fails, the file is not changed.
 
@@ -165,7 +167,7 @@ app-settings APP                Read a Connect IQ app's settings.
 app-settings set APP K=V [...]  Change app settings; option labels are accepted.
 app-schema APP [KEY]            Show setting labels, ranges and choices.
 app-hide APP | app-show APP     Queue an app-list visibility change.
-app-pending                     Show queued app-list changes.
+app-pending [cancel]            Show queued app-list changes, or drop them.
 app-restore FILE                Queue a saved app registry.
 app-order [-layout registry|request] KIND REF...
                                 Queue a new order: the named entries of one kind

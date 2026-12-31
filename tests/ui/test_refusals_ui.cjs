@@ -31,6 +31,7 @@ function page(status, answer) {
     between('async function loadToday()', 'async function loadRecentActs()'),
     between('function settingRow(', "$('#settings-filter').addEventListener"),
     between('async function applySettings()', '// ---------- apps ----------'),
+    between('const settingValues = ', 'async function fetchApps('),
     between('async function loadAppSettings(app)', 'async function removeApp(app)'),
     'Object.assign(this, {loadToday, settingRow, applySettings, loadAppSettings});',
   ].join('\n'), context);

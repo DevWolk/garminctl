@@ -25,7 +25,7 @@ func TestAppDTOZeroContracts(t *testing.T) {
 		want string
 	}{
 		{name: "app", in: App{}, want: `{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false}`},
-		{name: "settings", in: AppSettings{}, want: `{"app":{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false},"path":"","values":null,"order":null,"items":null}`},
+		{name: "settings", in: AppSettings{}, want: `{"app":{"id":"","type":0,"typeName":"","name":"","hidden":false,"native":false},"path":"","items":null}`},
 		{name: "change", in: AppChange{}, want: `{"id":"","name":"","typeName":""}`},
 		{name: "change to off", in: AppChange{Hidden: new(false), Favourite: new(false)}, want: `{"id":"","name":"","typeName":"","hidden":false,"favourite":false}`},
 	} {
@@ -57,15 +57,16 @@ func TestAppSettingsEditContracts(t *testing.T) { //nolint:paralleltest // isola
 		name string
 		key  string
 		in   any
+		want string
 	}{
-		{name: "read only", key: "Locked", in: 2},
-		{name: "missing key", key: "Missing", in: 2},
-		{name: "invalid option", key: appModeKey, in: "missing"},
-		{name: "text limit", key: "Title", in: "longer than twelve"},
+		{name: "read only", key: "Locked", in: 2, want: "Locked: read-only (informational)"},
+		{name: "missing key", key: "Missing", in: 2, want: `Fixture Face has no setting "Missing"`},
+		{name: "invalid option", key: appModeKey, in: "missing", want: `Mode: no option matches "missing"`},
+		{name: "text limit", key: "Title", in: "longer than twelve", want: "Title: longer than 12 characters"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := apply.Run(t.Context(), sess, testdump.AppRef, map[string]any{test.key: test.in}); err == nil {
-				t.Fatal("invalid edit succeeded")
+			if _, err := apply.Run(t.Context(), sess, testdump.AppRef, map[string]any{test.key: test.in}); err == nil || err.Error() != test.want {
+				t.Fatalf("error=%v, want %s", err, test.want)
 			}
 
 			after, err := dev.Read(t.Context(), path)
@@ -76,8 +77,8 @@ func TestAppSettingsEditContracts(t *testing.T) { //nolint:paralleltest // isola
 	}
 
 	updated, err := apply.Run(t.Context(), sess, "face", map[string]any{appModeKey: "Night"})
-	if err != nil || updated.Values[appModeKey] != int32(2) {
-		t.Fatalf("updated=%+v error=%v", updated, err)
+	if want := []AppSettingItem{{Key: appModeKey, Label: "Display mode", Type: "select", Value: int32(2), ValueLabel: "Night", Options: 2}}; err != nil || !reflect.DeepEqual(updated.Items, want) {
+		t.Fatalf("updated=%+v error=%v, want only %+v", updated, err, want)
 	}
 
 	after, err := dev.Read(t.Context(), path)
@@ -122,7 +123,7 @@ func TestAppSettingsOfflineFallbackContract(t *testing.T) { //nolint:paralleltes
 	}
 
 	updated, err := New().ApplySettings.Run(t.Context(), sess, testdump.AppRef, map[string]any{appModeKey: "2"})
-	if err != nil || updated.Values[appModeKey] != int32(2) {
+	if want := []AppSettingItem{{Key: appModeKey, Type: "int", Value: int32(2)}}; err != nil || !reflect.DeepEqual(updated.Items, want) {
 		t.Fatalf("fallback edit=%+v error=%v", updated, err)
 	}
 }

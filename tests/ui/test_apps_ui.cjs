@@ -88,3 +88,48 @@ test('a click during a change is ignored, and a refused change is reported', asy
   assert.equal(page.state.installed.busy, false);
   assert.equal(page.renders.length, 1);
 });
+
+// The page's own code that reads the settings of an app and saves the changed ones.
+function settingsPage(answers) {
+  const elements = new Map(), requests = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {replaceChildren() {}});
+    return elements.get(id);
+  };
+  const context = {
+    $: element, esc: String, humanize: String, watchEpoch: 0, state: {appPending: new Map()},
+    api: async (method, url, body) => { requests.push([method, url, body]); return answers.shift(); },
+    confirmDialog: async () => true, toast: () => {}, removeApp: () => {},
+    updateActionBar: () => {}, renderAppSettings: () => {}, renderPreview: () => {}, setupPreview: () => {},
+  };
+  vm.runInNewContext([
+    between('const settingValues = ', 'async function fetchApps('),
+    between('async function loadAppSettings(', 'async function removeApp('),
+    between('async function applyAppChanges(', '// ---------- files ----------'),
+    'Object.assign(this, {loadAppSettings, applyAppChanges});',
+  ].join('\n'), context);
+  return {...context, element, requests};
+}
+const face = {id: 'store-id', name: 'Face', typeName: 'watchface', fileName: 'FACE0001'};
+
+test('a saved setting replaces the one read before, the others stay', async () => {
+  const page = settingsPage([{items: [{key: 'Mode', value: 1}, {key: 'Title', value: 'Old'}]}, {settings: []}, {items: [{key: 'Mode', value: 2}]}]);
+  await page.loadAppSettings(face);
+  assert.deepEqual(plain(page.state.appValues), {Mode: 1, Title: 'Old'});
+  page.state.appPending.set('Mode', {value: 2, label: 'Mode', from: '1', to: '2'});
+  await page.applyAppChanges();
+  assert.deepEqual(plain(page.state.appValues), {Mode: 2, Title: 'Old'});
+  assert.deepEqual(plain(page.requests[2]), ['PUT', '/api/apps/FACE0001/settings', {values: {Mode: 2}}]);
+});
+
+test('only an app without a store form is read-only, not one the store could not be asked about', async () => {
+  for (const [answer, readOnly, notice] of [
+    [{schemaError: 'no form', schemaMissing: true}, true, /read-only/],
+    [{schemaError: 'GET https://apps.garmin.com/404: timeout'}, false, /Could not load/],
+  ]) {
+    const page = settingsPage([{items: [{key: 'Mode', value: 1}], ...answer}]);
+    await page.loadAppSettings(face);
+    assert.equal(page.state.appReadOnly, readOnly);
+    assert.match(page.element('#app-notice').textContent, notice);
+  }
+});

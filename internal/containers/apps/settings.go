@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 
 	"github.com/DevWolk/garminctl/internal/ship/ciq"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
@@ -53,18 +54,11 @@ func readSettings(ctx context.Context, sess *watchsession.Session, ref string) (
 		return nil, fmt.Errorf("%s: settings are a %T, not a dictionary", p, v)
 	}
 
-	as := &AppSettings{App: *app, Path: p, Settings: d, Values: map[string]any{}, Hints: AppHintsFor(app.ID), raw: b}
-	for _, pair := range d {
-		k := fmt.Sprint(pair.Key)
-		as.Order = append(as.Order, k)
-		as.Values[k] = ciq.ToJSONValue(pair.Value)
-	}
-
-	return as, nil
+	return &AppSettings{App: *app, Path: p, values: d, raw: b}, nil
 }
 
-// Run updates keys of an app's .SET file, writes it back and reads it again.
-// Values are coerced to the type of the existing value.
+// Run updates keys of an app's .SET file, writes it back and returns these keys
+// as the watch now has them. Values are coerced to the type of the existing value.
 func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string, updates map[string]any) (*AppSettings, error) {
 	if len(updates) == 0 {
 		return nil, refusal.Invalidf("no values given")
@@ -77,7 +71,7 @@ func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, 
 
 	sc, schemaErr := loadSchema(ctx, sess, &as.App)
 	for k, v := range updates {
-		cur, ok := as.Settings.Get(k)
+		cur, ok := as.values.Get(k)
 		if !ok {
 			return nil, refusal.Invalidf("%s has no setting %q", as.App.Name, k)
 		}
@@ -96,10 +90,10 @@ func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, 
 			return nil, refusal.Invalidf("%s: %w", k, err)
 		}
 
-		as.Settings.Set(k, nv)
+		as.values.Set(k, nv)
 	}
 
-	data, err := ciq.Encode(as.Settings)
+	data, err := ciq.Encode(as.values)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +115,10 @@ func (ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session, 
 	}
 
 	saved.describe(sc, schemaErr)
+	saved.Items = slices.DeleteFunc(saved.Items, func(i AppSettingItem) bool {
+		_, changed := updates[i.Key]
+		return !changed
+	})
 
 	return saved, nil
 }

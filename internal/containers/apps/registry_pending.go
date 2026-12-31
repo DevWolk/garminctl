@@ -2,10 +2,25 @@ package apps
 
 import (
 	"context"
+	"errors"
 	"slices"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
+
+// ErrUnreadableQueue means that something waits in IN.BIN, but not what it changes.
+var ErrUnreadableQueue = errors.New("the app changes that wait in " + PathAppsIn + " cannot be read; cancel them first")
+
+// parseQueue reads the registry that waits in IN.BIN.
+func parseQueue(pending []byte) ([]App, error) {
+	next, err := ParseAppsConfig(pending)
+	if err != nil {
+		return nil, refusal.Conflictf("%w (%w)", ErrUnreadableQueue, err)
+	}
+
+	return next, nil
+}
 
 // PendingRegistryAction lists what IN.BIN will change when the watch is unplugged.
 type PendingRegistryAction struct{}
@@ -32,7 +47,7 @@ func (PendingRegistryAction) Run(ctx context.Context, sess *watchsession.Session
 		return registryChanges(cur, requestedApps(cur, req)), nil
 	}
 
-	next, err := ParseAppsConfig(pending)
+	next, err := parseQueue(pending)
 	if err != nil {
 		return nil, err
 	}

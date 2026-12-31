@@ -80,8 +80,8 @@ func (as *AppSettings) describe(sc *ciqstore.Schema, err error) {
 		as.SchemaSource = sc.Source
 	}
 
-	for _, k := range as.Order {
-		v := as.Values[k]
+	for _, pair := range as.values {
+		k, v := fmt.Sprint(pair.Key), ciq.ToJSONValue(pair.Value)
 
 		item := AppSettingItem{Key: k, Value: v, Type: goTypeName(v)}
 		if st, ok := schemaSetting(sc, k); ok {
@@ -130,7 +130,7 @@ func valueString(v any) string {
 // numbers are range-checked, read-only fields are rejected.
 func convertWithSchema(st *ciqstore.Setting, existing, input any) (any, error) {
 	if st.ReadOnly {
-		return nil, fmt.Errorf("%s is read-only (informational)", st.Key)
+		return nil, errors.New("read-only (informational)")
 	}
 
 	in := valueString(input)
@@ -139,12 +139,12 @@ func convertWithSchema(st *ciqstore.Setting, existing, input any) (any, error) {
 	case "select":
 		return convertSelect(st, existing, input, in)
 	case "toggle":
-		return convertToggle(st, existing, in)
+		return convertToggle(existing, in)
 	case "number":
 		return convertNumber(st, existing, in)
 	default:
 		if st.MaxLength > 0 && len([]rune(in)) > st.MaxLength {
-			return nil, fmt.Errorf("%s: longer than %d characters", st.Key, st.MaxLength)
+			return nil, fmt.Errorf("longer than %d characters", st.MaxLength)
 		}
 
 		return ciq.Coerce(existing, in)
@@ -163,13 +163,13 @@ func convertSelect(st *ciqstore.Setting, existing, input any, in string) (any, e
 	}
 
 	if st.OptionLabel(in) == "" {
-		return nil, fmt.Errorf("%s: %s is not one of the allowed values", st.Key, in)
+		return nil, fmt.Errorf("%s is not one of the allowed values", in)
 	}
 
 	return ciq.Coerce(existing, in)
 }
 
-func convertToggle(st *ciqstore.Setting, existing any, in string) (any, error) {
+func convertToggle(existing any, in string) (any, error) {
 	switch strings.ToLower(in) {
 	case "true", "1", "on", "yes", "enabled":
 		return ciq.Coerce(existing, true)
@@ -177,29 +177,29 @@ func convertToggle(st *ciqstore.Setting, existing any, in string) (any, error) {
 		return ciq.Coerce(existing, false)
 	}
 
-	return nil, fmt.Errorf("%s: expected on/off, got %q", st.Key, in)
+	return nil, fmt.Errorf("expected on/off, got %q", in)
 }
 
 func convertNumber(st *ciqstore.Setting, existing any, in string) (any, error) {
 	f, err := strconv.ParseFloat(in, 64)
 	if err != nil {
-		return nil, fmt.Errorf("%s: number expected, got %q", st.Key, in)
+		return nil, fmt.Errorf("number expected, got %q", in)
 	}
 
 	if st.Min != "" {
 		if mn, err := strconv.ParseFloat(st.Min, 64); err == nil && f < mn {
-			return nil, fmt.Errorf("%s: %v is below the minimum %s", st.Key, f, st.Min)
+			return nil, fmt.Errorf("%v is below the minimum %s", f, st.Min)
 		}
 	}
 
 	if st.Max != "" {
 		if mx, err := strconv.ParseFloat(st.Max, 64); err == nil && f > mx {
-			return nil, fmt.Errorf("%s: %v is above the maximum %s", st.Key, f, st.Max)
+			return nil, fmt.Errorf("%v is above the maximum %s", f, st.Max)
 		}
 	}
 
 	if _, isInt := existing.(int32); isInt && f != math.Trunc(f) {
-		return nil, fmt.Errorf("%s: whole number expected", st.Key)
+		return nil, errors.New("whole number expected")
 	}
 
 	return ciq.Coerce(existing, f)

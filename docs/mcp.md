@@ -119,12 +119,13 @@ description says otherwise.
 | `watch_settings_verify` | After the watch was unplugged and connected again, check that it took the queued changes. | | |
 | `watch_settings_snapshot` | Save the watch's settings files on the computer. | | |
 | `watch_settings_diff` | Compare two snapshots, which needs no watch, or a snapshot with the watch now. | | |
-| `watch_apps` | List installed apps, watch faces, glances and activities, with visibility and favourites. | | |
+| `watch_apps` | List installed apps, watch faces, glances and activities, with visibility and favourites, and the changes that wait for the unplug. | | |
 | `watch_app_settings` | Read a Connect IQ app's settings. | | |
 | `watch_app_settings_schema` | Labels, options and ranges of an app's settings, from the store. | | |
-| `watch_set_app_settings` | Save app settings to the watch at once. | Yes | |
+| `watch_set_app_settings` | Save app settings to the watch at once; returns the changed ones. | Yes | |
 | `watch_set_app_hidden` | Queue hiding or showing an app; applies after you unplug. | Yes | |
 | `watch_arrange_apps` | Queue a new order and favourites for activities, glances or apps; adds up with other queued app-list changes and applies after you unplug. | Yes | |
+| `watch_cancel_app_changes` | Drop the app-list changes that wait for the unplug. Without `confirm` it only lists them. | Yes | |
 | `watch_remove_app` | Delete an app with its settings and data. Without `confirm` it only names the app. | Yes | |
 | `watch_install_app` | Copy a `.prg` file to the watch; it installs the app after you unplug. | Yes | |
 | `watch_check_updates` | Check for watch software and app updates. Installs nothing. | | |
@@ -203,7 +204,7 @@ description says otherwise.
 
 `watch_delete_file`, `watch_remove_app`, `music_remove`, `navigation_remove`, `workout_delete`,
 `workout_unschedule`, `training_plan_remove`, `watch_free_space`,
-`watch_remove_update_file`, `connect_activity_delete` and
+`watch_remove_update_file`, `watch_cancel_app_changes`, `connect_activity_delete` and
 `health_delete_weight` are marked destructive. Called without `confirm`, they only describe what they
 would delete; the server's instructions tell the assistant to ask you and call
 again with `confirm=true`. Primary firmware installed with

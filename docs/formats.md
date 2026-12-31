@@ -172,9 +172,10 @@ Without a schema, it coerces values to the existing types.
 
 [`internal/ship/ciqstore`](../internal/ship/ciqstore/ciqstore.go) fetches the settings page
 at `apps.garmin.com/en-US/appSettings2/<app>/versions/<version>/devices/<part>/edit?singlePage=true`.
-It parses labels, dropdown values and input constraints. Schema lookup tries
-the installed version, then the latest store version, and caches successful
-results. A missing schema does not imply a missing `.SET` file.
+It parses labels, dropdown values and input constraints. Schema lookup asks for the
+form of the installed version and, when the store has none, for the one of the latest
+version. A form that was read once stays in the cache folder. A missing schema does not
+imply a missing `.SET` file.
 
 ## App registry and binaries
 
@@ -227,10 +228,11 @@ follow either; both are kept:
   for the entries named. A watch kept the order and set field 9 of the named
   entry in `OUT.BIN` to 1; it shows no favourite mark in its lists.
 
-It makes the same backup as `VisibilityAction`. The request layout refuses a
-pending `IN.BIN`, and both actions refuse a pending request-layout one.
-`PendingRegistryAction` compares either layout with `OUT.BIN` and lists the
-changed flags and the kinds whose order changes.
+It makes the same backup as `VisibilityAction`. The request layout refuses a pending
+`IN.BIN`, and both actions refuse a pending request-layout one. `RestoreRegistryAction`
+copies the same files and replaces whatever waits. `PendingRegistryAction` compares
+either layout with `OUT.BIN` and lists the changed flags and the kinds whose order
+changes.
 
 [`InstallPRGAction`](../internal/containers/apps/binary.go) writes a randomly named
 `.PRG` through `WriteAppFile`. A binary built with the Connect IQ SDK starts with
