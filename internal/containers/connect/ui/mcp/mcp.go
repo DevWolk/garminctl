@@ -11,11 +11,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Tools uses the runtime's shared Manager and lifecycle context binding.
+// Tools has the actions of the feature.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     connect.Actions
-	BindContext mcpx.Binder
+	Manager *watchsession.Manager
+	Actions connect.Actions
 }
 type empty struct{}
 
@@ -60,32 +59,32 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "cloud_status",
 		Description: "Read Garmin Connect sign-in and account status, plus watch registration when connected. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Garmin Connect status", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (*connect.CloudStatus, error) {
+	}, func(ctx context.Context, _ empty) (*connect.CloudStatus, error) {
 		return t.Actions.Status.Run(ctx, true), nil
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_sync",
 		Description: "Upload recorded files to Garmin Connect, then download queued apps, settings, workouts and courses to the watch. Recognizes duplicate uploads.",
 		Annotations: mcpx.Writes("Sync with Garmin Connect", false, true),
-	}, t.syncTool())
+	}, t.sync)
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "cloud_settings",
 		Description: "Read watch settings saved in Garmin Connect. Use cloud_set_settings to keep Connect's values consistent with local changes.",
 		Annotations: mcpx.ReadOnly("Garmin Connect settings", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (cloudSettingsResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (cloudSettingsResult, error) {
 		items, err := t.Actions.Settings.Run(ctx, sess)
 		return cloudSettingsResult{Settings: items}, err
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "cloud_set_settings",
 		Description: "Save Garmin Connect settings and fetch any settings file it queues. Unplug to apply downloaded changes. Use for fields marked managedByConnect.",
 		Annotations: mcpx.Writes("Change Connect settings", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in cloudSetIn) (*connect.CloudApplyResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in cloudSetIn) (*connect.CloudApplyResult, error) {
 		return t.Actions.ApplySettings.Run(ctx, sess, in.Changes)
-	}))
+	})
 
 	t.registerQueue(srv)
 }
@@ -93,11 +92,11 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 // registerQueue adds the tools that show what is waiting and what the last
 // sync did.
 func (t *Tools) registerQueue(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "cloud_messages",
 		Description: "List what Garmin Connect has queued for the watch: workouts, courses, settings and apps that cloud_sync downloads. Delivers nothing.",
 		Annotations: mcpx.ReadOnly("Queued for the watch", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (messagesResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (messagesResult, error) {
 		msgs, err := t.Actions.Messages.Run(ctx, sess)
 		if err != nil {
 			return messagesResult{}, err
@@ -109,13 +108,13 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 		}
 
 		return out, nil
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_sync_status",
 		Description: "Report the running or last Garmin Connect sync of this session: its log, result and error. Starts nothing.",
 		Annotations: mcpx.ReadOnly("Sync status", false),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, syncStatusResult, error) {
+	}, func(context.Context, empty) (syncStatusResult, error) {
 		state := t.Actions.SyncState.Run()
 		out := syncStatusResult{Running: state.Running, Log: state.Log, Result: state.Result, Error: state.Error}
 
@@ -131,31 +130,24 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 			out.EndedAt = state.EndedAt.UTC().Format(time.RFC3339)
 		}
 
-		return nil, out, nil
+		return out, nil
 	})
 }
 
-func (t *Tools) syncTool() mcp.ToolHandlerFor[syncIn, *connect.SyncResult] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, in syncIn) (*mcp.CallToolResult, *connect.SyncResult, error) {
-		ctx, cancel := t.BindContext(ctx)
-		defer cancel()
-
-		epoch, err := t.Manager.Connect(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		up, down := in.Upload == nil || *in.Upload, in.Download == nil || *in.Download
-
-		job, err := t.Actions.JoinSync.Run(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch})
-		if err != nil {
-			return nil, nil, err
-		}
-
-		out, err := job.Wait(ctx)
-
-		return nil, out, err
+func (t *Tools) sync(ctx context.Context, in syncIn) (*connect.SyncResult, error) {
+	epoch, err := t.Manager.Connect(ctx)
+	if err != nil {
+		return nil, err
 	}
+
+	up, down := in.Upload == nil || *in.Upload, in.Download == nil || *in.Download
+
+	job, err := t.Actions.JoinSync.Run(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch})
+	if err != nil {
+		return nil, err
+	}
+
+	return job.Wait(ctx)
 }
 
 // ToolProfile names these tools for the -tools option.

@@ -19,11 +19,9 @@ import (
 const maxDecodedMsgs = 400
 
 // Tools registers watch tools using the backend's existing watch owner.
-// BindContext supplies the backend lifetime as well as caller cancellation.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     watch.Actions
-	BindContext mcpx.Binder
+	Manager *watchsession.Manager
+	Actions watch.Actions
 }
 
 type empty struct{}
@@ -68,42 +66,42 @@ type messagesResult struct {
 
 // RegisterTools registers the watch tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_info",
 		Description: "Read the connected watch's model, unit ID, software, app count, pending files and storage.",
 		Annotations: mcpx.ReadOnly("Watch summary", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (*watch.Summary, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*watch.Summary, error) {
 		return t.Actions.Summary.Run(ctx, sess)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_list_files",
 		Description: "List watch files with names, sizes and modification times. Use their paths with watch_decode_fit or watch_delete_file.",
 		Annotations: mcpx.ReadOnly("List watch files", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in listIn) (filesResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in listIn) (filesResult, error) {
 		entries, err := t.Actions.ListFiles.Run(ctx, sess, in.Path)
 		return filesResult{Entries: entries}, err
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_decode_fit",
 		Description: "Decode a watch FIT file into named messages and fields. Undocumented fields use numbers. Returns up to 400 messages; filter by message and page with offset and limit.",
 		Annotations: mcpx.ReadOnly("Decode FIT file", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in decodeIn) (messagesResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in decodeIn) (messagesResult, error) {
 		msgs, err := t.Actions.Decode.Run(ctx, sess, in.Path)
 		if err != nil {
 			return messagesResult{}, err
 		}
 
 		return pageMessages(msgs, in)
-	}))
+	})
 	srv.Narrow("watch_decode_fit", "Pass message to return one kind of message, and offset and limit to read it in pages.")
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_delete_file",
 		Description: "Delete one watch file, including a pending file in GARMIN/NewFiles. Without confirm it only describes the file; with confirm=true the file is deleted and there is no undo. Use watch_remove_app for apps.",
 		Annotations: mcpx.Writes("Delete watch file", true, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in deleteIn) (deletedResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in deleteIn) (deletedResult, error) {
 		if !in.Confirm {
 			entry, err := t.Actions.DeleteFile.Preview(ctx, sess, in.Path)
 			if err != nil {
@@ -118,20 +116,20 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return deletedResult{Deleted: in.Path}, nil
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_backup",
 		Description: "Copy the watch's files into a new folder on the computer, under garminctl's cache directory, and return its path. Other requests to the watch are served between two files.",
 		Annotations: mcpx.ReadOnly("Back up the watch", false),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in backupIn) (*backupResult, error) {
+	}, func(ctx context.Context, in backupIn) (*backupResult, error) {
 		copied, err := t.Actions.BackupToCache.Run(ctx, in.Skip)
 		if err != nil {
 			return nil, err
 		}
 
 		return &backupResult{Destination: copied.Destination, Files: copied.Files, Bytes: copied.Bytes, Skipped: copied.Skipped}, nil
-	}))
+	})
 }
 
 // RegisterResources offers the watch summary as a resource.
@@ -142,9 +140,9 @@ func (t *Tools) RegisterResources(srv *mcpx.Server) {
 		Title:       "Watch summary",
 		Description: "The connected watch's model, software, app count, pending files and storage, as watch_info returns them.",
 		MIMEType:    "application/json",
-	}, mcpx.ResourceWithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return t.Actions.Summary.Run(ctx, sess)
-	}))
+	}, func(ctx context.Context) (any, error) {
+		return t.Manager.Use(ctx, t.Actions.Summary.Run)
+	})
 }
 
 type backupResult struct {

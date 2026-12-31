@@ -24,16 +24,16 @@ type (
 
 // registerExport adds activity_export.
 func (t *Tools) registerExport(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "activity_export",
 		Description: "Write every record of one activity to a file on this computer as GPX 1.1, TCX or CSV, and return its path. Files go to the garminctl/exports folder of the cache; an existing file is never replaced.",
 		Annotations: mcpx.ReadOnly("Export activity", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in exportIn) (exportResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in exportIn) (exportResult, error) {
 		saved, err := t.Actions.SaveExport.Run(ctx, sess, in.File, in.Format)
 		if err != nil {
 			return exportResult{}, err
 		}
 
 		return exportResult{Path: saved.Path, Format: saved.Format, Points: saved.Points, Bytes: saved.Bytes}, nil
-	}))
+	})
 }

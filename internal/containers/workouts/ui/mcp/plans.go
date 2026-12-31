@@ -53,7 +53,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		Name:        "training_plans",
 		Description: "List the Garmin Connect training plans active on a day. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Active training plans", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in plansIn) (plansResult, error) {
+	}, func(ctx context.Context, in plansIn) (plansResult, error) {
 		date := in.Date
 		if date == "" {
 			date = time.Now().Format(time.DateOnly)
@@ -62,23 +62,23 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		list, err := t.Actions.ActivePlans.Run(ctx, date)
 
 		return plansResult{Plans: list}, err
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_tasks",
 		Description: "List the workouts of a Garmin Connect training plan.",
 		Annotations: mcpx.ReadOnly("Training plan workouts", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planIn) (planTasks, error) {
+	}, func(ctx context.Context, in planIn) (planTasks, error) {
 		tasks, err := t.Actions.PlanTasks.Run(ctx, in.PlanID)
 		return planTasks{Tasks: tasks}, err
-	}))
+	})
 	srv.Narrow("training_plan_tasks", "The plan is too large to list whole; look at it in Garmin Connect.")
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_search",
 		Description: "Browse Garmin Connect's catalogue of training plans. Changes nothing.",
 		Annotations: mcpx.ReadOnly("Find training plans", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planSearchIn) (plansResult, error) {
+	}, func(ctx context.Context, in planSearchIn) (plansResult, error) {
 		limit := in.Limit
 		if limit == 0 {
 			limit = 20
@@ -87,27 +87,27 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		list, err := t.Actions.SearchPlans.Run(ctx, in.Start, limit)
 
 		return plansResult{Plans: list}, err
-	}))
+	})
 	srv.Narrow("training_plan_search", "Pass a smaller limit.")
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_schedule",
 		Description: "Start a catalogue training plan on a day; its workouts appear in the Garmin Connect calendar. garminctl never repeats the request on its own; check training_plans before calling it again.",
 		Annotations: mcpx.Writes("Start training plan", false, true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planScheduleIn) (planScheduled, error) {
+	}, func(ctx context.Context, in planScheduleIn) (planScheduled, error) {
 		plan, err := t.Actions.StartPlan.Run(ctx, in.PlanID, in.Date)
 		if err != nil {
 			return planScheduled{}, err
 		}
 
 		return planScheduled{Plan: plan, Note: "Check the calendar with workout_calendar."}, nil
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_remove",
 		Description: "Remove a scheduled training plan from the Garmin Connect calendar. Without confirm it only names the plan; with confirm=true it is removed.",
 		Annotations: mcpx.Writes("Remove training plan", true, true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in planRemoveIn) (planRemoved, error) {
+	}, func(ctx context.Context, in planRemoveIn) (planRemoved, error) {
 		if !in.Confirm {
 			return planRemoved{WouldRemove: in.PlanID, Note: confirmNote}, nil
 		}
@@ -117,5 +117,5 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		}
 
 		return planRemoved{Removed: in.PlanID, Note: "Removed from the calendar."}, nil
-	}))
+	})
 }

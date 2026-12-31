@@ -44,8 +44,8 @@ func WithWatch(w http.ResponseWriter, r *http.Request, watch *watchsession.Manag
 }
 
 // WithAccount is WithWatch for a body that is lent no watch: it asks Garmin, or borrows
-// the watch itself for a part of its work. It is admitted like work with the watch, so
-// a shutdown waits for it, and it works with no watch connected.
+// the watch itself for a part of its work. It is a job of the process, so a shutdown
+// waits for it, and it works with no watch connected.
 func WithAccount(w http.ResponseWriter, r *http.Request, gate *lifecycle.Gate, body func(context.Context) (any, error)) {
 	Admit(gate, func(w http.ResponseWriter, r *http.Request) {
 		value, err := body(r.Context())
@@ -71,7 +71,7 @@ func writeResult(w http.ResponseWriter, value any, err error) {
 // opening a watch or serializing network work through a watch lease.
 func Admit(gate *lifecycle.Gate, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		release, err := gate.Enter(r.Context())
+		release, err := gate.EnterJob(r.Context())
 		if err != nil {
 			WriteErr(w, err)
 			return

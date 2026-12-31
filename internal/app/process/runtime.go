@@ -62,19 +62,6 @@ func (r *Runtime) AppSchemaCacheFor(session *watchsession.Session) *apps.SchemaC
 // Context is the runtime lifetime used by server requests and owned workers.
 func (r *Runtime) Context() context.Context { return r.ctx }
 
-// RequestContext observes both a client's cancellation and runtime shutdown.
-// This also covers MCP sessions whose protocol lifetime outlives an HTTP request.
-func (r *Runtime) RequestContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	bound, cancel := context.WithCancel(ctx)
-
-	stop := context.AfterFunc(r.ctx, cancel)
-	if r.ctx.Err() != nil {
-		cancel()
-	}
-
-	return bound, func() { stop(); cancel() }
-}
-
 // Stop rejects new work and cancels all existing owners without waiting.
 func (r *Runtime) Stop() {
 	r.manager.Gate().Stop()

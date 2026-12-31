@@ -123,8 +123,10 @@ one object owns the watch: the
   sync that is cancelled keeps what it had done: accepted uploads are recorded,
   and files not yet written stay in Garmin Connect's queue.
 - **Admission gate.** One [gate](../internal/ship/lifecycle/gate.go) admits
-  operations and jobs. Shutdown closes the gate, then waits for the admitted
-  work to end.
+  operations and jobs. An operation waits for the watch or holds it; the server does
+  not look whether the watch is still there during one. A job is everything else, such
+  as a sync, a request that asks Garmin and every MCP call. Shutdown closes the gate,
+  then waits for the admitted work to end.
 
 Separate garminctl processes do not coordinate with each other. Each has its
 own connection, and all of them read the same saved sign-in.
@@ -243,7 +245,7 @@ are connected.
   part of the features. A dependency that is missing, registered twice, nil or
   circular stops it with an error that names every service that could not be
   built. Whether the right value is bound is for tests: `ports_test.go` checks
-  the folders and that a tool call ends with the process.
+  the folders.
 - A **command** builds only what it asks for, and the account is opened with its
   first use, so a command that needs none leaves the account file alone. Tests
   build the whole graph of a command line and ask every command for its help,
@@ -271,7 +273,7 @@ fails when the code breaks one of these rules:
 | An action uses no other action. A sub-action holds tasks and the ports they share, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
 | Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |
 | Nothing bound to a lease or a connection is registered in the graph. | Such an object would outlive the watch connection it belongs to. |
-| An HTTP route that is not a `GET` has `httpx.Admit` around its handler. An MCP tool that changes something has `mcpx.WithWatch` or `mcpx.WithAccount`. | Nothing changes the watch or the account while garminctl stops. |
+| An HTTP route that is not a `GET` has `httpx.Admit` around its handler. Only `ship/mcpx` builds an MCP server; it admits every call. | Nothing changes the watch or the account while garminctl stops. |
 | Features import each other only through four declared edges: `connect`, `store` and `updates` use `apps`; `workouts` uses `connect`. | A new dependency between features is a reviewed decision. |
 | The shells import no feature and no account client. They receive routes and tools from `internal/app`. | Features are plugged in at one place. |
 | Only the process runtime builds the watch owner and the job coordinators. Only `internal/app` builds the account client. | Inside a process there is one owner of the watch, of its jobs and of the sign-in. |
@@ -295,7 +297,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 | --- | --- |
 | An operation | Write an action in the feature's core, add a field for it to `Actions` and build it in `New`. It receives a watch session from its caller, unless it needs none or borrows the watch itself for a part of its work, and imports no interface code. What it needs from another feature or from the process is a port: declare the type in the core, take it in `New`, bind it in [`ports.go`](../internal/app/container/ports.go). |
 | An HTTP route | Register it in the feature's `ui/http` package, in `RegisterRoutes`. Borrow the watch with `httpx.WithWatch`, or answer with `httpx.WithAccount` when the route needs only Garmin Connect, and wrap a route that changes something in `httpx.Admit`. Add the pattern to the pinned list in [`http_routes_test.go`](../tests/contracts/http_routes_test.go). |
-| An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.WithWatch`, or `mcpx.WithAccount` when it is lent no watch, and the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
+| An MCP tool | Register it in the feature's `ui/mcp` package, in `RegisterTools`, with `mcpx.AddWatchTool` when it is lent the watch, else with `mcpx.AddTool`, and with the annotations `mcpx.ReadOnly` or `mcpx.Writes`. Update the tool contract tests in [`tests/contracts`](../tests/contracts). |
 | A CLI command | Add a method and its line to `Table` in the feature's `ui/cli` package. The method declares its flags and reads the [line](../internal/ship/clix/line.go) first. If the action takes a session, the method then borrows the watch with `Manager.Use`, or with `Manager.Job` when it works on many files. Help and dispatch follow from the table. The commands of the program itself, such as `serve`, stand in [`commands.go`](../internal/app/cli/commands.go). |
 | A new feature | Create the directories above, with `Feature` and `CLI` in `provider`. Add both on one line to [`container.go`](../internal/app/container/container.go), the name to `ToolProfiles` in [`serve.go`](../internal/app/serve.go), and its `Table` to [`commands.go`](../internal/app/cli/commands.go). |
 | A UI tab | Add the `data-tab` button and its section to [`index.html`](../internal/ship/web/ui/index.html) and the behavior to `app.js`. The server serves the page for every declared tab name. |

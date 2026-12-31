@@ -149,7 +149,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	imports := architectureFixtureImporter{}
 	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "context", "net/http",
 		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
-		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI) {
+		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI, architectureProtocol) {
 		imports[pkg.PkgPath] = pkg.Types
 	}
 
@@ -198,6 +198,8 @@ func TestArchitectureTypedRules(t *testing.T) {
 		{name: "provider registers a cloud", owner: architectureSettings + "/provider", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; c "github.com/DevWolk/garminctl/internal/containers/connect"); func x(r *di.Registry, cloud *c.Cloud) { di.Value(r, cloud) }`, forbidden: true},
 		{name: "app registers what holds a session", owner: architectureModule + "/internal/app/container", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; ws "github.com/DevWolk/garminctl/internal/ship/watchsession"); type held struct{ s *ws.Session }; func x(r *di.Registry, h *held) { di.Value(r, h) }`, forbidden: true},
 		{name: "app registers a leased session", owner: architectureModule + "/internal/app/container", code: `import ("github.com/DevWolk/garminctl/internal/ship/di"; ws "github.com/DevWolk/garminctl/internal/ship/watchsession"); func x(r *di.Registry) { di.Provide(r, func(*di.Resolver) (*ws.Session, error) { return nil, nil }) }`, forbidden: true},
+		{name: "a server that admits its calls", owner: architectureModule + "/internal/ship/mcpx", code: `import "github.com/modelcontextprotocol/go-sdk/mcp"; var _ = mcp.NewServer`},
+		{name: "a server without admission", owner: architectureModule + "/internal/ship/mcpserver", code: `import "github.com/modelcontextprotocol/go-sdk/mcp"; var _ = mcp.NewServer`, forbidden: true},
 		{name: "process runtime builds sync coordinator", owner: architectureProcess, code: `import c "github.com/DevWolk/garminctl/internal/containers/connect"; var _ = c.NewSyncCoordinator`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

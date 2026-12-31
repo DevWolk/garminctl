@@ -18,7 +18,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -29,9 +28,6 @@ import (
 func ports(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*watchsession.Manager, error) {
 		return di.Need[*process.Runtime](r).Manager(), nil
-	})
-	di.Provide(r, func(r *di.Resolver) (mcpx.Binder, error) {
-		return di.Need[*process.Runtime](r).RequestContext, nil
 	})
 	di.Provide(r, func(r *di.Resolver) (*connect.SyncCoordinator, error) {
 		return di.Need[*process.Runtime](r).Sync, nil

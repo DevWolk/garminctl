@@ -2,116 +2,102 @@ package mcpx
 
 import (
 	"context"
-	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-type boundKey struct{}
+const (
+	waitTool = "wait"
+	waitURI  = "garminctl://wait"
+)
 
-// The work of a tool ends with the process, which the context of the binder says.
-func TestToolWorkIsBoundToTheProcess(t *testing.T) {
-	t.Parallel()
+// waitTools has a tool and a resource that work until their context ends.
+type waitTools struct{ started chan struct{} }
 
-	type tool = mcp.ToolHandlerFor[string, metadataOutput]
+func (w waitTools) ToolProfile() string { return waitTool }
 
-	failure := errors.New("synthetic failure")
+func (w waitTools) wait(ctx context.Context) error {
+	w.started <- struct{}{}
 
-	for name, bound := range map[string]func(*watchsession.Manager, Binder, func(context.Context)) tool{
-		"with the watch": func(manager *watchsession.Manager, bind Binder, work func(context.Context)) tool {
-			return WithWatch(manager, bind, func(ctx context.Context, sess *watchsession.Session, in string) (metadataOutput, error) {
-				if sess.Epoch() != manager.CurrentEpoch() {
-					t.Error("the tool did not get the watch")
-				}
+	<-ctx.Done()
 
-				work(ctx)
-
-				return metadataOutput{Reply: in}, failure
-			})
-		},
-		"with the account": func(manager *watchsession.Manager, bind Binder, work func(context.Context)) tool {
-			return WithAccount(manager, bind, func(ctx context.Context, in string) (metadataOutput, error) {
-				work(ctx)
-				return metadataOutput{Reply: in}, failure
-			})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			root := t.TempDir()
-			manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-			t.Cleanup(manager.Drop)
-
-			worked, ended := false, false
-			run := bound(manager, func(ctx context.Context) (context.Context, context.CancelFunc) {
-				return context.WithValue(ctx, boundKey{}, true), func() { ended = true }
-			}, func(ctx context.Context) {
-				worked = ctx.Value(boundKey{}) == true && !ended && manager.Gate().Snapshot().Operations == 1
-			})
-
-			_, out, err := run(t.Context(), nil, "in")
-			if out.Reply != "in" || !errors.Is(err, failure) || !worked || !ended {
-				t.Fatalf("answer=%+v error=%v worked=%t ended=%t", out, err, worked, ended)
-			}
-		})
-	}
+	return ctx.Err()
 }
 
-func TestResourceWorkIsBoundToTheProcess(t *testing.T) {
+func (w waitTools) RegisterTools(s *Server) {
+	AddTool(s, &mcp.Tool{Name: waitTool, Annotations: ReadOnly("Wait", false)}, func(ctx context.Context, _ sizeIn) (sizeOut, error) {
+		return sizeOut{}, w.wait(ctx)
+	})
+}
+
+func (w waitTools) RegisterResources(s *Server) {
+	s.AddResource(&mcp.Resource{URI: waitURI, Name: waitTool}, func(ctx context.Context) (any, error) { return nil, w.wait(ctx) })
+}
+
+// A shutdown stops the gate, ends the process and waits for what still runs. A model
+// reads why its tool failed; a resource has no such answer.
+func TestACallBelongsToTheProcess(t *testing.T) {
 	t.Parallel()
 
-	failure := errors.New("synthetic failure")
+	for name, call := range map[string]func(context.Context, *mcp.ClientSession) string{
+		"tool": func(ctx context.Context, client *mcp.ClientSession) string {
+			result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: waitTool})
+			if err != nil || !result.IsError {
+				return "no result of a failed tool"
+			}
 
-	for name, bound := range map[string]func(*watchsession.Manager, Binder, func(context.Context) (any, error)) mcp.ResourceHandler{
-		"with the watch": func(manager *watchsession.Manager, bind Binder, work func(context.Context) (any, error)) mcp.ResourceHandler {
-			return ResourceWithWatch(manager, bind, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-				if sess.Epoch() != manager.CurrentEpoch() {
-					t.Error("the resource did not get the watch")
-				}
+			text, _ := result.Content[0].(*mcp.TextContent)
 
-				return work(ctx)
-			})
+			return text.Text
 		},
-		"with the account": func(manager *watchsession.Manager, bind Binder, work func(context.Context) (any, error)) mcp.ResourceHandler {
-			return ResourceWithAccount(manager, bind, work)
+		"resource": func(ctx context.Context, client *mcp.ClientSession) string {
+			_, err := client.ReadResource(ctx, &mcp.ReadResourceParams{URI: waitURI})
+			if err == nil {
+				return "no error"
+			}
+
+			return err.Error()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			root := t.TempDir()
-			manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-			t.Cleanup(manager.Drop)
+			process, end := context.WithCancel(t.Context())
+			defer end()
 
-			ended := false
-			bind := func(ctx context.Context) (context.Context, context.CancelFunc) {
-				return context.WithValue(ctx, boundKey{}, true), func() { ended = true }
-			}
-			read := func(work func(context.Context) (any, error)) (*mcp.ReadResourceResult, error) {
-				return bound(manager, bind, work)(t.Context(), &mcp.ReadResourceRequest{Params: &mcp.ReadResourceParams{URI: "garminctl://x"}})
-			}
+			watch, tools, answer := watchsession.NewManager(nil), waitTools{started: make(chan struct{})}, make(chan string, 1)
+			client, gate := connectTo(t, process, watch, Policy{}, tools), watch.Gate()
 
-			result, err := read(func(ctx context.Context) (any, error) {
-				return []any{ctx.Value(boundKey{}), ended, manager.Gate().Snapshot().Operations}, nil
-			})
-			if err != nil || result.Contents[0].Text != "[\n  true,\n  false,\n  1\n]" || !ended {
-				t.Fatalf("answer=%+v error=%v ended=%t", result, err, ended)
+			go func() { answer <- call(t.Context(), client) }()
+
+			<-tools.started
+
+			if state := gate.Snapshot(); state != (lifecycle.Snapshot{State: lifecycle.Running, Jobs: 1}) {
+				t.Fatalf("a running call holds %+v", state)
 			}
 
-			if _, err := read(func(context.Context) (any, error) { return nil, failure }); !errors.Is(err, failure) {
-				t.Fatalf("error=%v", err)
+			gate.Stop()
+			end()
+
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			if err := gate.Wait(ctx); err != nil {
+				t.Fatalf("the call outlives the process: %v", err)
 			}
 
-			manager.Gate().Stop()
+			if got := <-answer; !strings.HasSuffix(got, context.Canceled.Error()) {
+				t.Errorf("a call that the shutdown ended answers %q", got)
+			}
 
-			if _, err := read(func(context.Context) (any, error) { return "started", nil }); !errors.Is(err, lifecycle.ErrStopped) {
-				t.Fatalf("while stopping: %v", err)
+			if got := call(t.Context(), client); !strings.HasSuffix(got, lifecycle.ErrStopped.Error()) {
+				t.Errorf("a call after the shutdown answers %q", got)
 			}
 		})
 	}

@@ -8,14 +8,17 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 type shellRuntime struct {
 	lifetime func() context.Context
+	watch    *watchsession.Manager
 	close    func(context.Context) error
 }
 
 func (r shellRuntime) Context() context.Context        { return r.lifetime() }
+func (r shellRuntime) Manager() *watchsession.Manager  { return r.watch }
 func (r shellRuntime) Close(ctx context.Context) error { return r.close(ctx) }
 
 type failedTransport struct {
@@ -50,6 +53,7 @@ func TestServeRuntimeJoinsTransportAndShutdownErrors(t *testing.T) {
 			closes := 0
 			runtime := shellRuntime{
 				lifetime: func() context.Context { return parent },
+				watch:    watchsession.NewManager(nil),
 				close: func(ctx context.Context) error {
 					closes++
 

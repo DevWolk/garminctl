@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -23,14 +24,14 @@ func (sizeTools) ToolProfile() string { return "size" }
 func (sizeTools) RegisterTools(s *Server) {
 	big := sizeOut{Text: strings.Repeat("x", MaxResultBytes)}
 
-	AddTool(s, &mcp.Tool{Name: "big_read", Annotations: ReadOnly("Big read", false)}, func(context.Context, *mcp.CallToolRequest, sizeIn) (*mcp.CallToolResult, sizeOut, error) {
-		return nil, big, nil
+	AddTool(s, &mcp.Tool{Name: "big_read", Annotations: ReadOnly("Big read", false)}, func(context.Context, sizeIn) (sizeOut, error) {
+		return big, nil
 	})
-	AddTool(s, &mcp.Tool{Name: "big_write", Annotations: Writes("Big write", false, false)}, func(context.Context, *mcp.CallToolRequest, sizeIn) (*mcp.CallToolResult, sizeOut, error) {
-		return nil, big, nil
+	AddTool(s, &mcp.Tool{Name: "big_write", Annotations: Writes("Big write", false, false)}, func(context.Context, sizeIn) (sizeOut, error) {
+		return big, nil
 	})
-	AddTool(s, &mcp.Tool{Name: "small_read", Annotations: ReadOnly("Small read", false)}, func(context.Context, *mcp.CallToolRequest, sizeIn) (*mcp.CallToolResult, sizeOut, error) {
-		return nil, sizeOut{Text: "ok"}, nil
+	AddTool(s, &mcp.Tool{Name: "small_read", Annotations: ReadOnly("Small read", false)}, func(context.Context, sizeIn) (sizeOut, error) {
+		return sizeOut{Text: "ok"}, nil
 	})
 	s.Narrow("big_read", "Pass a smaller range.")
 }
@@ -38,9 +39,15 @@ func (sizeTools) RegisterTools(s *Server) {
 func connect(t *testing.T, policy Policy) *mcp.ClientSession {
 	t.Helper()
 
-	collect := NewServer(policy)
-	collect.Mount(sizeTools{})
-	srv := collect.Build(&mcp.Implementation{Name: "test", Version: "0"}, "")
+	return connectTo(t, t.Context(), watchsession.NewManager(nil), policy, sizeTools{})
+}
+
+func connectTo(t *testing.T, process context.Context, watch *watchsession.Manager, policy Policy, tools ToolRegistrar) *mcp.ClientSession { //nolint:revive // the context is the process of the server, not of this call
+	t.Helper()
+
+	collect := NewServer(policy, watch)
+	collect.Mount(tools)
+	srv := collect.Build(process, &mcp.Implementation{Name: "test", Version: "0"}, "")
 
 	ct, st := mcp.NewInMemoryTransports()
 

@@ -150,7 +150,7 @@ func (h *HTTPServer) observe(next mcp.MethodHandler) mcp.MethodHandler {
 		h.touch(session)
 
 		var call *Activity
-		if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && method == "tools/call" {
+		if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && method == callTool {
 			call = h.beginCall(session, params.Name)
 		}
 

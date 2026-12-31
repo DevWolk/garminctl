@@ -102,31 +102,11 @@ func TestRuntimeShutdownJoinsJobBeforeDeviceClose(t *testing.T) {
 	}
 }
 
-func TestRuntimeRequestCancellationAndStop(t *testing.T) {
+func TestAStoppedRuntimeAdmitsNoWork(t *testing.T) {
 	t.Parallel()
 
 	runtime := New(t.Context(), nil)
-	client, cancelClient := context.WithCancel(t.Context())
-
-	first, releaseFirst := runtime.RequestContext(client)
-	defer releaseFirst()
-
-	second, releaseSecond := runtime.RequestContext(t.Context())
-	defer releaseSecond()
-
-	cancelClient()
-
-	if first.Err() == nil || second.Err() != nil {
-		t.Fatal("one client cancelled another request")
-	}
-
 	runtime.Stop()
-
-	select {
-	case <-second.Done():
-	case <-time.After(time.Second):
-		t.Fatal("runtime stop did not cancel request")
-	}
 
 	if _, err := runtime.Manager().Connect(t.Context()); !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatalf("work admitted after stop: %v", err)

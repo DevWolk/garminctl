@@ -13,11 +13,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Tools uses the backend's Manager.
+// Tools has the actions of the feature.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     apps.Actions
-	BindContext mcpx.Binder
+	Actions apps.Actions
 }
 
 type empty struct{}
@@ -87,28 +85,28 @@ type removedResult struct {
 
 // RegisterTools adds the apps tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_apps",
 		Description: "List installed apps, watch faces, glances and activities, with visibility and favourites. Use a Connect IQ app's fileName with the app settings tools.",
 		Annotations: mcpx.ReadOnly("List watch apps", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (appsResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (appsResult, error) {
 		apps, err := t.Actions.Registry.Run(ctx, sess)
 		return appsResult{Apps: apps}, err
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_app_settings",
 		Description: "Read Connect IQ app or watch face settings, including labels and types when available. Use watch_app_settings_schema for options.",
 		Annotations: mcpx.ReadOnly("Read app settings", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appIn) (*apps.AppSettings, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in appIn) (*apps.AppSettings, error) {
 		return t.Actions.ReadSettings.Run(ctx, sess, in.App)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_app_settings_schema",
 		Description: "Read an app's setting labels, options, ranges and read-only markers from the store. Pass key to return one setting.",
 		Annotations: mcpx.ReadOnly("App settings schema", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appSchemaIn) (*ciqstore.Schema, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in appSchemaIn) (*ciqstore.Schema, error) {
 		sc, err := t.Actions.Schema.Run(ctx, sess, in.App)
 		if err != nil {
 			return nil, err
@@ -124,47 +122,47 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return &ciqstore.Schema{Source: sc.Source, Settings: []ciqstore.Setting{*st}}, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_set_app_settings",
 		Description: "Save Connect IQ app or watch face settings directly to the watch. Validates against the store schema when available; option labels are accepted.",
 		Annotations: mcpx.Writes("Change app settings", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in appSetIn) (*apps.AppSettings, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in appSetIn) (*apps.AppSettings, error) {
 		return t.Actions.ApplySettings.Run(ctx, sess, in.App, in.Values)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_set_app_hidden",
 		Description: "Queue visibility changes for a built-in or Connect IQ activity, glance or app. Applies on unplug. Includes a registry backup path when available.",
 		Annotations: mcpx.Writes("Hide or show app", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in hideIn) (hiddenResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in hideIn) (hiddenResult, error) {
 		backup, err := t.Actions.Visibility.Run(ctx, sess, in.App, in.Hidden)
 		if err != nil {
 			return hiddenResult{}, err
 		}
 
 		return hiddenResult{Hidden: in.Hidden, Backup: backup, Note: "Applied when the USB session ends; ask the user to unplug the watch."}, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_arrange_apps",
 		Description: "Queue a new order and favourite marks for the entries of one kind (activity, glance or app). Calls add up with each other and with watch_set_app_hidden, and apply together on unplug. A watch may ignore or not show favourites; after the unplug watch_apps lists the ones it stored.",
 		Annotations: mcpx.Writes("Arrange apps", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in arrangeIn) (arrangeResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in arrangeIn) (arrangeResult, error) {
 		res, err := t.Actions.Arrange.Run(ctx, sess, apps.Arrangement{Kind: in.Kind, Order: in.Order, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
 		if err != nil {
 			return arrangeResult{}, err
 		}
 
 		return arrangeResult{ArrangeResult: *res, Note: "Applied when the USB session ends; ask the user to unplug the watch."}, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_remove_app",
 		Description: "Permanently delete an app, its settings and data. Without confirm it only names the app; with confirm=true it is removed. Unplug to finish removal. Built-in apps and the Connect IQ Store app are protected.",
 		Annotations: mcpx.Writes("Remove app", true, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in rmIn) (removedResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in rmIn) (removedResult, error) {
 		if !in.Confirm {
 			app, err := t.Actions.Remove.Preview(ctx, sess, in.App)
 			if err != nil {
@@ -180,18 +178,18 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return removedResult{Removed: removed, Note: "The watch finishes the removal when the USB session ends; ask the user to unplug it."}, nil
-	}))
+	})
 
 	t.registerInstall(srv)
 }
 
 // registerInstall adds the tool that copies a .prg file to the watch.
 func (t *Tools) registerInstall(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_install_app",
 		Description: "Copy a Connect IQ .prg file, passed as base64, to the watch's app folder. The watch installs it when the USB session ends.",
 		Annotations: mcpx.Writes("Install app", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in installIn) (installResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in installIn) (installResult, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
 			return installResult{}, err
@@ -203,7 +201,7 @@ func (t *Tools) registerInstall(srv *mcpx.Server) {
 		}
 
 		return installResult{Path: p, Note: "The watch installs the app when the USB session ends; ask the user to unplug it."}, nil
-	}))
+	})
 }
 
 // ToolProfile names these tools for the -tools option.

@@ -1,8 +1,6 @@
 package mcpserver
 
 import (
-	"context"
-
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 )
 
@@ -19,7 +17,6 @@ type Snapshot = mcpx.Snapshot
 type HTTPServer = mcpx.HTTPServer
 
 // NewHTTPServer supplies the registered Garmin tools and process lifetime to mcpx.
-func NewHTTPServer(parent context.Context, version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) *HTTPServer {
-	protocol := newServer(version, policy, registrars...)
-	return mcpx.NewHTTPServer(parent, protocol)
+func NewHTTPServer(runtime Runtime, version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) *HTTPServer {
+	return mcpx.NewHTTPServer(runtime.Context(), newServer(runtime, version, policy, registrars...))
 }

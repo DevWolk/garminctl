@@ -42,7 +42,7 @@ func architectureDeclaredNames() map[string]bool {
 		}
 	}
 
-	for _, name := range slices.Concat(architectureOpenRoutes, architectureOpenTools) {
+	for _, name := range architectureOpenRoutes {
 		declared[architectureOpenEntry(name)] = true
 	}
 
@@ -59,9 +59,7 @@ func architectureEdgeEntry(feature, other string) string {
 
 func architectureLeasedEntry(name string) string { return "architectureLeased: " + name }
 
-func architectureOpenEntry(name string) string {
-	return "architectureOpenRoutes or architectureOpenTools: " + name
-}
+func architectureOpenEntry(pattern string) string { return "architectureOpenRoutes: " + pattern }
 
 func architectureOwnerEntry(pkg, name string) string {
 	return "architectureOwners: " + pkg + " has " + name

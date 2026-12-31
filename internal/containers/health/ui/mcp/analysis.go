@@ -52,31 +52,31 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 		Name:        "activity_history",
 		Description: "Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file (source journal), and with connect=true Garmin Connect's list. Newest first. The history the other analysis tools use.",
 		Annotations: mcpx.ReadOnly("Activity history", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in historyIn) (*health.ActivityHistory, error) {
+	}, func(ctx context.Context, in historyIn) (*health.ActivityHistory, error) {
 		from, to, err := health.DayRange(in.From, in.To)
 		if err != nil {
 			return nil, err
 		}
 
 		return t.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: in.Sport, From: from, To: to, Limit: in.Limit, Connect: in.Connect})
-	}))
+	})
 	srv.Narrow("activity_history", "Pass a smaller limit, a sport or a from/to day range.")
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_compare",
 		Description: "Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each (similar under 10 %, moderate under 25 %, large above).",
 		Annotations: mcpx.ReadOnly("Compare activities", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in compareIn) (*health.Comparison, error) {
+	}, func(ctx context.Context, in compareIn) (*health.Comparison, error) {
 		return t.Actions.CompareActivities.Run(ctx, in.Files)
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_similar",
 		Description: "Find activities like one: same sport, distance and duration within 20 %, ascent within 30 %, scored 0 to 1.",
 		Annotations: mcpx.ReadOnly("Similar activities", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in similarIn) (*health.SimilarReport, error) {
+	}, func(ctx context.Context, in similarIn) (*health.SimilarReport, error) {
 		return t.Actions.SimilarActivities.Run(ctx, in.File, in.Limit, in.Connect)
-	}))
+	})
 
 	t.registerTraining(srv)
 	t.registerPrompts(srv)
@@ -87,38 +87,38 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 		Name:        "training_volume",
 		Description: "Training volume per ISO week, calendar month or date range: count, time, distance, ascent and calories, in total and per sport, with the change from the period before.",
 		Annotations: mcpx.ReadOnly("Training volume", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in volumeIn) (*health.VolumeReport, error) {
+	}, func(ctx context.Context, in volumeIn) (*health.VolumeReport, error) {
 		from, to, err := health.DayRange(in.From, in.To)
 		if err != nil {
 			return nil, err
 		}
 
 		return t.Actions.TrainingVolume.Run(ctx, in.Period, from, to, in.Count, in.Connect)
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_load",
 		Description: "Fitness (42-day load), fatigue (7-day load) and form (fitness minus fatigue) per day from heart-rate training stress (hrTSS). This is garminctl's estimate, on a different scale from Garmin's own load.",
 		Annotations: mcpx.ReadOnly("Training load", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in loadIn) (*health.LoadModel, error) {
+	}, func(ctx context.Context, in loadIn) (*health.LoadModel, error) {
 		return t.Actions.TrainingLoad.Run(ctx, health.LoadInputs{RestHR: in.RestHR, MaxHR: in.MaxHR, ThresholdHR: in.ThresholdHR}, in.Days, in.Connect)
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_effort",
 		Description: "Cardiac drift (speed per heartbeat, first half against second, for efforts of 60 minutes or more) and climbs (3 % or steeper, at least 50 m gain) of one activity on the watch, from every record.",
 		Annotations: mcpx.ReadOnly("Effort analysis", false),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in effortIn) (*health.Effort, error) {
+	}, func(ctx context.Context, in effortIn) (*health.Effort, error) {
 		return t.Actions.Effort.Run(ctx, in.File)
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "strength_progress",
 		Description: "Strength history per exercise from the sets the watch recorded (and Connect's edited sets with connect=true): sets, reps, top and working weight, estimated one-rep max (Epley) and the next working weight to try.",
 		Annotations: mcpx.ReadOnly("Strength progress", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in strengthIn) (*health.StrengthReport, error) {
+	}, func(ctx context.Context, in strengthIn) (*health.StrengthReport, error) {
 		return t.Actions.Strength.Run(ctx, in.Exercise, in.Connect)
-	}))
+	})
 }
 
 func (t *Tools) registerPrompts(srv *mcpx.Server) {
