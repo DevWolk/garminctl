@@ -25,217 +25,233 @@ var ErrSessionChanged = errors.New("watch connection changed; restart the operat
 // job can tell whether its error already names it.
 var errEpochEnded = errors.Join(ErrSessionChanged, device.ErrDisconnected)
 
-// Manager owns one connection and exclusive bounded operation leases. Its state
-// mutex never covers opening, device I/O, close or cancellation callbacks.
-type Manager struct {
-	open           Opener
-	gate           *lifecycle.Gate
-	slot           chan struct{}
-	stopped        chan struct{}
-	mu             sync.Mutex
-	session        *Session
-	retired        *Session
-	cleanupErr     error
-	epoch          ConnectionEpoch
-	epochDone      chan struct{}
-	active         *lease
-	closed         bool
-	lastUse        time.Time
-	operationLimit time.Duration
-	closeOnce      sync.Once
-	closeDone      chan struct{}
-	closeErr       error
+// operationLimit bounds one lease independently of a long sync/decode job.
+const operationLimit = 10 * time.Minute
+
+// connection is one opened watch. It is current first, then retired, then closed.
+// It never goes back, and at most one of them is open.
+type connection struct {
+	*Session
+
+	ctx     context.Context //nolint:containedctx // ends when the connection retires
+	end     context.CancelFunc
+	lastUse time.Time
 }
 
-// NewManager creates a standalone owner. Shared runtimes inject their single Gate
-// through NewManagerWithGate.
-func NewManager(open Opener) *Manager { return NewManagerWithGate(open, new(lifecycle.Gate)) }
+// Manager owns the connection to the watch and lends it to one caller at a time.
+//
+// Whoever holds the slot is the only one that opens and closes transports. Anyone
+// may retire the current connection: the holder of the slot then closes it before
+// it opens another one or gives the slot back. mu guards the fields below it and is
+// never held while a transport opens, works or closes.
+type Manager struct {
+	open     Opener
+	gate     *lifecycle.Gate
+	slot     chan struct{}
+	lifetime context.Context //nolint:containedctx // Close ends it
+	stop     context.CancelFunc
 
-// NewManagerWithGate shares the admission of operations and jobs with the runtime.
-func NewManagerWithGate(open Opener, gate *lifecycle.Gate) *Manager {
+	mu      sync.Mutex
+	current *connection
+	retired *connection
+	broken  error  // a transport did not close, so a second one could meet it
+	active  *lease // holds the slot
+	opened  ConnectionEpoch
+
+	closeOnce sync.Once
+	closed    chan struct{}
+}
+
+// NewManager opens nothing until the first use.
+func NewManager(open Opener) *Manager {
+	lifetime, stop := context.WithCancel(context.Background())
+
 	return &Manager{
-		open: open, gate: gate,
-		slot: make(chan struct{}, 1), stopped: make(chan struct{}), closeDone: make(chan struct{}),
-		operationLimit: 10 * time.Minute,
+		open: open, gate: new(lifecycle.Gate), slot: make(chan struct{}, 1),
+		lifetime: lifetime, stop: stop, closed: make(chan struct{}),
 	}
 }
 
-// Gate is the same admission owner used by this Manager's queued operations.
-func (l *Manager) Gate() *lifecycle.Gate { return l.gate }
+// Gate admits the operations and jobs of this Manager; the runtime shares it.
+func (m *Manager) Gate() *lifecycle.Gate { return m.gate }
 
 // CurrentEpoch is a pure connection snapshot; zero means no open connection.
-func (l *Manager) CurrentEpoch() ConnectionEpoch {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+func (m *Manager) CurrentEpoch() ConnectionEpoch {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if l.closed || l.session == nil {
+	if m.current == nil {
 		return 0
 	}
 
-	return l.epoch
+	return m.current.epoch
 }
 
 // Drop retires the current connection without a lease, as an explicit
 // disconnect request does.
-func (l *Manager) Drop() { l.dropAt(l.CurrentEpoch()) }
+func (m *Manager) Drop() { m.dropAt(m.CurrentEpoch()) }
 
-// dropAt invalidates only the matching connection, so that late news of a lost
-// watch cannot end a newer one. An active group is cancelled and closes its
-// retired transport when it releases; no close waits on itself.
-func (l *Manager) dropAt(epoch ConnectionEpoch) {
-	l.mu.Lock()
-	if l.session == nil || l.epoch != epoch {
-		l.mu.Unlock()
+// dropAt retires only the connection with that epoch, so late news of a lost watch
+// cannot end a newer one.
+func (m *Manager) dropAt(epoch ConnectionEpoch) {
+	m.mu.Lock()
+
+	conn, active := m.current, m.active
+	if conn == nil || conn.epoch != epoch {
+		m.mu.Unlock()
 		return
 	}
 
-	retired := l.session
-	l.retired, l.session = retired, nil
-	l.epoch++
-	close(l.epochDone)
-	l.epochDone = nil
-	active := l.active
-	l.mu.Unlock()
+	m.retire()
+	m.mu.Unlock()
 
 	if active != nil {
-		active.cancel()
-		retired.Abort()
-
+		conn.Abort()
 		return
 	}
 
 	select {
-	case l.slot <- struct{}{}:
-		_ = l.closeRetired() // the next use reports a watch that could not be closed
-		<-l.slot
-	default: // the admitted owner closes it before opening or releasing
+	case m.slot <- struct{}{}:
+		_ = m.freeSlot() // the next use reports a watch that could not be closed
+	default: // whoever has the slot closes it
 	}
 }
 
-// closeRetired runs only while holding the exclusive slot, outside mu. A failed
-// cleanup latches a fault: opening another transport could create two owners.
-func (l *Manager) closeRetired() error {
-	l.mu.Lock()
-	retired, prior := l.retired, l.cleanupErr
-	l.retired = nil
-	l.mu.Unlock()
-
-	if retired == nil {
-		return prior
+// retire ends the lease at work and the current connection. mu is held.
+func (m *Manager) retire() {
+	if m.active != nil {
+		m.active.cancel()
 	}
 
-	err := retired.Close()
-
-	l.mu.Lock()
-	l.cleanupErr = errors.Join(l.cleanupErr, err)
-	err = l.cleanupErr
-	l.mu.Unlock()
-
-	return err
+	if m.current != nil {
+		m.current.end()
+		m.retired, m.current = m.current, nil
+	}
 }
 
-func (l *Manager) connection(ctx context.Context, expected ConnectionEpoch) (*Session, ConnectionEpoch, error) {
-	if err := l.closeRetired(); err != nil {
-		return nil, 0, fmt.Errorf("watch cleanup failed: %w", err)
+// lockSettled closes a retired connection and returns with mu held. The caller has
+// the slot, so the only transport that can be open afterwards is that of the current
+// connection, or one that did not close, which broken names.
+func (m *Manager) lockSettled() {
+	m.mu.Lock()
+
+	conn := m.retired
+	if conn == nil {
+		return
 	}
 
-	l.mu.Lock()
-	if expected != 0 && (l.session == nil || l.epoch != expected) {
-		l.mu.Unlock()
-		return nil, 0, errEpochEnded
-	}
+	m.mu.Unlock()
 
-	if l.session != nil {
-		session, epoch := l.session, l.epoch
-		l.mu.Unlock()
+	err := conn.Close()
 
-		return session, epoch, nil
-	}
-	l.mu.Unlock()
-
-	return l.openConnection(ctx)
+	m.mu.Lock()
+	m.retired, m.broken = nil, err
 }
 
-func (l *Manager) openConnection(ctx context.Context) (*Session, ConnectionEpoch, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, 0, err
-	}
+// freeSlot gives the slot back and reports a transport that did not close.
+func (m *Manager) freeSlot() error {
+	m.lockSettled()
+	defer m.mu.Unlock()
 
-	dev, err := l.open(ctx)
+	m.active = nil
+
+	<-m.slot
+
+	return m.broken
+}
+
+// connect returns the connection for the holder of the slot and opens one if
+// expected is zero and none is open.
+func (m *Manager) connect(ctx context.Context, expected ConnectionEpoch) (*connection, error) {
+	m.lockSettled()
+	conn, broken, over := m.current, m.broken, m.over(ctx)
+	m.mu.Unlock()
+
+	// The end of the expected connection comes first: a Drop also cancels ctx, and
+	// who asks for that connection does not care whether its transport closed.
+	ended := expected != 0 && (conn == nil || conn.epoch != expected)
+
+	switch {
+	case ended && !errors.Is(over, lifecycle.ErrStopped):
+		return nil, errEpochEnded
+	case over != nil:
+		return nil, over
+	case broken != nil:
+		return nil, fmt.Errorf("watch cleanup failed: %w", broken)
+	case conn != nil:
+		return conn, nil
+	default:
+		return m.openConnection(ctx)
+	}
+}
+
+// openConnection opens the watch for connect, which saw that no transport is open.
+// Only the holder of the slot changes that.
+func (m *Manager) openConnection(ctx context.Context) (*connection, error) {
+	dev, err := m.open(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 
-	session := New(dev)
+	conn := &connection{Session: New(dev)}
+	conn.ctx, conn.end = context.WithCancel(context.Background())
 
-	l.mu.Lock()
-	if l.closed || ctx.Err() != nil {
-		var stopped error
-		if l.closed {
-			stopped = lifecycle.ErrStopped
-		}
-		l.mu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-		closeErr := dev.Close()
+	m.opened++
+	conn.epoch = m.opened
+	m.current = conn
 
-		l.mu.Lock()
-		l.cleanupErr = errors.Join(l.cleanupErr, closeErr)
-		l.mu.Unlock()
+	if err := m.over(ctx); err != nil {
+		m.retire() // the watch came too late
 
-		return nil, 0, errors.Join(stopped, ctx.Err(), closeErr)
+		return nil, err
 	}
 
-	l.epoch++
-	l.epochDone = make(chan struct{})
-	l.session, session.epoch = session, l.epoch
-	epoch := l.epoch
-	l.mu.Unlock()
+	return conn, nil
+}
 
-	return session, epoch, nil
+// over says why nothing can start or go on: the Manager is closed or ctx ended.
+func (m *Manager) over(ctx context.Context) error {
+	if m.lifetime.Err() != nil {
+		return errors.Join(lifecycle.ErrStopped, ctx.Err())
+	}
+
+	return ctx.Err()
 }
 
 // Close stops this owner, cancels its active group/open and joins ownership
 // before closing. A deadline reports incomplete cleanup; a later Close can join
 // again. It does not stop the runtime's shared Gate or other resource owners.
-func (l *Manager) Close(ctx context.Context) error {
-	l.closeOnce.Do(func() {
-		l.mu.Lock()
-		l.closed = true
-		close(l.stopped)
+func (m *Manager) Close(ctx context.Context) error {
+	m.closeOnce.Do(func() {
+		m.mu.Lock()
+		conn, active := m.current, m.active
+		m.stop()
+		m.retire()
+		m.mu.Unlock()
 
-		if l.session != nil {
-			l.retired, l.session = l.session, nil
-			l.epoch++
-			close(l.epochDone)
-			l.epochDone = nil
-		}
-
-		active, retired := l.active, l.retired
-		l.mu.Unlock()
-
-		if active != nil {
-			active.cancel()
-		}
-		// This worker owns pending cleanup even when a caller's deadline expires.
-		// Later Close calls join this same worker rather than closing twice.
+		// The cleanup goes on when the deadline of a caller has passed.
 		go func() {
-			if active != nil {
-				if retired != nil {
-					retired.Abort()
-				}
+			if active != nil && conn != nil {
+				conn.Abort()
 			}
 
-			l.slot <- struct{}{}
+			m.slot <- struct{}{}
 
-			l.closeErr = l.closeRetired()
-			<-l.slot
-			close(l.closeDone)
+			_ = m.freeSlot() // broken keeps the error
+
+			close(m.closed)
 		}()
 	})
 
 	select {
-	case <-l.closeDone:
-		return l.closeErr
+	case <-m.closed:
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		return m.broken
 	case <-ctx.Done():
 		return ctx.Err()
 	}

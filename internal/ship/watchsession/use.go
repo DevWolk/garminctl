@@ -19,14 +19,14 @@ func (e *OpenError) Unwrap() error { return e.Err }
 // connection when a call of body found the watch gone. An error before body is an
 // OpenError. body keeps neither the context nor the session, and ends within the
 // ten minutes of one lease.
-func (l *Manager) Use[T any](ctx context.Context, body func(context.Context, *Session) (T, error)) (T, error) {
-	return l.UseAt(ctx, 0, body)
+func (m *Manager) Use[T any](ctx context.Context, body func(context.Context, *Session) (T, error)) (T, error) {
+	return m.UseAt(ctx, 0, body)
 }
 
 // UseAt is Use for one step of a job: the watch must still be connected as epoch
 // and is not opened again. Zero stands for any connection, as in Use.
-func (l *Manager) UseAt[T any](ctx context.Context, epoch ConnectionEpoch, body func(context.Context, *Session) (T, error)) (T, error) {
-	held, err := l.acquireAt(ctx, epoch)
+func (m *Manager) UseAt[T any](ctx context.Context, epoch ConnectionEpoch, body func(context.Context, *Session) (T, error)) (T, error) {
+	held, err := m.acquireAt(ctx, epoch)
 	if err != nil {
 		var none T
 
@@ -39,10 +39,10 @@ func (l *Manager) UseAt[T any](ctx context.Context, epoch ConnectionEpoch, body 
 // UseCurrent is Use for an answer that the watch only adds to. It opens no
 // watch: when none is open, body gets no session. It fails without body only when
 // the caller left or the application is stopping, and not with an OpenError.
-func (l *Manager) UseCurrent[T any](ctx context.Context, body func(context.Context, *Session) (T, error)) (T, error) {
+func (m *Manager) UseCurrent[T any](ctx context.Context, body func(context.Context, *Session) (T, error)) (T, error) {
 	var none T
 
-	held, err := l.acquireCurrent(ctx)
+	held, err := m.acquireCurrent(ctx)
 	if err != nil {
 		return none, err
 	}
@@ -51,7 +51,7 @@ func (l *Manager) UseCurrent[T any](ctx context.Context, body func(context.Conte
 		return held.use(body)
 	}
 
-	release, err := l.gate.Enter(ctx)
+	release, err := m.gate.Enter(ctx)
 	if err != nil {
 		return none, err
 	}
@@ -62,28 +62,28 @@ func (l *Manager) UseCurrent[T any](ctx context.Context, body func(context.Conte
 
 // Connect opens the watch unless it is open and names the connection, for a job
 // that borrows it step by step.
-func (l *Manager) Connect(ctx context.Context) (ConnectionEpoch, error) {
-	return l.Use(ctx, func(_ context.Context, sess *Session) (ConnectionEpoch, error) { return sess.Epoch(), nil })
+func (m *Manager) Connect(ctx context.Context) (ConnectionEpoch, error) {
+	return m.Use(ctx, func(_ context.Context, sess *Session) (ConnectionEpoch, error) { return sess.Epoch(), nil })
 }
 
 // Job runs work that takes longer than one lease or should let others use the
 // watch in between. It borrows the watch step by step, with UseAt and the epoch it
 // gets, and ends when that connection does.
-func (l *Manager) Job[T any](ctx context.Context, work func(context.Context, ConnectionEpoch) (T, error)) (T, error) {
+func (m *Manager) Job[T any](ctx context.Context, work func(context.Context, ConnectionEpoch) (T, error)) (T, error) {
 	var none T
 
-	epoch, err := l.Connect(ctx)
+	epoch, err := m.Connect(ctx)
 	if err != nil {
 		return none, err
 	}
 
-	release, err := l.gate.EnterJob(ctx)
+	release, err := m.gate.EnterJob(ctx)
 	if err != nil {
 		return none, err
 	}
 	defer release()
 
-	bound, unbind, err := l.BindEpoch(ctx, epoch)
+	bound, unbind, err := m.BindEpoch(ctx, epoch)
 	if err != nil {
 		return none, err
 	}
@@ -92,7 +92,7 @@ func (l *Manager) Job[T any](ctx context.Context, work func(context.Context, Con
 	value, err := work(bound, epoch)
 
 	cancelled := errors.Is(err, context.Canceled) && ctx.Err() == nil // not by the caller
-	if ended := l.EpochError(ctx, epoch); cancelled && ended != nil {
+	if ended := m.EpochError(ctx, epoch); cancelled && ended != nil {
 		err = ended
 	}
 
@@ -109,5 +109,5 @@ func (l *lease) use[T any](body func(context.Context, *Session) (T, error)) (val
 		}
 	}()
 
-	return body(l.ctx, l.session)
+	return body(l.ctx, l.conn.Session)
 }

@@ -117,7 +117,8 @@ Module map:
   (`Protected`: Settings.fit, GarminDevice.xml, Device.fit, Apps/OUT.BIN), and
   `DeleteFile` refuses folders. Every device call goes through `notice`, which
   remembers a lost watch; a new call must do the same. Its Manager
-  owns leases/epochs/probe/retirement/close. A lease is private to the package:
+  owns leases/epochs/probe/retirement/close: only the holder of the slot opens and
+  closes a transport, anyone may retire the connection. A lease is private to the package:
   everything else borrows the watch through `use.go`, and a lease that ends with
   a lost watch ends the connection. The process runtime builds the one Manager;
   adapters use it directly and construct no second owner.

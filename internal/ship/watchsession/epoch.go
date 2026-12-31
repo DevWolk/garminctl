@@ -1,56 +1,34 @@
 package watchsession
 
-import (
-	"context"
-	"sync"
-)
+import "context"
 
 // BindEpoch cancels a job when its original connection is retired. It performs
 // no device I/O and does not hold an operation lease between files/network calls.
-// The caller owns job admission and must call release to join the binding worker.
-func (l *Manager) BindEpoch(ctx context.Context, epoch ConnectionEpoch) (bound context.Context, release func(), err error) {
+// The caller owns job admission and must call release.
+func (m *Manager) BindEpoch(ctx context.Context, epoch ConnectionEpoch) (bound context.Context, release func(), err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
 
-	l.mu.Lock()
-	if l.closed || l.session == nil || l.epoch != epoch {
-		l.mu.Unlock()
+	m.mu.Lock()
+	conn := m.current
+	m.mu.Unlock()
+
+	if conn == nil || conn.epoch != epoch {
 		return nil, nil, errEpochEnded
 	}
 
-	epochDone := l.epochDone
-	l.mu.Unlock()
-
 	bound, cancel := context.WithCancelCause(ctx)
+	stop := context.AfterFunc(conn.ctx, func() { cancel(errEpochEnded) })
 
-	joined := make(chan struct{})
-	go func() {
-		defer close(joined)
-
-		select {
-		case <-epochDone:
-			cancel(errEpochEnded)
-		case <-bound.Done():
-		}
-	}()
-
-	var once sync.Once
-
-	release = func() { once.Do(func() { cancel(nil); <-joined }) }
-
-	return bound, release, nil
+	return bound, func() { stop(); cancel(nil) }, nil
 }
 
 // EpochError returns why a job bound to epoch cannot go on: its connection is
 // gone, or ctx has ended. It is nil while the job can. It asks the Manager first,
-// because the worker of BindEpoch may not have cancelled ctx yet.
-func (l *Manager) EpochError(ctx context.Context, epoch ConnectionEpoch) error {
-	l.mu.Lock()
-	ended := l.closed || l.session == nil || l.epoch != epoch
-	l.mu.Unlock()
-
-	if ended {
+// because BindEpoch cancels ctx a moment after the connection.
+func (m *Manager) EpochError(ctx context.Context, epoch ConnectionEpoch) error {
+	if m.CurrentEpoch() != epoch {
 		return errEpochEnded
 	}
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -160,7 +161,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 		t.Fatalf("identity=%v lazy opens=%d", identity, opens.Load())
 	}
 
-	var entries []device.Entry
+	var entries []listedFile
 	rootGetJSON(ctx, t, base, "/api/files?path=GARMIN", &entries)
 
 	var settingsRows struct {
@@ -297,7 +298,15 @@ func checkRootUpdates(ctx context.Context, t *testing.T, base string, client *ht
 	}
 }
 
-func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected []device.Entry, settingsRows []map[string]any, appSettings map[string]any) {
+// listedFile is an entry without its time, because Windows sets the time of a changed
+// folder a moment after the change.
+type listedFile struct {
+	Name string `json:"name"`
+	Dir  bool   `json:"dir"`
+	Size int64  `json:"size"`
+}
+
+func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected []listedFile, settingsRows []map[string]any, appSettings map[string]any) {
 	t.Helper()
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "root-test", Version: "1"}, nil)
@@ -320,13 +329,13 @@ func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected 
 	}
 
 	var output struct {
-		Entries []device.Entry `json:"entries"`
+		Entries []listedFile `json:"entries"`
 	}
 	if err := json.Unmarshal(data, &output); err != nil {
 		t.Fatal(err)
 	}
 
-	if !reflect.DeepEqual(output.Entries, expected) {
+	if !slices.Equal(output.Entries, expected) {
 		t.Fatalf("MCP entries=%+v HTTP entries=%+v", output.Entries, expected)
 	}
 

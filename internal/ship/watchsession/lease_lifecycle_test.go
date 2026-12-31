@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -110,13 +111,13 @@ func TestLeaseQueueCancellationPreservesConnectionAndAdmission(t *testing.T) {
 		t.Fatal("cancelled waiter touched the transport")
 	}
 
-	epoch, session := first.epoch, first.session
+	epoch, session := first.conn.epoch, first.conn
 	if err := first.release(); err != nil {
 		t.Fatal(err)
 	}
 
 	next := acquireManagerLease(t, manager)
-	if next.epoch != epoch || next.session != session || opens.Load() != 1 {
+	if next.conn.epoch != epoch || next.conn != session || opens.Load() != 1 {
 		t.Fatal("waiter cancellation replaced a healthy connection")
 	}
 }
@@ -139,17 +140,21 @@ func TestDropCancelsGroupClosesOnReleaseAndRejectsOldEpoch(t *testing.T) {
 
 	t.Cleanup(func() { closeManager(t, manager) })
 	lease := acquireManagerLease(t, manager)
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 	readDone := make(chan error, 1)
 
-	go func() { _, err := lease.session.ReadFile(lease.ctx, "GARMIN/test"); readDone <- err }()
+	go func() { _, err := lease.conn.ReadFile(lease.ctx, "GARMIN/test"); readDone <- err }()
 
 	<-old.readEntered
 
 	manager.dropAt(epoch)
 
-	if manager.CurrentEpoch() != 0 || old.closes.Load() != 0 {
-		t.Fatal("Drop closed an actively owned group or retained it as current")
+	if !errors.Is(lease.ctx.Err(), context.Canceled) {
+		t.Fatal("Drop let the operations of the group go on")
+	}
+
+	if manager.CurrentEpoch() != 0 || old.closes.Load() != 0 || old.aborts.Load() != 1 {
+		t.Fatalf("Drop closed an actively owned group, retained it as current or let its transfer run (%d aborts)", old.aborts.Load())
 	}
 
 	if err := <-readDone; !errors.Is(err, context.Canceled) && !errors.Is(err, device.ErrDisconnected) {
@@ -169,13 +174,13 @@ func TestDropCancelsGroupClosesOnReleaseAndRejectsOldEpoch(t *testing.T) {
 	}
 
 	next := acquireManagerLease(t, manager)
-	if next.epoch == epoch {
+	if next.conn.epoch == epoch {
 		t.Fatal("replacement reused epoch")
 	}
 
 	manager.dropAt(epoch)
 
-	if manager.session != next.session || fresh.closes.Load() != 0 {
+	if manager.current != next.conn || fresh.closes.Load() != 0 {
 		t.Fatal("delayed old error dropped replacement")
 	}
 }
@@ -253,6 +258,94 @@ func TestCloseCancelsOpenAndRejectsLatePublication(t *testing.T) {
 	}
 }
 
+// An abort kills the process behind a transport. An idle one ends by itself.
+func TestAnIdleConnectionIsClosedAndNotAborted(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(*Manager) error{
+		"drop":  func(m *Manager) error { m.Drop(); return nil },
+		"close": func(m *Manager) error { return m.Close(t.Context()) },
+	} {
+		dev := &leaseDevice{}
+		manager := NewManager(func(context.Context) (device.Device, error) { return dev, nil })
+
+		if err := acquireManagerLease(t, manager).release(); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := end(manager); err != nil || dev.closes.Load() != 1 || dev.aborts.Load() != 0 {
+			t.Errorf("%s: %v, %d closes, %d aborts", name, err, dev.closes.Load(), dev.aborts.Load())
+		}
+	}
+}
+
+func TestAWatchOpenedForACallerWhoLeftIsClosed(t *testing.T) {
+	t.Parallel()
+
+	ctx, leave := context.WithCancel(t.Context())
+	dev := &leaseDevice{}
+	manager := NewManager(func(context.Context) (device.Device, error) { leave(); return dev, nil })
+
+	t.Cleanup(func() { closeManager(t, manager) })
+
+	if _, err := manager.Connect(ctx); !errors.Is(err, context.Canceled) || manager.CurrentEpoch() != 0 || dev.closes.Load() != 1 {
+		t.Fatalf("connect = %v, epoch %d, %d closes", err, manager.CurrentEpoch(), dev.closes.Load())
+	}
+}
+
+// The watch goes and its transport does not close while someone waits who can do
+// without a watch.
+func TestUseCurrentGoesOnWithoutTheWatchThatEndedMeanwhile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		stuck := errors.New("cleanup timed out")
+		manager := NewManager(func(context.Context) (device.Device, error) {
+			return &leaseDevice{readErr: device.ErrDisconnected, closeErr: stuck}, nil
+		})
+		working, lose := make(chan struct{}), make(chan struct{})
+		lost, waited := make(chan error, 1), make(chan error, 1)
+
+		go func() {
+			_, err := manager.Use(t.Context(), func(ctx context.Context, sess *Session) ([]byte, error) {
+				close(working)
+				<-lose
+
+				return sess.ReadFile(ctx, "GARMIN/test")
+			})
+			lost <- err
+		}()
+
+		<-working
+
+		go func() {
+			_, err := manager.UseCurrent(t.Context(), func(_ context.Context, sess *Session) (bool, error) {
+				if sess != nil {
+					return false, errors.New("got the lost watch")
+				}
+
+				return true, nil
+			})
+			waited <- err
+		}()
+
+		synctest.Wait() // it waits for the watch now
+		close(lose)
+
+		if err := <-lost; !errors.Is(err, device.ErrDisconnected) || !errors.Is(err, stuck) {
+			t.Fatalf("the use that lost the watch = %v", err)
+		}
+
+		if err := <-waited; err != nil {
+			t.Fatalf("the use that waited = %v", err)
+		}
+
+		if _, err := manager.Connect(t.Context()); !errors.Is(err, stuck) || strings.Count(err.Error(), stuck.Error()) != 1 {
+			t.Fatalf("connect after a failed cleanup = %v", err)
+		}
+	})
+}
+
 func TestCloseDeadlineAlsoBoundsRetiredTransportCleanup(t *testing.T) {
 	t.Parallel()
 
@@ -299,7 +392,7 @@ func TestFailedRetiredCloseBlocksReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	epoch := lease.epoch
+	epoch := lease.conn.epoch
 	if err := lease.release(); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +424,7 @@ func TestDropRacingReleaseCannotMissRetiredCleanup(t *testing.T) {
 		released, dropped := make(chan error, 1), make(chan struct{})
 
 		go func() { <-start; released <- lease.release() }()
-		go func() { <-start; manager.dropAt(lease.epoch); close(dropped) }()
+		go func() { <-start; manager.dropAt(lease.conn.epoch); close(dropped) }()
 
 		close(start)
 		<-dropped
@@ -381,20 +474,20 @@ func TestLeaseKeepsReadModifyWriteTogetherAgainstQueuedMutation(t *testing.T) {
 	t.Cleanup(func() { closeManager(t, manager) })
 
 	first := acquireManagerLease(t, manager)
-	if _, err := first.session.ReadFile(first.ctx, "OUT.BIN"); err != nil {
+	if _, err := first.conn.ReadFile(first.ctx, "OUT.BIN"); err != nil {
 		t.Fatal(err)
 	}
 
 	done := make(chan error, 1)
 
 	go func() {
-		second, err := manager.acquireAt(t.Context(), first.epoch)
+		second, err := manager.acquireAt(t.Context(), first.conn.epoch)
 		if err != nil {
 			done <- err
 			return
 		}
 
-		err = second.session.WriteFile(second.ctx, "competing mutation", nil)
+		err = second.conn.WriteFile(second.ctx, "competing mutation", nil)
 		done <- errors.Join(err, second.release())
 	}()
 
@@ -412,7 +505,7 @@ func TestLeaseKeepsReadModifyWriteTogetherAgainstQueuedMutation(t *testing.T) {
 		}
 	}
 
-	if err := first.session.WriteFile(first.ctx, "dependent IN.BIN", nil); err != nil {
+	if err := first.conn.WriteFile(first.ctx, "dependent IN.BIN", nil); err != nil {
 		t.Fatal(err)
 	}
 

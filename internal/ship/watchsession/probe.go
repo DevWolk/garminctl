@@ -23,70 +23,55 @@ const (
 // quiet suppresses checks soon after an operation group finished. Callers retain
 // their previous observation when the outcome is ProbeSkipped, including errors
 // that do not prove transport disconnection.
-func (l *Manager) ProbeIfIdle(ctx context.Context, quiet time.Duration) (ProbeObservation, error) {
+func (m *Manager) ProbeIfIdle(ctx context.Context, quiet time.Duration) (ProbeObservation, error) {
 	if err := ctx.Err(); err != nil {
 		return ProbeSkipped, err
 	}
 
-	l.mu.Lock()
-	session, epoch, closed, lastUse := l.session, l.epoch, l.closed, l.lastUse
-	l.mu.Unlock()
+	m.mu.Lock()
+	conn := m.current
+	recent := conn != nil && time.Since(conn.lastUse) < quiet
+	m.mu.Unlock()
 
-	if closed || session == nil {
+	if conn == nil {
 		return ProbeDisconnected, nil
 	}
 
-	if l.gate.Snapshot().Operations > 0 {
+	if recent || m.gate.Snapshot().Operations > 0 {
 		return ProbeSkipped, nil
 	}
 
-	if quiet > 0 && time.Since(lastUse) < quiet {
-		return ProbeSkipped, nil
-	}
-
-	release, err := l.gate.Enter(ctx)
+	admission, err := m.gate.Enter(ctx)
 	if err != nil {
 		return ProbeSkipped, err
 	}
 
 	select {
-	case l.slot <- struct{}{}:
+	case m.slot <- struct{}{}:
 	default:
-		release()
+		admission()
 		return ProbeSkipped, nil
 	}
 
-	held, err := l.acquireReserved(ctx, epoch, release)
+	held, err := m.lend(ctx, conn.epoch, admission)
 	if err != nil {
-		if errors.Is(err, ErrSessionChanged) && l.CurrentEpoch() == 0 {
+		if errors.Is(err, ErrSessionChanged) && m.CurrentEpoch() == 0 {
 			return ProbeDisconnected, err
 		}
 
 		return ProbeSkipped, err
 	}
 
-	return l.observeProbe(held)
-}
+	_, err = held.use(func(ctx context.Context, sess *Session) (device.Entry, error) { return sess.Stat(ctx, "GARMIN") })
 
-func (l *Manager) observeProbe(held *lease) (ProbeObservation, error) {
-	_, err := held.use(func(ctx context.Context, sess *Session) (device.Entry, error) { return sess.Stat(ctx, "GARMIN") })
-	// A concurrent Drop or replacement can retire the probed epoch after Stat.
-	// Never report its successful answer as fresh evidence for another session.
-	l.mu.Lock()
-	current, epoch, closed := l.session, l.epoch, l.closed
-	l.mu.Unlock()
-
-	if current != nil && !closed && epoch != held.epoch {
-		return ProbeSkipped, err
-	}
-
-	if current == nil || closed {
+	// The connection may have ended, or given way to another one, after Stat. Its
+	// answer is then no news of the current one.
+	switch current := m.CurrentEpoch(); {
+	case current == 0:
 		return ProbeDisconnected, err
-	}
-
-	if err != nil {
+	case current != conn.epoch || err != nil:
 		return ProbeSkipped, err
+	default:
+		return ProbeConnected, nil
 	}
-
-	return ProbeConnected, nil
 }
