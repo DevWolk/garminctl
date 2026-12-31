@@ -2,9 +2,13 @@ package health
 
 import (
 	"maps"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
 func TestConnectSportUsesTheWatchsNames(t *testing.T) {
@@ -19,12 +23,47 @@ func TestConnectSportUsesTheWatchsNames(t *testing.T) {
 		"pilates":           {sport: "fitnessEquipment", sub: "pilates"},
 		"jump_rope":         {sport: "jumpRope"},
 		"tennis_v2":         {sport: "tennis"},
-		"skating_ws":        {sport: "skating"},
+		"skating_ws":        {sport: "iceSkating"},
 		"":                  {},
 	} {
 		if got := connectSport(typeKey); got != want {
 			t.Errorf("connectSport(%q) = %+v, want %+v", typeKey, got, want)
 		}
+	}
+}
+
+// noWatchSport are the types that the watch has no sport for: events that are no
+// sport, and types that FIT lacks or splits.
+var noWatchSport = []string{
+	"assistance", "backcountry_skiing_snowboarding_ws", "canicross", "fall_detected", "hunting_fishing", "incident_detected",
+	"overland", "resort_skiing_snowboarding_ws", "safety", "skijoring", "softball", stepsName, "stop_watch", "track_me",
+	"ultimate_disc", "whitewater_rafting_kayaking", "wind_kite_surfing",
+}
+
+// testdata/connect_types.txt holds the keys of Garmin Connect's list of activity
+// types, /activity-service/activity/activityTypes.
+func TestEveryConnectTypeHasTheWatchsName(t *testing.T) {
+	t.Parallel()
+
+	list, err := os.ReadFile("testdata/connect_types.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var unmatched []string
+
+	for typeKey := range strings.FieldsSeq(string(list)) {
+		s := connectSport(typeKey)
+		_, sport := fit.MustProfile().EnumValue("sport", s.sport)
+		_, sub := fit.MustProfile().EnumValue("subSport", s.sub)
+
+		if !sport || s.sub != "" && !sub {
+			unmatched = append(unmatched, typeKey)
+		}
+	}
+
+	if !slices.Equal(unmatched, noWatchSport) {
+		t.Fatalf("types without a sport of the watch: %q\nwant %q", unmatched, noWatchSport)
 	}
 }
 
@@ -53,6 +92,25 @@ func TestVolumeCountsASportOfBothSourcesOnce(t *testing.T) {
 	}
 }
 
+func TestVolumeKeepsSportsThatShareASubSportApart(t *testing.T) {
+	t.Parallel()
+
+	h := &ActivityHistory{}
+	h.MergeConnect([]ConnectActivity{
+		{ID: 1, Type: "virtual_run", StartGMT: "2026-11-02 18:00:00"},
+		{ID: 2, Type: "virtual_ride", StartGMT: "2026-11-03 18:00:00"},
+	})
+
+	got, err := Volume(h.Summaries(), PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if names := slices.Sorted(maps.Keys(got[0].Sports)); !slices.Equal(names, []string{sportCycling, sportRunning}) {
+		t.Fatalf("sports = %+v", got[0].Sports)
+	}
+}
+
 func TestFindSimilarCrossesSources(t *testing.T) {
 	t.Parallel()
 
@@ -77,6 +135,15 @@ func TestFilterTakesASportInEitherSpelling(t *testing.T) {
 		if len(h.Activities) != want {
 			t.Errorf("filter(%q) kept %d of 2 strength sessions, want %d", sport, len(h.Activities), want)
 		}
+	}
+}
+
+func TestConnectTypeCoversTheSubSportsOfItsSport(t *testing.T) {
+	t.Parallel()
+
+	indoor := ActivitySummary{Sport: "rockClimbing", SubSport: "indoorClimbing"}
+	if !indoor.isSport("rock_climbing") || !indoor.isSport("indoor_climbing") || indoor.isSport("bouldering") {
+		t.Fatal("a climb in the gym is rock climbing and indoor climbing, not bouldering")
 	}
 }
 
