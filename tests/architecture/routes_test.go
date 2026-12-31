@@ -17,11 +17,11 @@ import (
 // without httpx.Admit around their handler.
 var architectureOpenRoutes = []string{
 	"/",                        // the static files of the UI
-	"POST /mcp", "DELETE /mcp", // every tool enters the gate by itself
+	"POST /mcp", "DELETE /mcp", // ship/mcpx admits every call
 }
 
 // architectureRouteViolations reports the routes that change something and are
-// not admitted, so they could run during an update of garminctl.
+// not admitted, so they could run while the server stops.
 func architectureRouteViolations(files []*ast.File, info *types.Info, positions *token.FileSet) []string {
 	var violations []string
 
@@ -106,28 +106,18 @@ func architectureCalleeName(call *ast.CallExpr) *ast.Ident {
 	}
 }
 
-// architectureRegistered returns the patterns of the routes and the names of the
-// tools that files register.
+// architectureRegistered returns the patterns of the routes that files register.
 func architectureRegistered(files []*ast.File, info *types.Info) []string {
 	var names []string
 
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
-			if !ok {
+			if !ok || !architectureRouteMethod(architectureCallee(call, info)) {
 				return true
 			}
 
-			var name ast.Expr
-
-			switch {
-			case architectureRouteMethod(architectureCallee(call, info)):
-				name = call.Args[0]
-			case architectureCalls(call, info) == "mcpx.AddTool":
-				name = architectureToolFields(call.Args[1])["Name"]
-			}
-
-			if value := info.Types[name].Value; value != nil {
+			if value := info.Types[call.Args[0]].Value; value != nil {
 				names = append(names, constant.StringVal(value))
 			}
 

@@ -51,7 +51,7 @@ func TestUploadBodyReservesAdmissionAndShutdownJoinsIt(t *testing.T) {
 		t.Fatal("upload body did not start")
 	}
 
-	if state := s.manager.Gate().Snapshot(); state.Operations != 1 {
+	if state := s.manager.Gate().Snapshot(); state.Jobs != 1 {
 		t.Fatalf("while the upload is read = %+v", state)
 	}
 

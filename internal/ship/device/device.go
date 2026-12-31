@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// ErrNotFound is returned when a path does not exist on the device.
+// ErrNotFound means that the path is absent, or a folder where a file was asked for,
+// and nothing else: a transport returns every other failure as it is.
 var ErrNotFound = errors.New("not found")
 
 // ErrDisconnected means that the transport session can no longer be used.

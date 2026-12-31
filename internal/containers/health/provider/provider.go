@@ -29,7 +29,7 @@ func Feature(r *di.Registry) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[health.Actions](r)}, nil
 	})
 	di.Contribute(r, func(r *di.Resolver) (mcpx.ToolRegistrar, error) {
-		return &mcp.Tools{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[health.Actions](r), BindContext: di.Need[mcpx.Binder](r)}, nil
+		return &mcp.Tools{Actions: di.Need[health.Actions](r)}, nil
 	})
 }
 

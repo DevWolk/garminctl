@@ -3,13 +3,11 @@ package container
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/di"
-	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 )
 
@@ -26,7 +24,7 @@ func port[T any](t *testing.T, services *di.Container) T {
 }
 
 // The graph checks that a port is bound, not to what: a folder of another
-// feature or a context without an end would pass.
+// feature would pass.
 func TestServerBindsEachPortToItsOwnValue(t *testing.T) {
 	t.Parallel()
 
@@ -51,20 +49,5 @@ func TestServerBindsEachPortToItsOwnValue(t *testing.T) {
 
 	if port[health.DecodeFirst](t, services) {
 		t.Error("a server would hold an answer until every file is decoded")
-	}
-
-	ctx, cancel := port[mcpx.Binder](t, services)(t.Context())
-	defer cancel()
-
-	if err := ctx.Err(); err != nil {
-		t.Fatal(err)
-	}
-
-	runtime.Stop()
-
-	select {
-	case <-ctx.Done():
-	case <-time.After(5 * time.Second):
-		t.Error("a tool call outlives the runtime")
 	}
 }

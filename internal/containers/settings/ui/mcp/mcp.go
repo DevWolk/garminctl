@@ -12,12 +12,9 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Tools registers settings tools using the backend's existing watch owner.
-// BindContext supplies the backend lifetime as well as caller cancellation.
+// Tools has the actions of the feature.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     settings.Actions
-	BindContext mcpx.Binder
+	Actions settings.Actions
 }
 
 type settingsIn struct {
@@ -61,29 +58,29 @@ type fieldsResult struct {
 	Fields []settings.SchemaField `json:"fields"`
 }
 
-// RegisterTools preserves the three settings tools and their schema metadata.
+// RegisterTools adds the settings tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_settings",
 		Description: "Read watch settings with values, types, options and notes; meaning names the value of an undocumented field. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in settingsIn) (settingsResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in settingsIn) (settingsResult, error) {
 		rows, err := t.Actions.Read.Run(ctx, sess, in.Find)
 		if err != nil {
 			return settingsResult{}, err
 		}
 
 		return settingsResult{Rows: filterRows(rows, in)}, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_data_screens",
 		Description: "List the activity profiles of the watch with the data screens of each: the fields every page shows, in the watch's order, and whether the page is on. Read only; screens are changed on the watch or in Garmin Connect.",
 		Annotations: mcpx.ReadOnly("Data screens", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in screensIn) (screensResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in screensIn) (screensResult, error) {
 		profiles, err := t.Actions.Screens.Run(ctx, sess, in.Find)
 		return screensResult{Profiles: profiles}, err
-	}))
+	})
 	srv.Narrow("watch_settings", "Pass message (e.g. deviceSettings) or find to read fewer rows.")
 	srv.Narrow("watch_data_screens", "Pass find with the name of an activity.")
 	srv.Narrow("watch_settings_diff", "Compare two snapshots taken closer together.")
@@ -92,29 +89,29 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_settings_schema",
 		Description: "List documented settings fields, types, units and options. Use before watch_set_settings. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Settings field schema", false),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in schemaIn) (*mcp.CallToolResult, fieldsResult, error) {
+	}, func(_ context.Context, in schemaIn) (fieldsResult, error) {
 		fields, err := t.Actions.Schema.Run(in.Message)
 
-		return nil, fieldsResult{Fields: fields}, err
+		return fieldsResult{Fields: fields}, err
 	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_set_settings",
 		Description: "Queue watch settings changes and return their previous values; alreadySet marks values the watch already has. With dryRun nothing is written. Tell the user to unplug the watch to apply queued changes.",
 		Annotations: mcpx.Writes("Change watch settings", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in setIn) (*settings.ApplyResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in setIn) (*settings.ApplyResult, error) {
 		if in.DryRun {
 			return t.Actions.Apply.Preview(ctx, sess, in.Changes)
 		}
 
 		return t.Actions.Apply.Run(ctx, sess, in.Changes)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_settings_snapshot",
 		Description: "Save the watch's settings files (Settings.fit, activity profiles, app list, app settings) on the computer, to compare later with watch_settings_diff.",
 		Annotations: mcpx.ReadOnly("Save a settings snapshot", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ struct{}) (snapshotResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ struct{}) (snapshotResult, error) {
 		snap, err := t.Actions.Snapshot.Run(ctx, sess)
 		if err != nil {
 			return snapshotResult{}, err
@@ -128,23 +125,23 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return res, err
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_settings_diff",
 		Description: "Compare two settings snapshots, or a snapshot with the watch now: changed files and every added, removed or changed FIT value, keyed by message, index and field numbers. Two snapshots need no watch.",
 		Annotations: mcpx.ReadOnly("Compare settings snapshots", false),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in diffIn) (*settings.SnapshotDiff, error) {
+	}, func(ctx context.Context, in diffIn) (*settings.SnapshotDiff, error) {
 		return t.Actions.Diff.Run(ctx, in.From, in.To)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_settings_verify",
 		Description: "After the watch was unplugged and connected again, check whether it took the settings changes queued by watch_set_settings.",
 		Annotations: mcpx.ReadOnly("Check applied settings", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ struct{}) (*settings.VerifyResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ struct{}) (*settings.VerifyResult, error) {
 		return t.Actions.Verify.Run(ctx, sess)
-	}))
+	})
 }
 
 func filterRows(rows []settings.Row, in settingsIn) []settings.Row {

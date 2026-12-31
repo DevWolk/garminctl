@@ -10,11 +10,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Tools uses the runtime's existing watch owner and lifecycle context binding.
+// Tools has the actions of the feature.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     updates.Actions
-	BindContext mcpx.Binder
+	Actions updates.Actions
 }
 type (
 	empty     struct{}
@@ -46,11 +44,11 @@ type softwareResult struct {
 
 // RegisterTools adds the update tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_check_updates",
 		Description: "Check for watch software and Connect IQ app updates. Installs nothing. Use a software result's partNumber with watch_install_update.",
 		Annotations: mcpx.ReadOnly("Check for updates", true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (updatesResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (updatesResult, error) {
 		sw, swErr := t.Actions.CheckSoftware.Run(ctx, sess)
 		apps, appErr := t.Actions.CheckApps.Run(ctx, sess)
 
@@ -64,21 +62,21 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return out, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_install_update",
 		Description: "Download and verify one software update, then write it to the watch. Unplug to install. Primary firmware restarts the watch; ask the user before installing it.",
 		Annotations: mcpx.Writes("Install update", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in installIn) (*updates.InstallResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in installIn) (*updates.InstallResult, error) {
 		return t.Actions.InstallSoftware.Run(ctx, sess, in.PartNumber)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_remove_update_file",
 		Description: "Delete an offered update's file that is still on the watch (watch_check_updates marks it onWatch). Use it only when the watch was unplugged since the file was copied and did not install it; before an unplug the file is waiting to install. Files in the main Garmin folder, Garmin/SID and Garmin/GPS are never deleted. Without confirm it only names the file.",
 		Annotations: mcpx.Writes("Remove update file", true, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removeResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removeResult, error) {
 		if !in.Confirm {
 			r, err := t.Actions.RemoveUpdateFile.Preview(ctx, sess, in.PartNumber)
 			if err != nil {
@@ -94,20 +92,20 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return removeResult{Removed: r.Path, Bytes: r.Bytes}, nil
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_software",
 		Description: "List the software parts installed on the watch, with part numbers and versions, from GARMIN/Device.fit. Checks nothing online.",
 		Annotations: mcpx.ReadOnly("Installed software", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (softwareResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (softwareResult, error) {
 		parts, err := t.Actions.Inventory.Run(ctx, sess)
 		if parts == nil {
 			parts = []updates.SoftwarePart{}
 		}
 
 		return softwareResult{Parts: parts}, err
-	}))
+	})
 }
 
 // ToolProfile names these tools for the -tools option.

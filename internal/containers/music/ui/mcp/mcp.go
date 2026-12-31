@@ -10,12 +10,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Tools uses the runtime's shared Manager and lifecycle context binding.
+// Tools has the actions of the feature.
 type (
 	Tools struct {
-		Manager     *watchsession.Manager
-		Actions     music.Actions
-		BindContext mcpx.Binder
+		Actions music.Actions
 	}
 	empty struct{}
 	plIn  struct {
@@ -39,42 +37,42 @@ type (
 	}
 )
 
-// RegisterTools preserves the two music tools, their typed outputs and annotations.
+// RegisterTools adds the music tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "music_list",
 		Description: "List audio files, playlists and streaming app cache sizes. Streaming downloads are excluded. Use track paths with music_playlist.",
 		Annotations: mcpx.ReadOnly("List music", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, _ empty) (*music.Library, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*music.Library, error) {
 		return t.Actions.List.Run(ctx, sess)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "music_playlist",
 		Description: "Write a playlist (Music/<name>.m3u) from tracks already on the watch; an existing playlist of that name is replaced.",
 		Annotations: mcpx.Writes("Write playlist", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in plIn) (*music.Playlist, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in plIn) (*music.Playlist, error) {
 		return t.Actions.WritePlaylist.Run(ctx, sess, in.Name, in.Tracks)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "music_add",
 		Description: "Copy an audio file to the watch from base64 content. Tags choose the artist and album folders; an existing file at that place is refused.",
 		Annotations: mcpx.Writes("Add music", false, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in addIn) (*music.Track, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in addIn) (*music.Track, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
 			return nil, err
 		}
 
 		return t.Actions.AddTrack.Run(ctx, sess, in.Folder, in.Name, data)
-	}))
+	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "music_remove",
 		Description: "Delete a track or playlist inside Music, Podcasts or Audiobooks. Without confirm it only describes the file; with confirm=true it is deleted.",
 		Annotations: mcpx.Writes("Remove music", true, false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removeResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removeResult, error) {
 		if !in.Confirm {
 			entry, err := t.Actions.RemoveTrack.Preview(ctx, sess, in.Path)
 			if err != nil {
@@ -89,7 +87,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return removeResult{Removed: in.Path}, nil
-	}))
+	})
 }
 
 // ToolProfile names these tools for the -tools option.

@@ -80,9 +80,9 @@ func TestAccountAnswers(t *testing.T) {
 		return w
 	}
 
-	admitted := func(context.Context) (any, error) { return gate.Snapshot().Operations, nil }
-	if w := answer(admitted); w.Code != http.StatusOK || w.Body.String() != "1\n" || gate.Snapshot().Operations != 0 {
-		t.Errorf("status=%d body=%q, admitted after it: %d", w.Code, w.Body, gate.Snapshot().Operations)
+	admitted := func(context.Context) (any, error) { return gate.Snapshot().Jobs, nil }
+	if w := answer(admitted); w.Code != http.StatusOK || w.Body.String() != "1\n" || gate.Snapshot().Jobs != 0 {
+		t.Errorf("status=%d body=%q, admitted after it: %d", w.Code, w.Body, gate.Snapshot().Jobs)
 	}
 
 	refused := func(context.Context) (any, error) { return nil, device.ErrInvalidArgument }

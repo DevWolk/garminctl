@@ -15,9 +15,8 @@ import (
 
 // Tools receives shared owners; it creates no watch or account session.
 type Tools struct {
-	Manager     *watchsession.Manager
-	Actions     workouts.Actions
-	BindContext mcpx.Binder
+	Manager *watchsession.Manager
+	Actions workouts.Actions
 }
 type empty struct{}
 
@@ -161,16 +160,16 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workouts_list",
 		Description: "List Garmin Connect workouts with id, name, sport and estimated duration. Use id with workout_send.",
 		Annotations: mcpx.ReadOnly("List workouts", true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, _ empty) (workoutsResult, error) {
+	}, func(ctx context.Context, _ empty) (workoutsResult, error) {
 		list, err := t.Actions.List.Run(ctx, 0) // default page
 		return workoutsResult{Workouts: list}, err
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_create",
 		Description: "Create a workout in Garmin Connect and deliver it to a connected watch. sendError says why the delivery failed; the workout stays in Connect. When it is queued, cloud_sync delivers it later, otherwise workout_send. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in wkIn) (workoutResult, error) {
+	}, func(ctx context.Context, in wkIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
 			return workoutResult{}, err
@@ -204,20 +203,20 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		out.Pulled = pulled
 
 		return out, nil
-	}))
+	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_exercises",
 		Description: "Find Garmin exercise ids for workout steps: yoga poses, Pilates moves, stretches and strength exercises, with the muscles each works. Put an id into a step's exercise field: the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles. Returns up to 100 matches per call; total counts them all and offset reads the rest. Works without a watch.",
 		Annotations: mcpx.ReadOnly("Find workout exercises", false),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in exercisesIn) (*mcp.CallToolResult, exercisesResult, error) {
+	}, func(_ context.Context, in exercisesIn) (exercisesResult, error) {
 		found, err := t.Actions.FindExercises.Run(workouts.ExerciseQuery{Catalog: in.Catalog, Muscle: in.Muscle, Words: in.Query})
 		if err != nil {
-			return nil, exercisesResult{}, err
+			return exercisesResult{}, err
 		}
 
 		if in.Offset < 0 {
-			return nil, exercisesResult{}, errors.New("offset must not be negative")
+			return exercisesResult{}, errors.New("offset must not be negative")
 		}
 
 		out := exercisesResult{Exercises: found[min(in.Offset, len(found)):], Total: len(found)}
@@ -225,14 +224,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			out.Exercises, out.Truncated = out.Exercises[:maxExercises], true
 		}
 
-		return nil, out, nil
+		return out, nil
 	})
 
-	mcpx.AddTool(srv, &mcp.Tool{
+	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if no file is returned.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in wkSendIn) (pulledResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in wkSendIn) (pulledResult, error) {
 		pulled, err := t.Actions.Send.Run(ctx, sess, in.ID, "")
 		out := pulledResult{Pulled: pulled}
 
@@ -241,7 +240,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		return out, err
-	}))
+	})
 
 	t.registerReview(srv)
 	t.registerCalendar(srv)
@@ -255,25 +254,25 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		Name:        "workout_preview",
 		Description: "Check a workout and show it as Garmin Connect will store it, without creating it. Works without a watch or sign-in.",
 		Annotations: mcpx.ReadOnly("Preview workout", false),
-	}, func(_ context.Context, _ *mcp.CallToolRequest, in previewIn) (*mcp.CallToolResult, previewResult, error) {
+	}, func(_ context.Context, in previewIn) (previewResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
-			return nil, previewResult{}, err
+			return previewResult{}, err
 		}
 
 		doc, err := t.Actions.Create.Preview(&spec)
 		if err != nil {
-			return nil, previewResult{}, err
+			return previewResult{}, err
 		}
 
-		return nil, previewResult{Connect: doc, Exercises: stepExercises(&spec)}, nil
+		return previewResult{Connect: doc, Exercises: stepExercises(&spec)}, nil
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_delete",
 		Description: "Delete a workout from Garmin Connect. Without confirm it only names the workout; with confirm=true it is deleted. A copy already on the watch stays until the watch syncs.",
 		Annotations: mcpx.Writes("Delete workout", true, true),
-	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in wkDeleteIn) (deleteResult, error) {
+	}, func(ctx context.Context, in wkDeleteIn) (deleteResult, error) {
 		wk, err := t.Actions.Delete.Preview(ctx, in.ID)
 		if err != nil {
 			return deleteResult{}, err
@@ -288,7 +287,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		}
 
 		return deleteResult{Deleted: wk, Note: "Deleted from Garmin Connect."}, nil
-	}))
+	})
 }
 
 // stepExercises returns the workout's exercises, or nil so the result omits

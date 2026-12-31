@@ -11,11 +11,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Runtime supplies the lifetime and joined shutdown of an app-owned backend.
+// Runtime is the process that a server runs in: its lifetime, its watch and its
+// joined shutdown.
 type Runtime interface {
 	Context() context.Context
+	Manager() *watchsession.Manager
 	Close(context.Context) error
 }
 
@@ -80,17 +83,17 @@ func ServeRuntime(runtime Runtime, transport mcp.Transport, version string, poli
 		err = errors.Join(err, runtime.Close(closeCtx))
 	}()
 
-	srv := newServer(version, policy, registrars...)
+	srv := newServer(runtime, version, policy, registrars...)
 
 	return srv.Run(runtime.Context(), transport)
 }
 
-func newServer(version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) *mcp.Server {
-	collect := mcpx.NewServer(policy)
+func newServer(runtime Runtime, version string, policy mcpx.Policy, registrars ...mcpx.ToolRegistrar) *mcp.Server {
+	collect := mcpx.NewServer(policy, runtime.Manager())
 
 	for _, registrar := range registrars {
 		collect.Mount(registrar)
 	}
 
-	return collect.Build(&mcp.Implementation{Name: "garminctl", Version: version}, instructionsFor(collect))
+	return collect.Build(runtime.Context(), &mcp.Implementation{Name: "garminctl", Version: version}, instructionsFor(collect))
 }

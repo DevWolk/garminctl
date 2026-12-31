@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -101,6 +103,7 @@ func (p Policy) allows(profile string, readOnly bool) bool {
 // instructions name only the tools that are on.
 type Server struct {
 	policy    Policy
+	watch     *watchsession.Manager
 	profile   string
 	readOnly  map[string]bool
 	hints     map[string]string
@@ -115,9 +118,10 @@ type prompt struct {
 	needs   []string
 }
 
-// NewServer starts a collection under the policy.
-func NewServer(policy Policy) *Server {
-	return &Server{policy: policy, readOnly: map[string]bool{}, hints: map[string]string{}}
+// NewServer starts a collection under the policy. watch is lent to the tools that ask
+// for it, and its gate admits every call.
+func NewServer(policy Policy, watch *watchsession.Manager) *Server {
+	return &Server{policy: policy, watch: watch, readOnly: map[string]bool{}, hints: map[string]string{}}
 }
 
 // Mount registers one feature's tools, prompts and resources.
@@ -137,15 +141,28 @@ func (s *Server) Mount(r ToolRegistrar) {
 }
 
 // AddTool adds the tool when the policy allows it. A tool is read-only when
-// its annotations say so.
-func AddTool[In, Out any](s *Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
+// its annotations say so. An error of run drops its answer.
+func AddTool[In, Out any](s *Server, t *mcp.Tool, run func(context.Context, In) (Out, error)) {
 	readOnly := t.Annotations != nil && t.Annotations.ReadOnlyHint
 	if !s.policy.allows(s.profile, readOnly) {
 		return
 	}
 
 	s.readOnly[t.Name] = readOnly
-	s.tools = append(s.tools, func(srv *mcp.Server) { mcp.AddTool(srv, t, h) })
+	s.tools = append(s.tools, func(srv *mcp.Server) {
+		mcp.AddTool(srv, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+			out, err := run(ctx, in)
+
+			return nil, out, err
+		})
+	})
+}
+
+// AddWatchTool is AddTool for a tool that is lent the watch.
+func AddWatchTool[In, Out any](s *Server, t *mcp.Tool, run func(context.Context, *watchsession.Session, In) (Out, error)) {
+	AddTool(s, t, func(ctx context.Context, in In) (Out, error) {
+		return s.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (Out, error) { return run(ctx, sess, in) })
+	})
 }
 
 // Narrow tells the caller of a read-only tool how to ask for less when its
@@ -157,9 +174,24 @@ func (s *Server) AddPrompt(p *mcp.Prompt, h mcp.PromptHandler, tools ...string) 
 	s.prompts = append(s.prompts, prompt{prompt: p, handler: h, needs: tools})
 }
 
-// AddResource adds a resource of the feature being mounted.
-func (s *Server) AddResource(r *mcp.Resource, h mcp.ResourceHandler) {
-	s.resources = append(s.resources, func(srv *mcp.Server) { srv.AddResource(r, h) })
+// AddResource adds a resource of the feature being mounted: what read returns, as
+// JSON text.
+func (s *Server) AddResource(r *mcp.Resource, read func(context.Context) (any, error)) {
+	s.resources = append(s.resources, func(srv *mcp.Server) {
+		srv.AddResource(r, func(ctx context.Context, _ *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			value, err := read(ctx)
+			if err != nil {
+				return nil, err
+			}
+
+			data, err := json.MarshalIndent(value, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: r.URI, MIMEType: r.MIMEType, Text: string(data)}}}, nil
+		})
+	})
 }
 
 // Has reports whether a tool is on.
@@ -177,8 +209,9 @@ func (s *Server) Has(tools ...string) bool {
 // them takes most of the start of a server, and the contract tests start hundreds.
 var schemas = mcp.NewSchemaCache()
 
-// Build creates the protocol server with the collected features.
-func (s *Server) Build(impl *mcp.Implementation, instructions string) *mcp.Server {
+// Build creates the protocol server with the collected features. Their calls belong
+// to the process, whose context it gets.
+func (s *Server) Build(process context.Context, impl *mcp.Implementation, instructions string) *mcp.Server {
 	srv := mcp.NewServer(impl, &mcp.ServerOptions{Instructions: instructions, SchemaCache: schemas})
 
 	for _, add := range s.tools {
@@ -195,9 +228,55 @@ func (s *Server) Build(impl *mcp.Implementation, instructions string) *mcp.Serve
 		add(srv)
 	}
 
-	srv.AddReceivingMiddleware(s.sizeGuard)
+	srv.AddReceivingMiddleware(admit(process, s.watch.Gate()), s.sizeGuard)
 
 	return srv
+}
+
+// The requests that run code of a feature.
+const (
+	callTool     = "tools/call"
+	readResource = "resources/read"
+)
+
+// admit makes a call a job of the process: a stopping process refuses it, and one
+// that runs ends with the process, which waits for it. It is no operation, because
+// the server does not look whether the watch is still there during one.
+func admit(process context.Context, gate *lifecycle.Gate) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method != callTool && method != readResource {
+				return next(ctx, method, req)
+			}
+
+			release, err := gate.EnterJob(ctx)
+			if err != nil {
+				return refused(method, err)
+			}
+			defer release()
+
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+
+			stop := context.AfterFunc(process, cancel)
+			defer stop()
+
+			return next(ctx, method, req)
+		}
+	}
+}
+
+// refused answers a call that did not start. The model reads the result of a tool,
+// not an error of the protocol.
+func refused(method string, err error) (mcp.Result, error) {
+	if method != callTool {
+		return nil, err
+	}
+
+	result := &mcp.CallToolResult{}
+	result.SetError(err)
+
+	return result, nil
 }
 
 // sizeGuard replaces a too-large result of a read-only tool with an error
@@ -206,7 +285,7 @@ func (s *Server) Build(impl *mcp.Implementation, instructions string) *mcp.Serve
 func (s *Server) sizeGuard(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		res, err := next(ctx, method, req)
-		if err != nil || method != "tools/call" {
+		if err != nil || method != callTool {
 			return res, err
 		}
 
