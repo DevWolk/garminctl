@@ -6,9 +6,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 )
 
 type (
@@ -17,7 +19,7 @@ type (
 		parent      uint32
 		dir, hidden bool
 		data        []byte
-		size        uint32 // reported instead of len(data) when set
+		size        uint32 // reported when it is larger than len(data)
 	}
 	modelWire struct {
 		testWire
@@ -65,7 +67,7 @@ func (w *modelWire) WriteContext(ctx context.Context, b []byte) (int, error) {
 		reply = binary.LittleEndian.AppendUint32(reply, v)
 	}
 
-	w.packets = append(w.packets, packet(containerResponse, responseOK, transaction, reply))
+	w.packets = append(w.packets, packet(containerResponse, ptp.OK, transaction, reply))
 
 	return len(b), nil
 }
@@ -93,23 +95,20 @@ func (w *modelWire) respond(code uint16, body []byte) ([]byte, []uint32, error) 
 
 		return words(ids...), nil, nil
 	case 0x1008:
-		data, err := w.objectInfo(binary.LittleEndian.Uint32(body))
-		return data, nil, err
+		return w.objectInfo(binary.LittleEndian.Uint32(body)), nil, nil
 	case 0x1009:
 		return w.objects[binary.LittleEndian.Uint32(body)].data, nil, nil
 	case 0x100b:
 		delete(w.objects, binary.LittleEndian.Uint32(body))
 		return nil, nil, nil
 	case 0x100c:
-		obj, err := parseObject(99, body)
-		if err != nil {
-			return nil, nil, err
-		}
+		parent := binary.LittleEndian.Uint32(body[38:])
+		name := strings.ReplaceAll(string(body[53:53+2*int(body[52])]), "\x00", "") // ASCII in UTF-16
 
 		w.sending = 99
-		w.objects[99] = modelObject{name: obj.entry.Name, parent: obj.parent, dir: obj.entry.Dir, hidden: true}
+		w.objects[99] = modelObject{name: name, parent: parent, dir: body[4] == 1, hidden: true}
 
-		return nil, []uint32{1, obj.parent, 99}, nil
+		return nil, []uint32{1, parent, 99}, nil
 	case 0x100d:
 		obj := w.objects[w.sending]
 		obj.data = bytes.Clone(body)
@@ -121,15 +120,22 @@ func (w *modelWire) respond(code uint16, body []byte) ([]byte, []uint32, error) 
 	}
 }
 
-func (w *modelWire) objectInfo(handle uint32) ([]byte, error) {
+func (w *modelWire) objectInfo(handle uint32) []byte {
 	obj := w.objects[handle]
 
-	data, err := encodeObject(1, obj.parent, obj.name, len(obj.data), obj.dir)
-	if err == nil && obj.size != 0 {
-		binary.LittleEndian.PutUint32(data[8:], obj.size)
+	data := make([]byte, 52)
+	binary.LittleEndian.PutUint32(data[8:], max(obj.size, uint32(len(obj.data))))
+
+	if obj.dir {
+		binary.LittleEndian.PutUint16(data[4:], 0x3001)
 	}
 
-	return data, err
+	data = append(data, byte(len(obj.name)+1))
+	for _, c := range []byte(obj.name + "\x00") {
+		data = append(data, c, 0) // ASCII in UTF-16
+	}
+
+	return data
 }
 
 func words(values ...uint32) []byte {
@@ -208,6 +214,18 @@ func TestHiddenFiles(t *testing.T) {
 	}
 }
 
+// An empty name must not stand for the folder itself.
+func TestAHiddenNameStaysInItsFolder(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"", ".", "..", "a/b"} {
+		d, w := modelDevice(t)
+		if err := d.DeleteHidden(t.Context(), "GARMIN/Apps/Media", name); !errors.Is(err, device.ErrInvalidArgument) || len(w.objects) != 4 {
+			t.Errorf("delete %q = %v, %d objects left", name, err, len(w.objects))
+		}
+	}
+}
+
 func TestUnsafePathsNeverWrite(t *testing.T) {
 	t.Parallel()
 
@@ -216,8 +234,12 @@ func TestUnsafePathsNeverWrite(t *testing.T) {
 			t.Parallel()
 
 			d, w := modelDevice(t)
-			if err := d.Write(t.Context(), path, []byte("bad")); err == nil {
-				t.Fatal("accepted unsafe path")
+			for operation, err := range map[string]error{
+				"write": d.Write(t.Context(), path, []byte("bad")), "mkdir": d.Mkdir(t.Context(), path), "delete": d.Delete(t.Context(), path),
+			} {
+				if err == nil {
+					t.Errorf("%s accepted an unsafe path", operation)
+				}
 			}
 
 			if len(w.objects) != 4 {
@@ -245,99 +267,11 @@ func TestMTPSelection(t *testing.T) {
 	}
 }
 
-func TestWriteFinishesAfterACancelAtItsFirstChange(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name, file string
-		first      uint16
-	}{
-		{name: "delete of the old file", file: "OLD.PRG", first: 0x100b},
-		{name: "announcement of a new file", file: "NEW.PRG", first: 0x100c},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			d, w := modelDevice(t)
-
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-
-			w.onCommand = func(code uint16) {
-				if code == tc.first {
-					cancel()
-				}
-			}
-
-			data := []byte("new PRG contents")
-			if err := d.WriteHidden(ctx, "GARMIN/Apps/Media", tc.file, data); err != nil {
-				t.Fatalf("write interrupted after its first change: %v", err)
-			}
-
-			w.onCommand = nil
-
-			got, err := d.Read(t.Context(), "GARMIN/Apps/Media/"+tc.file)
-			if err != nil || !bytes.Equal(got, data) || ctx.Err() == nil {
-				t.Fatalf("after a cancelled write: %q %v", got, err)
-			}
-		})
-	}
-}
-
-func TestWriteChangesNothingWhenTheCallerLeftDuringTheLookup(t *testing.T) {
-	t.Parallel()
-
-	const lookup, announce = 0x1008, 0x100c
-
-	write := func(ctx context.Context, d *Device) error {
-		return d.WriteHidden(ctx, "GARMIN/Apps/Media", "NEW.PRG", []byte("new PRG contents"))
-	}
-
-	d, w := modelDevice(t)
-	lookups := 0
-	w.onCommand = func(code uint16) {
-		if code == lookup {
-			lookups++
-		}
-
-		if code == announce {
-			w.onCommand = nil
-		}
-	}
-
-	if err := write(t.Context(), d); err != nil {
-		t.Fatal(err)
-	}
-
-	d, w = modelDevice(t)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	w.onCommand = func(code uint16) {
-		if code == lookup {
-			lookups--
-		}
-
-		if lookups == 0 {
-			cancel() // during the last lookup before the write
-		}
-
-		if code == announce {
-			t.Error("the write started although the caller had left")
-		}
-	}
-
-	if err := write(ctx, d); !errors.Is(err, context.Canceled) {
-		t.Fatalf("write = %v", err)
-	}
-}
-
 func TestReadRefusesFileLargerThanOneContainer(t *testing.T) {
 	t.Parallel()
 
 	d, w := modelDevice(t)
-	w.objects[5] = modelObject{name: "BOOK.MP3", parent: 1, size: maxContainer}
+	w.objects[5] = modelObject{name: "BOOK.MP3", parent: 1, size: maxFile + 1}
 
 	if _, err := d.Read(t.Context(), "GARMIN/BOOK.MP3"); err == nil || errors.Is(err, device.ErrDisconnected) {
 		t.Fatalf("oversized read = %v", err)
@@ -358,7 +292,7 @@ func TestOpenContinuesSessionAlreadyOpen(t *testing.T) {
 	w := &testWire{packets: [][]byte{
 		packet(containerResponse, 0x201e, 0, nil),
 		packet(containerData, 0x1004, 1, words(0x10001)),
-		packet(containerResponse, responseOK, 1, nil),
+		packet(containerResponse, ptp.OK, 1, nil),
 	}}
 
 	d, err := newDevice(t.Context(), w, device.Info{Name: "Garmin test"})
@@ -366,8 +300,8 @@ func TestOpenContinuesSessionAlreadyOpen(t *testing.T) {
 		t.Fatalf("open after an aborted session: %v", err)
 	}
 
-	if d.storage != 0x10001 {
-		t.Fatalf("storage = %#x", d.storage)
+	if d.storage.ID != 0x10001 {
+		t.Fatalf("storage = %#x", d.storage.ID)
 	}
 
 	_ = d.Close()

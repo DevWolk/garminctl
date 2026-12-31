@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 )
 
 const (
 	containerCommand  = 1
 	containerData     = 2
 	containerResponse = 3
-	responseOK        = 0x2001
-	maxContainer      = 512<<20 + 12
+	maxFile           = 512 << 20
+	maxContainer      = maxFile + 12
 	// transferTimeout bounds each USB transfer, not a whole exchange: a large
 	// file's data phase may take far longer than any single packet.
 	transferTimeout = 2 * time.Minute
@@ -39,25 +40,6 @@ type protocol struct {
 	lifetime context.Context //nolint:containedctx // Abort must interrupt a transaction without acquiring its lock.
 }
 
-type responseError uint16
-
-func (e responseError) Error() string { return fmt.Sprintf("MTP response 0x%04X", uint16(e)) }
-
-func (e responseError) Unwrap() error {
-	switch e {
-	case 0x2003, 0x2004: // SessionNotOpen, InvalidTransactionID.
-		return device.ErrDisconnected
-	case 0x2009: // InvalidObjectHandle.
-		return device.ErrNotFound
-	case 0x2019, 0x201e: // DeviceBusy, SessionAlreadyOpen.
-		return device.ErrBusy
-	case 0x201d: // InvalidParameter.
-		return device.ErrInvalidArgument
-	default:
-		return nil
-	}
-}
-
 // exchange must be serialized with the complete operation, especially the
 // SendObjectInfo/SendObject pair. A failed USB transfer invalidates the session;
 // resuming halfway through a container would risk sending data to the wrong op.
@@ -75,7 +57,7 @@ func (p *protocol) exchange(ctx context.Context, op uint16, params []uint32, dat
 		return nil, nil, err
 	}
 
-	if len(params) > 5 || len(data) > maxContainer-12 {
+	if len(params) > 5 || len(data) > maxFile {
 		return nil, nil, fmt.Errorf("%w: MTP request is too large", device.ErrInvalidArgument)
 	}
 
@@ -102,8 +84,7 @@ func (p *protocol) exchange(ctx context.Context, op uint16, params []uint32, dat
 
 	result, reply, err := p.receive(ctx, op)
 
-	var code responseError
-	if err != nil && !errors.As(err, &code) {
+	if _, answered := errors.AsType[ptp.Error](err); err != nil && !answered {
 		p.broken = true
 		err = fmt.Errorf("%w: MTP response: %w", device.ErrDisconnected, err)
 	}
@@ -189,8 +170,8 @@ func (p *protocol) receive(ctx context.Context, op uint16) ([]byte, []uint32, er
 		return nil, nil, errors.New("invalid MTP response")
 	}
 
-	if code != responseOK {
-		return nil, nil, responseError(code)
+	if code != ptp.OK {
+		return nil, nil, ptp.Error{Op: op, Code: code}
 	}
 
 	params := make([]uint32, len(body)/4)

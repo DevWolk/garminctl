@@ -13,8 +13,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 )
 
 type bridgeInput struct {
@@ -234,30 +236,25 @@ func TestBridgeCancelledAfterWriteIsDisconnected(t *testing.T) {
 	}
 }
 
-func TestRawStatusIsClassifiedWithoutReplayingOpcode(t *testing.T) {
+// So it does not matter in which encoding PowerShell reads its input.
+func TestRequestsAreASCII(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range []struct {
-		name string
-		code uint32
-		want error
-	}{
-		{name: "busy", code: 0x2019, want: device.ErrBusy},
-		{name: "session lost", code: 0x2003, want: device.ErrDisconnected},
-		{name: "missing handle", code: 0x2009, want: device.ErrNotFound},
-		{name: "invalid parameter", code: 0x201d, want: device.ErrInvalidArgument},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	b, input := scriptedBridge("{\"id\":1,\"ok\":true}\n")
+	d := &Device{bridge: b}
 
-			b, input := scriptedBridge(fmt.Sprintf("{\"id\":1,\"ok\":true,\"code\":%d}\n", tt.code))
-			d := &Device{bridge: b}
+	const path = "GARMIN/Музыка 😀.mp3"
+	if err := d.Write(t.Context(), path, []byte("data")); err != nil {
+		t.Fatal(err)
+	}
 
-			code, _, err := d.MtpNoData(t.Context(), 0x100b, []uint32{42, 0})
-			if !errors.Is(err, tt.want) || code != tt.code || input.writes != 1 {
-				t.Fatalf("raw response code=%04x, err=%v, requests=%d", code, err, input.writes)
-			}
-		})
+	if bytes.ContainsFunc(input.Bytes(), func(r rune) bool { return r >= utf8.RuneSelf }) {
+		t.Fatalf("sent %q", input.String())
+	}
+
+	var req struct{ Path, B64 string }
+	if err := json.Unmarshal(input.Bytes(), &req); err != nil || req.Path != path || req.B64 != "ZGF0YQ==" {
+		t.Fatalf("request = %+v, %v", req, err)
 	}
 }
 
@@ -382,30 +379,13 @@ func TestWriteFinishesAfterCallerCancellation(t *testing.T) {
 	}
 }
 
-// cancelOnWrite cancels the caller when the bridge receives request number at.
-type cancelOnWrite struct {
-	bridgeInput
-
-	at     int
-	cancel context.CancelFunc
-}
-
-func (w *cancelOnWrite) Write(data []byte) (int, error) {
-	n, err := w.bridgeInput.Write(data)
-	if w.writes == w.at {
-		w.cancel()
-	}
-
-	return n, err
-}
-
 func mtpReply(id int, data []byte, params ...uint32) string {
 	p, _ := json.Marshal(params)
 	if params == nil {
 		p = []byte("[]")
 	}
 
-	return fmt.Sprintf("{\"id\":%d,\"ok\":true,\"code\":%d,\"params\":%s,\"b64\":%q}\n", id, ptpOK, p, base64.StdEncoding.EncodeToString(data))
+	return fmt.Sprintf("{\"id\":%d,\"ok\":true,\"code\":%d,\"params\":%s,\"b64\":%q}\n", id, ptp.OK, p, base64.StdEncoding.EncodeToString(data))
 }
 
 func handleList(handles ...uint32) []byte {
@@ -415,66 +395,4 @@ func handleList(handles ...uint32) []byte {
 	}
 
 	return b
-}
-
-func TestWriteHiddenIsCancelledOnlyBeforeItsFirstChange(t *testing.T) {
-	t.Parallel()
-
-	const name = "APP.PRG"
-
-	oldInfo, err := objectInfoDataset(0x10001, 1, name, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	newInfo, err := objectInfoDataset(0x10001, 1, name, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// SendObjectInfo and SendObject, then the lookup of what the watch lists.
-	written := func(id int) string {
-		return mtpReply(id, nil, 0x10001, 1, 6) + mtpReply(id+1, nil) + mtpReply(id+2, handleList(6)) + mtpReply(id+3, newInfo) + mtpReply(id+4, handleList(6))
-	}
-
-	const folder = `{"id":1,"ok":true,"objectId":"o1","storage":"s10001"}` + "\n"
-
-	replace := folder + mtpReply(2, handleList(5)) + mtpReply(3, oldInfo) + mtpReply(4, handleList(5)) + mtpReply(5, nil) + written(6)
-	create := folder + mtpReply(2, handleList()) + mtpReply(3, handleList()) + written(4)
-
-	for _, tc := range []struct {
-		name, replies      string
-		cancelAt, requests int
-		err                error
-	}{
-		{name: "replace, at the delete", replies: replace, cancelAt: 5, requests: 10},
-		{name: "replace, at the last lookup", replies: replace, cancelAt: 4, requests: 4, err: context.Canceled},
-		{name: "new file, at its announcement", replies: create, cancelAt: 4, requests: 8},
-		{name: "new file, at the last lookup", replies: create, cancelAt: 3, requests: 3, err: context.Canceled},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-
-			input := &cancelOnWrite{at: tc.cancelAt, cancel: cancel}
-			d := &Device{bridge: bridgeOver(input, strings.NewReader(tc.replies))}
-
-			if err := d.WriteHidden(ctx, "GARMIN", name, []byte("new app!")); !errors.Is(err, tc.err) || input.writes != tc.requests {
-				t.Fatalf("%d requests, want %d: %v", input.writes, tc.requests, err)
-			}
-		})
-	}
-}
-
-func TestStorageRejectsInfoWithoutDescription(t *testing.T) {
-	t.Parallel()
-
-	b, _ := scriptedBridge("{\"id\":1,\"ok\":true,\"objectId\":\"o1\",\"storage\":\"s10001\"}\n" + mtpReply(2, make([]byte, 26)))
-	d := &Device{bridge: b}
-
-	if _, err := d.Storage(t.Context()); err == nil {
-		t.Fatal("accepted a 26-byte StorageInfo")
-	}
 }

@@ -40,19 +40,20 @@ establish physical USB compatibility. [`DirFS`](../internal/ship/device/dirfs.go
 provides offline access through `os.Root`, with case-insensitive path matching
 and rejection of paths escaping the root.
 
-Both MTP implementations combine standard `GetObjectHandles` (`0x1007`)
-with Garmin `GetObjectIds` (`0x9002`) for hidden listings. File writes use
-`SendObjectInfo` (`0x100C`) followed by `SendObject` (`0x100D`), with object
-and thumbnail formats `0x3000`. Replacements delete the existing object first;
-once the delete is sent, the replacement finishes even if the caller cancels,
-bounded by a timeout that grows with the file size. Native MTP applies its
-timeout to each USB transfer and reads files of at most 512 MiB.
-Hidden WPD writes and native Linux writes check the reported size after transfer.
-They do not compare the downloaded bytes with the uploaded bytes.
-Hidden reads find the file by name (case-insensitive) in the combined listing
-and read it with `GetObject`; a folder or a missing name is "not found".
-See [WPD raw operations](../internal/ship/device/wpd/raw.go) and the
-[native filesystem implementation](../internal/ship/device/mtp/device.go).
+Every file of native Linux, and on Windows the hidden files and the storage report, go
+through one [PTP package](../internal/ship/device/ptp/ptp.go), to which a transport
+supplies only the way to send an operation. The package combines standard
+`GetObjectHandles` (`0x1007`) with Garmin `GetObjectIds` (`0x9002`) for listings with
+hidden entries; the watch may refuse one of the two. It finds a file by its name
+(case-insensitive) in that listing and reads it with `GetObject`; a folder or a missing
+name is "not found". It writes with `SendObjectInfo` (`0x100C`) followed by
+`SendObject` (`0x100D`), with object and thumbnail formats `0x3000`, then asks the new
+object for its size and deletes it when the size is wrong. It does not compare the
+downloaded bytes with the uploaded bytes. The other files on Windows go through WPD.
+
+Replacements delete the existing object first; once the delete is sent, the replacement
+finishes even if the caller cancels, bounded by a timeout that grows with the file size.
+Native MTP applies its timeout to each USB transfer and reads files of at most 512 MiB.
 
 The native transport serializes complete operations, including two-command writes.
 The [protocol](../internal/ship/device/mtp/protocol.go) invalidates the session after

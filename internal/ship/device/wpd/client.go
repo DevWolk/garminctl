@@ -20,8 +20,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/device/ptp"
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
 )
@@ -149,27 +152,25 @@ func Start(ctx context.Context) (*Bridge, error) {
 
 func asciiJSON(v any) ([]byte, error) {
 	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
 
-	var sb strings.Builder
-
-	for _, r := range string(data) {
-		if r < 128 {
-			sb.WriteRune(r)
+	for i := 0; i < len(data); {
+		if data[i] < utf8.RuneSelf {
+			i++
 			continue
 		}
 
-		if r > 0xFFFF {
-			r -= 0x10000
-			fmt.Fprintf(&sb, "\\u%04x\\u%04x", 0xD800+(r>>10), 0xDC00+(r&0x3FF))
-		} else {
-			fmt.Fprintf(&sb, "\\u%04x", r)
+		r, size := utf8.DecodeRune(data[i:])
+
+		var escaped []byte
+		for _, unit := range utf16.Encode([]rune{r}) {
+			escaped = fmt.Appendf(escaped, `\u%04x`, unit)
 		}
+
+		data = slices.Replace(data, i, i+size, escaped...)
+		i += len(escaped)
 	}
 
-	return []byte(sb.String()), nil
+	return data, err
 }
 
 // call sends one request and waits for its response.
@@ -354,10 +355,8 @@ type Device struct {
 }
 
 var (
-	_ device.Device          = (*Device)(nil)
-	_ device.HiddenFS        = (*Device)(nil)
-	_ device.StorageReporter = (*Device)(nil)
-	_ device.Aborter         = (*Device)(nil)
+	_ device.Device  = (*Device)(nil)
+	_ device.Aborter = (*Device)(nil)
 )
 
 // pick chooses the device to open from what Windows lists. An explicit id
@@ -454,17 +453,12 @@ func (d *Device) List(ctx context.Context, path string) ([]device.Entry, error) 
 	// asked for, so such entries are dropped.
 	entries := make([]device.Entry, 0, len(resp.Entries))
 	for _, e := range resp.Entries {
-		if validName(e.Name) {
+		if ptp.ValidName(e.Name) {
 			entries = append(entries, e)
 		}
 	}
 
 	return entries, nil
-}
-
-// validName accepts one path element as a device may report it.
-func validName(name string) bool {
-	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
 }
 
 // Stat implements device.Device.
@@ -520,49 +514,6 @@ func (d *Device) Delete(ctx context.Context, path string) error {
 func (d *Device) Mkdir(ctx context.Context, path string) error {
 	_, err := d.bridge.call(ctx, pathReq("mkdir", path))
 	return err
-}
-
-// ObjectID returns the WPD object id of a path and the storage id, as the
-// Windows MTP driver names them ("o<hex handle>", "s<hex storage id>").
-func (d *Device) ObjectID(ctx context.Context, path string) (object, storage string, err error) {
-	resp, err := d.bridge.call(ctx, pathReq("objectid", path))
-	if err != nil {
-		return "", "", err
-	}
-
-	return resp.Object, resp.Storage, nil
-}
-
-// MtpRead runs a raw MTP operation that answers with a data phase.
-func (d *Device) MtpRead(ctx context.Context, opcode uint32, params []uint32) (data []byte, code uint32, rparams []uint32, err error) {
-	resp, err := d.bridge.call(ctx, map[string]any{"op": "mtpread", "opcode": opcode, "params": params})
-	if err != nil {
-		return nil, 0, nil, err
-	}
-
-	b, err := base64.StdEncoding.DecodeString(resp.B64)
-
-	return b, resp.Code, resp.Params, errors.Join(err, ptpStatusError(resp.Code))
-}
-
-// MtpWrite runs a raw MTP operation that sends a data phase to the device.
-func (d *Device) MtpWrite(ctx context.Context, opcode uint32, params []uint32, data []byte) (code uint32, rparams []uint32, err error) {
-	resp, err := d.bridge.call(ctx, map[string]any{"op": "mtpwrite", "opcode": opcode, "params": params, "b64": base64.StdEncoding.EncodeToString(data)})
-	if err != nil {
-		return 0, nil, err
-	}
-
-	return resp.Code, resp.Params, ptpStatusError(resp.Code)
-}
-
-// MtpNoData runs a raw MTP operation without a data phase.
-func (d *Device) MtpNoData(ctx context.Context, opcode uint32, params []uint32) (code uint32, rparams []uint32, err error) {
-	resp, err := d.bridge.call(ctx, map[string]any{"op": "mtpnodata", "opcode": opcode, "params": params})
-	if err != nil {
-		return 0, nil, err
-	}
-
-	return resp.Code, resp.Params, ptpStatusError(resp.Code)
 }
 
 // Close implements device.Device.

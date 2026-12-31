@@ -130,18 +130,6 @@ type HiddenReader interface {
 	ReadHidden(ctx context.Context, dir, name string) ([]byte, error)
 }
 
-// MTPObject is the subset of GetObjectInfo used by handle diagnostics.
-type MTPObject struct {
-	Handle uint32
-	Parent uint32
-	Format uint16
-	Size   uint32
-	Name   string
-}
-
-// IsDir reports whether the object is a folder (PTP association).
-func (o MTPObject) IsDir() bool { return o.Format == 0x3001 }
-
 // RawMTPReader is an optional diagnostic capability. A data-in opcode is not
 // necessarily read-only; callers must not add automatic retries for unknown ops.
 type RawMTPReader interface {

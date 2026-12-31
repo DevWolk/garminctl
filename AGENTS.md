@@ -58,9 +58,12 @@ Module map:
   escape it. `wpd/wpd.ps1` is the PowerShell+C# bridge, `wpd/client.go` its
   JSON-lines client. Protocol ops: devices, open, list, stat, read, write,
   delete, mkdir, objectid, mtpread, mtpwrite, mtpnodata; payloads are base64.
-  A lost watch ends the bridge; the Manager starts the next one. `wpd/raw.go` holds the raw PTP operations (hidden
-  folders: list, read, write, delete; storage info). `HiddenReader` is a
-  separate optional interface beside `HiddenFS`.
+  A lost watch ends the bridge; the Manager starts the next one. `wpd/raw.go` sends
+  PTP operations for the hidden files. `HiddenReader` is a separate optional
+  interface beside `HiddenFS`.
+- `internal/ship/device/ptp`: files by handle over any transport that can send one
+  PTP operation: listing with hidden entries, find, read, write, delete, storage
+  info. The only place with PTP numbers and datasets.
 - `internal/ship/fit`: `Decode`/`Encode` keep raw records; `Profile.Describe`
   names fields; `Builder` writes new files Garmin-style (local slot 0).
 - `internal/ship/deviceinfo`: pure GarminDevice.xml models, parsing and software
