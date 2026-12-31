@@ -278,6 +278,15 @@ func healthCell(d health.DailyHealth, field, value string) string {
 	return value
 }
 
+// measured shows a value that is 0 when Connect has none.
+func measured(value float64, unit string) string {
+	if value == 0 {
+		return "-"
+	}
+
+	return fmt.Sprintf("%.0f%s", value, unit)
+}
+
 func healthInt(d health.DailyHealth, field string, value int) string {
 	return healthCell(d, field, strconv.Itoa(value))
 }
@@ -300,11 +309,11 @@ func (c *Command) healthDay(ctx context.Context, sess *watchsession.Session, dat
 	}
 
 	if s := d.SpO2; s != nil {
-		c.Out.Printf("SpO2: average %.0f%%, lowest %.0f%%, during sleep %.0f%%\n", s.Average, s.Lowest, s.Sleep)
+		c.Out.Printf("SpO2: average %s, lowest %s, during sleep %s\n", measured(s.Average, "%"), measured(s.Lowest, "%"), measured(s.Sleep, "%"))
 	}
 
 	if r := d.Respiration; r != nil {
-		c.Out.Printf("respiration: %.0f-%.0f breaths/min, waking %.0f, sleep %.0f\n", r.Lowest, r.Highest, r.Waking, r.Sleep)
+		c.Out.Printf("respiration: %.0f-%.0f breaths/min, waking %s, sleep %s\n", r.Lowest, r.Highest, measured(r.Waking, ""), measured(r.Sleep, ""))
 	}
 
 	if len(d.Steps) > 0 {
