@@ -14,7 +14,7 @@ import (
 // StoreAppID matches the synthetic watch face in the registry fixture, case-insensitively.
 const StoreAppID = "5a000000-0000-4000-8000-0000000000d4"
 
-const storeRecord = `{"id":"5A000000-0000-4000-8000-0000000000D4","typeId":"1","appLocalizations":[{"locale":"en-US","name":"Fixture 世界 watch face with a long name","description":"Fixture description.","whatsNew":"New fixture features."}],"latestExternalVersion":"2.4","latestInternalVersion":24,"downloadCount":1234,"changedDate":946684800000,"averageRating":4.5,"reviewCount":2,"compatibleDevicePartNumbers":["006-B4426-00"],"permissions":["Fit"],"developer":{"developerDisplayName":"Fixture Developer"},"fileSizeInfo":{"byteCountByDeviceTypeId":{"42":1024}},"settingsAvailabilityInfo":{"availabilityByDeviceTypeId":{"42":false}}}`
+const storeRecord = `{"id":"5A000000-0000-4000-8000-0000000000D4","typeId":"1","iconFileId":"icon-1","appLocalizations":[{"locale":"en-US","name":"Fixture 世界 watch face with a long name","description":"Fixture description.","whatsNew":"New fixture features."}],"latestExternalVersion":"2.4","latestInternalVersion":24,"downloadCount":1234,"changedDate":946684800000,"averageRating":4.5,"reviewCount":2,"compatibleDevicePartNumbers":["006-B4426-00"],"permissions":["Fit"],"developer":{"developerDisplayName":"Fixture Developer"},"fileSizeInfo":{"byteCountByDeviceTypeId":{"42":1024}},"settingsAvailabilityInfo":{"availabilityByDeviceTypeId":{"42":false}}}`
 
 // ForeignStoreAppID is an app for other watches than the fixture's.
 const ForeignStoreAppID = "new-app"

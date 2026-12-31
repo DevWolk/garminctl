@@ -118,7 +118,7 @@ type DecodeAction struct{ profile *fit.Profile }
 
 // Run reads fresh FIT bytes while retaining the existing cache-population policy.
 func (a DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p string) ([]fit.NamedMessage, error) {
-	b, err := sess.ReadThrough(ctx, p, false)
+	b, err := sess.ReadFresh(ctx, p)
 	if err != nil {
 		return nil, err
 	}

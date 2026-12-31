@@ -9,7 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
+	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -72,7 +72,7 @@ func checkFailedMCPCall(ctx context.Context, t *testing.T, session *mcp.ClientSe
 	}
 }
 
-func mcpSnapshot(t *testing.T, server *httptest.Server) mcpserver.Snapshot {
+func mcpSnapshot(t *testing.T, server *httptest.Server) mcpx.Snapshot {
 	t.Helper()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/mcp", nil)
@@ -87,7 +87,7 @@ func mcpSnapshot(t *testing.T, server *httptest.Server) mcpserver.Snapshot {
 	defer response.Body.Close()
 
 	var result struct {
-		Status mcpserver.Snapshot `json:"status"`
+		Status mcpx.Snapshot `json:"status"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
 		t.Fatal(err)

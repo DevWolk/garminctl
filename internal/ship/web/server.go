@@ -75,7 +75,7 @@ type Server struct {
 	runtime    Runtime
 	watchDone  <-chan struct{}
 	auto       autoState
-	mcp        *mcpserver.HTTPServer
+	mcp        *mcpx.HTTPServer
 	probeQuiet time.Duration
 	watchEvery time.Duration
 	notify     func(context.Context, string, string)
@@ -350,7 +350,3 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		return map[string]any{"ok": true}, nil
 	})
 }
-
-// ---------- Garmin Connect ----------
-
-// ---------- Connect IQ store ----------

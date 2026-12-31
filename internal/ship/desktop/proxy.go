@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -187,11 +188,18 @@ func appendDesktopBridge(body []byte, nonce string) ([]byte, error) {
 // DownloadURL accepts only the application's file export endpoints.
 func DownloadURL(base *url.URL, relative string) (*url.URL, error) {
 	u, err := url.Parse(relative)
-	if err != nil || u.IsAbs() || u.Host != "" || (u.Path != "/api/file" && u.Path != "/api/decode") {
+	if err != nil || u.IsAbs() || u.Host != "" || !savesFile(u.Path) {
 		return nil, fmt.Errorf("unsupported download URL: %q", relative)
 	}
 
 	return base.ResolveReference(u), nil
+}
+
+// savesFile reports whether a path of the server answers with a file to save.
+func savesFile(p string) bool {
+	activity, _ := path.Match("/api/health/activities/*/export", p) // the pattern is well formed
+
+	return activity || p == "/api/file" || p == "/api/decode"
 }
 
 // ExternalURL permits ordinary web links, never local files or OS commands.

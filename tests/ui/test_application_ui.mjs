@@ -25,11 +25,11 @@ test('the Application tab names a server that does not answer, then its version 
 
 // The bridge of the desktop window with what it imports from the page.
 async function desktopBridge() {
-  const seen = {calls: [], versions: [], routes: [], questions: [], reloads: 0, answer: false};
+  const seen = {calls: [], versions: [], routes: [], questions: [], listeners: {}, reloads: 0, answer: false};
   const prefix = 'github.com/DevWolk/garminctl/internal/ship/desktop.App.';
   const context = {
-    window: {},
-    document: {addEventListener() {}},
+    URL, window: {},
+    document: {addEventListener: (name, listener) => { seen.listeners[name] = listener; }},
     Call: {ByName: async (name, ...args) => {
       assert.ok(name.startsWith(prefix), name);
       seen.calls.push([name.slice(prefix.length), ...args]);
@@ -41,7 +41,7 @@ async function desktopBridge() {
     navigate: (...route) => seen.routes.push(route),
     state: {pending: new Map(), appPending: new Map(), cloudPending: new Map()},
     confirmDialog: async question => { seen.questions.push(question.title); return seen.answer; },
-    location: {reload() { seen.reloads++; }},
+    location: {href: 'http://wails.localhost/files', origin: 'http://wails.localhost', reload() { seen.reloads++; }},
   };
   const source = readFileSync(new URL('../../internal/ship/desktop/desktop.js', import.meta.url), 'utf8');
   vm.runInNewContext(source.replace(/^import .*;\n/gm, ''), context);
@@ -71,4 +71,16 @@ test('closing or reloading the window asks about unsaved changes', async () => {
   assert.deepEqual(seen.calls.at(-1), ['FinishClose']);
   await seen.action({data: 'reload'});
   assert.deepEqual([seen.reloads, pending.size], [1, 0]);
+});
+
+test('a link to a file of the server opens the Save dialog with its name, a link to a tab does not', async () => {
+  const {seen} = await desktopBridge();
+  const click = (href, download = '') => {
+    let stopped = false;
+    seen.listeners.click({target: {closest: () => ({getAttribute: () => href, download})}, preventDefault() { stopped = true; }});
+    return stopped;
+  };
+  const file = '/api/file?path=GARMIN%2FActivity%2Frun.fit', decoded = '/api/decode?path=GARMIN%2FActivity%2Frun.fit', exported = '/api/health/activities/run.fit/export?format=gpx';
+  assert.deepEqual([click(file), click(decoded, 'run.fit.json'), click(exported, 'run.gpx'), click('/health/run.fit')], [true, true, true, false]);
+  assert.deepEqual(seen.calls.slice(2), [['Download', file, 'run.fit'], ['Download', decoded, 'run.fit.json'], ['Download', exported, 'run.gpx']]);
 });

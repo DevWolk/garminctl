@@ -103,14 +103,7 @@ func (k *Knowledge) field(mesg uint16, num uint8) Note {
 
 // ManagedByConnect reports whether the field is in the Connect-managed set.
 func (k *Knowledge) ManagedByConnect(mesg uint16, field uint8) bool {
-	key := fmt.Sprintf("%d.%d", mesg, field)
-	if k.managed != nil {
-		return k.managed[key]
-	}
-
-	// Caller-created or decoded snapshots have no index. Lookups stay pure;
-	// deriving a map here would race when the same snapshot is read concurrently.
-	return slices.Contains(k.ConnectManaged, key)
+	return k.managed[fmt.Sprintf("%d.%d", mesg, field)]
 }
 
 var (
@@ -118,11 +111,7 @@ var (
 	knowledgeVal  *Knowledge
 )
 
-// DefaultKnowledge returns an independent snapshot of the embedded notes.
-func DefaultKnowledge() *Knowledge {
-	return defaultKnowledge().snapshot()
-}
-
+// defaultKnowledge returns the embedded notes. Everybody shares them and only reads.
 func defaultKnowledge() *Knowledge {
 	knowledgeOnce.Do(func() {
 		var k Knowledge
@@ -139,17 +128,4 @@ func defaultKnowledge() *Knowledge {
 	})
 
 	return knowledgeVal
-}
-
-func (k *Knowledge) snapshot() *Knowledge {
-	fields := maps.Clone(k.Fields)
-	for key, note := range fields {
-		note.Values = maps.Clone(note.Values)
-		fields[key] = note
-	}
-
-	return &Knowledge{
-		Messages: maps.Clone(k.Messages), Fields: fields,
-		ConnectManaged: slices.Clone(k.ConnectManaged),
-	}
 }

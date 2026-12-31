@@ -22,6 +22,13 @@ type storeSearchIn struct {
 	Page  int    `json:"page,omitempty" jsonschema:"page number, 0 for the first"`
 }
 
+type storeSearchResult struct {
+	Total      int         `json:"total"`
+	More       bool        `json:"more" jsonschema:"another page may follow"`
+	Apps       []store.App `json:"apps"`
+	WatchError string      `json:"watchError,omitempty" jsonschema:"why matching with the watch failed: compatible and installed may then be wrong, and the apps may be for any watch"`
+}
+
 type storeAppIn struct {
 	ID string `json:"id" jsonschema:"store app id (UUID) from store_search or from watch_apps"`
 }
@@ -30,12 +37,23 @@ type storeAppIn struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",
-		Description: "Find Connect IQ apps that suit the connected watch, with install and update status. Works without a watch: the apps are then for any watch. No sign-in needed. Use a result's id with store_app. When more is true, the next page has more results.",
+		Description: "Find Connect IQ apps that suit the connected watch, with install and update status. Works without a watch: the apps are then for any watch. No sign-in needed. Use a result's id with store_app for its description and news. When more is true, the next page has more results.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
-	}, func(ctx context.Context, in storeSearchIn) (*store.View, error) {
+	}, func(ctx context.Context, in storeSearchIn) (storeSearchResult, error) {
 		q := ciqstore.StoreQuery{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
-		return t.Actions.Browse.Run(ctx, true, q)
+		view, err := t.Actions.Browse.Run(ctx, true, q)
+		if err != nil {
+			return storeSearchResult{}, err
+		}
+
+		// Texts and icons are most of a page; store_app has them for one app.
+		for i := range view.Apps {
+			app := &view.Apps[i]
+			app.Description, app.WhatsNew, app.IconURL = "", "", ""
+		}
+
+		return storeSearchResult{Total: view.Total, More: view.More, Apps: view.Apps, WatchError: view.WatchError}, nil
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{

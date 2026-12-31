@@ -121,6 +121,15 @@ test('a reload empties the app panel so the app list and settings are read again
   assert.deepEqual(page.toasts(), [['Reloaded from the watch', '']]);
 });
 
+test('Reload shows the watch that answers now and asks the store again', async () => {
+  const page = openPage((method, url) => url === '/api/status?connect=1' ? {connected: true, connection: 2, summary: {model: 'Watch B'}} : {});
+  Object.assign(state, {connected: true, connection: 1});
+  page.element('#devname').textContent = 'Watch A';
+  state.store.loaded = true; // the list marks what the watch had installed
+  await refreshFromWatch();
+  assert.deepEqual([page.element('#devname').textContent, state.connection, state.store.loaded], ['Watch B', 2, false]);
+});
+
 test('a save confirmed after the watch data was reset writes nothing', async () => {
   const page = editedPage();
   page.dialog.decide = () => { resetWatchData(); return 'ok'; };

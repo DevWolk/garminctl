@@ -2,6 +2,7 @@ package ciq
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -138,6 +139,9 @@ func TestCoerce(t *testing.T) {
 		{name: "int32 rejects a fraction", existing: int32(1), input: 1.5, wantErr: true},
 		{name: "int32 rejects overflow", existing: int32(1), input: int64(1) << 40, wantErr: true},
 		{name: "int64 keeps width", existing: int64(1), input: 3.0, expected: int64(3)},
+		{name: "int64 takes its lowest number", existing: int64(1), input: -0x1p63, expected: int64(math.MinInt64)},
+		{name: "int64 rejects a number above its range", existing: int64(1), input: 0x1p63, wantErr: true},
+		{name: "int64 rejects a number below its range", existing: int64(1), input: -0x1.0000000000001p63, wantErr: true},
 		{name: "float32 from string", existing: float32(1), input: "1.25", expected: float32(1.25)},
 		{name: "float64 from int", existing: 1.0, input: 2, expected: 2.0},
 		{name: "bool from word", existing: false, input: "on", expected: true},

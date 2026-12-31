@@ -526,7 +526,7 @@ func toInt64(v any) (int64, bool) {
 	case int64:
 		return x, true
 	case float64:
-		if x != math.Trunc(x) {
+		if x != math.Trunc(x) || x < -0x1p63 || x >= 0x1p63 {
 			return 0, false
 		}
 

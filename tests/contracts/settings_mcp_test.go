@@ -67,7 +67,7 @@ func TestSettingsMCPContracts(t *testing.T) {
 		settingsReadTool:   "e4d9153032bc94a62073da49d5ec6c0a0dfc1fcdb6c4892adfe46456856669fe",
 		settingsSchemaTool: "5ab4295163de9ec71de1a3263917342f880d9cb70e1e7b7fc37cc35f5fb98cd4",
 		settingsApplyTool:  "da56c8071a445c783acd1f90d97dae3c67769b04a428d1d11c8cd3e8e24814c7",
-		settingsSnapTool:   "c21756b4d0e35083d8ed345f46e4e7979784b73ffb43e077725467585edd26ed",
+		settingsSnapTool:   "2999d6714badb8c0a1f82d035c84b023a74e6293b0a1182e4460b33bf98fd75e",
 		settingsScreenTool: "1f09b1187f55b4abea83cf67739089d40cdb756068cc20b10041faad92ff4e16",
 		settingsDiffTool:   "6e84e48955248b69a8ce1bff58601211f3b06f1100f0fa6896bec625e80601ad",
 		settingsVerifyTool: "d889e156303a25130f129f843ed2da3cca8869f456f1567c6c477188c60aa781",
@@ -166,15 +166,14 @@ func TestSettingsMCPSnapshotDiffVerifyAndFind(t *testing.T) {
 	client := newMCPContractClientForRoot(t, host, root)
 
 	var snap struct {
-		Snapshot struct {
-			ID string `json:"id"`
-		} `json:"snapshot"`
+		ID    string   `json:"id"`
+		Files int      `json:"files"`
 		Saved []string `json:"saved"`
 	}
 
 	callSettingsTool(t, client, settingsSnapTool, map[string]any{}, &snap)
 
-	if snap.Snapshot.ID == "" || len(snap.Saved) == 0 || snap.Saved[0] != snap.Snapshot.ID {
+	if snap.ID == "" || snap.Files == 0 || len(snap.Saved) == 0 || snap.Saved[0] != snap.ID {
 		t.Fatalf("snapshot = %+v", snap)
 	}
 
@@ -186,7 +185,7 @@ func TestSettingsMCPSnapshotDiffVerifyAndFind(t *testing.T) {
 
 	callSettingsTool(t, client, settingsDiffTool, map[string]any{}, &diff)
 
-	if diff.From != snap.Snapshot.ID || diff.To != "watch" || len(diff.Files) != 0 {
+	if diff.From != snap.ID || diff.To != "watch" || len(diff.Files) != 0 {
 		t.Fatalf("diff = %+v", diff)
 	}
 

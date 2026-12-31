@@ -98,9 +98,10 @@ export async function refreshFromWatch() {
   if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Reload rereads the watch. Unsaved watch and app settings changes will be lost.</p>', ok: 'Discard and reload' })) return;
   try { await api('POST', '/api/refresh'); } catch (e) { toast('Could not reload from the watch: ' + e.message, 'bad'); return; }
   resetWatchData();
-  try { const st = await api('GET', '/api/status?connect=1'); if (st.summary) { state.connection = st.connection; state.summary = st.summary; renderOverview(st.summary); } } catch (e) {}
-  loadNewFiles();
-  reloadTab();
+  let st = {};
+  try { st = await api('GET', '/api/status?connect=1'); } catch (e) {}
+  if (st.summary) watchConnected(st);
+  else { loadNewFiles(); reloadTab(); }
   toast('Reloaded from the watch');
 }
 

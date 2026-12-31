@@ -8,9 +8,8 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// findApp resolves a store app by file id, store id or name. It matches exactly
-// first, then by part of the name; a ref that matches more than one app is
-// refused.
+// findApp resolves a store app by the refs of matchesApp first, then by part of the
+// name; a ref that matches more than one app is refused.
 func findApp(ctx context.Context, sess *watchsession.Session, ref string) (*App, error) {
 	apps, err := readRegistry(ctx, sess)
 	if err != nil {
@@ -27,7 +26,7 @@ func findApp(ctx context.Context, sess *watchsession.Session, ref string) (*App,
 			continue
 		}
 
-		if strings.EqualFold(a.FileName, ref) || strings.EqualFold(a.ID, ref) || strings.EqualFold(a.Name, ref) {
+		if matchesApp(*a, ref) {
 			exact = append(exact, a)
 		} else if strings.Contains(strings.ToLower(a.Name), strings.ToLower(ref)) {
 			partial = append(partial, a)
