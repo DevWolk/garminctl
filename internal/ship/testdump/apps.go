@@ -106,5 +106,7 @@ func Apps(tb testing.TB) (device.Device, string) {
 		tb.Fatal(err)
 	}
 
+	tb.Cleanup(func() { _ = dev.Close() }) // Windows deletes no folder that is open
+
 	return dev, root
 }
