@@ -155,7 +155,7 @@ became of the delivery, and `pulled` lists each file that was tried.
 | Route | Purpose |
 | --- | --- |
 | `GET /api/workouts` | List Garmin Connect workouts. |
-| `POST /api/workouts/preview` | Validate a specification and show what Connect would receive. Body: `{"spec": {...}}`. |
+| `POST /api/workouts/preview` | Check a workout for Garmin Connect without creating it. Body: `{"spec": {...}}`; the answer is the specification with the times and distances as garminctl reads them, and with `estimatedSec` and the `exercises` the watch shows. |
 | `POST /api/workouts` | Create a workout. Body: `{"spec": {...}, "send": false, "local": false}`. `send` also delivers it to the watch; `local` writes it to the watch without Connect. |
 | `POST /api/workouts/{id}/send` | Deliver a Connect workout to the watch. |
 | `DELETE /api/workouts/{id}` | Delete a workout in Connect. |

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -41,7 +42,7 @@ func TestWorkoutRejectsInvalidNumbersBeforeNarrowing(t *testing.T) {
 			t.Fatalf("case %d produced a FIT: bytes=%d error=%v", i, len(data), err)
 		}
 
-		if doc, err := w.ConnectJSON(); err == nil || doc != nil {
+		if doc, _, err := w.ConnectJSON(); err == nil || doc != nil {
 			t.Fatalf("case %d produced Connect JSON: %+v, %v", i, doc, err)
 		}
 	}
@@ -78,7 +79,7 @@ func TestWorkoutRejectsRepeatAndEstimateOverflow(t *testing.T) {
 	largeRepeat := int64(math.MaxUint32) + 1
 
 	w := &WorkoutSpec{Name: "repeat overflow", Steps: []StepSpec{{Repeat: int(largeRepeat), Steps: []StepSpec{{Lap: true}}}}}
-	if err := w.Validate(); err == nil {
+	if _, err := w.parse(); err == nil {
 		t.Fatal("repeat count overflow accepted")
 	}
 
@@ -90,7 +91,7 @@ func TestWorkoutRejectsRepeatAndEstimateOverflow(t *testing.T) {
 	}
 
 	w = &WorkoutSpec{Name: "estimate overflow", Steps: []StepSpec{{Repeat: int(largeRepeat), Steps: steps}}}
-	if doc, err := w.ConnectJSON(); err == nil || doc != nil {
+	if doc, _, err := w.ConnectJSON(); err == nil || doc != nil {
 		t.Fatalf("overflowing estimate produced Connect JSON: %+v, %v", doc, err)
 	}
 }
@@ -103,7 +104,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	doc, err := spec.ConnectJSON()
+	doc, _, err := spec.ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 	})
 	t.Run("normalized spec", func(t *testing.T) {
 		t.Parallel()
-		testdump.CheckJSON(t, spec, "8e8c57e7fb1524744eae8a2a01c25b4c3518b94c33b5bc77dd536b510c5f263c")
+		testdump.CheckJSON(t, spec, "18ee58ad3652a59b9b79335af057ff92d409643ae059acd4fd8afc70fa83ba84")
 	})
 
 	data, err := spec.FIT(0xfedcba9876543210, time.Unix(1700000000, 0))
@@ -151,7 +152,7 @@ func TestWorkoutFITRejectsUnencodableStepCount(t *testing.T) {
 	w := &WorkoutSpec{Name: "too many steps", Sport: "running", Steps: make([]StepSpec, math.MaxUint16+1)}
 
 	data, err := w.FIT(1, time.Unix(1700000000, 0))
-	if err == nil || data != nil {
+	if refusal.KindOf(err) != refusal.Invalid || data != nil {
 		t.Fatalf("invalid workout produced a partial FIT: bytes=%d error=%v", len(data), err)
 	}
 }

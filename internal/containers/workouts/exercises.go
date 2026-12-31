@@ -265,43 +265,21 @@ func resolveExercise(ref string) (*Exercise, error) {
 	return nil, fmt.Errorf("unknown exercise %q%s", ref, c.similar(key, "; similar: "))
 }
 
-// stepExercise returns the exercise a validated step names, or nil.
-func stepExercise(st StepSpec) *Exercise {
-	if st.Exercise == "" {
-		return nil
-	}
+// Exercises lists the distinct exercises the steps of a checked workout name, in
+// step order.
+func (w *WorkoutSpec) Exercises() []Exercise { return appendExercises(nil, w.Steps) }
 
-	e, err := resolveExercise(st.Exercise)
-	if err != nil {
-		return nil
-	}
-
-	return e
-}
-
-// hasExercises reports whether any step of the workout names an exercise.
-func hasExercises(steps []StepSpec) bool {
+func appendExercises(out []Exercise, steps []StepSpec) []Exercise {
 	for _, st := range steps {
-		if st.Exercise != "" || hasExercises(st.Steps) {
-			return true
-		}
-	}
+		out = appendExercises(out, st.Steps)
 
-	return false
-}
-
-// Exercises lists the distinct exercises the steps of a validated workout
-// name, in step order.
-func (w *WorkoutSpec) Exercises() []Exercise {
-	out := []Exercise{}
-
-	for _, f := range flattenSteps(w.Steps) {
-		e := stepExercise(f.st)
-		if f.repeatN > 0 || e == nil || slices.ContainsFunc(out, func(o Exercise) bool { return o.ID == e.ID }) {
+		if st.Exercise == "" || slices.ContainsFunc(out, func(e Exercise) bool { return e.ID == st.Exercise }) {
 			continue
 		}
 
-		out = append(out, e.clone())
+		if e, err := resolveExercise(st.Exercise); err == nil {
+			out = append(out, e.clone())
+		}
 	}
 
 	return out

@@ -50,7 +50,7 @@ func swimSpec(pool string) *WorkoutSpec {
 func TestSwimConnectJSON(t *testing.T) {
 	t.Parallel()
 
-	doc, err := swimSpec(pool25).ConnectJSON()
+	doc, _, err := swimSpec(pool25).ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestSwimConnectJSON(t *testing.T) {
 		t.Fatalf("swim pace = %v-%v m/s", step["targetValueOne"], step["targetValueTwo"])
 	}
 
-	yards, err := swimSpec("25yd").ConnectJSON()
+	yards, _, err := swimSpec("25yd").ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestSwimPaceUnits(t *testing.T) {
 	spec := swimSpec("")
 	spec.Steps[0].Steps[0].Target = "pace 20:00-25:00 /km"
 
-	doc, err := spec.ConnectJSON()
+	doc, _, err := spec.ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestSwimPoolRefused(t *testing.T) {
 		swimSpec("25 laps"),
 		{Name: "run", Sport: sportRunning, PoolLength: pool25, Steps: []StepSpec{{Duration: "1:00"}}},
 	} {
-		if err := w.Validate(); err == nil {
+		if _, err := w.parse(); err == nil {
 			t.Errorf("pool %q in a %s workout accepted", w.PoolLength, w.Sport)
 		}
 	}
@@ -150,7 +150,7 @@ func TestSwimFITMatchesConnect(t *testing.T) {
 	t.Parallel()
 
 	w := &WorkoutSpec{Name: "Pool", Sport: sportSwimming, PoolLength: pool25, Steps: []StepSpec{
-		{Type: "warmup", Distance: hundredM},
+		{Type: warmup, Distance: hundredM},
 		{Repeat: 4, Steps: []StepSpec{{Type: stepInterval, Distance: fiftyM, Target: "pace 2:00-2:15"}, {Type: restStep, Duration: thirtySec}}},
 		{Type: "cooldown", Distance: hundredM},
 	}}
@@ -197,7 +197,7 @@ func TestSwimFITMatchesConnect(t *testing.T) {
 // detailedSwim has every swim-only part of a step at least once.
 func detailedSwim() *WorkoutSpec {
 	return &WorkoutSpec{Name: "Details", Sport: sportSwimming, PoolLength: pool25, Steps: []StepSpec{
-		{Type: "warmup", Distance: hundredM, Stroke: anyStroke},
+		{Type: warmup, Distance: hundredM, Stroke: anyStroke},
 		{Repeat: 2, Steps: []StepSpec{
 			{Type: stepInterval, Distance: hundredM, Stroke: freestyle, Target: "pace 1:40-2:00"},
 			{Type: stepRest, SendOff: "2:30"},
@@ -211,7 +211,7 @@ func detailedSwim() *WorkoutSpec {
 func TestSwimDetailsInConnect(t *testing.T) {
 	t.Parallel()
 
-	doc, err := detailedSwim().ConnectJSON()
+	doc, _, err := detailedSwim().ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestSwimWordsRoundTrip(t *testing.T) {
 		spec.Steps = append(spec.Steps, StepSpec{Type: stepInterval, Lap: true, Equipment: strings.ReplaceAll(c.name, " ", "-")})
 	}
 
-	doc, err := spec.ConnectJSON()
+	doc, _, err := spec.ConnectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestSwimWordsRoundTrip(t *testing.T) {
 	}
 
 	got := raw.record()
-	if err := got.Validate(); err != nil {
+	if _, err := got.parse(); err != nil {
 		t.Fatalf("an update would refuse what was read: %v", err)
 	}
 
@@ -371,7 +371,7 @@ func TestSwimDetailsRefused(t *testing.T) {
 		"cannot begin with":        swim(StepSpec{Repeat: 2, Steps: []StepSpec{{Type: stepRest, SendOff: twoMinutes}, {Lap: true}}}),
 		"a repeat group cannot":    swim(StepSpec{Repeat: 2, Stroke: anyStroke, Steps: []StepSpec{{Lap: true}}}),
 	} {
-		if err := w.Validate(); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := w.parse(); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %v, want %q", err, want)
 		}
 	}
@@ -383,7 +383,7 @@ func TestSwimDetailsRefused(t *testing.T) {
 		t.Errorf("strokes without a pool in a watch file: %v", err)
 	}
 
-	if _, err := open.ConnectJSON(); err != nil {
+	if _, _, err := open.ConnectJSON(); err != nil {
 		t.Errorf("strokes without a pool in Garmin Connect: %v", err)
 	}
 }
@@ -428,7 +428,7 @@ func TestSwimEstimateWithSendOff(t *testing.T) {
 		3*120 + 180: {{Repeat: 4, Steps: []StepSpec{lap}}, rest},
 		4 * 180:     {{Repeat: 4, Steps: []StepSpec{lap, rest}}},
 	} {
-		doc, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).ConnectJSON()
+		doc, _, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).ConnectJSON()
 		if err != nil {
 			t.Fatal(err)
 		}

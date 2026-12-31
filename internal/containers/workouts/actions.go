@@ -119,23 +119,14 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 		limit = 50
 	}
 
-	var raw []map[string]any
+	var raw []rawWorkout
 	if err := a.client.GetJSON(ctx, fmt.Sprintf("/workout-service/workouts?start=0&limit=%d&myWorkoutsOnly=true", limit), &raw); err != nil {
 		return nil, err
 	}
 
 	out := make([]CloudWorkout, 0, len(raw))
-	for _, m := range raw {
-		w := CloudWorkout{ID: int64(num(m["workoutId"])), Name: fmt.Sprint(m["workoutName"]), Duration: asInt(m, "estimatedDurationInSecs")}
-		if st, ok := m["sportType"].(map[string]any); ok {
-			w.Sport, _ = st["sportTypeKey"].(string)
-		}
-
-		if u, ok := m["updatedDate"].(string); ok && len(u) >= 10 {
-			w.Updated = u[:10]
-		}
-
-		out = append(out, w)
+	for _, w := range raw {
+		out = append(out, *w.short())
 	}
 
 	return out, nil
@@ -144,30 +135,42 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 // CreateAction saves a new workout in Garmin Connect.
 type CreateAction struct{ client Account }
 
-// Preview checks the workout and returns it as Garmin Connect will store it,
-// without creating it.
-func (CreateAction) Preview(spec *WorkoutSpec) (map[string]any, error) {
-	return spec.ConnectJSON()
+// Preview is a checked workout: the spec with its words as garminctl reads them
+// and what follows from it.
+type Preview struct {
+	WorkoutSpec
+
+	EstimatedSec int        `json:"estimatedSec"`
+	Exercises    []Exercise `json:"exercises,omitempty"` // that the steps show on the watch
 }
 
-// Run creates the workout and returns its id.
-func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, err := spec.ConnectJSON()
+// Preview checks the workout for Garmin Connect without creating it.
+func (CreateAction) Preview(spec WorkoutSpec) (*Preview, error) {
+	_, seconds, err := spec.ConnectJSON()
 	if err != nil {
 		return nil, err
 	}
 
-	var resp map[string]any
-	if err := a.client.SendJSON(ctx, http.MethodPost, "/workout-service/workout", doc, &resp); err != nil {
+	return &Preview{WorkoutSpec: spec, EstimatedSec: seconds, Exercises: spec.Exercises()}, nil
+}
+
+// Run creates the workout and returns its id.
+func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
+	doc, _, err := spec.ConnectJSON()
+	if err != nil {
 		return nil, err
 	}
 
-	w := &CloudWorkout{ID: int64(num(resp["workoutId"])), Name: spec.Name, Sport: spec.Sport, Duration: asInt(resp, "estimatedDurationInSecs")}
-	if w.ID == 0 {
+	var saved rawWorkout
+	if err := a.client.SendJSON(ctx, http.MethodPost, "/workout-service/workout", doc, &saved); err != nil {
+		return nil, err
+	}
+
+	if saved.ID == 0 {
 		return nil, errors.New("no workout id in the Garmin Connect answer")
 	}
 
-	return w, nil
+	return &CloudWorkout{ID: saved.ID, Name: spec.Name, Sport: spec.Sport, Duration: int(math.Round(saved.Duration))}, nil
 }
 
 // SendAction puts a Connect workout on the watch.
@@ -233,7 +236,7 @@ func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, err
 		return nil, err
 	}
 
-	return &CloudWorkout{ID: raw.ID, Name: raw.Name, Sport: raw.Sport.Key, Duration: int(math.Round(raw.Duration)), Updated: day(raw.Updated)}, nil
+	return raw.short(), nil
 }
 
 // Run deletes the workout. A copy on the watch stays until the watch syncs.
@@ -265,7 +268,7 @@ type UpdateAction struct{ client Account }
 
 // Run sends the whole workout built from spec under the existing id.
 func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, err := spec.ConnectJSON()
+	doc, seconds, err := spec.ConnectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -276,5 +279,5 @@ func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*Cl
 		return nil, err
 	}
 
-	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, Duration: int(math.Round(num(doc["estimatedDurationInSecs"])))}, nil
+	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, Duration: seconds}, nil
 }

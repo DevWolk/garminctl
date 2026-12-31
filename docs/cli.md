@@ -373,7 +373,8 @@ exercises, such as the plain deadlift and bench press, are not among them.
 
 ### Workout specification
 
-A workout is a JSON file with a name, a sport and steps:
+A workout is a JSON file with a name, a sport and steps. A field that is not in the
+table below is refused.
 
 ```json
 {"name":"Intervals","sport":"running","steps":[
@@ -387,14 +388,14 @@ A workout is a JSON file with a name, a sport and steps:
 | --- | --- |
 | `sport` | `running`, `cycling`, `swimming`, `walking`, `hiking`, `strength`, `cardio`, `hiit`, `yoga`, `pilates`, `mobility`, `other`. A watch loads a workout only when it has an activity for the sport; one without a mobility activity discards a `mobility` workout. Garmin Connect has no `walking` or `hiking` workouts; create those with `-local`. |
 | Step `type` | `warmup`, `cooldown`, `interval`, `recovery`, `rest`, `main`, `other` |
-| How a step ends | `duration` (`10:00`, `90s`, `1h30`), `distance` (`400m`, `2km`, `1mi`), `calories`, `reps`, or `lap: true`; a rest in a swim also `sendOff` |
+| How a step ends | `duration` (`10:00`, `90s`, `1h30`), `distance` (`400m`, `2km`, `1mi`), `calories`, `reps`, or `lap: true`; a rest in a swim also `sendOff`. A step that names no end waits for the lap button. |
 | `target` | `hr 140-160`, `hr zone 3`, `pace 4:30-4:45` (min/km; min/100m in a `swimming` workout, or add `/100m` or `/km`), `speed 10-12` (km/h), `cadence 170-180`, `power 200-250` |
 | `poolLength` | `swimming` only: `25m`, `50m`, `25yd`, from 10 to 150. The workout becomes a pool swim. |
 | `stroke` | `swimming` only: `any`, `freestyle`, `backstroke`, `breaststroke`, `butterfly`, `drill`, `mixed`, `medley`, `medley by round`, `reverse medley by round`. The watch does not get the stroke of a step with a heart rate target. |
 | `drill` | `swimming` only: `kick`, `pull` or `drill`. The step may name its stroke too. |
 | `equipment` | `swimming` only: `fins`, `kickboard`, `paddles`, `pull buoy` or `snorkel`. |
 | `sendOff` | `rest` step of a swim: the rest ends this long after the step before it began, such as `2:00` for 100 m swims that start every two minutes. Written to the watch with `-local`, a swim with any of these four needs `poolLength`. |
-| Repeats | `{"repeat": N, "steps": [...]}`; groups nest up to three deep. |
+| Repeats | `{"repeat": N, "steps": [...]}` and nothing else; groups nest up to three deep. |
 | `weightKg` | The weight of a set, up to 650 kg. |
 | Step `name` | A note for the step, at most 254 bytes; the watch shows it with the step and with the next-step preview. |
 | `exercise` | A `CATEGORY/NAME` id from `workouts exercises`, such as `POSE/DOWNWARD_FACING_DOG`; case, spaces and hyphens do not matter. The watch titles the step with the exercise and, on a model with muscle maps, shows the muscles it works. Only `strength`, `cardio`, `hiit`, `yoga`, `pilates` and `mobility` workouts take exercises, `reps` and `weightKg`; a repeat group takes none of them. |
@@ -564,4 +565,4 @@ Sources: [global flags](../internal/app/cli/cli.go),
 [command table](../internal/app/cli/commands.go), each feature's `ui/cli`
 package under [`internal/containers`](../internal/containers),
 [how a command line is read](../internal/ship/clix/line.go),
-[workout schema](../internal/containers/workouts/codec.go).
+[workout schema](../internal/containers/workouts/spec.go).

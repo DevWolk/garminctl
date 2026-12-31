@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Tools receives shared owners; it creates no watch or account session.
@@ -20,10 +21,9 @@ type Tools struct {
 }
 type empty struct{}
 
-// workoutIn mirrors workouts.WorkoutSpec with repeat groups nested
-// workouts.MaxRepeatDepth deep, because a schema for a recursive type cannot
-// be inferred: stepIn holds groupIn, which holds innerGroupIn, which holds
-// only steps.
+// workoutIn mirrors workouts.WorkoutSpec, whose steps hold steps. No schema can
+// be inferred for that, and not every client follows a reference, so only the
+// first level has one; spec refuses unknown fields and wrong types below it.
 type workoutIn struct {
 	Name        string   `json:"name" jsonschema:"workout name as it will appear on the watch"`
 	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other; walking and hiking only with workout_create local=true"`
@@ -32,34 +32,16 @@ type workoutIn struct {
 	Steps       []stepIn `json:"steps" jsonschema:"the steps in order; a step is either one executable step or a repeat group (repeat > 0 with its own steps)"`
 }
 
+// stepIn is one executable step, with at most one end condition and an optional
+// target, or a repeat group.
 type stepIn struct {
-	leafStepIn
-	Repeat int       `json:"repeat,omitempty" jsonschema:"repeat count of a group; then only steps is read"`
-	Steps  []groupIn `json:"steps,omitempty" jsonschema:"the steps of a repeat group; a step here may be a repeat group too, three groups deep at most"`
-}
-
-type groupIn struct {
-	leafStepIn
-	Repeat int            `json:"repeat,omitempty" jsonschema:"repeat count of a nested group; then only steps is read"`
-	Steps  []innerGroupIn `json:"steps,omitempty" jsonschema:"the steps of a nested repeat group"`
-}
-
-type innerGroupIn struct {
-	leafStepIn
-	Repeat int          `json:"repeat,omitempty" jsonschema:"repeat count of the innermost group; then only steps is read"`
-	Steps  []leafStepIn `json:"steps,omitempty" jsonschema:"the steps of the innermost repeat group; no further nesting"`
-}
-
-// leafStepIn is one executable step: exactly one end condition and an
-// optional target.
-type leafStepIn struct {
-	Type      string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest or other"`
+	Type      string  `json:"type,omitempty" jsonschema:"warmup, cooldown, interval, recovery, rest, main or other"`
 	Name      string  `json:"name,omitempty" jsonschema:"optional note the watch shows for the step, beside the exercise title when the step names an exercise"`
 	Duration  string  `json:"duration,omitempty" jsonschema:"end after a time: '10:00', '90s', '10m', '1h30'"`
 	Distance  string  `json:"distance,omitempty" jsonschema:"end after a distance: '400m', '2km', '1mi'"`
 	Calories  int     `json:"calories,omitempty" jsonschema:"end after burning this many kcal"`
 	Reps      int     `json:"reps,omitempty" jsonschema:"end after this many repetitions; strength, cardio, hiit, yoga, pilates and mobility workouts only"`
-	Lap       bool    `json:"lap,omitempty" jsonschema:"end with the lap button"`
+	Lap       bool    `json:"lap,omitempty" jsonschema:"end with the lap button, as a step does that names no end"`
 	Target    string  `json:"target,omitempty" jsonschema:"'hr 140-160', 'hr zone 3', 'pace 4:30-4:45' (min/km; min/100m in a swimming workout), 'speed 10-12' (km/h), 'cadence 170-180' or 'power 200-250'"`
 	SendOff   string  `json:"sendOff,omitempty" jsonschema:"rest step of a swim: end the rest this long after the step before it began, '2:00'"`
 	Stroke    string  `json:"stroke,omitempty" jsonschema:"swimming only: any, freestyle, backstroke, breaststroke, butterfly, drill, mixed, medley, 'medley by round' or 'reverse medley by round'"`
@@ -67,6 +49,9 @@ type leafStepIn struct {
 	Equipment string  `json:"equipment,omitempty" jsonschema:"swimming only: fins, kickboard, paddles, 'pull buoy' or snorkel"`
 	WeightKg  float64 `json:"weightKg,omitempty" jsonschema:"the weight to lift in kilograms, up to 650; the same sports as reps"`
 	Exercise  string  `json:"exercise,omitempty" jsonschema:"a CATEGORY/NAME id from workout_exercises, e.g. POSE/DOWNWARD_FACING_DOG; the watch titles the step with the exercise and, on a model with muscle maps, shows its muscles; only in strength, cardio, hiit, yoga, pilates and mobility workouts"`
+
+	Repeat int              `json:"repeat,omitempty" jsonschema:"makes a step with steps a group and says how often it runs, 1 for once; a group has nothing else"`
+	Steps  []map[string]any `json:"steps,omitempty" jsonschema:"the steps of a repeat group, with the same fields as this step; groups nest three deep at most"`
 }
 
 // maxExercises bounds one workout_exercises answer; a query narrows it and
@@ -88,23 +73,24 @@ type exercisesResult struct {
 
 // spec converts the input to the core's recursive form.
 func (w workoutIn) spec() (workouts.WorkoutSpec, error) {
-	var out workouts.WorkoutSpec
-
-	return out, convert(w, &out)
+	return converted[workouts.WorkoutSpec](w)
 }
 
-// convert copies matching JSON fields without duplicating the field mapping. A
-// field the target lacks, such as a repeat group nested too deep, is an error.
-func convert(from, to any) error {
+// converted copies matching JSON fields without duplicating the field mapping. A
+// field that T lacks is an error.
+func converted[T any](from any) (T, error) {
+	var out T
+
 	b, err := json.Marshal(from)
 	if err != nil {
-		return err
+		return out, err
 	}
 
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
+	err = dec.Decode(&out)
 
-	return dec.Decode(to)
+	return out, err
 }
 
 type wkIn struct {
@@ -129,11 +115,6 @@ type deleteResult struct {
 
 type previewIn struct {
 	Spec workoutIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
-}
-
-type previewResult struct {
-	Connect   map[string]any      `json:"connect" jsonschema:"the workout as Garmin Connect will store it"`
-	Exercises []workouts.Exercise `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
 }
 
 type workoutsResult struct {
@@ -183,7 +164,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 				return workoutResult{}, err
 			}
 
-			return workoutResult{Path: p, Note: "written to GARMIN/NewFiles; unplug the watch to see it", Exercises: stepExercises(&spec)}, nil
+			return workoutResult{Path: p, Note: "written to GARMIN/NewFiles; unplug the watch to see it", Exercises: spec.Exercises()}, nil
 		}
 
 		wk, err := t.Actions.Create.Run(ctx, &spec)
@@ -191,7 +172,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 			return workoutResult{}, err
 		}
 
-		out := workoutResult{Workout: wk, Exercises: stepExercises(&spec)}
+		out := workoutResult{Workout: wk, Exercises: spec.Exercises()}
 
 		pulled, err := t.Actions.Send.Run(ctx, wk.ID, wk.Name)
 		if err != nil {
@@ -250,20 +231,20 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 func (t *Tools) registerReview(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_preview",
-		Description: "Check a workout and show it as Garmin Connect will store it, without creating it. Works without a watch or sign-in.",
+		Description: "Check a workout for Garmin Connect without creating it: returns its steps with the times and distances as garminctl reads them, the estimated time and the exercises the watch shows. Works without a watch or sign-in.",
 		Annotations: mcpx.ReadOnly("Preview workout", false),
-	}, func(_ context.Context, in previewIn) (previewResult, error) {
+	}, func(_ context.Context, in previewIn) (previewOut, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
-			return previewResult{}, err
+			return previewOut{}, err
 		}
 
-		doc, err := t.Actions.Create.Preview(&spec)
+		preview, err := t.Actions.Create.Preview(spec)
 		if err != nil {
-			return previewResult{}, err
+			return previewOut{}, err
 		}
 
-		return previewResult{Connect: doc, Exercises: stepExercises(&spec)}, nil
+		return converted[previewOut](preview)
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -286,16 +267,6 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 
 		return deleteResult{Deleted: wk, Note: "Deleted from Garmin Connect."}, nil
 	})
-}
-
-// stepExercises returns the workout's exercises, or nil so the result omits
-// the field when no step names one.
-func stepExercises(spec *workouts.WorkoutSpec) []workouts.Exercise {
-	if found := spec.Exercises(); len(found) > 0 {
-		return found
-	}
-
-	return nil
 }
 
 // RegisterPrompts adds the guided workout build.

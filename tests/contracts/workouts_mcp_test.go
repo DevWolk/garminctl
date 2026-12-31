@@ -16,8 +16,9 @@ const contractQueueFailure = "queue failure"
 const ackFailureMode = "ack failure"
 
 const (
-	workoutCreateTool = "workout_create"
-	specArg           = "spec"
+	workoutCreateTool  = "workout_create"
+	workoutPreviewTool = "workout_preview"
+	specArg            = "spec"
 )
 
 const workoutExercisesTool = "workout_exercises"
@@ -39,12 +40,12 @@ const (
 const exerciseWorkoutJSON = `{"name":"Flow","sport":"yoga","steps":[{"exercise":"pose/downward facing dog","duration":"30s"},{"repeat":2,"steps":[{"exercise":"HIP_RAISE/CLAMS","duration":"20s"},{"type":"rest","duration":"10s"}]}]}`
 
 func TestWorkoutsMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
-	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "0f6e3d10ac94af0183d97811afe8b63a4f5f784eb4cc4ec056431d6586e665dd", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "cfb80ac3072e587499acf14534c25310c20bdef4fac832011c395ad92c811343", "workout_preview": "ec207ffe37a8e60721c257b47e693a65a7b78c4829eaad052843209ebc5c3642", workoutDeleteTool: "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
+	checkToolContracts(t, map[string]string{workoutsListTool: "97e409aac08a41ffdb9cf810f8efd212612f04328edd015839907f5c4f63a431", workoutCreateTool: "04bf8b16f952d3afde7719ed029a621b4693f3f62c5d96ddfd6673b084e22c38", workoutExercisesTool: "0ded70c8e903cdc81a35030cd4b04901effe3beb14487960c96321cca7783fa4", workoutSendTool: "cfb80ac3072e587499acf14534c25310c20bdef4fac832011c395ad92c811343", workoutPreviewTool: "92762573158f0102d830803a3ec10b4c399279c6a98228c937e0d404e280aa2c", workoutDeleteTool: "41bf3fe77889938109805cf3d92b8a0722e472f69a78deb120659d63d53aac33"})
 }
 
 func TestWorkoutsCalendarMCPToolContracts(t *testing.T) { //nolint:paralleltest // the production backend reads isolated process account paths.
 	checkToolContracts(t, map[string]string{
-		"workout_get": "4b8482409fd815c8909bd4b8d1a5c48db2792d1b5382bcd8977fed08aed9cf84", workoutUpdateTool: "d4a087359d7318dfe8415d1bedcf98b436f0dfdd09ae5076f6fda218ef1d5d03", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
+		"workout_get": "1fc491cd75526b4a3dcb24564cd9f3cc51a8450a293fd89aeaa00acdf7a89d33", workoutUpdateTool: "26c788c111490701b69491ada43e958f10e2e16e9929103d2f20c6e9610f666b", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
 		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
 	})
 }
@@ -56,12 +57,17 @@ func TestWorkoutsMCPContracts(t *testing.T) { //nolint:paralleltest // the produ
 		watch                  bool // the others need none
 		hash                   string
 	}{
-		{name: "workout library", tool: "workouts_list", args: `{}`, hash: "f9bbdf5d67b34dd9a3e62ae081a71c0952910186aa7cb13081e3aa6959a428e1"},
+		{name: "workout library", tool: "workouts_list", args: `{}`, hash: "1ec66faa5b18c4ed358500d3510e9e8a4d6496344846900976267379b3633fbd"},
 		{name: "empty workouts", tool: "workouts_list", args: `{}`, mode: emptyFixtureMode, hash: "8638c9341225a8f59bbb7e823296497a0748bbe970d9ce4f74aafb72d10c315b"},
 		{name: "create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, normalize: true, watch: true, hash: "95944d8a0ace56116a5f2e954d022352db175c17e1b8c7927fd4bbcc40f7dd99"},
 		{name: "local", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `,"local":true}`, normalize: true, watch: true, hash: "b76fee8348c1a7f6d6c4c2a2b3c146dcfd5feed2472b1549b034ed0b530b38db"},
 		{name: "partial create", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, mode: contractQueueFailure, watch: true, hash: "3dfef41c179fda15ed2260a287c9fe093d1698b6781ce3dfdac72586e774b3b6"},
 		{name: "invalid create", tool: workoutCreateTool, args: `{"spec":{"name":"","sport":"running","steps":[]}}`, hash: "c6a8ac10ada4398ff9a8b1577d891802efdfbfed62102a9939c26dd85cf58ae2"},
+		{name: "preview", tool: workoutPreviewTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "94a4419c5e079573ac57b54a1cd86222147c15d1d11e4bd91ee368991b1dd5d4"},
+		{name: "preview with exercises", tool: workoutPreviewTool, args: `{"spec":` + exerciseWorkoutJSON + `}`, hash: "af24758cef30b36187015fc370c2658d3315a2c6127fffb409e5975f6d569048"},
+		{name: "unknown field in a group", tool: workoutPreviewTool, args: `{"spec":{"name":"x","sport":"strength","steps":[{"repeat":2,"steps":[{"reps":5,"weight":20}]}]}}`, hash: "8c1063f0a5e8023701c24119f3ac0a7732ff6d48a36b54deca36e6a1e6af5168"},
+		{name: "wrong type in a group", tool: workoutPreviewTool, args: `{"spec":{"name":"x","sport":"strength","steps":[{"repeat":2,"steps":[{"reps":"five"}]}]}}`, hash: "c80ec399c89adace439c20a12a4c353de1df9fd6c63907906395f1ced6a80379"},
+		{name: "four levels of groups", tool: workoutPreviewTool, args: `{"spec":{"name":"x","sport":"running","steps":[{"repeat":2,"steps":[{"repeat":2,"steps":[{"repeat":2,"steps":[{"repeat":2,"steps":[{"lap":true}]}]}]}]}]}}`, hash: "fba0b9cf370d8cdd6b58216b38bc360322ea24dce72e648c6cc374d760a65869"},
 		{name: "zero id", tool: workoutCreateTool, args: `{"spec":` + testdump.WorkoutSpecJSON + `}`, mode: "zero", hash: "895bfe78c313d25e70440a9bba470561733690470772f27ca29ca14cfcf1b1b7"},
 		{name: "exercises", tool: workoutExercisesTool, args: `{"query":"downward dog","catalog":"yoga"}`, hash: "3c2904ce2a0cdf888e274afaa3b10346bf9f30f2e5b7ee534131cbae7d22655a"},
 		{name: "truncated exercises", tool: workoutExercisesTool, args: `{}`, hash: "f8c12212594a8b1c460daa368b7030389be9c964938fa0faae147590cd430a64"},
@@ -116,9 +122,10 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) { //nolint:paralleltest // t
 	}{
 		{name: "get", tool: "workout_get", args: workoutID, hash: "9fa88dd6b910650c8293274d69334fcf4b31e6d1101ae41509ad6810ca2c2584"},
 		{name: "update", tool: workoutUpdateTool, args: `{"id":42,"spec":` + testdump.WorkoutSpecJSON + `}`, hash: "8cc4eaaf6352ec692cac96d6966070c491bf4745b3dba60356dbaf2c1c777456"},
-		{name: "update walking", tool: workoutUpdateTool, args: `{"id":42,"spec":{"name":"Walk","sport":"walking","steps":[{"duration":"30m"}]}}`, hash: "40be7a7d45d303e85d6ab4b3302e770b55429bbc5ef51c162a731d07946b1d5b"},
-		{name: "delete preview", tool: workoutDeleteTool, args: workoutID, hash: "5e1967c649763c41e6c9b3fb9d288814837df742ff55e6c321781582ee1dfadf"},
-		{name: "delete confirmed", tool: workoutDeleteTool, args: `{"id":42,"confirm":true}`, hash: "a6e4735f2b32f5a228b283f1baf7ddc0e29477461629b5fa4e41dbc12f5875bf"},
+		{name: "update with exercises", tool: workoutUpdateTool, args: `{"id":42,"spec":` + exerciseWorkoutJSON + `}`, hash: "f34df36c83860e524cd16346d26c554cd323c3bc4918863d0dce1fe562bb1dc8"},
+		{name: "update walking", tool: workoutUpdateTool, args: `{"id":42,"spec":{"name":"Walk","sport":"walking","steps":[{"duration":"30m"}]}}`, hash: "208f2171c0f3f5e7a29e6733d6fcae2fbc0af88a6dec0b8e6662afa9e7b11c4a"},
+		{name: "delete preview", tool: workoutDeleteTool, args: workoutID, hash: "7ca4bb5d6fb9784482a914d7d96490c757a5c1c1c6ea070435cd1f2bf6d39e5c"},
+		{name: "delete confirmed", tool: workoutDeleteTool, args: `{"id":42,"confirm":true}`, hash: "233db52ebb2decb015f2f0bfbfec32e6c4de71c8fa284c7fa64e0e49efb97cc0"},
 		{name: "month", tool: workoutCalendarTool, args: `{"month":"2000-01"}`, hash: "d86206b633bffe47b054e6e9130ea31316a2893a22c8f5b7854ff00b5168e340"},
 		{name: "week", tool: workoutCalendarTool, args: `{"week":"2000-01-05"}`, hash: "7a5de1d60796269e5804b5925ad743ee29091327cab78d13a13fb375b9492f35"},
 		{name: "month and week", tool: workoutCalendarTool, args: `{"month":"2000-01","week":"2000-01-05"}`, hash: "2fa2db76b92678cd45c7f55064cefccf40772e38a6478b67ed8357acc30d4322"},
