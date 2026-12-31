@@ -9,6 +9,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -136,10 +137,10 @@ func TestBackupToCacheChoosesANewFolderAndLeavesOutMedia(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(t.TempDir(), "backups")
-	source := watchsession.New(backupWatch{entries: []device.Entry{{Name: backupMissingPath}, {Name: "good"}, {Name: "Music"}, {Name: "Podcasts"}, {Name: "Audiobooks"}}, err: device.ErrNotFound})
-	action := watch.New(nil, nil, nil, func() string { return root }, nil).BackupToCache
+	manager := backupManager(t, backupWatch{entries: []device.Entry{{Name: backupMissingPath}, {Name: "good"}, {Name: "Music"}, {Name: "Podcasts"}, {Name: "Audiobooks"}}, err: device.ErrNotFound})
+	action := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache
 
-	first, err := action.Run(t.Context(), source, nil)
+	first, err := action.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,9 +154,25 @@ func TestBackupToCacheChoosesANewFolderAndLeavesOutMedia(t *testing.T) {
 		t.Fatalf("copied file=%v error=%v", data, err)
 	}
 
-	second, err := action.Run(t.Context(), source, []string{})
+	second, err := action.Run(t.Context(), []string{})
 	if err != nil || second.Destination == first.Destination || second.Files != 4 {
 		t.Fatalf("backup with media=%+v error=%v", second, err)
+	}
+}
+
+func TestAFailedBackupToCacheLeavesNoFolder(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	manager := backupManager(t, backupWatch{entries: []device.Entry{{Name: "first"}, {Name: backupMissingPath}}, err: device.ErrDisconnected})
+
+	backup, err := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache.Run(t.Context(), nil)
+	if !errors.Is(err, device.ErrDisconnected) || backup != nil {
+		t.Fatalf("backup=%+v error=%v", backup, err)
+	}
+
+	if left, err := os.ReadDir(root); err != nil || len(left) != 0 {
+		t.Fatalf("left %v, %v", left, err)
 	}
 }
 
@@ -209,6 +226,44 @@ func TestBackupBorrowsTheWatchForEachFile(t *testing.T) {
 
 	if state := manager.Gate().Snapshot(); state.Operations != 0 || state.Jobs != 0 {
 		t.Fatalf("after the backup = %+v", state)
+	}
+}
+
+func TestAStoppingApplicationEndsABackup(t *testing.T) {
+	t.Parallel()
+
+	root, reads := t.TempDir(), 0
+
+	var manager *watchsession.Manager
+
+	manager = backupManager(t, stepWatch{Device: backupWatch{entries: []device.Entry{{Name: "first"}, {Name: "second"}}}, check: func() {
+		if reads++; reads == 2 { // the first is the listing
+			manager.Gate().Stop()
+		}
+	}})
+
+	backup, err := watch.New(manager, nil, nil, func() string { return root }, nil).BackupToCache.Run(t.Context(), nil)
+	if left, readErr := os.ReadDir(root); !errors.Is(err, lifecycle.ErrStopped) || readErr != nil || len(left) != 0 {
+		t.Fatalf("backup=%+v error=%v, left %v, %v", backup, err, left, readErr)
+	}
+}
+
+func TestBackupToCacheRunsAsAJob(t *testing.T) {
+	t.Parallel()
+
+	dev, _ := testdump.Watch(t)
+
+	var manager *watchsession.Manager
+
+	manager = backupManager(t, stepWatch{Device: dev, check: func() {
+		if state := manager.Gate().Snapshot(); state.Operations != 1 || state.Jobs != 1 {
+			t.Errorf("while the watch is read = %+v", state)
+		}
+	}})
+
+	backup, err := watch.New(manager, nil, nil, t.TempDir, nil).BackupToCache.Run(t.Context(), nil)
+	if err != nil || backup.Files == 0 {
+		t.Fatalf("backup=%+v error=%v", backup, err)
 	}
 }
 

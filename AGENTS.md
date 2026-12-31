@@ -151,9 +151,8 @@ Module map:
   routes and `ui/mcp` registers eight typed app tools with that same Manager and
   Actions. App supplies both registrars and watch's count from apps.
 - `internal/containers/watch` owns device listing, Summary/FIT Decode, file and
-  hidden-folder Actions over Session and the two backup Actions: `BackupAction`
-  borrows the watch once per file, `BackupToCacheAction` works in the caller's
-  lease.
+  hidden-folder Actions over Session and the two backup Actions, which borrow the
+  watch once per file and are called without a lease.
   Summary receives an AppCount capability from its caller; registry parsing
   stays with its existing owner. `ui/cli` owns the output of devices, file
   commands, summary/decode and the diagnostics. App supplies the

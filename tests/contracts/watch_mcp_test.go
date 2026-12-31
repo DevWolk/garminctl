@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -59,7 +60,44 @@ func TestWatchMCPDecodeRetains400MessageLimit(t *testing.T) { //nolint:parallelt
 	}
 }
 
+// The tool borrows the watch for every file. Inside a lease of its own it would
+// wait for itself.
+func TestWatchBackupNamesItsFolder(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("LOCALAPPDATA", cache)
+
+	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
+	defer cancel()
+
+	result, err := newMCPContractClient(t).CallTool(ctx, &mcp.CallToolParams{Name: watchBackupTool, Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("backup result=%+v error=%v", result, err)
+	}
+
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var output struct{ Destination string }
+	if err := json.Unmarshal(data, &output); err != nil {
+		t.Fatal(err)
+	}
+
+	folder, err := filepath.Rel(cache, output.Destination)
+	if err != nil || !filepath.IsLocal(folder) {
+		t.Fatalf("backup folder = %q, %v", output.Destination, err)
+	}
+
+	if _, err := os.Stat(filepath.Join(output.Destination, filepath.FromSlash(watchDeviceFile))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const (
+	watchBackupTool = "watch_backup"
+	watchDeviceFile = "GARMIN/GarminDevice.xml"
 	watchInfoTool   = "watch_info"
 	watchFilesTool  = "watch_list_files"
 	watchDecodeTool = "watch_decode_fit"
@@ -107,6 +145,6 @@ func watchMCPMetadata() map[string]string {
 		watchFilesTool:  "0d64210ee78dbbfb32781d5b7852198386ecc5f39a6aa135470d8391383cf91a",
 		watchDecodeTool: "90f773e6a39172e5077ebff104afc19cdfd485a99c12c6b1fbd7594e4e1e76a2",
 		watchDeleteTool: "750ee35e63b8fa572e09ba1fbba417767f8f0248b7778aa4ae4b930af4a5783e",
-		"watch_backup":  "a5609d8d57ada54eff66868bcbec7401d0567eeae392b3b6c5f1731674a31a41",
+		watchBackupTool: "da716dfbc982f912214d7ca9b200783171d3dd761d2a4a0156e7ad2390cf5cc8",
 	}
 }

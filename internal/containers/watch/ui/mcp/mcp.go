@@ -66,7 +66,7 @@ type messagesResult struct {
 	Truncated bool               `json:"truncated,omitempty"`
 }
 
-// RegisterTools preserves the four watch tools and their schema metadata.
+// RegisterTools registers the watch tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_info",
@@ -122,10 +122,10 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_backup",
-		Description: "Copy the watch's files into a new folder on the computer, under garminctl's cache directory, and return its path. The watch is busy until the copy ends.",
+		Description: "Copy the watch's files into a new folder on the computer, under garminctl's cache directory, and return its path. Other requests to the watch are served between two files.",
 		Annotations: mcpx.ReadOnly("Back up the watch", false),
-	}, mcpx.WithWatch(t.Manager, t.BindContext, func(ctx context.Context, sess *watchsession.Session, in backupIn) (*backupResult, error) {
-		copied, err := t.Actions.BackupToCache.Run(ctx, sess, in.Skip)
+	}, mcpx.WithAccount(t.Manager, t.BindContext, func(ctx context.Context, in backupIn) (*backupResult, error) {
+		copied, err := t.Actions.BackupToCache.Run(ctx, in.Skip)
 		if err != nil {
 			return nil, err
 		}

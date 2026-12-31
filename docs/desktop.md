@@ -202,8 +202,8 @@ settings changes:
 ### Watch backups
 
 `watch_backup` copies the watch into a new `<cache>/backups/<timestamp>-<suffix>/`
-folder, without music, podcasts and audiobooks unless asked. Nothing removes
-backups automatically.
+folder, without music, podcasts and audiobooks unless asked. A copy that fails is
+deleted; nothing else removes backups.
 
 ## Update
 
