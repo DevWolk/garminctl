@@ -223,3 +223,28 @@ func TestManagedActivitiesShutdownRetainsUnfinishedJob(t *testing.T) { //nolint:
 		t.Fatal("shutdown leaked job ownership")
 	}
 }
+
+func TestAnInterruptedJobKeepsTheFilesItFinished(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+	c, dev, entries := managedActivityTest(t, 3)
+
+	gate := make(chan struct{})
+	defer close(gate)
+
+	job := blockedActivityJob(t, c, dev, entries[2], gate)
+	if err := c.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := activityJobError(t, job); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrupted job: %v", err)
+	}
+
+	scan, err := newActivityReader(c.profile, watchsession.New(dev)).scanActivities(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(scan.list.Activities) != 2 || scan.list.Pending != 1 {
+		t.Fatalf("after the interruption: %+v", scan.list)
+	}
+}

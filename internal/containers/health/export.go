@@ -225,11 +225,7 @@ func activityGPX(d *ActivityDetail) ([]byte, int, error) {
 			continue
 		}
 
-		pt := gpxPoint{Lat: coord(p.Lat), Lon: coord(p.Lon), Time: pointTime(d.Start, p.T).Format(xmlTime)}
-		if p.Alt != 0 {
-			pt.Ele = strconv.FormatFloat(p.Alt, 'f', 1, 64)
-		}
-
+		pt := gpxPoint{Lat: coord(p.Lat), Lon: coord(p.Lon), Ele: decimal(p.Alt, 1), Time: pointTime(d.Start, p.T).Format(xmlTime)}
 		doc.Track.Segment.Points = append(doc.Track.Segment.Points, pt)
 	}
 
@@ -334,24 +330,25 @@ func activityTCX(d *ActivityDetail) ([]byte, int, error) {
 }
 
 func tcxTrackpoint(start time.Time, p TrackPoint) tcxPoint {
-	pt := tcxPoint{Time: pointTime(start, p.T).Format(xmlTime), HR: bpm(p.HR)}
+	pt := tcxPoint{Time: pointTime(start, p.T).Format(xmlTime), Alt: decimal(p.Alt, 1), Distance: decimal(p.Dist, 2), HR: bpm(p.HR)}
 	if hasPosition(p) {
 		pt.Position = &tcxPosition{Lat: coord(p.Lat), Lon: coord(p.Lon)}
 	}
 
-	if p.Alt != 0 {
-		pt.Alt = strconv.FormatFloat(p.Alt, 'f', 1, 64)
-	}
-
-	if p.Dist != 0 {
-		pt.Distance = strconv.FormatFloat(p.Dist, 'f', 2, 64)
-	}
-
-	if p.Cad > 0 && p.Cad < 255 {
-		pt.Cadence = strconv.Itoa(p.Cad)
+	if p.Cad != nil {
+		pt.Cadence = strconv.Itoa(*p.Cad)
 	}
 
 	return pt
+}
+
+// decimal writes a value of a record, and nothing for a missing one.
+func decimal(v *float64, digits int) string {
+	if v == nil {
+		return ""
+	}
+
+	return strconv.FormatFloat(*v, 'f', digits, 64)
 }
 
 func bpm(v int) *tcxValue {
@@ -389,14 +386,17 @@ func activityCSV(d *ActivityDetail) ([]byte, int, error) {
 			lat, lon = coord(p.Lat), coord(p.Lon)
 		}
 
+		cadence := ""
+		if p.Cad != nil {
+			cadence = strconv.Itoa(*p.Cad)
+		}
+
 		row := []string{
 			pointTime(d.Start, p.T).Format(xmlTime),
 			strconv.FormatFloat(p.T, 'f', -1, 64),
 			lat, lon,
-			strconv.FormatFloat(p.Alt, 'f', 1, 64),
-			strconv.FormatFloat(p.Dist, 'f', 2, 64),
-			strconv.FormatFloat(p.Spd, 'f', 3, 64),
-			positive(p.HR), positive(p.Cad),
+			decimal(p.Alt, 1), decimal(p.Dist, 2), decimal(p.Spd, 3),
+			positive(p.HR), cadence,
 		}
 		if err := w.Write(row); err != nil {
 			return nil, 0, err

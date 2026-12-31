@@ -63,7 +63,7 @@ func TestHealthTakesLongRangesFromTheHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(rows) != tt.rows || rows[0].Lacks("calories") != tt.history {
+			if len(rows) != tt.rows || (rows[0].Calories == nil) != tt.history {
 				t.Fatalf("%d rows, the first %+v", len(rows), rows[0])
 			}
 		})
@@ -73,7 +73,7 @@ func TestHealthTakesLongRangesFromTheHistory(t *testing.T) {
 func TestHealthTextMarksUnavailableFieldsAndErrors(t *testing.T) {
 	t.Parallel()
 
-	partial := health.DailyHealth{Date: "2026-01-02", Steps: 10, StepGoal: 20, RestingHR: 50, AvgStress: 7, BodyBatteryLow: 1, BodyBatteryHigh: 90, Unavailable: []string{"calories", "sleepSec"}}
+	partial := health.DailyHealth{Date: "2026-01-02", Steps: new(10), StepGoal: new(20), RestingHR: new(50), AvgStress: new(7), BodyBatteryLow: new(1), BodyBatteryHigh: new(90)}
 	failed := health.DailyHealth{Date: "2026-01-03", Error: "sleep: synthetic failure"}
 
 	for _, tt := range []struct {
@@ -82,14 +82,51 @@ func TestHealthTextMarksUnavailableFieldsAndErrors(t *testing.T) {
 		want string
 	}{
 		{name: "daily partial", got: dailyLine(partial), want: "2026-01-02     10    20   50      7   1-90        -     -"},
-		{name: "daily error", got: dailyLine(failed), want: "2026-01-03 sleep: synthetic failure"},
+		{name: "daily error", got: dailyLine(failed), want: "2026-01-03      -     -    -      -       -       -     -  sleep: synthetic failure"},
 		{name: "history partial", got: historyLine(partial), want: "2026-01-02 steps     10  rhr  50  stress   7  bb   1- 90  sleep -"},
-		{name: "history error", got: historyLine(failed), want: "2026-01-03 sleep: synthetic failure"},
+		{name: "history error", got: historyLine(failed), want: "2026-01-03 steps      -  rhr   -  stress   -  bb -  sleep -  sleep: synthetic failure"},
+		{name: "water", got: water(&health.Hydration{ML: new(750.0), GoalML: 2000}), want: "750 ml, goal 2000 ml"},
+		{name: "no water", got: water(&health.Hydration{GoalML: 2000}), want: "nothing logged, goal 2000 ml"},
+		{name: "no goal", got: water(&health.Hydration{ML: new(750.0)}), want: "750 ml, goal -"},
+		{name: "similar activity", got: similarLine(health.Similar{File: "a.fit", Timer: 1800, Distance: 5000, AvgHR: 150, Score: 0.9}), want: "0.90  a.fit                        -                   5.00 km    30:00  HR 150"},
+		{name: "similar activity without a distance", got: similarLine(health.Similar{File: "b.fit", Score: 0.8}), want: "0.80  b.fit                        -                         -        -  HR   -"},
 		{name: "day average", got: measured(94.4, "%"), want: "94%"},
 		{name: "day without the average", got: measured(0, "%"), want: "-"},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %q, want %q", tt.name, tt.got, tt.want)
 		}
+	}
+}
+
+// A rest has no repetitions, a plank no weight, and Connect may not know the age.
+func TestMissingValuesOfConnectPrintADash(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+
+	c := &Commands{Out: clix.NewPrinter(&out)}
+	c.printDetail(&health.ConnectActivityDetail{
+		ID: 1, Start: "2026-01-02 12:00:00", Type: "strength_training", Name: "Gym", DurationSec: 1800,
+		Feel: "strong",
+		Sets: []health.ExerciseSet{
+			{Type: "ACTIVE", Exercise: "CURL", Reps: 8, WeightKg: 12.5, DurationSec: 40},
+			{Type: "ACTIVE", Exercise: "PLANK", DurationSec: 60},
+			{Type: "REST"},
+		},
+	})
+	c.printExtras(&health.Extras{FitnessAge: 35})
+	c.Out.Println(gearLine(health.Gear{ID: "g1", Name: "Shoes", Type: "SHOES", Status: "active", StatsMissing: true}))
+
+	want := `1 2026-01-02 12:00:00 strength_training Gym: - in 30:00, -, HR - avg / - max
+effort -, feel strong
+  ACTIVE CURL                               8 x  12.5 kg  0:40
+  ACTIVE PLANK                              - x        -  1:00
+  REST                                      - x        -  -
+fitness age 35 (chronological -)
+g1                                   Shoes                    SHOES      active          -
+`
+	if got := out.String(); got != want {
+		t.Errorf("output:\n%s\nwant:\n%s", got, want)
 	}
 }

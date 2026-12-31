@@ -56,7 +56,7 @@ var architectureAdapterCalls = map[string][]string{
 	// The end of a started sync and counts in its result.
 	"connect": {"connect.SyncJob.Wait", "connect.Written"},
 	// Input, wording, and where an exported file goes.
-	"health": {"health.DayRange", "health.FormatDuration", "health.SportName", "health.DailyHealth.Lacks"},
+	"health": {"health.DayRange", "health.FormatDuration", "health.SportName"},
 	// Input.
 	"settings": {"settings.ParseChangeSpec"},
 	// Wording and counts of a result.

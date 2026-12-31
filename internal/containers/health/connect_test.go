@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,13 +38,16 @@ func accountActions(access AccountAccess) Actions {
 	return New(nil, new(ActivityCoordinator), func() AccountAccess { return access }, false, nil)
 }
 
-// connectAccess returns fixture account access that records every request.
+// connectAccess returns fixture account access that records every request, also those
+// that run at once.
 func connectAccess(t *testing.T, mode string, override func(*http.Request) *http.Response) (AccountAccess, *[]sentRequest) {
 	t.Helper()
 
 	client := testdump.HealthClient(t, mode)
 	delegate := client.HTTP.Transport
 	sent := &[]sentRequest{}
+
+	var mu sync.Mutex
 
 	client.HTTP.Transport = weightTransport(func(req *http.Request) (*http.Response, error) {
 		var body []byte
@@ -58,7 +62,11 @@ func connectAccess(t *testing.T, mode string, override func(*http.Request) *http
 			req.Body = io.NopCloser(strings.NewReader(string(b)))
 		}
 
+		mu.Lock()
+
 		*sent = append(*sent, sentRequest{req.Method, req.URL.Path, req.URL.RawQuery, req.Header.Clone(), string(body)})
+
+		mu.Unlock()
 
 		if override != nil {
 			if resp := override(req); resp != nil {
@@ -324,43 +332,199 @@ func TestDayAddsWellness(t *testing.T) {
 
 	access, _ := connectAccess(t, "", nil)
 
-	d, err := accountActions(access).Day.Run(t.Context(), dayTwo)
+	d, err := accountActions(access).Day.Run(t.Context(), dayTwo, Oxygen, Breathing, Steps)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := &DayDetail{
-		SpO2:        &SpO2{Average: 95, Lowest: 89, Latest: 96, Sleep: 94, Hourly: Series{{946771200000, 95}, {946774800000, 94}}},
-		Respiration: &Respiration{Lowest: 11, Highest: 19, Waking: 15, Sleep: 13, Values: Series{{946771200000, 14}, {946771440000, 15}}},
-		Steps:       Series{{946800000000, 120}, {946800900000, 0}},
-		Hydration:   &Hydration{Date: dayTwo, ML: 750, GoalML: 2000},
+	want := &Day{
+		SpO2:        &SpO2{Average: 95, Lowest: 89, Latest: 96, Sleep: 94},
+		Respiration: &Respiration{Lowest: 11, Highest: 19, Waking: 15, Sleep: 13},
+		Steps:       120,
+		Hydration:   &Hydration{Date: dayTwo, ML: new(750.0), GoalML: 2000},
+		Samples: map[string]Series{
+			Oxygen:    {{946771200000, 95}, {946774800000, 94}},
+			Breathing: {{946771200000, 14}, {946771440000, 15}},
+			Steps:     {{946800000000, 120}, {946800900000, 0}},
+		},
 	}
 
-	got := &DayDetail{SpO2: d.SpO2, Respiration: d.Respiration, Steps: d.Steps, Hydration: d.Hydration, Errors: d.Errors}
+	got := &Day{SpO2: d.SpO2, Respiration: d.Respiration, Steps: d.Steps, Hydration: d.Hydration, Samples: d.Samples, Errors: d.Errors}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("wellness = %+v, want %+v", got, want)
 	}
 
 	access, _ = connectAccess(t, "empty", nil)
 
-	d, err = accountActions(access).Day.Run(t.Context(), dayTwo)
+	d, err = accountActions(access).Day.Run(t.Context(), dayTwo, AllMeasures...)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if d.SpO2 != nil || d.Respiration != nil || d.Steps != nil || d.Hydration != nil {
+	if want := (&Day{Date: dayTwo, Samples: map[string]Series{}}); !reflect.DeepEqual(d, want) {
 		t.Fatalf("empty day = %+v", d)
+	}
+
+	if _, err := accountActions(access).Day.Run(t.Context(), dayTwo, "pulse"); err == nil || !strings.Contains(err.Error(), HeartRate) {
+		t.Fatalf("unknown measure: %v", err)
 	}
 }
 
-// A day with readings but no sleep yet has null for the averages of the sleep.
-func TestDayWithoutSleepAveragesHasAJSONForm(t *testing.T) {
+func TestASeriesHoldsWhatWasMeasured(t *testing.T) {
+	t.Parallel()
+
+	rows := []any{[]any{1.0, 40.0}, []any{2.0, nil}, []any{3.0, -1.0}, []any{4.0, 0.0}, []any{5.0}, []any{6.0, 61.0}}
+
+	got := pairs(rows, 1)
+	if want := (Series{{1, 40}, {4, 0}, {6, 61}}); !slices.Equal(got, want) {
+		t.Fatalf("series = %v, want %v", got, want)
+	}
+
+	if span := got.span(); *span != (Span{Lowest: 0, Highest: 61, Average: 34}) {
+		t.Fatalf("span = %+v", span)
+	}
+
+	if span := (Series{}).span(); span != nil {
+		t.Fatalf("span without a sample = %+v", span)
+	}
+}
+
+// Connect has no score and no deep sleep for this night, and 0 seconds awake.
+func TestANightLeavesOutWhatConnectDoesNotHave(t *testing.T) {
+	t.Parallel()
+
+	level := func(start string, value any) map[string]any {
+		return map[string]any{"startGMT": start, "activityLevel": value}
+	}
+
+	night, levels := sleepSummary(map[string]any{
+		"dailySleepDTO": map[string]any{"sleepTimeSeconds": 25200.0, "deepSleepSeconds": nil, "lightSleepSeconds": 25200.0, "awakeSleepSeconds": 0.0},
+		"sleepLevels": []any{
+			level("2000-01-02T00:00:00.0", 1.0), level("2000-01-02T01:00:00.0", nil), level("2000-01-02T02:00:00.0", -1.0),
+			level("", 2.0), level("2000-01-02T03:00:00.0", 0.0),
+		},
+	})
+
+	if want := (&SleepSummary{TotalSec: 25200, LightSec: new(25200), AwakeSec: new(0)}); !reflect.DeepEqual(night, want) {
+		t.Errorf("night = %+v, want %+v", night, want)
+	}
+
+	if want := (Series{{946771200000, 1}, {946782000000, 0}}); !slices.Equal(levels, want) {
+		t.Errorf("levels = %v, want %v", levels, want)
+	}
+
+	if night, levels := sleepSummary(map[string]any{"dailySleepDTO": map[string]any{"sleepTimeSeconds": 0.0}}); night != nil || levels != nil {
+		t.Errorf("a night without sleep = %+v, %v", night, levels)
+	}
+}
+
+// emptyBlocks sends the steps of a day as Connect does when it no longer has the details.
+type emptyBlocks struct{ Account }
+
+func (a emptyBlocks) GetJSON(ctx context.Context, path string, out any) error {
+	if strings.Contains(path, "/dailySummaryChart/") {
+		return json.Unmarshal([]byte(`[{"startGMT":"2000-01-02T08:00:00.0","steps":0},{"startGMT":"2000-01-02T08:15:00.0","steps":0}]`), out)
+	}
+
+	return a.Account.GetJSON(ctx, path, out)
+}
+
+func TestADayWithoutDetailsHasNoSteps(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", nil)
+	access.Client = emptyBlocks{access.Client}
+
+	d, err := accountActions(access).Day.Run(t.Context(), dayTwo, Steps)
+	if err != nil || d.Steps != 0 || len(d.Samples) != 0 {
+		t.Fatalf("steps = %d, samples = %v, %v", d.Steps, d.Samples, err)
+	}
+}
+
+func TestExtrasReadsOnlyTheGivenParts(t *testing.T) {
+	t.Parallel()
+
+	access, sent := connectAccess(t, "", nil)
+
+	x, err := accountActions(access).Extras.Run(t.Context(), ExtrasBadges, ExtrasBadges)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(*sent) != 1 || x.Badges == nil || x.Records != nil || x.Weight != nil || x.VO2Max != 0 {
+		t.Fatalf("extras = %+v after %d requests", x, len(*sent))
+	}
+
+	if _, err := accountActions(access).Extras.Run(t.Context(), "medals"); err == nil || !strings.Contains(err.Error(), ExtrasBadges) {
+		t.Fatalf("unknown part: %v", err)
+	}
+}
+
+func TestADayNamesEveryRequestThatFailed(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
+		if strings.HasPrefix(req.URL.Path, "/userprofile-service/") {
+			return nil
+		}
+
+		return &http.Response{StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("down"))}
+	})
+
+	d, err := accountActions(access).Day.Run(t.Context(), dayTwo, AllMeasures...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var failed []string
+
+	for _, text := range d.Errors {
+		what, _, _ := strings.Cut(text, ": ")
+		failed = append(failed, what)
+	}
+
+	if want := []string{"heart rate", "stress", "sleep", "SpO2", "respiration", "steps", "hydration"}; !slices.Equal(failed, want) {
+		t.Fatalf("failed = %q, want %q", failed, want)
+	}
+}
+
+// Connect has samples of a day before it has the figures of the day.
+func TestSamplesWithoutTheFiguresOfADayMakeNone(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
+		for path, body := range map[string]string{
+			"/daily/spo2/":        `{"averageSpO2":null,"spO2HourlyAverages":[[1,95]]}`,
+			"/daily/respiration/": `{"highestRespirationValue":null,"respirationValuesArray":[[1,14],[2,-2]]}`,
+		} {
+			if strings.Contains(req.URL.Path, path) {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+			}
+		}
+
+		return nil
+	})
+
+	d, err := accountActions(access).Day.Run(t.Context(), dayTwo, Oxygen, Breathing)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := map[string]Series{Oxygen: {{1, 95}}, Breathing: {{1, 14}}}; d.SpO2 != nil || d.Respiration != nil || !reflect.DeepEqual(d.Samples, want) {
+		t.Fatalf("SpO2 %+v, respiration %+v, samples %v", d.SpO2, d.Respiration, d.Samples)
+	}
+}
+
+// A day with readings but no sleep yet has null for the averages of the sleep, and
+// null for water that nobody logged.
+func TestADayLeavesOutWhatConnectDoesNotHave(t *testing.T) {
 	t.Parallel()
 
 	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
 		for path, body := range map[string]string{
 			"/daily/spo2/":        `{"averageSpO2":95,"lowestSpO2":89,"latestSpO2":96,"avgSleepSpO2":null,"spO2HourlyAverages":null}`,
 			"/daily/respiration/": `{"lowestRespirationValue":11,"highestRespirationValue":19,"avgWakingRespirationValue":15,"avgSleepRespirationValue":null}`,
+			"/hydration/":         `{"valueInML":null,"goalInML":2000}`,
 		} {
 			if strings.Contains(req.URL.Path, path) {
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
@@ -375,8 +539,8 @@ func TestDayWithoutSleepAveragesHasAJSONForm(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := json.Marshal([]any{d.SpO2, d.Respiration})
-	if want := `[{"average":95,"lowest":89,"latest":96},{"lowest":11,"highest":19,"wakingAverage":15}]`; err != nil || string(got) != want {
+	got, err := json.Marshal([]any{d.SpO2, d.Respiration, d.Hydration})
+	if want := `[{"average":95,"lowest":89,"latest":96},{"lowest":11,"highest":19,"wakingAverage":15},{"date":"2000-01-02","goalMl":2000}]`; err != nil || string(got) != want {
 		t.Fatalf("wellness = %s, %v, want %s", got, err, want)
 	}
 }
@@ -392,7 +556,7 @@ func TestLogHydration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if h.ML != 750 || h.Date != dayOne {
+	if h.ML == nil || *h.ML != 750 || h.Date != dayOne {
 		t.Fatalf("hydration = %+v", h)
 	}
 

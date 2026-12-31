@@ -17,14 +17,14 @@ func TestHealthModelContracts(t *testing.T) {
 		value any
 		hash  string
 	}{
-		{name: "summary zero", value: ActivitySummary{}, hash: "30cfdb04a52244e3f275e7beaf8bd2a2bca15a7d2146197d5e8054f29650bafa"},
+		{name: "summary zero", value: ActivitySummary{}, hash: "41aa3da8d5ffc0943f73501becf4359d3056fb73749a4d5f5e1ac2fa18a7f540"},
 		{name: "activity list nil", value: ActivityList{}, hash: "7509498699e4b3374da9ae4b819060f3417c3bce751eaf9ac56d75c010a10092"},
 		{name: "activity list empty", value: ActivityList{Activities: []ActivitySummary{}}, hash: "3e810b7b2d9fc72234ee1be63fc61d09d3aca592b91334aa637a9806f1b0b3d7"},
-		{name: "detail nil track laps", value: ActivityDetail{}, hash: "977f282a11351924217fd52d724515a5738f8818cee26f707d0dfac164dbc955"},
-		{name: "daily zero", value: DailyHealth{}, hash: "d3dd054706bf264ceaf4affea09f19388fb51e1f60aa6c8681aa6cd718520987"},
-		{name: "day nil series", value: DayDetail{}, hash: "d4eb3ebd6353120f52536c9b808e75e756cea6a8a21d5b96ac8cb8073a83acaf"},
-		{name: "sleep zero", value: SleepSummary{}, hash: "ac3d171e69a4e343dbcfdadec727190fce41d8148709cac2adb3c3999d8e4323"},
-		{name: "extras nil lists", value: Extras{}, hash: "16ba73e1f7c737ab70d9c2297de52d1204fac8804e1c8aa659820981a5743e9d"},
+		{name: "detail nil track laps", value: ActivityDetail{}, hash: "82af0731bf85b5a7332865cbf490fd5c42c66b9e38f0eabebc5e262b19672c34"},
+		{name: "daily zero", value: DailyHealth{}, hash: "8fe307000134247b74aaae9bbe8c7cc8818e7bc898365b9f4f3e00cc81d22ddf"},
+		{name: "day nil series", value: Day{}, hash: "8fe307000134247b74aaae9bbe8c7cc8818e7bc898365b9f4f3e00cc81d22ddf"},
+		{name: "sleep zero", value: SleepSummary{}, hash: "a4c76f4d9db2aea1bb35042dabe98c45469530621e2579fbe6b7d28fcd8a0589"},
+		{name: "extras nil lists", value: Extras{}, hash: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},
 		{name: "extras empty lists", value: Extras{Records: []PersonalRecord{}, Badges: []Badge{}, Weight: []WeightEntry{}}, hash: "9c3a62c5ad0c1c1577fbd4052827c70dec34470035e811d99fd02794674479c0"},
 	} {
 		t.Run(test.name, func(t *testing.T) { t.Parallel(); testdump.CheckJSON(t, test.value, test.hash) })

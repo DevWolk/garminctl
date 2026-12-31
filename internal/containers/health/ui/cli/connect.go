@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -35,7 +36,7 @@ func (c *Commands) connectActivities(ctx context.Context, line *clix.Line) error
 
 	return c.Print(list, func() {
 		for _, a := range list {
-			c.Out.Printf("%-12d %-19s %-20s %7.2f km %8s %5.0f kcal  %s\n", a.ID, a.Start, a.Type, a.DistanceM/1000, health.FormatDuration(a.DurationSec), a.Calories, a.Name)
+			c.Out.Printf("%-12d %-19s %-20s %10s %8s %10s  %s\n", a.ID, a.Start, a.Type, km(a.DistanceM), duration(a.DurationSec), measured(a.Calories, " kcal"), a.Name)
 		}
 	})
 }
@@ -60,18 +61,18 @@ func (c *Commands) connectActivity(ctx context.Context, line *clix.Line) error {
 }
 
 func (c *Commands) printDetail(d *health.ConnectActivityDetail) {
-	c.Out.Printf("%d %s %s %s: %.2f km in %s, %.0f kcal, HR %.0f avg / %.0f max\n", d.ID, d.Start, d.Type, d.Name, d.DistanceM/1000, health.FormatDuration(d.DurationSec), d.Calories, d.AvgHR, d.MaxHR)
+	c.Out.Printf("%d %s %s %s: %s in %s, %s, HR %s avg / %s max\n", d.ID, d.Start, d.Type, d.Name, km(d.DistanceM), duration(d.DurationSec), measured(d.Calories, " kcal"), measured(d.AvgHR, ""), measured(d.MaxHR, ""))
 
 	if d.AerobicEffect > 0 || d.TrainingLoad > 0 {
 		c.Out.Printf("training effect %.1f aerobic / %.1f anaerobic %s, load %.0f\n", d.AerobicEffect, d.AnaerobicEffect, d.EffectLabel, d.TrainingLoad)
 	}
 
 	if d.RPE > 0 || d.Feel != "" {
-		c.Out.Printf("effort %d/10, feel %s\n", d.RPE, d.Feel)
+		c.Out.Printf("effort %s, feel %s\n", measured(float64(d.RPE), "/10"), cmp.Or(d.Feel, "-"))
 	}
 
 	for _, l := range d.Laps {
-		c.Out.Printf("  lap %2d  %8s  %6.2f km  HR %3.0f\n", l.Index, health.FormatDuration(l.DurationSec), l.DistanceM/1000, l.AvgHR)
+		c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", l.Index, duration(l.DurationSec), km(l.DistanceM), measured(l.AvgHR, ""))
 	}
 
 	for _, z := range d.HRZones {
@@ -79,7 +80,7 @@ func (c *Commands) printDetail(d *health.ConnectActivityDetail) {
 	}
 
 	for _, s := range d.Sets {
-		c.Out.Printf("  %-6s %-32s %3d x %5.1f kg  %s\n", s.Type, s.Exercise, s.Reps, s.WeightKg, health.FormatDuration(s.DurationSec))
+		c.Out.Printf("  %-6s %-32s %3s x %8s  %s\n", s.Type, s.Exercise, measured(float64(s.Reps), ""), kg(s.WeightKg), duration(s.DurationSec))
 	}
 
 	for _, e := range d.Errors {
@@ -222,7 +223,7 @@ func (c *Commands) water(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	return c.Print(h, func() { c.Out.Printf("%s: %.0f ml of %.0f ml\n", h.Date, h.ML, h.GoalML) })
+	return c.Print(h, func() { c.Out.Printf("%s: %s\n", h.Date, water(h)) })
 }
 
 func (c *Commands) weighIns(ctx context.Context, line *clix.Line) error {
@@ -328,9 +329,18 @@ func (c *Commands) gear(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(gear, func() {
 		for _, g := range gear {
-			c.Out.Printf("%-36s %-24s %-10s %-8s %8.1f km of %.0f  %d activities\n", g.ID, g.Name, g.Type, g.Status, g.DistanceKm, g.MaxKm, g.Activities)
+			c.Out.Println(gearLine(g))
 		}
 	})
+}
+
+func gearLine(g health.Gear) string {
+	use := fmt.Sprintf("%8.1f km of %.0f  %d activities", g.DistanceKm, g.MaxKm, g.Activities)
+	if g.StatsMissing {
+		use = "       -"
+	}
+
+	return fmt.Sprintf("%-36s %-24s %-10s %-8s %s", g.ID, g.Name, g.Type, g.Status, use)
 }
 
 func (c *Commands) linkGear(ctx context.Context, line *clix.Line) error {

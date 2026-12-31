@@ -3,7 +3,9 @@ package health
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -138,18 +140,39 @@ func (c *accountReader) profile(ctx context.Context) (int64, error) {
 // ReadActivityAction decodes one activity using the caller's FIT profile.
 type ReadActivityAction struct{ profile *fit.Profile }
 
-// Run retains path validation, track resolution and lap extraction.
+// Run returns laps and sets with at most points of the track.
 func (a ReadActivityAction) Run(ctx context.Context, sess *watchsession.Session, name string, points int) (*ActivityDetail, error) {
 	return newActivityReader(a.profile, sess).Activity(ctx, name, points)
+}
+
+// ListQuery narrows the activities on the watch; an empty field does not narrow.
+type ListQuery struct {
+	Wait     bool      // decode every file before answering
+	From, To time.Time // local days, To exclusive, as DayRange returns them
+	Limit    int       // how many of the newest
 }
 
 // ListActivitiesAction lists the activities on the watch.
 type ListActivitiesAction struct{ jobs *ActivityCoordinator }
 
-// Run returns what is decoded so far, or everything with wait. The coordinator
-// takes its own leases, so the caller holds none.
-func (a ListActivitiesAction) Run(ctx context.Context, wait bool) (*ActivityList, error) {
-	return a.jobs.Activities(ctx, wait)
+// Run returns the matches decoded so far, newest first. The coordinator takes its own
+// leases, so the caller holds none.
+func (a ListActivitiesAction) Run(ctx context.Context, q ListQuery) (*ActivityList, error) {
+	list, err := a.jobs.Activities(ctx, q.Wait)
+	if err != nil {
+		return nil, err
+	}
+
+	if !q.From.IsZero() || !q.To.IsZero() {
+		list.Activities = slices.DeleteFunc(list.Activities, func(a ActivitySummary) bool { return !a.within(q.From, q.To) })
+		list.Total = len(list.Activities)
+	}
+
+	if q.Limit > 0 && len(list.Activities) > q.Limit {
+		list.Activities = list.Activities[:q.Limit]
+	}
+
+	return list, nil
 }
 
 // DefaultDays is how many days DailyAction covers when nobody says. A longer

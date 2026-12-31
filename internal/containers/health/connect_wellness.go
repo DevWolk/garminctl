@@ -20,7 +20,6 @@ type SpO2 struct {
 	Lowest  float64 `json:"lowest,omitempty"`
 	Latest  float64 `json:"latest,omitempty"`
 	Sleep   float64 `json:"sleepAverage,omitempty"`
-	Hourly  Series  `json:"hourly,omitempty"` // [Unix ms, percent]
 }
 
 // Respiration is one day's breathing rate in breaths per minute.
@@ -29,18 +28,17 @@ type Respiration struct {
 	Highest float64 `json:"highest,omitempty"`
 	Waking  float64 `json:"wakingAverage,omitempty"`
 	Sleep   float64 `json:"sleepAverage,omitempty"`
-	Values  Series  `json:"values,omitempty"` // [Unix ms, breaths per minute]
 }
 
-// Hydration is one day's logged water intake.
+// Hydration is one day's water intake; ML is missing when nothing was logged.
 type Hydration struct {
-	Date   string  `json:"date"`
-	ML     float64 `json:"ml"`
-	GoalML float64 `json:"goalMl,omitempty"`
+	Date   string   `json:"date"`
+	ML     *float64 `json:"ml,omitempty"`
+	GoalML float64  `json:"goalMl,omitempty"`
 }
 
 // wellness adds SpO2, respiration, 15-minute steps and hydration to a day.
-func (c *accountReader) wellness(ctx context.Context, d *DayDetail, dn string) {
+func (c *accountReader) wellness(ctx context.Context, d *Day, dn string) {
 	var oxygen struct {
 		Average float64 `json:"averageSpO2"`
 		Lowest  float64 `json:"lowestSpO2"`
@@ -50,8 +48,12 @@ func (c *accountReader) wellness(ctx context.Context, d *DayDetail, dn string) {
 	}
 	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/spo2/"+d.Date, &oxygen); err != nil {
 		d.Errors = append(d.Errors, "SpO2: "+err.Error())
-	} else if s := (SpO2{Average: oxygen.Average, Lowest: oxygen.Lowest, Latest: oxygen.Latest, Sleep: oxygen.Sleep, Hourly: pairs(oxygen.Hourly, 1)}); s.Average > 0 || len(s.Hourly) > 0 {
-		d.SpO2 = &s
+	} else {
+		d.Samples[Oxygen] = pairs(oxygen.Hourly, 1)
+
+		if oxygen.Average > 0 {
+			d.SpO2 = &SpO2{Average: oxygen.Average, Lowest: oxygen.Lowest, Latest: oxygen.Latest, Sleep: oxygen.Sleep}
+		}
 	}
 
 	var breaths struct {
@@ -63,8 +65,12 @@ func (c *accountReader) wellness(ctx context.Context, d *DayDetail, dn string) {
 	}
 	if err := c.gc.GetJSON(ctx, "/wellness-service/wellness/daily/respiration/"+d.Date, &breaths); err != nil {
 		d.Errors = append(d.Errors, "respiration: "+err.Error())
-	} else if r := (Respiration{Lowest: breaths.Lowest, Highest: breaths.Highest, Waking: breaths.Waking, Sleep: breaths.Sleep, Values: positiveSeries(pairs(breaths.Values, 1))}); r.Highest > 0 || len(r.Values) > 0 {
-		d.Respiration = &r
+	} else {
+		d.Samples[Breathing] = pairs(breaths.Values, 1)
+
+		if breaths.Highest > 0 {
+			d.Respiration = &Respiration{Lowest: breaths.Lowest, Highest: breaths.Highest, Waking: breaths.Waking, Sleep: breaths.Sleep}
+		}
 	}
 
 	var chart []struct {
@@ -74,32 +80,26 @@ func (c *accountReader) wellness(ctx context.Context, d *DayDetail, dn string) {
 	if err := c.gc.GetJSON(ctx, fmt.Sprintf("/wellness-service/wellness/dailySummaryChart/%s?date=%s", url.PathEscape(dn), d.Date), &chart); err != nil {
 		d.Errors = append(d.Errors, "steps: "+err.Error())
 	} else {
+		var blocks Series
+
 		for _, b := range chart {
 			if t, err := time.Parse("2006-01-02T15:04:05.0", b.StartGMT); err == nil {
-				d.Steps = append(d.Steps, [2]float64{float64(t.UnixMilli()), b.Steps})
+				blocks = append(blocks, [2]float64{float64(t.UnixMilli()), b.Steps})
+				d.Steps += int(b.Steps)
 			}
+		}
+
+		if d.Steps > 0 { // Connect sends empty blocks for a day whose details it no longer has
+			d.Samples[Steps] = blocks
 		}
 	}
 
 	h, err := c.hydration(ctx, d.Date)
 	if err != nil {
 		d.Errors = append(d.Errors, "hydration: "+err.Error())
-	} else if h.ML > 0 || h.GoalML > 0 {
+	} else if h.ML != nil || h.GoalML > 0 {
 		d.Hydration = h
 	}
-}
-
-// positiveSeries drops Connect's negative placeholders for missing values.
-func positiveSeries(s Series) Series {
-	out := s[:0]
-
-	for _, p := range s {
-		if p[1] > 0 {
-			out = append(out, p)
-		}
-	}
-
-	return out
 }
 
 func (c *accountReader) hydration(ctx context.Context, date string) (*Hydration, error) {
@@ -112,11 +112,7 @@ func (c *accountReader) hydration(ctx context.Context, date string) (*Hydration,
 		return nil, err
 	}
 
-	out := &Hydration{Date: date}
-	if h.ValueInML != nil {
-		out.ML = *h.ValueInML
-	}
-
+	out := &Hydration{Date: date, ML: h.ValueInML}
 	if h.GoalInML != nil {
 		out.GoalML = *h.GoalInML
 	}
@@ -357,7 +353,7 @@ type Challenge struct {
 // challengeUnits names Connect's badgeUnitId. The service sends no names; these
 // come from the badges that use each number.
 var challengeUnits = map[float64]string{
-	1: "m", 2: "m climbed", 3: "times", 4: "days", 5: stepsName, 7: "s", 9: "kcal", 10: "weeks", 11: "likes", 12: "m swum",
+	1: "m", 2: "m climbed", 3: "times", 4: "days", 5: "steps", 7: "s", 9: "kcal", 10: "weeks", 11: "likes", 12: "m swum",
 }
 
 // Challenges groups the lists ChallengesAction reads; a list that fails is

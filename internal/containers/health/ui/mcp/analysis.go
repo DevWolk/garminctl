@@ -3,9 +3,10 @@ package mcp
 import (
 	"context"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type (
@@ -13,7 +14,7 @@ type (
 		From    string `json:"from,omitempty" jsonschema:"first day, YYYY-MM-DD"`
 		To      string `json:"to,omitempty" jsonschema:"last day, YYYY-MM-DD"`
 		Sport   string `json:"sport,omitempty" jsonschema:"sport or sub-sport of the watch or a Garmin Connect activity type, e.g. running, yoga, indoor_cardio"`
-		Limit   int    `json:"limit,omitempty" jsonschema:"how many of the newest to return (default all)"`
+		Limit   int    `json:"limit,omitempty" jsonschema:"how many of the newest to return (default 30); total counts all that match"`
 		Connect bool   `json:"connect,omitempty" jsonschema:"also add activities from Garmin Connect (sign-in required)"`
 	}
 	compareIn struct {
@@ -56,6 +57,10 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 		from, to, err := health.DayRange(in.From, in.To)
 		if err != nil {
 			return nil, err
+		}
+
+		if in.Limit <= 0 {
+			in.Limit = defaultActivities
 		}
 
 		return t.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: in.Sport, From: from, To: to, Limit: in.Limit, Connect: in.Connect})
@@ -157,7 +162,7 @@ func (t *Tools) registerPrompts(srv *mcpx.Server) {
 			arg:         &mcp.PromptArgument{Name: "file", Description: "activity file; default the newest"},
 			text: func(a map[string]string) string {
 				return "Analyse the activity " + or(a["file"], "I did last (find it with activity_history)") + `.
-1. Call activity_detail with points=-1 for laps, then activity_effort for cardiac drift and climbs.
+1. Call activity_detail for laps, then activity_effort for cardiac drift and climbs.
 2. Call activity_similar and compare it with the closest earlier ones using activity_compare.
 3. Summarise pacing, heart rate, drift and climbs, and how it compares with the similar sessions.`
 			},
@@ -181,7 +186,7 @@ func (t *Tools) registerPrompts(srv *mcpx.Server) {
 			arg:         &mcp.PromptArgument{Name: "days", Description: "days to cover, default 30"},
 			text: func(a map[string]string) string {
 				return "Summarise my health over the last " + or(a["days"], "30") + ` days.
-1. Call health_history for those days and health_extras.
+1. Call health_history for those days and health_extras with parts fitness and weight.
 2. Describe the trend of sleep, resting heart rate, stress, body battery and weight, and the days that stand out.
 3. Keep it short and say which values Garmin Connect did not provide.`
 			},

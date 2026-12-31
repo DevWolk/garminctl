@@ -146,11 +146,11 @@ func TestActivityCacheMergeRetainsConcurrentIndependentEntries(t *testing.T) {
 	cp := filepath.Join(t.TempDir(), "activities.json")
 
 	done := make(chan error, 1)
-	go func() { done <- svc.decodeActivities(t.Context(), cp, entries[:1]) }()
+	go func() { done <- svc.decodeInto(t.Context(), cp, entries[0]) }()
 
 	waitActivityBarrier(t, dev.entered)
 
-	if err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).decodeActivities(t.Context(), cp, entries[1:]); err != nil {
+	if err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).decodeInto(t.Context(), cp, entries[1]); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,90 +166,31 @@ func TestActivityCacheMergeRetainsConcurrentIndependentEntries(t *testing.T) {
 	}
 }
 
-// cacheWriteCounter reports how often the cache file was replaced between the
-// activity reads of one decode run.
-type cacheWriteCounter struct {
-	device.Device
-	cachePath string
-	last      os.FileInfo
-	writes    int
-}
+func TestDecodingSkipsAFileThatIsInTheCache(t *testing.T) {
+	t.Parallel()
+	dev, entries := activityTestDevice(t, 1)
 
-func (d *cacheWriteCounter) Read(ctx context.Context, path string) ([]byte, error) {
-	if strings.HasPrefix(path, "GARMIN/Activity/") {
-		if info, err := os.Stat(d.cachePath); err == nil {
-			if d.last == nil || !os.SameFile(d.last, info) {
-				d.writes++
-			}
+	reader := newActivityReader(fit.MustProfile(), watchsession.New(dev))
+	cp := filepath.Join(t.TempDir(), "activities.json")
 
-			d.last = info
+	for range 2 {
+		if err := reader.decodeInto(t.Context(), cp, entries[0]); err != nil {
+			t.Fatal(err)
 		}
 	}
 
-	return d.Device.Read(ctx, path)
-}
+	if n := dev.reads["GARMIN/Activity/"+entries[0].Name]; n != 1 {
+		t.Fatalf("the file was read %d times", n)
+	}
 
-func TestActivityDecodeDoesNotRewriteCacheForEveryFile(t *testing.T) {
-	t.Parallel()
-	dev, entries := activityTestDevice(t, 24)
+	entries[0].Size++ // another recording under the same name
 
-	cp := filepath.Join(t.TempDir(), "activities.json")
-	counter := &cacheWriteCounter{Device: dev, cachePath: cp}
-	started := time.Now()
-
-	if err := newActivityReader(fit.MustProfile(), watchsession.New(counter)).decodeActivities(t.Context(), cp, entries); err != nil {
+	if err := reader.decodeInto(t.Context(), cp, entries[0]); err != nil {
 		t.Fatal(err)
 	}
 
-	if allowed := 1 + int(time.Since(started)/activityFlushInterval); counter.writes > allowed {
-		t.Fatalf("cache replaced %d times while decoding %d files, want at most %d", counter.writes, len(entries), allowed)
-	}
-
-	activityCacheMu.Lock()
-	cache := loadActivityCache(cp)
-	activityCacheMu.Unlock()
-
-	if len(cache.Entries) != len(entries) {
-		t.Fatalf("cache holds %d of %d decoded activities", len(cache.Entries), len(entries))
-	}
-}
-
-func TestActivityDecodeKeepsFinishedFilesWhenInterrupted(t *testing.T) {
-	t.Parallel()
-	dev, entries := activityTestDevice(t, 3)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	gate := make(chan struct{})
-	defer close(gate)
-
-	dev.gate, dev.blocked = gate, "GARMIN/Activity/"+entries[2].Name
-	cp := filepath.Join(t.TempDir(), "activities.json")
-	done := make(chan error, 1)
-
-	go func() {
-		done <- newActivityReader(fit.MustProfile(), watchsession.New(dev)).decodeActivities(ctx, cp, entries)
-	}()
-
-	waitActivityBarrier(t, dev.entered)
-	cancel()
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("interrupted decode: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("interrupted decode did not return")
-	}
-
-	activityCacheMu.Lock()
-	cache := loadActivityCache(cp)
-	activityCacheMu.Unlock()
-
-	if len(cache.Entries) != 2 {
-		t.Fatalf("finished activities lost on interruption: %v", cache.Entries)
+	if n := dev.reads["GARMIN/Activity/"+entries[0].Name]; n != 2 {
+		t.Fatalf("the new recording was read %d times", n-1)
 	}
 }
 
@@ -266,7 +207,7 @@ func TestActivityCacheReplacementFailureCleansTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := mergeActivityCache(cp, []ActivitySummary{{File: "new.fit"}}); err == nil {
+	if err := addToActivityCache(cp, cachedActivity{File: "new.fit"}); err == nil {
 		t.Fatal("failed cache replacement reported success")
 	}
 

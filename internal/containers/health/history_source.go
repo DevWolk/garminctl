@@ -24,6 +24,7 @@ type HistoryEntry struct {
 // ActivityHistory is every known activity, newest first.
 type ActivityHistory struct {
 	Activities []HistoryEntry `json:"activities"`
+	Total      int            `json:"total"` // that match, also beyond the limit
 	OnWatch    int            `json:"onWatch"`
 	Journal    int            `json:"journal"` // kept from files the watch has deleted
 	Connect    int            `json:"connect"`
@@ -72,7 +73,7 @@ func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*Activity
 
 	for name, a := range cache.Entries {
 		if !on[name] {
-			out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: "journal"})
+			out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: "journal"})
 			out.Journal++
 		}
 	}
@@ -101,7 +102,7 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 
 	return HistoryEntry{
 		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport.sport, SubSport: sport.sub, Start: start,
-		Timer: a.DurationSec, Elapsed: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
+		Timer: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
 		Source: "connect", ConnectID: a.ID,
 	}
@@ -146,12 +147,10 @@ func (h *ActivityHistory) same(t time.Time) int {
 // (local days, open when zero), at most limit (all when 0).
 func (h *ActivityHistory) filter(sport string, from, to time.Time, limit int) {
 	h.Activities = slices.DeleteFunc(h.Activities, func(a HistoryEntry) bool {
-		t := a.Start.Local()
-
-		return (sport != "" && !a.isSport(sport)) ||
-			(!from.IsZero() && t.Before(from)) || (!to.IsZero() && !t.Before(to))
+		return (sport != "" && !a.isSport(sport)) || !a.within(from, to)
 	})
 
+	h.Total = len(h.Activities)
 	if limit > 0 && len(h.Activities) > limit {
 		h.Activities = h.Activities[:limit]
 	}
@@ -260,8 +259,8 @@ func RestingHR(days []DailyHealth) float64 {
 	sum, n := 0, 0
 
 	for _, d := range days {
-		if d.Error == "" && d.RestingHR > 0 && !d.Lacks("restingHr") {
-			sum += d.RestingHR
+		if d.RestingHR != nil && *d.RestingHR > 0 {
+			sum += *d.RestingHR
 			n++
 		}
 	}
@@ -282,6 +281,16 @@ func HighestHR(acts []ActivitySummary) float64 {
 	}
 
 	return float64(hr)
+}
+
+// within reports whether the activity started in a range of DayRange. A file that
+// cannot be read has no start and is in no range.
+func (a ActivitySummary) within(from, to time.Time) bool {
+	if from.IsZero() && to.IsZero() {
+		return true
+	}
+
+	return !a.Start.IsZero() && !a.Start.Before(from) && (to.IsZero() || a.Start.Before(to))
 }
 
 // DayRange turns from and to days into [start of from, start of the day after

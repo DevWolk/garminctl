@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
@@ -12,10 +11,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const (
-	defaultActivities = 30
-	defaultPoints     = 200
-)
+// defaultActivities is how many activities a list returns when nobody says.
+const defaultActivities = 30
 
 // Tools has the actions of the feature.
 type Tools struct {
@@ -32,19 +29,24 @@ type (
 
 type actIn struct {
 	File   string `json:"file" jsonschema:"activity file name from activities_list"`
-	Points int    `json:"points,omitempty" jsonschema:"max track points to include (default 200; a negative value keeps laps only)"`
+	Points int    `json:"points,omitempty" jsonschema:"also return at most this many points of the track, e.g. 200"`
 }
 
 type daysIn struct {
-	Days int `json:"days,omitempty" jsonschema:"days including today; default 14 for health_daily, 30 for health_history"`
+	Days int `json:"days,omitempty" jsonschema:"days including today; health_daily: default 14, at most 90; health_history: default 30, at most 366"`
 }
 
 type weightIn struct {
 	Kg float64 `json:"kg" jsonschema:"body weight in kilograms"`
 }
 
+type extrasIn struct {
+	Parts []string `json:"parts,omitempty" jsonschema:"which of fitness (default), records, badges and weight to return"`
+}
+
 type dayIn struct {
-	Date string `json:"date" jsonschema:"YYYY-MM-DD"`
+	Date    string   `json:"date" jsonschema:"YYYY-MM-DD"`
+	Samples []string `json:"samples,omitempty" jsonschema:"also return the samples of these measures as [Unix ms, value]: heartRate, stress, bodyBattery, respiration, spo2, steps, sleep (0 deep, 1 light, 2 REM, 3 awake)"`
 }
 
 type daysResult struct {
@@ -60,34 +62,20 @@ type weightResult struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activities_list",
-		Description: "List recorded activities, newest first, with time, sport, distance, calories and heart rate. from and to limit the days. Call again while pending > 0. Use file with activity_detail.",
+		Description: "List recorded activities, newest first, with time, sport, distance, calories and heart rate. from and to limit the days; total counts every match, also beyond limit. Call again while pending > 0. Use file with activity_detail.",
 		Annotations: mcpx.ReadOnly("List activities", false),
 	}, t.activities)
 	srv.Narrow("activities_list", "Pass a smaller limit or a from/to day range.")
-	srv.Narrow("activity_detail", "Pass fewer points, or points=-1 for laps only.")
+	srv.Narrow("activity_detail", "Pass fewer points.")
 	srv.Narrow("health_history", "Pass fewer days.")
 	srv.Narrow("health_daily", "Pass fewer days.")
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "activity_detail",
-		Description: "One activity with laps and a downsampled track (time, lat/lon, heart rate, speed, altitude).",
+		Description: "One activity with its laps and strength sets; points adds the track (seconds, lat/lon, heart rate, speed, altitude).",
 		Annotations: mcpx.ReadOnly("Activity detail", false),
 	}, func(ctx context.Context, sess *watchsession.Session, in actIn) (*health.ActivityDetail, error) {
-		n := in.Points
-		if n == 0 {
-			n = defaultPoints
-		}
-
-		d, err := t.Actions.ReadActivity.Run(ctx, sess, in.File, n)
-		if err != nil {
-			return nil, err
-		}
-
-		if in.Points < 0 {
-			d.Points = nil
-		}
-
-		return d, nil
+		return t.Actions.ReadActivity.Run(ctx, sess, in.File, in.Points)
 	})
 
 	t.registerExport(srv)
@@ -114,10 +102,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_extras",
-		Description: "Read VO2 max, fitness age, HRV, records, badges and weight history from Garmin Connect. Sign-in required.",
+		Description: "Read VO2 max, fitness age and HRV from Garmin Connect; parts asks for records, badges or a year of weigh-ins instead. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Fitness metrics", true),
-	}, func(ctx context.Context, _ empty) (*health.Extras, error) {
-		return t.Actions.Extras.Run(ctx)
+	}, func(ctx context.Context, in extrasIn) (*health.Extras, error) {
+		if len(in.Parts) == 0 {
+			in.Parts = []string{health.ExtrasFitness}
+		}
+
+		return t.Actions.Extras.Run(ctx, in.Parts...)
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
@@ -134,11 +126,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_day",
-		Description: "Read one day's heart rate, stress, body battery, SpO2, respiration and 15-minute step series ([Unix ms, value]), sleep stages, sleep score and water intake from Garmin Connect. Sign-in required.",
+		Description: "Read one day from Garmin Connect: lowest, highest and average heart rate, stress and body battery, SpO2, respiration, steps, sleep stages and score, and water. samples adds the readings of a measure. Sign-in required.",
 		Annotations: mcpx.ReadOnly("Intraday health", true),
-	}, func(ctx context.Context, in dayIn) (*health.DayDetail, error) {
-		return t.Actions.Day.Run(ctx, in.Date)
+	}, func(ctx context.Context, in dayIn) (*health.Day, error) {
+		return t.Actions.Day.Run(ctx, in.Date, in.Samples...)
 	})
+	srv.Narrow("health_day", "Name fewer samples.")
 }
 
 func (t *Tools) activities(ctx context.Context, in actsIn) (*health.ActivityList, error) {
@@ -147,27 +140,12 @@ func (t *Tools) activities(ctx context.Context, in actsIn) (*health.ActivityList
 		return nil, err
 	}
 
-	list, err := t.Actions.ListActivities.Run(ctx, false)
-	if err != nil {
-		return nil, err
+	limit := in.Limit
+	if limit <= 0 {
+		limit = defaultActivities
 	}
 
-	if !from.IsZero() || !to.IsZero() {
-		list.Activities = slices.DeleteFunc(list.Activities, func(a health.ActivitySummary) bool {
-			return (!from.IsZero() && a.Start.Before(from)) || (!to.IsZero() && !a.Start.Before(to))
-		})
-	}
-
-	n := in.Limit
-	if n <= 0 {
-		n = defaultActivities
-	}
-
-	if len(list.Activities) > n {
-		list.Activities = list.Activities[:n]
-	}
-
-	return list, nil
+	return t.Actions.ListActivities.Run(ctx, health.ListQuery{From: from, To: to, Limit: limit})
 }
 
 // RegisterResources offers today's health as a resource.
@@ -176,7 +154,7 @@ func (t *Tools) RegisterResources(srv *mcpx.Server) {
 		URI:         "garminctl://health/today",
 		Name:        "health-today",
 		Title:       "Today's health",
-		Description: "Today's steps, heart rate, stress, sleep and calories from Garmin Connect, as health_daily returns them for one day. Sign-in required.",
+		Description: "Today's steps, heart rate, stress, sleep and calories from Garmin Connect: one day of health_daily. Sign-in required.",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context) (any, error) {
 		return t.Actions.Daily.Run(ctx, 1)

@@ -102,10 +102,10 @@ test('what health asked for before a sync is not shown after it', async () => {
   health.loadHealth();
   health.healthChanged();
   assert.deepEqual(health.open(), ['GET ' + daily, 'GET ' + daily]);
-  await health.answer(daily, 'before the sync');
+  await health.answer(daily, [{date: 'before the sync'}]);
   assert.equal(health.state.health.daily, null);
-  await health.answer(daily, 'after the sync');
-  assert.deepEqual([health.state.health.daily, health.open()], ['after the sync', ['GET ' + extras]]);
+  await health.answer(daily, [{date: 'after the sync'}]);
+  assert.deepEqual([health.state.health.daily, health.open()], [[{date: 'after the sync'}], ['GET ' + extras]]);
 
   health.state.tab = 'files';
   health.healthChanged();

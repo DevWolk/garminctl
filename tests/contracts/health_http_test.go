@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -15,8 +16,9 @@ import (
 )
 
 const (
-	healthFixtureDayURL = "/api/health/day?date=2000-01-02"
-	emptyFixtureMode    = "empty"
+	healthFixtureDayURL      = "/api/health/day?date=2000-01-02"
+	healthFixtureActivityURL = "/api/health/activities/fixture.fit"
+	emptyFixtureMode         = "empty"
 )
 
 func TestActivityHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isolate the process cache directory
@@ -26,9 +28,9 @@ func TestActivityHTTPContracts(t *testing.T) { //nolint:paralleltest // cases is
 		status     int
 		hash       string
 	}{
-		{name: "decoded activities", path: "/api/health/activities?wait=1", status: 200, hash: "6efaacfd0ac437c57e041b2f625fa02d74df98237c0d8aae569e1d4e05a36604"},
-		{name: "empty activities", path: "/api/health/activities?wait=1", empty: true, status: 200, hash: "6a4d086f763e723a70dd42b0ceed984087e6789bd5789bb733646261503cd05b"},
-		{name: "activity detail", path: "/api/health/activities/fixture.fit", status: 200, hash: "d20c979d6eb47527f4879e5f32688b37d52907089f2bf0fc0c4266b9e447c19c"},
+		{name: "decoded activities", path: "/api/health/activities?wait=1", status: 200, hash: "107c5fedc9d7e5746b79718e05d74ee016cb19197c5eedc443c7681afa87fdab"},
+		{name: "empty activities", path: "/api/health/activities?wait=1", empty: true, status: 200, hash: "9416baec667151b533c3a7717a079108fc40c2c656762cb3fda2b3628427b1f6"},
+		{name: "activity detail", path: healthFixtureActivityURL, status: 200, hash: "a815ab2e71c6fd744ddc37eb5995bc1fae4cb4be8e4bec7e857c92b6a7617b9f"},
 		{name: "export gpx", path: "/api/health/activities/fixture.fit/export", status: 200, hash: "80ec66d8725d7414807d3f28cf5766e1916cd0dfebfeff570ded3ecd73fb4201"},
 		{name: "export csv", path: "/api/health/activities/fixture.fit/export?format=csv", status: 200, hash: "2dd58072fa70bbd4f3b5185784f7d726c1f38a94323fb2b331c497f5737580d7"},
 		{name: "export unknown format", path: "/api/health/activities/fixture.fit/export?format=kml", status: 400, hash: "017370a100818f3ebe36ad2ba7afde95d846600442caf9439b7fda3a3a451fc7"},
@@ -65,16 +67,16 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 	}{
 		{name: "daily two", method: http.MethodGet, path: "/api/health/daily?days=2", status: 200, hash: "f7364a11ce1b4ef5cba53188c035f7a25bbf4cd5c8656b5c54826f06d36dba38"},
 		{name: "daily default", method: http.MethodGet, path: "/api/health/daily?days=0", status: 200, hash: "e94ccc9da6b8f23f6863a36adb7de3abad8ed24c5c9e3ca8a5727cb971296bf2"},
-		{name: "daily long range", method: http.MethodGet, path: "/api/health/daily?days=15", status: 200, hash: "b879220b84d981ee91107c1cef20aa7b14e45426ff2034cc52a9c865d11fd4cc"},
-		{name: "daily row errors", method: http.MethodGet, path: "/api/health/daily?days=2", mode: "daily error", status: 200, hash: "84ddebf4013ed78e9f3ad29f9886f0eb051ab49645c43069ee1dcc74c4e307e3"},
-		{name: "day series", method: http.MethodGet, path: healthFixtureDayURL, status: 200, hash: "147ee70a2519cbeb0fac407a75f44ad7fcb74849a4a8a7c8f7ed758b15fc0a05"},
-		{name: "day partial", method: http.MethodGet, path: healthFixtureDayURL, mode: "partial day", status: 200, hash: "351012c26dd2b1486f6fa8aff6fdc3ea71f875471ee6868c6e6596f3bef38117"},
-		{name: "day empty", method: http.MethodGet, path: healthFixtureDayURL, mode: emptyFixtureMode, status: 200, hash: "6b2ae963a7ff65e66f2a08da1907680d8656b47f09a5959e26f0d33f60b6313c"},
+		{name: "daily long range", method: http.MethodGet, path: "/api/health/daily?days=15", status: 200, hash: "fe85eeb6bd6e517c1c7d14c5099318eabe8b54b4054a12b4acf5443b73f7ec74"},
+		{name: "daily row errors", method: http.MethodGet, path: "/api/health/daily?days=2", mode: "daily error", status: 200, hash: "0afedf45035a99ee6aac40f236147d227c9dcb60d8870332ce9169cdb166f698"},
+		{name: "day series", method: http.MethodGet, path: healthFixtureDayURL, status: 200, hash: "1e3b180a9b82c49b8bfe61a731ef416213ec68996ac27dfacaa1530c3fc5551c"},
+		{name: "day partial", method: http.MethodGet, path: healthFixtureDayURL, mode: "partial day", status: 200, hash: "3d5ec1b3ab0410772681ce069bb398efada9f200fd9ae084b22eefea713d658d"},
+		{name: "day empty", method: http.MethodGet, path: healthFixtureDayURL, mode: emptyFixtureMode, status: 200, hash: "55e61d824859f6b5f298d350aa0166b051e372168fb76507295dff4123b216db"},
 		{name: "invalid day", method: http.MethodGet, path: "/api/health/day?date=wrong", status: 400, hash: "a551dbdf82a03543736bf9e164a8461860c777e62761d358df28f9176e7581f0"},
 		{name: "missing profile", method: http.MethodGet, path: healthFixtureDayURL, mode: "missing profile", status: 500, hash: "73b49bf2d7d55b00db3a291eb40e96636c877aa406539943c13858eb6e122813"},
 		{name: "fitness extras", method: http.MethodGet, path: healthExtrasPath, status: 200, hash: "937a74d970b0873f987fb09bec0503191edb700512ddea175c00742af958157f"},
 		{name: "empty extras", method: http.MethodGet, path: healthExtrasPath, mode: emptyFixtureMode, status: 200, hash: "0d9ebc2a930c0e9c94663feaa92691ef4490285fedce5f82120a05c56edc1d37"},
-		{name: "partial extras", method: http.MethodGet, path: healthExtrasPath, mode: "partial extras", status: 200, hash: "8e4b47e71d825566fce1266b468ffadb0198c625c61aadc6dfae5c912251ec3e"},
+		{name: "partial extras", method: http.MethodGet, path: healthExtrasPath, mode: "partial extras", status: 200, hash: "bb90eb3942b4e4ea676b91651131155d2d714e9241e031c220ee3e8627df9bb9"},
 		{name: "log weight", method: http.MethodPost, path: healthWeightPath, body: `{"kg":70.5}`, status: 200, hash: "0be5db28e3e9d802f2b7d1b995c5e33b74ad2f0855307b7d944705ab24d47cd8"},
 		{name: "invalid weight", method: http.MethodPost, path: healthWeightPath, body: `{"kg":19}`, status: 400, hash: "a40a21987eac1147b5babfe9b22c115eecfb391299d2b73ae6dfc8ea09a0b422"},
 		{name: "invalid weigh-in day", method: http.MethodGet, path: "/api/health/weight?date=wrong", status: 400, hash: "a551dbdf82a03543736bf9e164a8461860c777e62761d358df28f9176e7581f0"},
@@ -109,6 +111,24 @@ func TestHealthHTTPContracts(t *testing.T) { //nolint:paralleltest // cases isol
 
 			_, data := contractAnswer(t, serveContractRoot(t, noWatch), test.method, test.path, test.body, test.status)
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
+		})
+	}
+}
+
+// The tests of the page draw these answers.
+func TestThePageTestsHaveRealAnswers(t *testing.T) { //nolint:paralleltest // cases isolate the process cache directory
+	for name, path := range map[string]string{"day": healthFixtureDayURL, "activity": healthFixtureActivityURL} { //nolint:paralleltest // cases isolate process state
+		t.Run(name, func(t *testing.T) {
+			testdump.HealthEnvironment(t)
+			testdump.HealthCLIEnvironment(t, "")
+
+			root := testdump.HealthRoot(t)
+			ts := serveContractRoot(t, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+			_, data := contractAnswer(t, ts, http.MethodGet, path, "", http.StatusOK)
+
+			if want, err := os.ReadFile(filepath.Join("..", "ui", "answers", name+".json")); err != nil || !bytes.Equal(data, want) {
+				t.Errorf("tests/ui/answers/%s.json is not the answer (%v):\n%s", name, err, data)
+			}
 		})
 	}
 }

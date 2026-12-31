@@ -127,9 +127,9 @@ routes use Garmin Connect: they need sign-in, but no watch.
 | `GET /api/health/activities` | List decoded activities. `?wait=1` waits until every file is decoded. |
 | `GET /api/health/activities/{name}` | One activity with laps and a GPS track. |
 | `GET /api/health/activities/{name}/export?format=gpx\|tcx\|csv` | Every record of one activity as a file download; `gpx` is the default. 400 for an unknown format, 422 for GPX of an activity without GPS positions. |
-| `GET /api/health/daily?days=N` | Daily health. More than 14 days uses the history data, up to 366 days. |
-| `GET /api/health/day?date=YYYY-MM-DD` | Intraday heart rate, stress, body battery, SpO2, respiration, 15-minute steps, sleep and water. |
-| `GET /api/health/extras` | Fitness metrics, records, badges and weight history. |
+| `GET /api/health/daily?days=N` | Daily health. A field is missing when Garmin Connect has no value for it; `error` names a request that failed. More than 14 days uses the history data, up to 366 days. |
+| `GET /api/health/day?date=YYYY-MM-DD` | One day: `lowest`, `highest` and `average` heart rate, stress and body battery, SpO2, respiration, steps, sleep and water. `samples` has the series of each measure as `[Unix ms, value]`. |
+| `GET /api/health/extras` | Fitness metrics, records, badges and weight history. What could not be read is missing, and `errors` names it. |
 | `POST /api/health/weight` | Log a weigh-in. Body: `{"kg": 72.5}`. |
 | `GET /api/health/weight?date=YYYY-MM-DD` | A day's weight entries with their ids. |
 | `DELETE /api/health/weight?date=YYYY-MM-DD&id=N` | Delete one weight entry. |

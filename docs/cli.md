@@ -283,7 +283,7 @@ activity -export gpx|tcx|csv [-o OUT] FILE
                                 Write every record of an activity as GPX 1.1, TCX or CSV,
                                 to OUT or standard output. GPX needs GPS positions.
 health [-days N]                Read daily health from Garmin Connect; N defaults to 14.
-health day YYYY-MM-DD           Read intraday health, SpO2, respiration, steps and water.
+health day YYYY-MM-DD           Read one day: heart rate, stress, body battery, sleep, SpO2 and more.
 health history [DAYS]           Read daily history; the default is 90 days.
 health extras                   Read fitness metrics, records, badges and weight.
 health weight KG                Log a weigh-in in Garmin Connect.
@@ -331,14 +331,14 @@ Details of the `health` ranges:
 
 - `health -days N` uses the history data when N is more than 14, as the web
   UI does. History covers up to 366 days; a larger request uses that limit.
-- History rows name the fields that Garmin's history data does not provide in
-  `unavailable`: calories, minimum and maximum heart rate, floors, intensity
-  minutes and active time. Text output prints `-` for them.
-- When one of the range requests fails, the days that still have data add its
-  fields to `unavailable`. A day without any data carries `error`. Such days
-  are not cached, so a later call fetches them again.
-- A day for which Connect has not reported every value yet, because the watch
-  has not synced it, is cached only once a later day has data.
+- A field is left out when Garmin Connect has no value for it. In the history data zero
+  steps, stress, resting heart rate or sleep count as no value too. Text output prints
+  `-` for a missing value.
+- History rows have no calories, minimum and maximum heart rate, floors, intensity
+  minutes and active time, because Garmin's history data does not provide them.
+- When a request fails, its fields are missing in the days it was for, and `error` names
+  it there. Such days are not cached, so a later call fetches them again.
+- A day is cached once a later day has data: the watch has then synced all of it.
 
 ## Workouts
 

@@ -130,7 +130,7 @@ func TestMCPReadOnlyDropsWrites(t *testing.T) { //nolint:paralleltest // the pro
 		}
 	}
 
-	for _, name := range []string{"watch_settings", watchInfoTool, "activities_list", "workout_preview", "cloud_messages", "watch_software"} {
+	for _, name := range []string{"watch_settings", watchInfoTool, activitiesTool, "workout_preview", "cloud_messages", "watch_software"} {
 		if !names[name] {
 			t.Errorf("read-only server lacks %s", name)
 		}
