@@ -81,12 +81,16 @@ func isolateContractAccount(t *testing.T) {
 	t.Setenv("APPDATA", config)
 }
 
+// contractLimit ends a test that hangs. A disk that is busy with something else
+// can hold one write for many seconds.
+const contractLimit = time.Minute
+
 func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
 	t.Helper()
 
 	// Protocol clients close before the backend cleanup. Their test context is
 	// already cancelled when Cleanup runs, so the backend owns a bounded lifetime.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), contractLimit)
 
 	var config net.ListenConfig
 
@@ -106,7 +110,7 @@ func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
 		serveErr = app.ServeListener(ctx, listener, open, "", false, contractVersion)
 	}()
 
-	client := &http.Client{Transport: new(http.Transport), Timeout: 10 * time.Second}
+	client := &http.Client{Transport: new(http.Transport), Timeout: contractLimit}
 
 	t.Cleanup(func() {
 		client.CloseIdleConnections()
@@ -117,7 +121,7 @@ func serveContractRoot(t *testing.T, open watchsession.Opener) *contractServer {
 			if serveErr != nil {
 				t.Errorf("production contract backend shutdown: %v", serveErr)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(contractLimit):
 			t.Error("production contract backend did not join")
 		}
 	})

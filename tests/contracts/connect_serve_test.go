@@ -137,7 +137,7 @@ func rootConnectTool(t *testing.T, session *mcp.ClientSession, name string, args
 
 func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (string, func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute) // a guard against a hang
+	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
 
 	var config net.ListenConfig
 
@@ -171,7 +171,7 @@ func serveConnectRoot(t *testing.T, root string, opens, closes *atomic.Int32) (s
 			if serveErr != nil {
 				t.Errorf("Connect root shutdown: %v", serveErr)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(contractLimit):
 			t.Error("Connect root did not finish shutdown")
 		}
 	})

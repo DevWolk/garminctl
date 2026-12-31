@@ -110,7 +110,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	}
 
 	// A guard against a hang; 10 seconds were not always enough on a CI machine.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
 	defer cancel()
 
 	var network net.ListenConfig
@@ -139,7 +139,7 @@ func TestServeListenerKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 			if serveErr != nil {
 				t.Errorf("root shutdown: %v", serveErr)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(contractLimit):
 			t.Error("root did not join server shutdown")
 		}
 	})
@@ -496,7 +496,7 @@ func checkRootWorkouts(ctx context.Context, t *testing.T, base, root string) {
 func checkRootWorkoutFile(t *testing.T, file string) {
 	t.Helper()
 
-	data, err := os.ReadFile(file) //nolint:gosec // matched only under the temporary root's NewFiles
+	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}

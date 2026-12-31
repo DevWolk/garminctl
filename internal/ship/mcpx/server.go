@@ -173,9 +173,13 @@ func (s *Server) Has(tools ...string) bool {
 	return true
 }
 
+// schemas keeps the JSON schemas made from the Go types of the tools. Making
+// them takes most of the start of a server, and the contract tests start hundreds.
+var schemas = mcp.NewSchemaCache()
+
 // Build creates the protocol server with the collected features.
 func (s *Server) Build(impl *mcp.Implementation, instructions string) *mcp.Server {
-	srv := mcp.NewServer(impl, &mcp.ServerOptions{Instructions: instructions})
+	srv := mcp.NewServer(impl, &mcp.ServerOptions{Instructions: instructions, SchemaCache: schemas})
 
 	for _, add := range s.tools {
 		add(srv)
