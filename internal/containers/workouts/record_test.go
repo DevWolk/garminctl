@@ -1,12 +1,15 @@
 package workouts
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // connectWorkout has the shape Garmin Connect answers with: ids, units and
@@ -255,5 +258,29 @@ func TestDeletePreviewNamesTheWorkout(t *testing.T) {
 
 	if want := (CloudWorkout{ID: 42, Name: "Fixture", Sport: "cardio_training", Duration: 2400, Updated: "2026-07-22"}); *got != want {
 		t.Fatalf("preview = %+v, want %+v", *got, want)
+	}
+}
+
+// emptyAccount is a Connect that has nothing of what it is asked for.
+type emptyAccount struct{ *fakeAccount }
+
+func (emptyAccount) GetJSON(context.Context, string, any) error {
+	return refusal.Missingf("Garmin answered HTTP 404")
+}
+
+func (emptyAccount) SendJSON(context.Context, string, string, any, any) error {
+	return refusal.Missingf("Garmin answered HTTP 404")
+}
+
+func TestAWorkoutThatConnectDoesNotHaveIsMissing(t *testing.T) {
+	t.Parallel()
+
+	acct := emptyAccount{newFakeAccount(nil)}
+	_, read := (GetAction{acct}).Run(t.Context(), 7)
+
+	for name, err := range map[string]error{"get": read, "delete": DeleteAction{acct}.Run(t.Context(), 7)} {
+		if refusal.KindOf(err) != refusal.Missing || err.Error() != "no workout 7 in Garmin Connect" {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

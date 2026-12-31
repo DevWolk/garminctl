@@ -155,7 +155,7 @@ func TestCloudStatusRegistrationErrorsRemainDistinctFromIdentity(t *testing.T) {
 	}
 }
 
-func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
+func TestCloudIdentityNamesTheFailureOfTheProfile(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
@@ -167,9 +167,9 @@ func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
 		want     string
 	}{
 		{name: "missing display name", body: `{}`, status: http.StatusOK, loggedIn: true, want: "the Garmin Connect profile has no display name"},
-		{name: "profile failure", body: `{}`, status: http.StatusServiceUnavailable, loggedIn: true, want: "the Garmin Connect profile has no display name"},
-		{name: "invalid profile", body: `{`, status: http.StatusOK, loggedIn: true, want: "the Garmin Connect profile has no display name"},
-		{name: "rejected session", err: gc.ErrNotLoggedIn, want: "not signed in to Garmin Connect"},
+		{name: "profile failure", body: `{}`, status: http.StatusServiceUnavailable, loggedIn: true, want: "Garmin answered HTTP 503: {}"},
+		{name: "invalid profile", body: `{`, status: http.StatusOK, loggedIn: true, want: "unexpected end of JSON input"},
+		{name: "rejected session", err: gc.ErrNotLoggedIn, want: `Get "https://connectapi.garmin.com/userprofile-service/socialProfile": not signed in to Garmin Connect`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -206,8 +206,10 @@ func TestHealthIdentityRetainsExistingFailureContracts(t *testing.T) {
 func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 	t.Parallel()
 
-	for _, store := range []string{"", filepath.Join(t.TempDir(), "missing.json")} {
-		t.Run(store, func(t *testing.T) {
+	const noStore = "garmin connect config path is unavailable; configure the user config directory"
+
+	for store, want := range map[string]string{"": noStore, filepath.Join(t.TempDir(), "missing.json"): gc.ErrNotLoggedIn.Error()} {
+		t.Run(want, func(t *testing.T) {
 			t.Parallel()
 
 			watch := &identityWatch{}
@@ -218,13 +220,12 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 				t.Fatalf("unavailable account status=%+v watch reads=%d", st, watch.reads)
 			}
 
-			if store == "" && !strings.Contains(st.Error, "config path is unavailable") {
-				t.Fatalf("invalid store error=%q", st.Error)
+			if want == noStore != (st.Error == noStore) {
+				t.Fatalf("store error in the status=%q", st.Error)
 			}
 
-			_, err := cloud.DisplayName(t.Context())
-			if err == nil || err.Error() != gc.ErrNotLoggedIn.Error() {
-				t.Fatalf("missing account identity error=%v", err)
+			if _, err := cloud.DisplayName(t.Context()); err == nil || err.Error() != want {
+				t.Fatalf("identity error=%v, want %q", err, want)
 			}
 		})
 	}

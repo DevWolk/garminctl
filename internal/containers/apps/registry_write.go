@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -190,7 +191,7 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 
 	switch len(entries) {
 	case 0:
-		return "", inQueue(fmt.Errorf("%q is not in the app list", ref), pending)
+		return "", inQueue(refusal.Missingf("%q is not in the app list", ref), pending)
 	case 1:
 	default:
 		return "", severalEntries(ref, entries)
@@ -198,7 +199,7 @@ func (VisibilityAction) Run(ctx context.Context, sess *watchsession.Session, ref
 
 	in, err := rewriteApps(base, func(app App, f []pbField) ([]pbField, error) {
 		if matchesApp(app, ref) && !setFlag(f, fieldHidden, hidden) {
-			return nil, fmt.Errorf("%s has no flag field in the registry", app.Name)
+			return nil, refusal.Unsupportedf("%s has no flag field in the registry", app.Name)
 		}
 
 		return f, nil
@@ -217,7 +218,7 @@ func severalEntries(ref string, found []registryEntry) error {
 		refs[i] = entryRef(e.app)
 	}
 
-	return fmt.Errorf("%q matches %d registry entries; name one as kind:id: %s", ref, len(found), strings.Join(refs, ", "))
+	return refusal.Invalidf("%q matches %d registry entries; name one as kind:id: %s", ref, len(found), strings.Join(refs, ", "))
 }
 
 // inQueue adds to a lookup error that the entries come from the pending file,
@@ -266,7 +267,7 @@ func readRegistryQueue(ctx context.Context, sess *watchsession.Session) (out, pe
 	}
 
 	if _, ok := parseRequestLayout(pending); ok {
-		return nil, nil, errors.New("GARMIN/Apps/IN.BIN holds a request-layout arrangement, which takes no further changes; unplug the watch or cancel it first")
+		return nil, nil, refusal.Conflictf("GARMIN/Apps/IN.BIN holds a request-layout arrangement, which takes no further changes; unplug the watch or cancel it first")
 	}
 
 	return out, pending, nil

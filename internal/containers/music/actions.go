@@ -1,14 +1,17 @@
 package music
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -76,20 +79,12 @@ type AddTrackAction struct{}
 func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folder, filename string, data []byte) (*Track, error) {
 	ext := strings.ToLower(path.Ext(filename))
 	if !audioExt[ext] {
-		return nil, fmt.Errorf("%s is not an audio format the watch plays (mp3, m4a, aac, wav, flac)", filename)
+		return nil, refusal.Invalidf("%s is not an audio format the watch plays (mp3, m4a, aac, wav, flac)", filename)
 	}
 
-	folder = titleCase(folder)
-	ok := false
-
-	for _, f := range MusicFolders {
-		if f == folder {
-			ok = true
-		}
-	}
-
-	if !ok {
-		folder = "Music"
+	folder = titleCase(cmp.Or(folder, MusicFolders[0]))
+	if !slices.Contains(MusicFolders, folder) {
+		return nil, refusal.Invalidf("folder is one of %s", strings.Join(MusicFolders, ", "))
 	}
 
 	tags := ReadTags(data)
@@ -107,7 +102,7 @@ func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folde
 
 	switch _, err := sess.Stat(ctx, target); {
 	case err == nil:
-		return nil, fmt.Errorf("%s is already on the watch; remove it first to replace it", target)
+		return nil, refusal.Conflictf("%s is already on the watch; remove it first to replace it", target)
 	case !errors.Is(err, device.ErrNotFound):
 		return nil, fmt.Errorf("check %s: %w", target, err)
 	}
@@ -151,11 +146,11 @@ type WritePlaylistAction struct{}
 func (WritePlaylistAction) Run(ctx context.Context, sess *watchsession.Session, name string, tracks []string) (*Playlist, error) {
 	name = safeName(name, "")
 	if name == "" {
-		return nil, errors.New("playlist needs a name")
+		return nil, refusal.Invalidf("playlist needs a name")
 	}
 
 	if len(tracks) == 0 {
-		return nil, errors.New("playlist needs tracks")
+		return nil, refusal.Invalidf("playlist needs tracks")
 	}
 
 	var b strings.Builder

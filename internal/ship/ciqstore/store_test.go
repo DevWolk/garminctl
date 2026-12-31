@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 const (
@@ -93,7 +95,8 @@ func TestStoreRejectsInvalidPartNumbersBeforeHTTP(t *testing.T) { //nolint:paral
 			t.Run(endpoint.name+"/"+part, func(t *testing.T) {
 				t.Parallel()
 
-				if err := endpoint.call(t.Context(), part); err == nil || !strings.Contains(err.Error(), "part number") {
+				err := endpoint.call(t.Context(), part)
+				if err == nil || !strings.Contains(err.Error(), "part number") || refusal.KindOf(err) != 0 {
 					t.Fatalf("invalid part number = %v", err)
 				}
 			})
@@ -245,6 +248,24 @@ func TestStoreHTTPErrorContracts(t *testing.T) { //nolint:paralleltest // replac
 				t.Fatalf("HTTP error = %v, want %s", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestAnAppThatTheStoreDoesNotHaveIsMissing(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
+	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
+		return storeResponse(req, http.StatusNotFound, `{}`), nil
+	})
+
+	if _, err := Detail(t.Context(), testAppID, "", ""); refusal.KindOf(err) != refusal.Missing {
+		t.Errorf("detail: %v", err)
+	}
+
+	if _, err := LatestVersion(t.Context(), testAppID); refusal.KindOf(err) != refusal.Missing {
+		t.Errorf("latest version: %v", err)
+	}
+
+	if _, err := Fetch(t.Context(), testAppID, 1, testPartNumber); !errors.Is(err, ErrNoForm) {
+		t.Errorf("form: %v", err)
 	}
 }
 

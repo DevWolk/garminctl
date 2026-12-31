@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -11,6 +12,8 @@ import (
 const (
 	appsSettingsCommand = "app-settings"
 	activityKind        = "activity"
+	appSchemaCommand    = "app-schema"
+	nothing             = "missing" // names what does not exist
 )
 
 func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
@@ -28,8 +31,8 @@ func TestAppsCLIContracts(t *testing.T) { //nolint:paralleltest // isolates proc
 		{name: "pending JSON", cmd: "app-pending", json: true, hash: "e33a114d4ba1120c741f0dc59a0175222b2b471a927cc29c5bd05acacecbd8e0"},
 		{name: "settings text", cmd: appsSettingsCommand, args: []string{testdump.AppRef}, hash: "688c4b910cd92e9eb6b051eea183c8ea575255d816430ef3ca5ad1e36c9fa099"},
 		{name: "settings JSON", cmd: appsSettingsCommand, args: []string{testdump.AppRef}, json: true, hash: "2de1d2dc716317dd1f3a299950d9e8bad2669b601eee4545c31aed4515599e46"},
-		{name: "schema text", cmd: "app-schema", args: []string{testdump.AppRef}, hash: "04b9f959168e9a8bc588e9222f4afc7ce03c0028da84b3269e96fa65b9e51b10"},
-		{name: "schema JSON", cmd: "app-schema", args: []string{testdump.AppRef}, json: true, hash: "467b5594597f3a3735e58a62c1dc56e7cb7e6239653be452c29e6b8aab9f96eb"},
+		{name: "schema text", cmd: appSchemaCommand, args: []string{testdump.AppRef}, hash: "04b9f959168e9a8bc588e9222f4afc7ce03c0028da84b3269e96fa65b9e51b10"},
+		{name: "schema JSON", cmd: appSchemaCommand, args: []string{testdump.AppRef}, json: true, hash: "467b5594597f3a3735e58a62c1dc56e7cb7e6239653be452c29e6b8aab9f96eb"},
 		{name: "set text", cmd: appsSettingsCommand, args: []string{setSubcommand, testdump.AppRef, "Mode=Night"}, hash: "f853dbbc140fb9a782101b688619c195a208cd0e3b0055f604ae697c248d8cee"},
 		{name: "set JSON", cmd: appsSettingsCommand, args: []string{setSubcommand, testdump.AppRef, "Mode=Night"}, json: true, hash: "808f85081e709c00494a3dde9c1d23196770e5a2b11ae047018d0d6a465942e6"},
 	} {
@@ -94,6 +97,31 @@ func TestAppsArrangeCLI(t *testing.T) { //nolint:paralleltest // isolates proces
 
 		if !strings.Contains(text, step.want) {
 			t.Fatalf("%v: %q does not contain %q", step.args, text, step.want)
+		}
+	}
+}
+
+// A wrong value is a mistake in the command line; an app that is not there is not.
+func TestAppsCLIExitStatusOfARefusal(t *testing.T) { //nolint:paralleltest // isolates process schema client and cache environment
+	testdump.AppEnvironment(t)
+
+	dev, root := testdump.Apps(t)
+	if err := dev.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{appSchemaCommand, testdump.AppRef, "Missing"}, 2},
+		{[]string{"app-settings", "set", testdump.AppRef, "Missing=1"}, 2},
+		{[]string{"app-order", "-layout", nothing, activityKind, "Bike"}, 2},
+		{[]string{appSchemaCommand, nothing}, 1},
+		{[]string{"app-rm", nothing}, 1},
+	} {
+		if err := run(append([]string{rootFlag, root}, tt.args...), io.Discard, io.Discard); exitCode(err) != tt.code {
+			t.Errorf("%v: exit=%d error=%v", tt.args, exitCode(err), err)
 		}
 	}
 }

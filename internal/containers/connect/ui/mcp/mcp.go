@@ -13,7 +13,6 @@ import (
 
 // Tools has the actions of the feature.
 type Tools struct {
-	Manager *watchsession.Manager
 	Actions connect.Actions
 }
 type empty struct{}
@@ -135,14 +134,9 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 }
 
 func (t *Tools) sync(ctx context.Context, in syncIn) (*connect.SyncResult, error) {
-	epoch, err := t.Manager.Connect(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	up, down := in.Upload == nil || *in.Upload, in.Download == nil || *in.Download
 
-	job, err := t.Actions.JoinSync.Run(ctx, connect.SyncOptions{Upload: up, Download: down, Epoch: epoch})
+	job, err := t.Actions.JoinSync.Run(ctx, connect.SyncOptions{Upload: up, Download: down})
 	if err != nil {
 		return nil, err
 	}

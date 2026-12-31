@@ -65,12 +65,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read watch settings with values, types, options and notes; meaning names the value of an undocumented field. Use watch_app_settings for Connect IQ apps and cloud_settings for Garmin Connect's copy.",
 		Annotations: mcpx.ReadOnly("Read watch settings", false),
 	}, func(ctx context.Context, sess *watchsession.Session, in settingsIn) (settingsResult, error) {
-		rows, err := t.Actions.Read.Run(ctx, sess, in.Find)
+		rows, err := t.Actions.Read.Run(ctx, sess, in.Find, in.IncludeUnknown)
 		if err != nil {
 			return settingsResult{}, err
 		}
 
-		return settingsResult{Rows: filterRows(rows, in)}, nil
+		return settingsResult{Rows: messageRows(rows, in.Message)}, nil
 	})
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
@@ -144,19 +144,14 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	})
 }
 
-func filterRows(rows []settings.Row, in settingsIn) []settings.Row {
+// messageRows keeps the rows of one message, named or numbered; all without one.
+func messageRows(rows []settings.Row, message string) []settings.Row {
 	out := make([]settings.Row, 0, len(rows))
 
 	for _, r := range rows {
-		if in.Find == "" && !in.IncludeUnknown && r.Hidden {
-			continue
+		if message == "" || r.Mesg == message || strconv.Itoa(int(r.MesgNum)) == message {
+			out = append(out, r)
 		}
-
-		if in.Message != "" && r.Mesg != in.Message && strconv.FormatUint(uint64(r.MesgNum), 10) != in.Message {
-			continue
-		}
-
-		out = append(out, r)
 	}
 
 	return out

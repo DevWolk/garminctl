@@ -13,6 +13,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -146,7 +147,7 @@ func (a DiffAction) Run(ctx context.Context, from, to string) (*SnapshotDiff, er
 		}
 
 		if len(snaps) == 0 {
-			return nil, errors.New("no settings snapshot is saved; take one first")
+			return nil, refusal.Missingf("no settings snapshot is saved; take one first")
 		}
 
 		from = snaps[0].ID

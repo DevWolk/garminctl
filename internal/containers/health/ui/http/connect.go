@@ -28,16 +28,6 @@ func (h *Handler) registerConnect(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/gear/{id}/activities/{activity}", httpx.Admit(h.Manager.Gate(), h.linkGear))
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
-	if err != nil || id <= 0 {
-		httpx.WriteError(w, http.StatusBadRequest, name+" must be a Garmin Connect id")
-		return 0, false
-	}
-
-	return id, true
-}
-
 func (h *Handler) connectActivities(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	start, _ := strconv.Atoi(q.Get("start"))
@@ -52,7 +42,7 @@ func (h *Handler) connectActivities(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) connectActivity(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+	id, ok := httpx.PathID(w, r, "id")
 	if !ok {
 		return
 	}
@@ -63,7 +53,7 @@ func (h *Handler) connectActivity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) connectUpdate(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+	id, ok := httpx.PathID(w, r, "id")
 	if !ok {
 		return
 	}
@@ -79,7 +69,7 @@ func (h *Handler) connectUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) connectSets(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+	id, ok := httpx.PathID(w, r, "id")
 	if !ok {
 		return
 	}
@@ -98,7 +88,7 @@ func (h *Handler) connectSets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) connectDelete(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+	id, ok := httpx.PathID(w, r, "id")
 	if !ok {
 		return
 	}
@@ -181,7 +171,7 @@ func (h *Handler) gear(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) linkGear(w http.ResponseWriter, r *http.Request) {
-	activity, ok := pathID(w, r, "activity")
+	activity, ok := httpx.PathID(w, r, "activity")
 	if !ok {
 		return
 	}

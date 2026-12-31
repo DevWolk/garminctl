@@ -43,6 +43,9 @@ func DecodeFile(data string) ([]byte, error) {
 // tokens at four characters a token.
 const MaxResultBytes = 80_000
 
+// NothingDeleted is the note of a tool that deletes only with confirm=true.
+const NothingDeleted = "Nothing was deleted. Ask the user, then call again with confirm=true."
+
 // Policy selects the tools a server offers. Empty Profiles means every
 // feature; ReadOnly drops the tools that change the watch or the account.
 type Policy struct {

@@ -28,6 +28,10 @@ func TestStoreHTTPContracts(t *testing.T) { //nolint:paralleltest // fixture rep
 		{name: "connected detail", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, status: http.StatusOK, hash: "981dcdd96deeb4f835b483f15c50ca3950f6bfe4e4d4ff12d7c8f0d0cda438fd"},
 		{name: storeFilteredSearchCase, path: "/api/store?q=face&type=watchface&page=2", connected: true, status: http.StatusOK, hash: "a9f26601cdbe3799b3fb9213f04ee716dd9bafd830825b6029eeacc6d46cffd4"},
 		{name: "invalid page defaults", path: "/api/store?page=bad", status: http.StatusOK, hash: "d3911056754b5016cb5a6a71f91a4b5cd884660dd8aada17a566828a21399717"},
+		{name: "unknown type", path: "/api/store?type=missing", status: http.StatusBadRequest, hash: "11ff0083067c7f0bd3eb2ab5f51a95b580ab75c76c1811e16feefb0020dd26fe"},
+		{name: "unknown sort", path: "/api/store?sort=missing", status: http.StatusBadRequest, hash: "c4c7338d0adaad6b098c887861ea22193644908f2c9bebe6c17e489a903f388e"},
+		{name: "negative page", path: "/api/store?page=-1", status: http.StatusBadRequest, hash: "80d4180b16c2c580add449b1d9451ccb072d76e8d22e319ab60654a9df32e0ca"},
+		{name: "invalid app id", path: "/api/store/apps/a_b", status: http.StatusBadRequest, hash: "c351d5a700ae188374e81d7e00034c4475e98c416093d01253fe05eba60f6bec"},
 		{name: "reviews unavailable", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", status: http.StatusOK, hash: "53f5201cda75bae151292658aa82b70e42c7615c1b3ddf89e0022a5230245a57"},
 		{name: "browse unavailable", path: "/api/store", fail: "/apps", status: http.StatusInternalServerError, hash: "4fe69e6b27cda04068fdc954a0aadae95721dd7bf4aebac4586780ac2794dbf4"},
 	} {

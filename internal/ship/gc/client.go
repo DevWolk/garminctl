@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Garmin endpoints and the client identity of the Connect Mobile app.
@@ -31,7 +33,7 @@ const (
 )
 
 // ErrNotLoggedIn is returned when no valid session exists.
-var ErrNotLoggedIn = errors.New("not signed in to Garmin Connect")
+var ErrNotLoggedIn = refusal.SignInf("not signed in to Garmin Connect")
 
 // OAuth1Token is the long-lived token (about a year).
 type OAuth1Token struct {
@@ -310,7 +312,7 @@ func (c *Client) Login(ctx context.Context, email, password string) (*LoginResul
 		msg = "unexpected answer from Garmin sign-in"
 	}
 
-	return nil, fmt.Errorf("sign-in failed: %s", msg)
+	return nil, refusal.SignInf("sign-in failed: %s", msg)
 }
 
 // ResumeMFA finishes a sign-in that asked for a verification code.
@@ -327,7 +329,7 @@ func (c *Client) ResumeMFA(ctx context.Context, code string) error {
 	}
 
 	if strings.TrimSpace(code) == "" {
-		return errors.New("verification code is required; use cloud mfa CODE")
+		return refusal.Invalidf("verification code is required; use cloud mfa CODE")
 	}
 
 	p, err := c.loadPending()
@@ -349,7 +351,7 @@ func (c *Client) ResumeMFA(ctx context.Context, code string) error {
 			msg = r.ResponseStatus.Type
 		}
 
-		return errors.Join(fmt.Errorf("verification failed: %s", msg), c.savePending(p))
+		return errors.Join(refusal.SignInf("verification failed: %s", msg), c.savePending(p))
 	}
 
 	if err := c.complete(ctx, p.http, p.state.Email, r.ServiceTicketID, p.state.Domain); err != nil {
@@ -381,8 +383,12 @@ func (c *Client) ssoJSON(ctx context.Context, hc *http.Client, u, referer string
 		return errors.New("sign-in rate limited by Garmin for this computer; wait a few minutes and try again")
 	}
 
+	if resp.StatusCode >= http.StatusInternalServerError {
+		return fmt.Errorf("sso answered %s", resp.Status) // no refusal of the sign-in
+	}
+
 	if err := json.Unmarshal(b, out); err != nil {
-		if resp.StatusCode >= 400 {
+		if resp.StatusCode >= http.StatusBadRequest {
 			return fmt.Errorf("sso answered %s", resp.Status)
 		}
 
@@ -750,7 +756,7 @@ func (c *Client) DoOAuth1(ctx context.Context, method, absURL, contentType strin
 	c.mu.Unlock()
 
 	if o1 == nil {
-		return 0, nil, errors.New("not signed in to Garmin Connect")
+		return 0, nil, ErrNotLoggedIn
 	}
 
 	cons, err := c.loadConsumer(ctx)
@@ -783,6 +789,17 @@ func (c *Client) DoOAuth1(ctx context.Context, method, absURL, contentType strin
 	return resp.StatusCode, b, err
 }
 
+// answerError is what an answer without success means. Of all of them only 404 has a
+// kind: Connect does not have what the request asks for.
+func answerError(status int, body []byte, url string) error {
+	answer := &HTTPError{Status: status, Body: string(body), URL: url}
+	if status == http.StatusNotFound {
+		return refusal.Missingf("%w", answer)
+	}
+
+	return answer
+}
+
 // GetJSON fetches JSON.
 func (c *Client) GetJSON(ctx context.Context, p string, out any) error {
 	st, b, err := c.Do(ctx, http.MethodGet, p, "", nil)
@@ -791,7 +808,7 @@ func (c *Client) GetJSON(ctx context.Context, p string, out any) error {
 	}
 
 	if st < 200 || st > 299 {
-		return &HTTPError{Status: st, Body: string(b), URL: p}
+		return answerError(st, b, p)
 	}
 
 	if out == nil || len(b) == 0 {
@@ -816,7 +833,7 @@ func (c *Client) SendJSON(ctx context.Context, method, p string, in, out any) er
 	}
 
 	if st < 200 || st > 299 {
-		return &HTTPError{Status: st, Body: string(b), URL: p}
+		return answerError(st, b, p)
 	}
 
 	if out != nil && len(b) > 0 {
@@ -835,7 +852,7 @@ func (c *Client) SendForm(ctx context.Context, method, p string, body io.Reader,
 	}
 
 	if st < 200 || st > 299 {
-		return &HTTPError{Status: st, Body: string(b), URL: p}
+		return answerError(st, b, p)
 	}
 
 	if out != nil && len(b) > 0 {
@@ -853,7 +870,7 @@ func (c *Client) Download(ctx context.Context, p string) ([]byte, error) {
 	}
 
 	if st < 200 || st > 299 {
-		return nil, &HTTPError{Status: st, Body: string(b), URL: p}
+		return nil, answerError(st, b, p)
 	}
 
 	return b, nil

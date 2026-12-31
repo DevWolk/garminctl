@@ -279,7 +279,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		}
 
 		if !in.Confirm {
-			return deleteResult{WouldDelete: wk, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+			return deleteResult{WouldDelete: wk, Note: mcpx.NothingDeleted}, nil
 		}
 
 		if err := t.Actions.Delete.Run(ctx, in.ID); err != nil {

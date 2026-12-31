@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
@@ -565,6 +566,24 @@ func TestImportFormat(t *testing.T) {
 		got, err := importFormat(c.name, c.data)
 		if err != nil || got != c.want {
 			t.Errorf("%s: %q, %v", c.name, got, err)
+		}
+	}
+}
+
+func TestAnActivityThatConnectDoesNotHaveIsMissing(t *testing.T) {
+	t.Parallel()
+
+	access, _ := connectAccess(t, "", func(req *http.Request) *http.Response {
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}
+	})
+	actions := accountActions(access)
+
+	_, read := actions.ConnectActivity.Run(t.Context(), 7)
+	_, edit := actions.SetExercises.Run(t.Context(), 7, []SetSpec{{Reps: 5}})
+
+	for name, err := range map[string]error{"read": read, "sets": edit} {
+		if refusal.KindOf(err) != refusal.Missing || err.Error() != "no activity 7 in Garmin Connect" {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

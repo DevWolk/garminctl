@@ -1,11 +1,12 @@
 package music
 
 import (
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 var badChars = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
@@ -28,7 +29,7 @@ func safeName(s, fallback string) string {
 func musicPath(p string) error {
 	p = strings.ReplaceAll(p, "\\", "/")
 	if p != path.Clean(p) {
-		return fmt.Errorf("%s is not a plain path inside Music, Podcasts or Audiobooks", p)
+		return refusal.Invalidf("%s is not a plain path inside Music, Podcasts or Audiobooks", p)
 	}
 
 	for _, f := range MusicFolders {
@@ -37,7 +38,7 @@ func musicPath(p string) error {
 		}
 	}
 
-	return fmt.Errorf("%s is not inside Music, Podcasts or Audiobooks", p)
+	return refusal.Invalidf("%s is not inside Music, Podcasts or Audiobooks", p)
 }
 
 // titleCase upper-cases the first letter of every word and lower-cases the

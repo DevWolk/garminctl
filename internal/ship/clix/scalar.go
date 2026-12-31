@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Pairs reads words of the form KEY=VALUE.
@@ -13,7 +15,7 @@ func Pairs(words []string, value func(string) any) (map[string]any, error) {
 	for _, word := range words {
 		key, text, ok := strings.Cut(word, "=")
 		if !ok {
-			return nil, UsageErrorf("expected KEY=VALUE, got %q", word)
+			return nil, refusal.Invalidf("expected KEY=VALUE, got %q", word)
 		}
 
 		pairs[key] = value(text)
@@ -26,7 +28,7 @@ func Pairs(words []string, value func(string) any) (map[string]any, error) {
 func ID(word string) (int64, error) {
 	id, err := strconv.ParseInt(word, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, UsageErrorf("%q is not a Garmin Connect id", word)
+		return 0, refusal.Invalidf("%q is not a Garmin Connect id", word)
 	}
 
 	return id, nil

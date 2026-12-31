@@ -6,21 +6,23 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // ErrNotFound means that the path is absent, or a folder where a file was asked for,
 // and nothing else: a transport returns every other failure as it is.
-var ErrNotFound = errors.New("not found")
+var ErrNotFound = refusal.Missingf("not found")
 
 // ErrDisconnected means that the transport session can no longer be used.
 // It may wrap cancellation after a transaction was admitted to the transport.
 var ErrDisconnected = errors.New("watch disconnected")
 
 // ErrBusy means that the device or its interface is in use by another operation.
-var ErrBusy = errors.New("watch is busy")
+var ErrBusy = refusal.Conflictf("watch is busy")
 
 // ErrInvalidArgument identifies rejected device paths or operation parameters.
-var ErrInvalidArgument = errors.New("invalid device argument")
+var ErrInvalidArgument = refusal.Invalidf("invalid device argument")
 
 // Lost returns the error of a read after which nothing else can be read either,
 // because the watch is gone or the work was cancelled, with the reason for that.

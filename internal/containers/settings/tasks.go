@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -281,11 +282,11 @@ func toInt64(v any) (int64, error) {
 
 func validateChangeIndices(c Change) error {
 	if c.Index < 0 || c.Index > math.MaxUint16 {
-		return fmt.Errorf("message index %d does not fit the settings-change slot", c.Index)
+		return refusal.Invalidf("message index %d does not fit the settings-change slot", c.Index)
 	}
 
 	if c.ArrayIndex != nil && (*c.ArrayIndex < 0 || *c.ArrayIndex > math.MaxUint8) {
-		return fmt.Errorf("array index %d does not fit the settings-change slot", *c.ArrayIndex)
+		return refusal.Invalidf("array index %d does not fit the settings-change slot", *c.ArrayIndex)
 	}
 
 	return nil
@@ -296,19 +297,19 @@ func validateChangeIndices(c Change) error {
 func ParseChangeSpec(spec string) (Change, error) {
 	left, value, ok := strings.Cut(spec, "=")
 	if !ok {
-		return Change{}, fmt.Errorf("expected mesg.field=value, got %q", spec)
+		return Change{}, refusal.Invalidf("expected mesg.field=value, got %q", spec)
 	}
 
 	mesg, field, ok := strings.Cut(left, ".")
 	if !ok {
-		return Change{}, fmt.Errorf("expected mesg.field, got %q", left)
+		return Change{}, refusal.Invalidf("expected mesg.field, got %q", left)
 	}
 
 	c := Change{Mesg: mesg, Field: field, Value: value}
 	if i := strings.Index(c.Mesg, "["); i >= 0 && strings.HasSuffix(c.Mesg, "]") {
 		n, err := strconv.Atoi(c.Mesg[i+1 : len(c.Mesg)-1])
 		if err != nil {
-			return Change{}, fmt.Errorf("bad message index in %q", left)
+			return Change{}, refusal.Invalidf("bad message index in %q", left)
 		}
 
 		c.Index = n
@@ -318,7 +319,7 @@ func ParseChangeSpec(spec string) (Change, error) {
 	if i := strings.Index(c.Field, "["); i >= 0 && strings.HasSuffix(c.Field, "]") {
 		n, err := strconv.Atoi(c.Field[i+1 : len(c.Field)-1])
 		if err != nil {
-			return Change{}, fmt.Errorf("bad array index in %q", left)
+			return Change{}, refusal.Invalidf("bad array index in %q", left)
 		}
 
 		c.ArrayIndex = &n

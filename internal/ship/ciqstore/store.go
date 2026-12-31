@@ -3,13 +3,17 @@ package ciqstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // The Connect IQ store website's own JSON API. It answers without a login.
@@ -17,14 +21,14 @@ const storeAPI = "https://apps.garmin.com/api/appsLibraryExternalServices/api/as
 
 // StoreTypes maps the website's appType query values to labels; the
 // numeric typeId in records uses the same order (1..5).
-var StoreTypes = []struct{ Key, Label string }{
+var StoreTypes = []StoreTypeInfo{
 	{"watchface", "Watch faces"}, {"watch-app", "Apps"}, {"widget", "Widgets"}, {"datafield", "Data fields"}, {"audio-content-provider-app", "Music"},
 }
 
 var storeTypeByID = map[string]string{"1": "watchface", "2": "watch-app", "3": "widget", "4": "datafield", "5": "audio-content-provider-app"}
 
 // StoreSorts are the accepted sortType values (empty = most relevant).
-var StoreSorts = []struct{ Key, Label string }{
+var StoreSorts = []StoreTypeInfo{
 	{"mostPopular", "Most popular"}, {"highestRated", "Highest rated"}, {"mostRecent", "Newest"}, {"trending", "Trending"},
 }
 
@@ -56,26 +60,6 @@ type StoreApp struct {
 type StoreTypeInfo struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-}
-
-// StoreTypeList returns the app types for the UI.
-func StoreTypeList() []StoreTypeInfo {
-	out := make([]StoreTypeInfo, 0, len(StoreTypes))
-	for _, t := range StoreTypes {
-		out = append(out, StoreTypeInfo{t.Key, t.Label})
-	}
-
-	return out
-}
-
-// StoreSortList returns the sort orders for the UI.
-func StoreSortList() []StoreTypeInfo {
-	out := make([]StoreTypeInfo, 0, len(StoreSorts))
-	for _, t := range StoreSorts {
-		out = append(out, StoreTypeInfo{t.Key, t.Label})
-	}
-
-	return out
 }
 
 // StoreReview is one user review.
@@ -243,11 +227,17 @@ func storeGet(ctx context.Context, p string, q url.Values, out any) error {
 		var e struct{ Message string }
 
 		_ = json.Unmarshal(b, &e)
+
+		answer := "store answered " + resp.Status
 		if e.Message != "" {
-			return fmt.Errorf("store answered %s: %s", resp.Status, e.Message)
+			answer += ": " + e.Message
 		}
 
-		return fmt.Errorf("store answered %s", resp.Status)
+		if resp.StatusCode == http.StatusNotFound {
+			return refusal.Missingf("%s", answer)
+		}
+
+		return errors.New(answer)
 	}
 
 	return json.Unmarshal(b, out)
@@ -287,7 +277,35 @@ type StoreQuery struct {
 	DeviceTypeID string
 }
 
-// Browse lists or searches the store.
+// Check refuses a type, sort or page that the store does not have. A search would
+// ignore a wrong sort and find nothing of a wrong type.
+func (q StoreQuery) Check() error {
+	names := func(info []StoreTypeInfo) string {
+		keys := make([]string, len(info))
+		for i, known := range info {
+			keys[i] = known.Key
+		}
+
+		return strings.Join(keys, ", ")
+	}
+
+	is := func(key string) func(StoreTypeInfo) bool {
+		return func(known StoreTypeInfo) bool { return known.Key == key }
+	}
+
+	switch {
+	case q.Type != "" && !slices.ContainsFunc(StoreTypes, is(q.Type)):
+		return refusal.Invalidf("type is one of %s", names(StoreTypes))
+	case q.Sort != "" && !slices.ContainsFunc(StoreSorts, is(q.Sort)):
+		return refusal.Invalidf("sort is one of %s", names(StoreSorts))
+	case q.Page < 0:
+		return refusal.Invalidf("page counts from 0")
+	}
+
+	return nil
+}
+
+// Browse lists or searches the store for a query that Check accepts.
 func Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	if q.PartNumber != "" {
 		if err := checkPartNumber(q.PartNumber); err != nil {

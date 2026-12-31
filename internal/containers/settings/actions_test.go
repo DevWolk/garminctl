@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 
 	read := New(profile, nil, nil).Read
 	for range 2 {
-		if rows, err := read.Run(t.Context(), sess, ""); err != nil || len(rows) == 0 {
+		if rows, err := read.Run(t.Context(), sess, "", true); err != nil || len(rows) == 0 {
 			t.Fatalf("read=%+v error=%v", rows, err)
 		}
 	}
@@ -71,7 +72,7 @@ func TestActionsShareSessionCacheAndInvalidateAfterApply(t *testing.T) {
 		t.Fatalf("apply bypassed shared cache: %v", d.reads)
 	}
 
-	if _, err := read.Run(t.Context(), sess, ""); err != nil {
+	if _, err := read.Run(t.Context(), sess, "", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -203,5 +204,29 @@ func TestSameRawMatchesOnlyEqualIntegers(t *testing.T) {
 				t.Fatalf("sameRaw(%v, %d) = %v; want %v", test.prev, test.raw, got, test.want)
 			}
 		})
+	}
+}
+
+func TestAHiddenRowIsShownOnlyToWhoAsksForIt(t *testing.T) {
+	t.Parallel()
+
+	const unnamed = "unknown220" // deviceSettings, no name and no meaning
+
+	sess, _ := actionFixture(t)
+	read := New(fit.MustProfile(), nil, nil).Read
+
+	for _, tt := range []struct {
+		query  string
+		hidden bool
+		want   bool
+	}{{want: false}, {hidden: true, want: true}, {query: unnamed, want: true}} {
+		rows, err := read.Run(t.Context(), sess, tt.query, tt.hidden)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := slices.ContainsFunc(rows, func(r Row) bool { return r.Field == unnamed }); got != tt.want {
+			t.Errorf("query=%q hidden=%t: row shown=%t", tt.query, tt.hidden, got)
+		}
 	}
 }

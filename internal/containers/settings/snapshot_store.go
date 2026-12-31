@@ -17,6 +17,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/paths"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 const (
@@ -107,15 +108,11 @@ func (s *SnapshotStore) Save(now time.Time, files map[string][]byte) (snap *Snap
 // readable manifest is skipped.
 func (s *SnapshotStore) snapshots() ([]Snapshot, error) {
 	entries, err := os.ReadDir(filepath.Join(s.Dir, snapshotsDir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 
-	var out []Snapshot
+	out := []Snapshot{}
 
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -141,7 +138,7 @@ func (s *SnapshotStore) snapshots() ([]Snapshot, error) {
 // file against the digest saved with it.
 func (s *SnapshotStore) Load(id string) (*Snapshot, map[string][]byte, error) {
 	if !filepath.IsLocal(id) || id == "." || strings.ContainsAny(id, `/\:`) {
-		return nil, nil, fmt.Errorf("invalid snapshot id %q", id)
+		return nil, nil, refusal.Invalidf("invalid snapshot id %q", id)
 	}
 
 	dir := filepath.Join(s.Dir, snapshotsDir, id)
@@ -149,7 +146,7 @@ func (s *SnapshotStore) Load(id string) (*Snapshot, map[string][]byte, error) {
 	var snap Snapshot
 	if err := readJSONFile(filepath.Join(dir, snapshotManifest), &snap); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil, fmt.Errorf("no snapshot %q", id)
+			return nil, nil, refusal.Missingf("no snapshot %q", id)
 		}
 
 		return nil, nil, err

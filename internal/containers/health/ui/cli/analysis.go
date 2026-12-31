@@ -26,7 +26,7 @@ func (c *Commands) analyzeHistory(ctx context.Context, line *clix.Line) error {
 
 	start, end, err := health.DayRange(*from, *to)
 	if err != nil {
-		return clix.UsageErrorf("%v", err)
+		return err
 	}
 
 	h, err := c.Actions.ActivityHistory.Run(ctx, health.HistoryQuery{Sport: *sport, From: start, To: end, Limit: *n, Connect: *connect})
@@ -116,7 +116,7 @@ func (c *Commands) analyzeVolume(ctx context.Context, line *clix.Line) error {
 
 	start, end, err := health.DayRange(*from, *to)
 	if err != nil {
-		return clix.UsageErrorf("%v", err)
+		return err
 	}
 
 	r, err := c.Actions.TrainingVolume.Run(ctx, *period, start, end, *count, *connect)

@@ -53,8 +53,6 @@ var architectureFeatureEdges = map[string][]string{
 // actions, leases and the helpers of their interface: the wording and counts of
 // a returned result, input parsing. Any other use case is an action.
 var architectureAdapterCalls = map[string][]string{
-	// One field of a returned schema.
-	architectureAppsFeature: {"ciqstore.Schema.Get"},
 	// The end of a started sync and counts in its result.
 	"connect": {"connect.SyncJob.Wait", "connect.Written"},
 	// Input, wording, and where an exported file goes.
@@ -621,6 +619,8 @@ func architectureAdapterCallViolation(adapter string, fn *types.Func) string {
 		return ""
 	case architectureInfrastructure(target) && architectureTransport(target):
 		return "" // httpx, mcpx and clix
+	case architectureInternal(target) == "ship/refusal":
+		return "" // an adapter refuses what only it reads
 	case architectureInternal(target) == "ship/watchsession" && architectureLeaseCall(receiver, fn.Name()):
 		return ""
 	case slices.Contains(architectureAdapterCalls[architectureFeature(adapter)], architectureCallName(fn)):

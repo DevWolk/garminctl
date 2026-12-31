@@ -3,15 +3,16 @@ package settings
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -47,15 +48,21 @@ func New(profile *fit.Profile, store *SnapshotStore, watch *watchsession.Manager
 // ReadAction reads the watch settings, all or those that match a query.
 type ReadAction struct{ profile *fit.Profile }
 
-// Run reads the cached FIT bytes and returns the rows whose names, value,
-// units, note or options contain query; an empty query returns every row.
-func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string) ([]Row, error) {
+// Run reads the cached FIT bytes and returns the rows whose names, value, units,
+// note or options contain query. Without a query it returns every row, and leaves
+// out those without a name or a value unless hidden asks for them.
+func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, query string, hidden bool) ([]Row, error) {
 	view, err := loadSettingsTask(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
 
-	return findRows(view.Rows(), query), nil
+	rows := findRows(view.Rows(), query)
+	if query == "" && !hidden {
+		rows = slices.DeleteFunc(rows, func(r Row) bool { return r.Hidden })
+	}
+
+	return rows, nil
 }
 
 // ApplyAction resolves edits and queues one new FIT file per invocation.
@@ -81,7 +88,7 @@ func (a ApplyAction) Preview(ctx context.Context, sess *watchsession.Session, ch
 
 func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, changes []Change, dryRun bool) (*ApplyResult, error) {
 	if len(changes) == 0 {
-		return nil, errors.New("no changes given")
+		return nil, refusal.Invalidf("no changes given")
 	}
 
 	view, err := loadSettingsTask(ctx, sess, a.profile)
@@ -103,7 +110,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 	for _, c := range changes {
 		rc, err := Resolve(a.profile, c, view)
 		if err != nil {
-			return nil, err
+			return nil, refusal.Invalidf("%w", err)
 		}
 
 		resolved = append(resolved, rc)
@@ -166,7 +173,7 @@ func (a SchemaAction) Run(mesg string) ([]SchemaField, error) {
 	}
 
 	if mp == nil {
-		return nil, fmt.Errorf("unknown message %q", mesg)
+		return nil, refusal.Invalidf("unknown message %q", mesg)
 	}
 
 	var out []SchemaField

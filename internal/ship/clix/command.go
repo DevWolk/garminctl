@@ -5,6 +5,8 @@ import (
 	"flag"
 	"slices"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Command is one command of a program: what a person writes and what it does. The
@@ -45,12 +47,12 @@ func noCommand(program string, group, args []string, errOut *Printer) error {
 
 	switch {
 	case len(group) == 0:
-		return UsageErrorf("no command %q; %s -h lists them", args[0], program)
+		return refusal.Invalidf("no command %q; %s -h lists them", args[0], program)
 	case slices.ContainsFunc(beforeWords(args), help):
 		errOut.Println(usageText(group...))
 		return flag.ErrHelp
 	default:
-		return UsageErrorf("no command %q\n%s", strings.Join(args, " "), usageText(group...))
+		return refusal.Invalidf("no command %q\n%s", strings.Join(args, " "), usageText(group...))
 	}
 }
 

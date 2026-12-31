@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Limits of Connect activity requests.
@@ -179,7 +180,7 @@ func connectActivities(ctx context.Context, access AccountAccess, q ConnectQuery
 		}
 
 		if _, err := time.Parse(time.DateOnly, day); err != nil {
-			return nil, errors.New("from and to must be YYYY-MM-DD")
+			return nil, refusal.Invalidf("from and to must be YYYY-MM-DD")
 		}
 
 		v.Set(key, day)
@@ -243,11 +244,22 @@ func (a ConnectActivityAction) Run(ctx context.Context, id int64) (*ConnectActiv
 	return connectActivity(ctx, a.account(), id)
 }
 
+func readRecord(ctx context.Context, access AccountAccess, id int64) (*activityRecord, error) {
+	var rec activityRecord
+
+	err := access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec)
+	if refusal.KindOf(err) == refusal.Missing {
+		return nil, refusal.Missingf("no activity %d in Garmin Connect", id)
+	}
+
+	return &rec, err
+}
+
 func connectActivity(ctx context.Context, access AccountAccess, id int64) (*ConnectActivityDetail, error) {
 	base := fmt.Sprintf("/activity-service/activity/%d", id)
 
-	var rec activityRecord
-	if err := access.Client.GetJSON(ctx, base, &rec); err != nil {
+	rec, err := readRecord(ctx, access, id)
+	if err != nil {
 		return nil, err
 	}
 
@@ -457,7 +469,7 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 
 	if ch.RPE != nil {
 		if *ch.RPE < 1 || *ch.RPE > 10 {
-			return nil, errors.New("rpe is perceived effort from 1 to 10")
+			return nil, refusal.Invalidf("rpe is perceived effort from 1 to 10")
 		}
 
 		summary["directWorkoutRpe"] = *ch.RPE * 10
@@ -466,7 +478,7 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 	if ch.Feel != "" {
 		i := indexOf(feels, strings.ToLower(ch.Feel))
 		if i < 0 {
-			return nil, fmt.Errorf("feel is one of %s", strings.Join(feels, ", "))
+			return nil, refusal.Invalidf("feel is one of %s", strings.Join(feels, ", "))
 		}
 
 		summary["directWorkoutFeel"] = i * 25
@@ -486,7 +498,7 @@ func activityChangeBody(ctx context.Context, access AccountAccess, id int64, ch 
 	}
 
 	if len(body) == 1 {
-		return nil, errors.New("nothing to change: give a name, description, type, rpe or feel")
+		return nil, refusal.Invalidf("nothing to change: give a name, description, type, rpe or feel")
 	}
 
 	return body, nil
@@ -520,7 +532,7 @@ func connectActivityType(ctx context.Context, access AccountAccess, key string) 
 		}
 	}
 
-	return nil, fmt.Errorf("garmin Connect has no activity type %q", key)
+	return nil, refusal.Invalidf("garmin Connect has no activity type %q", key)
 }
 
 // SetSpec is one exercise set to store on a Connect activity.
@@ -539,15 +551,15 @@ type SetExercisesAction struct{ account OpenAccount }
 // Run sends every set; Connect keeps them in the given order.
 func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (*ConnectActivityDetail, error) {
 	if len(sets) == 0 {
-		return nil, errors.New("give at least one set")
+		return nil, refusal.Invalidf("give at least one set")
 	}
 
 	// Connect answers HTTP 500 for a set without a start time. Sets follow
 	// each other from the activity start, in UTC like Connect's own sets.
 	access := a.account()
 
-	var rec activityRecord
-	if err := access.Client.GetJSON(ctx, fmt.Sprintf("/activity-service/activity/%d", id), &rec); err != nil {
+	rec, err := readRecord(ctx, access, id)
+	if err != nil {
 		return nil, err
 	}
 
@@ -565,7 +577,7 @@ func (a SetExercisesAction) Run(ctx context.Context, id int64, sets []SetSpec) (
 		}
 
 		if kind != setTypeActive && kind != "REST" {
-			return nil, fmt.Errorf("set %d: type is ACTIVE or REST", i+1)
+			return nil, refusal.Invalidf("set %d: type is ACTIVE or REST", i+1)
 		}
 
 		weight := float64(noWeight)
@@ -713,7 +725,7 @@ func (a ImportAction) Run(ctx context.Context, name string, data []byte) (*Impor
 // importFormat checks the extension against the content.
 func importFormat(name string, data []byte) (string, error) {
 	if len(data) == 0 || len(data) > MaxImportBytes {
-		return "", fmt.Errorf("the file must have 1 to %d bytes", MaxImportBytes)
+		return "", refusal.Invalidf("the file must have 1 to %d bytes", MaxImportBytes)
 	}
 
 	ext := strings.ToLower(strings.TrimPrefix(path.Ext(strings.ReplaceAll(name, "\\", "/")), "."))
@@ -722,18 +734,18 @@ func importFormat(name string, data []byte) (string, error) {
 	switch ext {
 	case "fit":
 		if len(data) < 14 || string(data[8:12]) != ".FIT" {
-			return "", errors.New("not a FIT file")
+			return "", refusal.Invalidf("not a FIT file")
 		}
 	case "gpx":
 		if !bytes.Contains(head, []byte("<gpx")) {
-			return "", errors.New("not a GPX file")
+			return "", refusal.Invalidf("not a GPX file")
 		}
 	case "tcx":
 		if !bytes.Contains(head, []byte("<TrainingCenterDatabase")) {
-			return "", errors.New("not a TCX file")
+			return "", refusal.Invalidf("not a TCX file")
 		}
 	default:
-		return "", errors.New("the file name must end in .fit, .gpx or .tcx")
+		return "", refusal.Invalidf("the file name must end in .fit, .gpx or .tcx")
 	}
 
 	return ext, nil

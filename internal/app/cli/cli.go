@@ -16,6 +16,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
 	"github.com/DevWolk/garminctl/internal/ship/di"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 const program = "garminctl"
@@ -72,10 +73,10 @@ func (c *cli) run(args []string) error {
 		c.printHelp()
 		return err
 	case err != nil:
-		return clix.UsageErrorf("%v; %s -h lists the flags", err, program)
+		return refusal.Invalidf("%v; %s -h lists the flags", err, program)
 	case fs.NArg() == 0:
 		c.printHelp()
-		return clix.UsageErrorf("command required")
+		return refusal.Invalidf("command required")
 	}
 
 	ctx, stop := untilInterrupted()

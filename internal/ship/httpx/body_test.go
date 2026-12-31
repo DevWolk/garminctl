@@ -13,6 +13,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func TestDecodeBodyKeepsSingleJSONAndLimitContracts(t *testing.T) {
@@ -107,8 +108,12 @@ func TestErrorStatusKeepsContextDeviceAndAdmissionPriority(t *testing.T) {
 		{name: "cancelled", err: context.Canceled, status: http.StatusRequestTimeout},
 		{name: "disconnected", err: device.ErrDisconnected, status: http.StatusServiceUnavailable},
 		{name: "stopped", err: lifecycle.ErrStopped, status: http.StatusServiceUnavailable},
-		{name: "missing file", err: device.ErrNotFound, status: http.StatusNotFound},
-		{name: "invalid argument", err: device.ErrInvalidArgument, status: http.StatusBadRequest},
+		{name: "refused before cancelled", err: errors.Join(refusal.Invalidf("x"), context.Canceled), status: http.StatusRequestTimeout},
+		{name: "invalid", err: refusal.Invalidf("x"), status: http.StatusBadRequest},
+		{name: "missing", err: refusal.Missingf("x"), status: http.StatusNotFound},
+		{name: "conflict", err: refusal.Conflictf("x"), status: http.StatusConflict},
+		{name: "unsupported", err: refusal.Unsupportedf("x"), status: http.StatusUnprocessableEntity},
+		{name: "sign-in", err: refusal.SignInf("x"), status: http.StatusUnauthorized},
 		{name: "fallback", err: io.ErrUnexpectedEOF, status: http.StatusTeapot},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

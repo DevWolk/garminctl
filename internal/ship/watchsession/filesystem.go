@@ -2,15 +2,15 @@ package watchsession
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // ErrCapabilityUnavailable identifies an optional transport capability that
 // the connected device does not implement.
-var ErrCapabilityUnavailable = errors.New("device capability unavailable")
+var ErrCapabilityUnavailable = refusal.Unsupportedf("device capability unavailable")
 
 func capabilityError(name string) error { return fmt.Errorf("%w: %s", ErrCapabilityUnavailable, name) }
 

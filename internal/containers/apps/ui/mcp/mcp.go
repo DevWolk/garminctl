@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -107,21 +106,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Read an app's setting labels, options, ranges and read-only markers from the store. Pass key to return one setting.",
 		Annotations: mcpx.ReadOnly("App settings schema", true),
 	}, func(ctx context.Context, sess *watchsession.Session, in appSchemaIn) (*ciqstore.Schema, error) {
-		sc, err := t.Actions.Schema.Run(ctx, sess, in.App)
-		if err != nil {
-			return nil, err
-		}
-
-		if in.Key == "" {
-			return sc, nil
-		}
-
-		st, ok := sc.Get(in.Key)
-		if !ok {
-			return nil, fmt.Errorf("no setting %q", in.Key)
-		}
-
-		return &ciqstore.Schema{Source: sc.Source, Settings: []ciqstore.Setting{*st}}, nil
+		return t.Actions.Schema.Run(ctx, sess, in.App, in.Key)
 	})
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
@@ -169,7 +154,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 				return removedResult{}, err
 			}
 
-			return removedResult{Removed: []string{}, WouldRemove: app.Name, FileName: app.FileName, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+			return removedResult{Removed: []string{}, WouldRemove: app.Name, FileName: app.FileName, Note: mcpx.NothingDeleted}, nil
 		}
 
 		removed, err := t.Actions.Remove.Run(ctx, sess, in.App)

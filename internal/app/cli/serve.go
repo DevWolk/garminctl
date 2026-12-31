@@ -8,6 +8,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/app"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/devicehost"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 func (c *cli) serve(ctx context.Context, line *clix.Line) error {
@@ -21,7 +22,7 @@ func (c *cli) serve(ctx context.Context, line *clix.Line) error {
 
 	policy, err := app.ParseToolPolicy(*tools, *readOnly)
 	if err != nil {
-		return clix.UsageErrorf("%v", err)
+		return refusal.Invalidf("%v", err)
 	}
 
 	host := devicehost.New(c.root, c.devID)
@@ -39,7 +40,7 @@ func (c *cli) mcp(ctx context.Context, line *clix.Line) error {
 
 	policy, err := app.ParseToolPolicy(*tools, *readOnly)
 	if err != nil {
-		return clix.UsageErrorf("%v", err)
+		return refusal.Invalidf("%v", err)
 	}
 
 	host := devicehost.New(c.root, c.devID)

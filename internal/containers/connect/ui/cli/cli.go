@@ -290,18 +290,13 @@ func (c *Commands) sync(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	epoch, err := c.Manager.Connect(ctx)
-	if err != nil {
-		return err
-	}
-
 	progress := func(text string) {
 		if !c.JSON {
 			c.Out.Println(" ", text)
 		}
 	}
 
-	job, err := c.Actions.StartSync.Run(ctx, connect.SyncOptions{Upload: !*noUp, Download: !*noDown, Epoch: epoch}, progress)
+	job, err := c.Actions.StartSync.Run(ctx, connect.SyncOptions{Upload: !*noUp, Download: !*noDown}, progress)
 	if err != nil {
 		return err
 	}

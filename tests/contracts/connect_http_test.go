@@ -30,7 +30,7 @@ func TestConnectHTTPContracts(t *testing.T) { //nolint:paralleltest // isolates 
 		{name: "settings partial pull", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: contractQueueFailure, status: 200, hash: "5f2f0f8c599a5fc3c05a8ba4094a57d7a9ea3d336c6e1a44fa25ad38c3e2f2c5"},
 		{name: "settings rejected", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: "settings put failure", status: 500, hash: "11c459d0fa398911bff488de88186c93c38e70a96ba6ccf1c584886679998848"},
 		{name: "empty changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{}}`, status: 400, hash: "dc6d9d2ab481fe6e8dbaca9d6933762be4b28316e3cc4bda4c316433ae32c58f"},
-		{name: "forbidden changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"deviceId":9}}`, status: 500, hash: "d7a73d3bdd243abbcf12951f8b18fe161f57a112b308574f6ac4afcc49f77ef0"},
+		{name: "forbidden changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"deviceId":9}}`, status: 400, hash: "d7a73d3bdd243abbcf12951f8b18fe161f57a112b308574f6ac4afcc49f77ef0"},
 		{name: "trailing settings JSON", method: http.MethodPut, path: connectSettingsPath, body: `{} {}`, status: 400, hash: contractTrailingJSONHash},
 		{name: "sync idle", method: http.MethodGet, path: "/api/cloud/sync", status: 200, hash: "bc12fecb2848889f48121e5944da1372f0e790e9db2d14f5b344999190c61ac1"},
 		{name: "login missing fields", method: http.MethodPost, path: "/api/cloud/login", body: `{}`, status: 400, hash: "c79dddd42b3df737d3d743e45e47723dfcf73ce87e87cb40d066f2c53bc2bc0b"},

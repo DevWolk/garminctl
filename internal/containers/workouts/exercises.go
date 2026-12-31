@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // exerciseKnowledge holds Garmin Connect's exercise lists, English titles and
@@ -153,12 +154,12 @@ func (FindExercisesAction) Run(q ExerciseQuery) ([]Exercise, error) {
 
 	catalog := strings.ToLower(strings.TrimSpace(q.Catalog))
 	if catalog != "" && !slices.Contains(c.names, catalog) {
-		return nil, fmt.Errorf("unknown exercise catalog %q (%s)", catalog, strings.Join(c.names, ", "))
+		return nil, refusal.Invalidf("unknown exercise catalog %q (%s)", catalog, strings.Join(c.names, ", "))
 	}
 
 	muscle := strings.Join(strings.Fields(strings.ToUpper(muscleSpaces.Replace(q.Muscle))), "_")
 	if q.Muscle != "" && !slices.Contains(c.muscles, muscle) {
-		return nil, fmt.Errorf("unknown muscle %q (%s)", q.Muscle, strings.Join(MuscleNames(c.muscles), ", "))
+		return nil, refusal.Invalidf("unknown muscle %q (%s)", q.Muscle, strings.Join(MuscleNames(c.muscles), ", "))
 	}
 
 	words := searchWords(q.Words)

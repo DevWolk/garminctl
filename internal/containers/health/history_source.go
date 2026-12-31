@@ -2,13 +2,14 @@ package health
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // HistoryEntry is an activity the watch recorded, kept after the watch
@@ -46,7 +47,7 @@ func (h *ActivityHistory) lacks(files []string) error {
 		reasons = append(reasons, fmt.Sprintf("%d watch files are not decoded yet", h.Pending))
 	}
 
-	return errors.New(strings.Join(append(reasons, h.Errors...), "; "))
+	return refusal.Missingf("%s", strings.Join(append(reasons, h.Errors...), "; "))
 }
 
 // History returns the activities on the watch and the summaries garminctl
@@ -291,7 +292,7 @@ func DayRange(from, to string) (time.Time, time.Time, error) {
 	if from != "" {
 		d, err := time.ParseInLocation(time.DateOnly, from, time.Local)
 		if err != nil {
-			return start, end, fmt.Errorf("from %q is not a YYYY-MM-DD date", from)
+			return start, end, refusal.Invalidf("from %q is not a YYYY-MM-DD date", from)
 		}
 
 		start = d
@@ -300,14 +301,14 @@ func DayRange(from, to string) (time.Time, time.Time, error) {
 	if to != "" {
 		d, err := time.ParseInLocation(time.DateOnly, to, time.Local)
 		if err != nil {
-			return start, end, fmt.Errorf("to %q is not a YYYY-MM-DD date", to)
+			return start, end, refusal.Invalidf("to %q is not a YYYY-MM-DD date", to)
 		}
 
 		end = d.AddDate(0, 0, 1)
 	}
 
 	if !start.IsZero() && !end.IsZero() && !start.Before(end) {
-		return start, end, errors.New("from is after to")
+		return start, end, refusal.Invalidf("from is after to")
 	}
 
 	return start, end, nil

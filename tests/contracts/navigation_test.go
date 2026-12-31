@@ -46,7 +46,7 @@ func TestNavigationMCPContracts(t *testing.T) { //nolint:paralleltest // cases i
 		{name: "send places", tool: navigationPlaces, args: `{"name":"Park loop.gpx","data":"` + gpx + `"}`, hash: "a563285c49e7a26766f318dd18b5c715bbeafdfc3a9c266aa0f3994300239c85"},
 		{name: "remove preview", tool: navigationRemove, args: `{"path":"Garmin/Location/Lctns.fit","size":1}`, hash: "51e2065b01968f5c2f0e1f2acf8bff220b2e4d83524be84c79b87079e6758763"},
 		{name: "remove changed", tool: navigationRemove, args: `{"path":"` + waitingGPXPath + `","size":1,"confirm":true}`, hash: "771ca95a2fb218541ddf282c9920c3698db22b7a1c9304487131d86666ef9c97"},
-		{name: "remove unlisted", tool: navigationRemove, args: `{"path":"GARMIN/Settings/Settings.fit","size":1,"confirm":true}`, hash: "42e96ae136653daf3b895bf4ab237173c58910071acafd8ff469e5ed7a591d76"},
+		{name: "remove unlisted", tool: navigationRemove, args: `{"path":"GARMIN/Settings/Settings.fit","size":1,"confirm":true}`, hash: "870047a0d17c16c9150536cca789308a701dde8ffd599275e5b057c609b65a2d"},
 		{name: "remove listed", tool: navigationRemove, args: `{"path":"` + waitingGPXPath + `","size":` + jsonInt(len(testdump.NavigationGPX)) + `,"confirm":true}`, hash: "6049585b90b5499b08c41dd2dbeb3b00939f7248270a725c03df3467bda4186b"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestNavigationHTTPContracts(t *testing.T) { //nolint:paralleltest // cases 
 		{name: "send course without a path", method: http.MethodPost, path: "/api/navigation/course?name=x.gpx", body: `<gpx><wpt lat="1" lon="2"/></gpx>`, status: 400, hash: "648212812b2dcafa2b6c351a241aa455eccb864e0548f52a310c5d45190f39f2"},
 		{name: "send places without waypoints", method: http.MethodPost, path: "/api/navigation/places?name=x.gpx", body: `<gpx><rte><rtept lat="1" lon="2"/><rtept lat="1" lon="3"/></rte></gpx>`, status: 400, hash: "a959d90ac5da8df3ac5d40bee0bb05dcf16684f8a444273e0239ae74711105f7"},
 		{name: "remove changed", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath + "&size=1", status: 409, hash: "3997530baaf15b4b14abc83ac0380c9e88e18ad995bdd95f4d5fdb863edeb739"},
-		{name: "remove unlisted", method: http.MethodDelete, path: "/api/navigation?path=GARMIN/Settings/Settings.fit&size=1", status: 400, hash: "bd5ec103e2dd2bf5573fa1ee3d84b3a1030f5c6fcc64355b8ba7b7b8cce6e26d"},
+		{name: "remove unlisted", method: http.MethodDelete, path: "/api/navigation?path=GARMIN/Settings/Settings.fit&size=1", status: 404, hash: "7afd607e0097e4306af652fd73eeeefd593f0f800c7d74e9cfd3e950171e1838"},
 		{name: "remove without size", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath, status: 400, hash: "059759832b3287af76385f15e4a89dc545756bcb882809c20ae8aa77e9c8e028"},
 		{name: "remove listed", method: http.MethodDelete, path: "/api/navigation?path=" + waitingGPXPath + "&size=" + jsonInt(len(testdump.NavigationGPX)), status: 200, hash: "bfda63806a7da7195c7d43cff99c6212e7a789940d447603e6a3ddb77922daea"},
 	} {

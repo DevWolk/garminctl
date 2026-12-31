@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -31,7 +32,7 @@ const (
 var ExportFormats = []string{FormatGPX, FormatTCX, FormatCSV}
 
 // ErrNoTrack reports an activity without GPS positions, which GPX cannot hold.
-var ErrNoTrack = errors.New("the activity has no GPS positions; export it as tcx or csv")
+var ErrNoTrack = refusal.Unsupportedf("the activity has no GPS positions; export it as tcx or csv")
 
 // ExportedActivity is an activity rendered in one format.
 type ExportedActivity struct {
@@ -125,7 +126,7 @@ func saveExport(dir string, exp *ExportedActivity) (string, error) {
 		return filepath.Join(dir, name), nil
 	}
 
-	return "", fmt.Errorf("%s already has %d copies of %s; remove some", dir, maxExportCopies, exp.Name)
+	return "", refusal.Conflictf("%s already has %d copies of %s; remove some", dir, maxExportCopies, exp.Name)
 }
 
 func exportFile(ctx context.Context, sess *watchsession.Session, profile *fit.Profile, name, format string) (*ExportedActivity, error) {
@@ -135,7 +136,7 @@ func exportFile(ctx context.Context, sess *watchsession.Session, profile *fit.Pr
 	}
 
 	if !slices.Contains(ExportFormats, format) {
-		return nil, fmt.Errorf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
+		return nil, refusal.Invalidf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
 	}
 
 	d, err := newActivityReader(profile, sess).Activity(ctx, name, AllPoints)

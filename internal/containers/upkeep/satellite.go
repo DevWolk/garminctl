@@ -20,6 +20,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/hostfile"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -49,7 +50,7 @@ const (
 
 // ErrNoSatelliteFile reports a watch that holds no satellite data file
 // garminctl knows how to refresh.
-var ErrNoSatelliteFile = errors.New("the watch holds no CPE.BIN, GPE.bin or GPES.bin in GARMIN/RemoteSW; garminctl refreshes only a file the watch already uses")
+var ErrNoSatelliteFile = refusal.Unsupportedf("the watch holds no CPE.BIN, GPE.bin or GPES.bin in GARMIN/RemoteSW; garminctl refreshes only a file the watch already uses")
 
 // SatelliteConfig supplies the service, client and the folder that keeps
 // downloads and the server's rate limits between runs.

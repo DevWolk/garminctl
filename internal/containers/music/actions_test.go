@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -80,7 +81,7 @@ func TestTrackAndPlaylistBytesRemainUnchanged(t *testing.T) {
 	sess := watchsession.New(dev)
 	payload := testdump.MusicPayload()
 
-	track, err := (AddTrackAction{}).Run(t.Context(), sess, "unknown", "input.MP3", payload)
+	track, err := (AddTrackAction{}).Run(t.Context(), sess, "", "input.MP3", payload)
 	if err != nil || track.Path != "Music/Artist Name/Album/Fixture Song.mp3" || track.Artist != "Artist/Name" {
 		t.Fatalf("track=%+v error=%v", track, err)
 	}
@@ -150,7 +151,7 @@ func TestAddTrackRefusesToReplaceAnExistingFile(t *testing.T) {
 		t.Fatalf("track=%+v error=%v", track, err)
 	}
 
-	if _, err := (AddTrackAction{}).Run(t.Context(), sess, "Music", "plain.mp3", []byte("second")); err == nil || !strings.Contains(err.Error(), "already on the watch") {
+	if _, err := (AddTrackAction{}).Run(t.Context(), sess, "Music", "plain.mp3", []byte("second")); refusal.KindOf(err) != refusal.Conflict || !strings.Contains(err.Error(), "already on the watch") {
 		t.Fatalf("second add with the same name = %v, want a refusal", err)
 	}
 

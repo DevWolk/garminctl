@@ -483,7 +483,7 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 func testSync(t *testing.T, coordinator *SyncCoordinator, c *Cloud) SyncSubAction {
 	t.Helper()
 
-	return SyncSubAction{jobs: coordinator, jobFor: func(epoch watchsession.ConnectionEpoch) *Cloud {
+	return SyncSubAction{account: func() *gc.Client { return c.gc }, jobs: coordinator, jobFor: func(epoch watchsession.ConnectionEpoch) *Cloud {
 		if epoch != c.epoch {
 			t.Errorf("sync of connection %d, want %d", epoch, c.epoch)
 		}

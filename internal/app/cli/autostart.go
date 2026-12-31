@@ -13,6 +13,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // autostart manages a Startup shortcut for the hidden Windows server.
@@ -29,7 +30,7 @@ func (c *cli) autostart(ctx context.Context, line *clix.Line) error {
 	}
 
 	if !slices.Contains([]string{"on", "off", "status"}, mode) {
-		return clix.UsageErrorf("autostart is on, off or status, not %q", mode)
+		return refusal.Invalidf("autostart is on, off or status, not %q", mode)
 	}
 
 	ps := hostexec.PowerShellPath()

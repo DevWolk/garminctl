@@ -64,7 +64,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 				}
 			}
 
-			out.Notes = append(out.Notes, "Nothing was deleted. Ask the user, then call again with confirm=true.")
+			out.Notes = append(out.Notes, mcpx.NothingDeleted)
 
 			return out, nil
 		}

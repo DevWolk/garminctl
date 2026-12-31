@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
@@ -120,5 +121,38 @@ func TestAutoSyncReportsAStartFailureAndACancelledWait(t *testing.T) {
 
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The running sync may hold the watch for long, so a second one is refused first.
+func TestASecondSyncDoesNotWaitForTheWatch(t *testing.T) {
+	t.Parallel()
+
+	c, manager, epoch := managedTestCloud(t, testdump.ConnectRoot(t), nil)
+	c.gc = testdump.ConnectClient(t, "")
+	jobs := testCoordinator(t, manager.Gate())
+
+	_, err := manager.Use(t.Context(), func(ctx context.Context, _ *watchsession.Session) (any, error) {
+		_, _, err := jobs.Start(ctx, SyncOptions{Epoch: epoch}, func(ctx context.Context, _ Progress) (*SyncResult, error) {
+			<-ctx.Done()
+
+			return nil, ctx.Err()
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+
+		second := testSync(t, jobs, c)
+		second.watch = manager
+
+		_, err = StartSyncAction{second}.Run(ctx, SyncOptions{}, nil)
+
+		return nil, err
+	})
+	if !errors.Is(err, ErrSyncBusy) {
+		t.Fatalf("a second sync: %v", err)
 	}
 }

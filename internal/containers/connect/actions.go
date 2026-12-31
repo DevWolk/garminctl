@@ -30,7 +30,7 @@ type Actions struct {
 
 // New builds the actions over one account, the watch and the runtime's one sync slot.
 func New(account OpenAccount, watch *watchsession.Manager, cloudFor CloudFor, jobFor JobFor, jobs *SyncCoordinator) Actions {
-	sync := SyncSubAction{jobs: jobs, jobFor: jobFor}
+	sync := SyncSubAction{account: account, watch: watch, jobs: jobs, jobFor: jobFor}
 
 	return Actions{
 		Account:    AccountAction{account},

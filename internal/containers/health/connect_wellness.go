@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // SpO2 is one day's blood oxygen in percent.
@@ -133,7 +134,7 @@ type LogHydrationAction struct{ account OpenAccount }
 // Run logs ml on date (YYYY-MM-DD, today when empty) and returns the new total.
 func (a LogHydrationAction) Run(ctx context.Context, ml float64, date string, now time.Time) (*Hydration, error) {
 	if ml == 0 || ml > maxHydrationML || ml < -maxHydrationML {
-		return nil, fmt.Errorf("ml must be from -%d to %d and not 0", maxHydrationML, maxHydrationML)
+		return nil, refusal.Invalidf("ml must be from -%d to %d and not 0", maxHydrationML, maxHydrationML)
 	}
 
 	if now.IsZero() {
@@ -145,7 +146,7 @@ func (a LogHydrationAction) Run(ctx context.Context, ml float64, date string, no
 	if date != "" {
 		d, err := time.ParseInLocation(time.DateOnly, date, time.Local)
 		if err != nil {
-			return nil, errors.New("date must be YYYY-MM-DD")
+			return nil, refusal.Invalidf("date must be YYYY-MM-DD")
 		}
 
 		when = time.Date(d.Year(), d.Month(), d.Day(), now.Hour(), now.Minute(), now.Second(), 0, time.Local)
@@ -188,7 +189,7 @@ func (a WeighInsAction) Run(ctx context.Context, date string) ([]WeighIn, error)
 
 func weighIns(ctx context.Context, access AccountAccess, date string) ([]WeighIn, error) {
 	if _, err := time.Parse(time.DateOnly, date); err != nil {
-		return nil, errors.New("date must be YYYY-MM-DD")
+		return nil, refusal.Invalidf("date must be YYYY-MM-DD")
 	}
 
 	var v struct {
@@ -237,11 +238,11 @@ func (a DeleteWeighInAction) Preview(ctx context.Context, date string, id int64)
 	if id == 0 {
 		switch len(list) {
 		case 0:
-			return nil, list, fmt.Errorf("garmin Connect has no weight entry on %s", date)
+			return nil, list, refusal.Missingf("garmin Connect has no weight entry on %s", date)
 		case 1:
 			return &list[0], list, nil
 		default:
-			return nil, list, fmt.Errorf("%s has %d weight entries; pass the id of one", date, len(list))
+			return nil, list, refusal.Invalidf("%s has %d weight entries; pass the id of one", date, len(list))
 		}
 	}
 
@@ -251,7 +252,7 @@ func (a DeleteWeighInAction) Preview(ctx context.Context, date string, id int64)
 		}
 	}
 
-	return nil, list, fmt.Errorf("%s has no weight entry %d", date, id)
+	return nil, list, refusal.Missingf("%s has no weight entry %d", date, id)
 }
 
 // Run deletes the entry.
@@ -316,7 +317,7 @@ func (a GoalsAction) Run(ctx context.Context, status string) ([]any, error) {
 	}
 
 	if indexOf(goalStatuses, status) < 0 {
-		return nil, errors.New("status is active, future or past")
+		return nil, refusal.Invalidf("status is active, future or past")
 	}
 
 	var raw []any
@@ -388,6 +389,10 @@ func (a ChallengesAction) Run(ctx context.Context) (*Challenges, error) {
 	for _, l := range lists {
 		var raw []map[string]any
 		if err := account.GetJSON(ctx, fmt.Sprintf("%s&limit=%d", l.path, listLimit), &raw); err != nil {
+			if errors.Is(err, gc.ErrNotLoggedIn) {
+				return nil, err
+			}
+
 			out.Errors = append(out.Errors, l.kind+" "+l.status+": "+err.Error())
 
 			continue
@@ -501,7 +506,7 @@ type LinkGearAction struct{ account OpenAccount }
 // Run links gear id to the activity, or unlinks it.
 func (a LinkGearAction) Run(ctx context.Context, gearID string, activity int64, unlink bool) error {
 	if gearID == "" || activity <= 0 {
-		return errors.New("give a gear id from gear_list and an activity id")
+		return refusal.Invalidf("give a gear id from gear_list and an activity id")
 	}
 
 	verb := "link"

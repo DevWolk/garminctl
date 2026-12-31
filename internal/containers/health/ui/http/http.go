@@ -3,11 +3,8 @@ package http
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
@@ -54,23 +51,9 @@ func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
 // healthActivityExport downloads one activity as GPX, TCX or CSV (?format=,
 // default gpx).
 func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
-	format := strings.ToLower(r.URL.Query().Get("format"))
-	if format == "" {
-		format = health.FormatGPX
-	}
-
-	if !slices.Contains(health.ExportFormats, format) {
-		httpx.WriteError(w, http.StatusBadRequest, "format must be one of "+strings.Join(health.ExportFormats, ", "))
-		return
-	}
-
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		out, err := h.Actions.ExportActivity.Run(ctx, sess, r.PathValue("name"), format)
-
-		switch {
-		case errors.Is(err, health.ErrNoTrack):
-			return nil, &httpx.StatusError{Status: http.StatusUnprocessableEntity, Err: err}
-		case err != nil:
+		out, err := h.Actions.ExportActivity.Run(ctx, sess, r.PathValue("name"), r.URL.Query().Get("format"))
+		if err != nil {
 			return nil, err
 		}
 

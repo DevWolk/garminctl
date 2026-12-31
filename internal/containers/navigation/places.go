@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -59,7 +60,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 	places, err := parsePlaces(data)
 	if err != nil {
-		return nil, &RefusalError{BadFile, err}
+		return nil, refusal.Invalidf("%w", err)
 	}
 
 	sent := &SentPlaces{Note: "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it stays listed then and can be removed."}

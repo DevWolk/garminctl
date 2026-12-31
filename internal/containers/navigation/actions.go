@@ -13,6 +13,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -117,7 +118,7 @@ type SendGPXAction struct{}
 func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentGPX, error) {
 	sum, err := ValidateGPX(data)
 	if err != nil {
-		return nil, &RefusalError{BadFile, err}
+		return nil, refusal.Invalidf("%w", err)
 	}
 
 	dx, err := sess.DeviceXML(ctx)
@@ -174,7 +175,7 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 	c, err := parseCourse(ctx, data, courseName(name))
 	if err != nil {
-		return nil, &RefusalError{BadFile, err}
+		return nil, refusal.Invalidf("%w", err)
 	}
 
 	file, err := c.fit(time.Now(), serialNumber(data))
@@ -237,7 +238,7 @@ func freeName(ctx context.Context, sess *watchsession.Session, folder, name stri
 		}
 	}
 
-	return "", &RefusalError{Conflict, fmt.Errorf("%s already holds %d copies of %s; remove some first", folder, maxCopies, name)}
+	return "", refusal.Conflictf("%s already holds %d copies of %s; remove some first", folder, maxCopies, name)
 }
 
 // ListAction lists GPX files waiting for the watch, courses and saved
@@ -472,7 +473,7 @@ func (RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, p s
 		}
 	}
 
-	return nil, fmt.Errorf("%w: %s is not a GPX file, course or saved-locations file that navigation lists", device.ErrInvalidArgument, p)
+	return nil, refusal.Missingf("%s is not a GPX file, course or saved-locations file that navigation lists", p)
 }
 
 // Removable is a listed file and what deleting it removes.
@@ -489,7 +490,7 @@ func (a RemoveAction) Run(ctx context.Context, sess *watchsession.Session, p str
 	}
 
 	if r.Size != size {
-		return nil, &RefusalError{Conflict, fmt.Errorf("%s is %d bytes now, not %d; list again before removing it", p, r.Size, size)}
+		return nil, refusal.Conflictf("%s is %d bytes now, not %d; list again before removing it", p, r.Size, size)
 	}
 
 	if err := sess.DeleteFile(ctx, p); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -102,7 +103,7 @@ func (c *Commands) activity(ctx context.Context, line *clix.Line) error {
 	}
 
 	if *out != "" {
-		return clix.UsageErrorf("-o needs -export")
+		return refusal.Invalidf("-o needs -export")
 	}
 
 	d, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*health.ActivityDetail, error) {
@@ -201,7 +202,7 @@ func (c *Commands) weight(ctx context.Context, line *clix.Line) error {
 
 	kg, err := strconv.ParseFloat(words[0], 64)
 	if err != nil {
-		return clix.UsageErrorf("%q is not a number of kilograms", words[0])
+		return refusal.Invalidf("%q is not a number of kilograms", words[0])
 	}
 
 	if err := c.Actions.LogWeight.Run(ctx, kg, time.Time{}); err != nil {
@@ -224,7 +225,7 @@ func (c *Commands) history(ctx context.Context, line *clix.Line) error {
 	if len(words) > 0 {
 		days, err = strconv.Atoi(words[0])
 		if err != nil || days <= 0 {
-			return clix.UsageErrorf("%q is not a number of days", words[0])
+			return refusal.Invalidf("%q is not a number of days", words[0])
 		}
 	}
 

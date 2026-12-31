@@ -317,29 +317,26 @@ func (c *Commands) schema(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
+	key := strings.Join(words[1:], "")
+
 	sc, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*ciqstore.Schema, error) {
-		return c.Actions.Schema.Run(ctx, sess, words[0])
+		return c.Actions.Schema.Run(ctx, sess, words[0], key)
 	})
 	if err != nil {
 		return err
 	}
 
-	return c.Print(sc, func() { c.printSchema(sc, words[0], strings.Join(words[1:], "")) })
+	return c.Print(sc, func() { c.printSchema(sc, words[0], key == "") })
 }
 
-// printSchema prints the settings of app, or only the one named key with all its
-// options.
-func (c *Commands) printSchema(sc *ciqstore.Schema, app, key string) {
+// printSchema prints the settings of app; short leaves out long lists of options.
+func (c *Commands) printSchema(sc *ciqstore.Schema, app string, short bool) {
 	c.Out.Printf("source: %s\n", sc.Source)
 
 	for _, st := range sc.Settings {
-		if key != "" && st.Key != key {
-			continue
-		}
-
 		c.Out.Printf("%s  [%s]  %s\n", st.Key, st.Type, st.Label)
 
-		if key == "" && len(st.Options) > 6 {
+		if short && len(st.Options) > 6 {
 			c.Out.Printf("    %d options (app-schema %s %s to list)\n", len(st.Options), app, st.Key)
 			continue
 		}

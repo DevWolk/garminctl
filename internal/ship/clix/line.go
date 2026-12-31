@@ -6,6 +6,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // Any is the count of words of a command that takes as many as there are.
@@ -32,9 +34,9 @@ func newLine(usage, help string, written []string, errOut *Printer) *Line {
 }
 
 // Read sets the flags and returns the words. Flags may stand before, between and
-// after the words; "--" ends them, and a negative number is a word. A flag that
-// is unknown or wrong, fewer than least words and more than most are a
-// UsageError. -h prints the help of the command and returns flag.ErrHelp.
+// after the words; "--" ends them, and a negative number is a word. A flag that is
+// unknown or wrong, fewer than least words and more than most are refused as invalid.
+// -h prints the help of the command and returns flag.ErrHelp.
 func (l *Line) Read(least, most int) ([]string, error) {
 	err := l.Parse(l.flagsFirst())
 
@@ -43,17 +45,17 @@ func (l *Line) Read(least, most int) ([]string, error) {
 		l.printHelp()
 		return nil, err
 	case err != nil:
-		return nil, UsageErrorf("%v\n%s", err, usageText(l.usage))
+		return nil, refusal.Invalidf("%v\n%s", err, usageText(l.usage))
 	}
 
 	words := l.Args()
 
 	switch {
 	case len(words) < least:
-		return nil, UsageErrorf("%s", usageText(l.usage))
+		return nil, refusal.Invalidf("%s", usageText(l.usage))
 	case most != Any && len(words) > most:
 		// After "settings" it is most often a misspelled "settings set".
-		return nil, UsageErrorf("unexpected %q\n%s", words[most], usageText(append([]string{l.usage}, l.others()...)...))
+		return nil, refusal.Invalidf("unexpected %q\n%s", words[most], usageText(append([]string{l.usage}, l.others()...)...))
 	}
 
 	return words, nil

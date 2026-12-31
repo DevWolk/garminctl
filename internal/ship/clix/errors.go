@@ -4,30 +4,21 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
-// UsageError is a mistake in the command line; main exits with 2 for it.
-type UsageError struct{ msg string }
-
-func (e *UsageError) Error() string { return e.msg }
-
-// UsageErrorf formats a command-line error that ExitCode maps to 2.
-func UsageErrorf(format string, a ...any) error {
-	return &UsageError{msg: fmt.Sprintf(format, a...)}
-}
-
-// ExitCode maps the outcome of run to a Unix exit status.
+// ExitCode maps the outcome of run to a Unix exit status: the end of the work first,
+// then the kind of a refusal. A wrong value is a mistake in the command line, whoever
+// finds it: the parser or a feature.
 func ExitCode(err error) int {
-	var ue *UsageError
-
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
-	case errors.As(err, &ue):
-		return 2
 	case errors.Is(err, context.Canceled):
 		return 130
+	case refusal.KindOf(err) == refusal.Invalid:
+		return 2
 	}
 
 	return 1

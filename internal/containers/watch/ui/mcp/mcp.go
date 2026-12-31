@@ -108,7 +108,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 				return deletedResult{}, err
 			}
 
-			return deletedResult{WouldDelete: in.Path, Bytes: entry.Size, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+			return deletedResult{WouldDelete: in.Path, Bytes: entry.Size, Note: mcpx.NothingDeleted}, nil
 		}
 
 		if err := t.Actions.DeleteFile.Run(ctx, sess, in.Path); err != nil {

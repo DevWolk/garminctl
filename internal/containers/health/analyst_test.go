@@ -15,6 +15,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -30,6 +31,52 @@ func analysisWithoutConnect(t *testing.T) (historyTask, *[]sentRequest) {
 	})
 
 	return historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}, sent
+}
+
+func TestEffortNamesTheFileItCannotReadOnce(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "GARMIN", "Activity"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "GARMIN", "Activity", "broken.fit"), []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	t.Cleanup(watch.Drop)
+
+	_, err := (EffortAction{profile: fit.MustProfile(), watch: watch}).Run(t.Context(), "broken.fit")
+	if err == nil || err.Error() != "broken.fit: fit: not a FIT file" || refusal.KindOf(err) != refusal.Unsupported {
+		t.Fatalf("error=%v", err)
+	}
+}
+
+// Unknown files are refused later, for another reason.
+func TestTwoToFiveActivitiesAreCompared(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+	history, _ := analysisWithoutConnect(t)
+	files := strings.Split("abcdef", "")
+
+	for count, want := range map[int]refusal.Kind{1: refusal.Invalid, 2: refusal.Missing, 5: refusal.Missing, 6: refusal.Invalid} {
+		if _, err := (CompareActivitiesAction{history: history}).Run(t.Context(), files[:count]); refusal.KindOf(err) != want {
+			t.Errorf("%d activities: %v", count, err)
+		}
+	}
+}
+
+// Both heart rates that the caller leaves out come from what there is, so their absence
+// is no mistake of the request, and Connect need not be asked for the other one.
+func TestTrainingLoadWithoutAHeartRateAsksForOne(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment
+	jobs, _, _ := managedActivityTest(t, 0)
+	access, sent := connectAccess(t, "", nil)
+	history := historyTask{jobs: jobs, wait: true, account: func() AccountAccess { return access }}
+
+	_, err := (TrainingLoadAction{history: history}).Run(t.Context(), LoadInputs{}, 7, false)
+	if err == nil || err.Error() != "no activity has a heart rate; pass the maximum heart rate" || refusal.KindOf(err) != 0 || len(*sent) != 0 {
+		t.Fatalf("error=%v after the requests %v", err, *sent)
+	}
 }
 
 func TestAnalysesNameWhatGarminConnectDidNotGive(t *testing.T) { //nolint:paralleltest // helper isolates process-wide cache environment

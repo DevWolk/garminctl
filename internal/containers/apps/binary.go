@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -30,7 +31,7 @@ type RemoveAction struct {
 // So Run refuses only what is recognisably another kind of file.
 func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
 	if kind := http.DetectContentType(data); len(data) < 16 || kind != "application/octet-stream" {
-		return "", fmt.Errorf("this does not look like a Connect IQ .PRG file (%d bytes, %s)", len(data), kind)
+		return "", refusal.Invalidf("this does not look like a Connect IQ .PRG file (%d bytes, %s)", len(data), kind)
 	}
 
 	var b [4]byte
@@ -67,7 +68,7 @@ func WriteAppFile(ctx context.Context, sess *watchsession.Session, name string, 
 	}
 
 	if err := sess.WriteHidden(ctx, AppFolder, name, data); errors.Is(err, watchsession.ErrCapabilityUnavailable) {
-		return "", errors.New("this watch does not expose its app folder (GARMIN/APPS/MEDIA) over USB, so apps can only be installed through Garmin Connect on the phone")
+		return "", refusal.Unsupportedf("this watch does not expose its app folder (GARMIN/APPS/MEDIA) over USB, so apps can only be installed through Garmin Connect on the phone")
 	} else if err != nil {
 		return "", err
 	}
@@ -121,12 +122,8 @@ func (a RemoveAction) Preview(ctx context.Context, sess *watchsession.Session, r
 		return nil, err
 	}
 
-	if app.Native {
-		return nil, fmt.Errorf("%s is built into the watch and cannot be removed", app.Name)
-	}
-
 	if strings.EqualFold(app.FileName, "Toystore") {
-		return nil, errors.New("the Connect IQ Store app cannot be removed")
+		return nil, refusal.Unsupportedf("the Connect IQ Store app cannot be removed")
 	}
 
 	return app, nil
@@ -145,7 +142,7 @@ func installedApp(apps []App, ref string) (*App, error) {
 	}
 
 	if len(found) == 0 {
-		return nil, fmt.Errorf("%q is not an installed Connect IQ app", ref)
+		return nil, refusal.Missingf("%q is not an installed Connect IQ app", ref)
 	}
 
 	if err := oneApp(ref, found); err != nil {
@@ -166,7 +163,7 @@ func oneApp(ref string, found []*App) error {
 	}
 
 	if len(files) > 1 {
-		return fmt.Errorf("%q matches %d apps; use one file id: %s", ref, len(files), strings.Join(files, ", "))
+		return refusal.Invalidf("%q matches %d apps; use one file id: %s", ref, len(files), strings.Join(files, ", "))
 	}
 
 	return nil
@@ -185,7 +182,7 @@ func removeAppBinary(ctx context.Context, sess *watchsession.Session, prg string
 
 	switch err := sess.DeleteHidden(ctx, AppFolder, prg); {
 	case errors.Is(err, watchsession.ErrCapabilityUnavailable):
-		return "", errors.New("this watch does not expose its app folder over USB from here")
+		return "", refusal.Unsupportedf("this watch does not expose its app folder over USB from here")
 	case err == nil:
 		return target, nil
 	case errors.Is(err, device.ErrNotFound):

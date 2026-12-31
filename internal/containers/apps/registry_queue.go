@@ -2,8 +2,8 @@ package apps
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -14,7 +14,7 @@ type RestoreRegistryAction struct{}
 // the caller reads that source, and this Action performs no host file access.
 func (RestoreRegistryAction) Run(ctx context.Context, sess *watchsession.Session, source string, data []byte) error {
 	if _, err := ParseAppsConfig(data); err != nil {
-		return fmt.Errorf("%s is not an app registry: %w", source, err)
+		return refusal.Invalidf("%s is not an app registry: %w", source, err)
 	}
 
 	return sess.WriteFile(ctx, PathAppsIn, data)

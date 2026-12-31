@@ -138,7 +138,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 				return connectDeleteResult{}, err
 			}
 
-			return connectDeleteResult{WouldDelete: act, Note: "Nothing was deleted. Ask the user, then call again with confirm=true."}, nil
+			return connectDeleteResult{WouldDelete: act, Note: mcpx.NothingDeleted}, nil
 		}
 
 		act, err := t.Actions.DeleteActivity.Run(ctx, in.ID)
@@ -183,7 +183,7 @@ func (t *Tools) registerConnectAccount(srv *mcpx.Server) {
 				return weightDeleteResult{}, err
 			}
 
-			note := "Nothing was deleted. Ask the user, then call again with confirm=true."
+			note := mcpx.NothingDeleted
 			if err != nil {
 				note = "Nothing was deleted. " + err.Error() + "."
 			}
