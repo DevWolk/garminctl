@@ -195,6 +195,8 @@ func TestHealthTextMarksUnavailableFieldsAndErrors(t *testing.T) {
 		{name: "daily error", got: dailyLine(failed), want: "2026-01-03 sleep: synthetic failure"},
 		{name: "history partial", got: historyLine(partial), want: "2026-01-02 steps     10  rhr  50  stress   7  bb   1- 90  sleep -"},
 		{name: "history error", got: historyLine(failed), want: "2026-01-03 sleep: synthetic failure"},
+		{name: "day average", got: measured(94.4, "%"), want: "94%"},
+		{name: "day without the average", got: measured(0, "%"), want: "-"},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %q, want %q", tt.name, tt.got, tt.want)

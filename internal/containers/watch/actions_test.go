@@ -87,7 +87,7 @@ func TestDecodeRetainsFreshReadAndCachePopulation(t *testing.T) {
 	}
 }
 
-func TestDeleteFilePreviewRefusesAFolder(t *testing.T) {
+func TestDeleteFilePreviewRefusesWhatRunRefuses(t *testing.T) {
 	t.Parallel()
 
 	dev, _ := testdump.Watch(t)
@@ -95,12 +95,25 @@ func TestDeleteFilePreviewRefusesAFolder(t *testing.T) {
 
 	t.Cleanup(func() { _ = sess.Close() })
 
-	if _, err := (watch.DeleteFileAction{}).Preview(t.Context(), sess, "GARMIN/Settings"); err == nil || err.Error() != "GARMIN/Settings is a folder; only files can be deleted" {
-		t.Fatalf("folder=%v", err)
+	for _, p := range []string{"GARMIN/Settings", watchsession.PathSettings} {
+		_, preview := (watch.DeleteFileAction{}).Preview(t.Context(), sess, p)
+		run := (watch.DeleteFileAction{}).Run(t.Context(), sess, p)
+
+		if !errors.Is(preview, device.ErrInvalidArgument) || run == nil || run.Error() != preview.Error() {
+			t.Errorf("%s: preview=%v run=%v, want the same refusal", p, preview, run)
+		}
 	}
 
-	entry, err := watch.DeleteFileAction{}.Preview(t.Context(), sess, "GARMIN/Settings/Settings.fit")
-	if err != nil || entry.Name != "Settings.fit" || entry.Dir {
+	entry, err := watch.DeleteFileAction{}.Preview(t.Context(), sess, "GARMIN/notes.txt")
+	if err != nil || entry.Name != "notes.txt" {
 		t.Fatalf("file=%+v error=%v", entry, err)
+	}
+
+	if err := (watch.DeleteFileAction{}).Run(t.Context(), sess, "GARMIN/notes.txt"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := sess.Stat(t.Context(), "GARMIN/notes.txt"); !errors.Is(err, device.ErrNotFound) {
+		t.Fatalf("deleted file: %v", err)
 	}
 }

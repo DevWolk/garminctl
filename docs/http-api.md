@@ -33,9 +33,11 @@ send none of these browser headers and are accepted.
 
 ## Requests and responses
 
-- Responses are JSON, except `GET /api/file`, which downloads the file.
-- An error is `{"error": "message"}`. When the watch cannot be opened, most
-  routes answer `{"connected": false, "error": "message"}`.
+- Responses are JSON, except the two downloads: `GET /api/file` and
+  `GET /api/health/activities/{name}/export`.
+- An error is `{"error": "message"}`. Without a watch, or when it is unplugged
+  meanwhile, a route that needs it answers
+  `{"connected": false, "error": "message"}`.
 - A JSON request body holds one JSON value of at most 1 MiB. File uploads take
   the raw file as the body: at most 64 MiB, or 512 MiB for audio. A larger body
   gets `413`.
@@ -79,7 +81,7 @@ app-list changes take effect after you unplug the watch. See
 | `GET /api/files?path=P` | List a directory. |
 | `GET /api/file?path=P` | Download a file. |
 | `POST /api/file?path=P` | Write the request body to a file. |
-| `DELETE /api/file?path=P` | Delete a file. |
+| `DELETE /api/file?path=P` | Delete a file. Folders and the files the watch maintains itself are refused. |
 | `GET /api/decode?path=P` | Decode a FIT file. |
 
 ## Watch settings

@@ -76,8 +76,33 @@ func (s *Session) WriteFile(ctx context.Context, p string, data []byte) error {
 	return s.mutate(ctx, func() error { return s.dev.Write(ctx, p, data) })
 }
 
-// DeleteFile invalidates raw caches around a deletion attempt.
+// DeletableFile returns the file DeleteFile would delete. It refuses a folder,
+// which some transports delete with everything in it, and a file the watch
+// maintains itself (see Protected).
+func (s *Session) DeletableFile(ctx context.Context, p string) (device.Entry, error) {
+	if Protected(p) {
+		return device.Entry{}, fmt.Errorf("%w: %s is maintained by the watch and is never deleted", device.ErrInvalidArgument, p)
+	}
+
+	entry, err := s.Stat(ctx, p)
+	if err != nil {
+		return device.Entry{}, err
+	}
+
+	if entry.Dir {
+		return device.Entry{}, fmt.Errorf("%w: %s is a folder; only files can be deleted", device.ErrInvalidArgument, p)
+	}
+
+	return entry, nil
+}
+
+// DeleteFile deletes one file that DeletableFile accepts and invalidates raw
+// caches around the attempt.
 func (s *Session) DeleteFile(ctx context.Context, p string) error {
+	if _, err := s.DeletableFile(ctx, p); err != nil {
+		return err
+	}
+
 	return s.mutate(ctx, func() error { return s.dev.Delete(ctx, p) })
 }
 

@@ -176,6 +176,31 @@ func TestBrowseWithoutDevice(t *testing.T) { //nolint:paralleltest // replaces t
 	}
 }
 
+func TestBrowseSaysWhetherTheStoreFilledThePage(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
+	const two = `{"id":"a","typeId":"1"},{"id":"b","typeId":"3"}`
+
+	for _, tc := range []struct {
+		name, answer string
+		query        StoreQuery
+		more         bool
+		apps         int
+	}{
+		{"full search page with one app of the type", `{"totalCount":9,"apps":[` + two + `]}`, StoreQuery{Keywords: "sun", Type: "watchface", PageSize: 2}, true, 1},
+		{"last search page", `{"totalCount":2,"apps":[` + two + `]}`, StoreQuery{Keywords: "sun", PageSize: 3}, false, 2},
+		{"full listing page", "[" + two + "]", StoreQuery{PageSize: 2}, true, 2},
+		{"last listing page", "[" + two + "]", StoreQuery{PageSize: 3}, false, 2},
+	} {
+		replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
+			return storeResponse(req, http.StatusOK, tc.answer), nil
+		})
+
+		page, err := Browse(t.Context(), tc.query)
+		if err != nil || page.More != tc.more || len(page.Apps) != tc.apps {
+			t.Errorf("%s: %+v, %v", tc.name, page, err)
+		}
+	}
+}
+
 func TestReviewsDefaults(t *testing.T) { //nolint:paralleltest // replaces the package's shared HTTP client
 	replaceHTTPClient(t, func(req *http.Request) (*http.Response, error) {
 		assertStoreRequest(t, req, "/apps/"+testAppID+"/reviews", "pageSize=10&startPageIndex=0", "Mozilla/5.0 garminctl", "application/json")

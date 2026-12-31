@@ -81,7 +81,7 @@ func (p *protocol) exchange(ctx context.Context, op uint16, params []uint32, dat
 		return nil, nil, fmt.Errorf("%w: MTP request is too large", device.ErrInvalidArgument)
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := device.Lingering(ctx)
 	defer cancel()
 
 	if p.lifetime != nil {

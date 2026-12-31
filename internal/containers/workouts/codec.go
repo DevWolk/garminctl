@@ -34,7 +34,7 @@ type WorkoutSpec struct {
 type StepSpec struct {
 	Type      string     `json:"type,omitempty"`     // warmup, cooldown, interval, recovery, rest, other
 	Name      string     `json:"name,omitempty"`     // a note the watch shows with the step, at most 254 bytes
-	Duration  string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h"
+	Duration  string     `json:"duration,omitempty"` // "10:00", "90s", "10m", "1h30"
 	Distance  string     `json:"distance,omitempty"` // "400m", "2km", "1mi"
 	Calories  int        `json:"calories,omitempty"`
 	Reps      int        `json:"reps,omitempty"`      // end after this many repetitions; gym sports only
@@ -66,6 +66,7 @@ const (
 	stepInterval  = "interval"
 	stepRest      = "rest"
 	sportRunning  = "running"
+	sportCycling  = "cycling"
 	sportSwimming = "swimming"
 	sportHIIT     = "hiit"
 	sportPilates  = "pilates"
@@ -99,18 +100,20 @@ var weightUnitKilogram = map[string]any{"unitId": 8, "unitKey": "kilogram", "fac
 var (
 	// sportIDs are Connect's workout sport types. Connect has none for walking
 	// or hiking; those workouts go to the watch as FIT only.
-	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, "cycling": {2, "cycling"}, kindOther: {3, kindOther}, sportSwimming: {4, sportSwimming}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
+	sportIDs = map[string][2]any{sportRunning: {1, sportRunning}, sportCycling: {2, sportCycling}, kindOther: {3, kindOther}, sportSwimming: {4, sportSwimming}, "strength": {5, "strength_training"}, "cardio": {6, "cardio_training"}, sportYoga: {7, sportYoga}, sportPilates: {8, sportPilates}, sportHIIT: {9, sportHIIT}, sportMobility: {11, sportMobility}}
 	stepIDs  = map[string][2]any{"warmup": {1, "warmup"}, "cooldown": {2, "cooldown"}, stepInterval: {3, stepInterval}, "recovery": {4, "recovery"}, stepRest: {5, stepRest}, kindOther: {7, kindOther}, "main": {8, "main"}}
 	// fitSport holds the FIT sport and sub_sport of each sport; the gym sports
 	// use the pairs Garmin Connect writes into its own workout files.
 	fitSport = map[string][2]int{
-		sportRunning: {1, 0}, "cycling": {2, 0}, kindOther: {0, 0}, sportSwimming: {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
+		sportRunning: {1, 0}, sportCycling: {2, 0}, kindOther: {0, 0}, sportSwimming: {5, 0}, "walking": {11, 0}, "hiking": {17, 0},
 		"strength": {10, 20}, "cardio": {10, 26}, sportYoga: {10, 43}, sportPilates: {4, 44}, sportHIIT: {62, 0}, sportMobility: {86, 0},
 	}
-	fitIntens  = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, stepRest: 1, kindOther: 6, "main": 0}
-	reRange    = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
-	reDuration = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
-	reDistance = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(km|k|m|mi|miles?|yd)?$`)
+	fitIntens = map[string]int{"warmup": 2, "cooldown": 3, stepInterval: 5, "recovery": 4, stepRest: 1, kindOther: 6, "main": 0}
+	reRange   = regexp.MustCompile(`^(\S+)\s*[-–]\s*(\S+)$`)
+	// Every other way to write hr at the start of a target.
+	reHeartRate = regexp.MustCompile(`^(heart ?rate|heart|bpm)\b`)
+	reDuration  = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(h|min|m|sec|s)?`)
+	reDistance  = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(km|k|m|mi|miles?|yd)?$`)
 )
 
 func parseDurationSec(s string) (float64, error) {
@@ -145,6 +148,7 @@ func parseDurationUnits(s string) (float64, error) {
 
 	total := 0.0
 	matched := false
+	bare := 60.0 // a number without a unit means minutes, after minutes seconds
 
 	for _, m := range reDuration.FindAllStringSubmatch(s, -1) {
 		v, _ := strconv.ParseFloat(m[1], 64)
@@ -153,12 +157,12 @@ func parseDurationUnits(s string) (float64, error) {
 			total += v * 3600
 		case "m", "min":
 			total += v * 60
-		case "s", "sec", "":
-			if m[2] == "" && !strings.ContainsAny(s, "hms") {
-				total += v * 60 // a bare number means minutes
-			} else {
-				total += v
-			}
+			bare = 1
+		case "s", "sec":
+			total += v
+			bare = 1
+		default:
+			total += v * bare
 		}
 
 		matched = true
@@ -212,38 +216,32 @@ func parsePaceSec(s string) (float64, error) {
 	return v * 60, nil
 }
 
-// rangeTargets maps the words a target may start with to its kind.
-var rangeTargets = map[string]string{
-	"hr": targetHR, "heart": targetHR, "heartrate": targetHR, "bpm": targetHR,
-	targetPace: targetPace, targetSpeed: targetSpeed, targetCadence: targetCadence, targetPower: targetPower,
-}
+// rangeTargets are the kinds of a target that take a range.
+var rangeTargets = []string{targetHR, targetPace, targetSpeed, targetCadence, targetPower}
 
-func parseTarget(s string) (target, error) {
-	s = strings.TrimSpace(strings.ToLower(s))
+func parseTarget(spec string) (target, error) {
+	s := strings.Join(strings.Fields(strings.ToLower(spec)), " ")
 	if s == "" || s == targetNone || s == "no target" {
 		return target{kind: targetNone}, nil
 	}
 
-	kind := strings.Fields(s)[0]
-
-	rest := strings.TrimSpace(strings.TrimPrefix(s, kind))
+	kind, rest, _ := strings.Cut(reHeartRate.ReplaceAllString(s, targetHR), " ")
 	if isZoneTarget(kind, rest) {
-		return parseZoneTarget(s, rest)
+		return parseZoneTarget(spec, rest)
 	}
 
 	rest, per := paceUnit(rest)
 
 	m := reRange.FindStringSubmatch(rest)
 	if m == nil {
-		return target{}, fmt.Errorf("target %q needs a range like 140-160", s)
+		return target{}, fmt.Errorf("target %q needs a range like 140-160", spec)
 	}
 
-	tk, ok := rangeTargets[kind]
-	if !ok {
-		return target{}, fmt.Errorf("unknown target %q (hr, hr zone, pace, speed, cadence, power)", s)
+	if !slices.Contains(rangeTargets, kind) {
+		return target{}, fmt.Errorf("unknown target %q (hr, hr zone, pace, speed, cadence, power)", spec)
 	}
 
-	t, err := rangeTarget(tk, m[1], m[2], s, per)
+	t, err := rangeTarget(kind, m[1], m[2], spec, per)
 	if err != nil {
 		return target{}, err
 	}
@@ -255,17 +253,13 @@ func parseTarget(s string) (target, error) {
 	return t, nil
 }
 
-// isZoneTarget recognises "zone 3", "hr zone 3" and "heart rate zone 3".
+// isZoneTarget recognises "zone 3" and "hr zone 3".
 func isZoneTarget(kind, rest string) bool {
-	return kind == "zone" || (kind == "hr" || kind == "heart") && strings.HasPrefix(rest, "zone")
+	return kind == "zone" || kind == targetHR && strings.HasPrefix(rest, "zone")
 }
 
 func parseZoneTarget(spec, rest string) (target, error) {
-	z, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rest, "zone"), "rate zone")))
-	if err != nil {
-		z, err = strconv.Atoi(strings.TrimSpace(rest))
-	}
-
+	z, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(rest, "zone")))
 	if err != nil || z < 1 || z > 5 {
 		return target{}, fmt.Errorf("bad heart-rate zone in %q", spec)
 	}
@@ -490,6 +484,7 @@ func targetType(id int, key string) map[string]any {
 // connectSteps numbers the steps of a workout and estimates its duration
 // while rendering Connect's JSON.
 type connectSteps struct {
+	sport string
 	order int
 	est   float64 // seconds
 	began float64 // est when the step before the current one began
@@ -572,7 +567,7 @@ func (b *connectSteps) end(e map[string]any, st StepSpec) {
 		m, _ := parseDistanceM(st.Distance)
 		e["endCondition"] = endCondition(3, "distance")
 		e["endConditionValue"] = m
-		b.est += m / 1000 * 360
+		b.est += travelSeconds(m, b.sport, st.Target)
 	case st.Calories > 0:
 		e["endCondition"] = endCondition(4, "calories")
 		e["endConditionValue"] = float64(st.Calories)
@@ -590,6 +585,34 @@ func (b *connectSteps) end(e map[string]any, st StepSpec) {
 		e["endCondition"] = endCondition(1, "lap.button")
 		b.est += 300
 	}
+}
+
+// Speeds assumed for a distance step without a pace or speed target, in km/h.
+// They feed only the estimated time that Garmin Connect shows for a workout.
+const (
+	usualSpeed    = 10.0
+	usualCycling  = 25.0
+	usualSwimming = 3.0 // 2:00 per 100 m
+)
+
+// travelSeconds estimates how long m metres take: at the middle of the step's
+// pace or speed target, else at a usual speed of the sport.
+func travelSeconds(m float64, sport, spec string) float64 {
+	t, _ := parseTarget(spec)
+	if (t.kind == targetPace || t.kind == targetSpeed) && t.hi > 0 {
+		return m / ((t.low + t.hi) / 2)
+	}
+
+	kmh := usualSpeed
+
+	switch sport {
+	case sportCycling:
+		kmh = usualCycling
+	case sportSwimming:
+		kmh = usualSwimming
+	}
+
+	return m * 3.6 / kmh
 }
 
 // connectTarget sets the step's target in Connect's form.
@@ -632,7 +655,7 @@ func (w *WorkoutSpec) ConnectJSON() (map[string]any, error) {
 	}
 
 	sport := map[string]any{"sportTypeId": sp[0], "sportTypeKey": sp[1]}
-	b := &connectSteps{}
+	b := &connectSteps{sport: w.Sport}
 
 	steps := b.convert(w.Steps)
 	if math.IsNaN(b.est) || b.est < 0 || b.est >= float64(math.MaxInt) {

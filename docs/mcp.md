@@ -110,7 +110,7 @@ the store tools.
 | `watch_info` | Model, unit ID, software, app count, pending files and storage. | | |
 | `watch_list_files` | List a directory on the watch. | | |
 | `watch_decode_fit` | Decode a FIT file; `message` picks one kind of message, `offset` and `limit` read up to 400 at a time. | | |
-| `watch_delete_file` | Delete one file. Without `confirm` it only names the file. There is no undo. | Yes | |
+| `watch_delete_file` | Delete one file, never a folder. Without `confirm` it only names the file. There is no undo. | Yes | |
 | `watch_backup` | Copy the watch's files into a new folder on the computer, without music by default. | | |
 | `watch_settings` | Read watch settings with values, options and notes; `find` searches them. | | |
 | `watch_data_screens` | The data screens of each activity: fields, order and whether a page is on; `find` picks activities. | | |
@@ -222,9 +222,9 @@ first.
   Windows or `~/.cache` on Linux. `watch_backup` returns the folder it
   created and `activity_export` the file. An export never replaces a file;
   a second export of the same activity gets `_2`, `_3` and so on.
-- No tool writes a file at a path the assistant chooses. `GARMIN/Settings/Settings.fit`,
-  `GARMIN/GarminDevice.xml`, `GARMIN/Device.fit` and `GARMIN/Apps/OUT.BIN` are
-  never overwritten by any part of garminctl; settings changes go through
+- No tool writes a file at a path the assistant chooses, and none overwrites or
+  deletes `GARMIN/Settings/Settings.fit`, `GARMIN/GarminDevice.xml`,
+  `GARMIN/Device.fit` or `GARMIN/Apps/OUT.BIN`; settings changes go through
   `GARMIN/NewFiles`.
 
 ### Training analysis
@@ -232,9 +232,12 @@ first.
 The analysis tools work on the activity history. garminctl keeps the summary
 of every activity it has decoded, so an activity stays in the history after
 the watch deletes its file; `connect` adds Connect's list, and an activity
-found in both appears once. Drift, climbs and the watch's own sets need the
-file still on the watch; `strength_progress` with `connect` reads the sets as
-edited in Connect.
+found in both appears once, under the watch's name for the sport. Drift, climbs
+and the watch's own sets need the file still on the watch; `strength_progress`
+with `connect` reads the sets of the 20 newest workouts as edited in Connect and
+counts the older ones in `notRead`. An answer that could not use everything says
+so: `pending` counts watch files not decoded yet, and `errors` names what Garmin
+Connect did not give.
 
 `training_load` is garminctl's estimate: hrTSS = hours × IF² × 100 with
 IF = (average HR − resting HR) / (threshold HR − resting HR); fitness and

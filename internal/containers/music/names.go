@@ -27,7 +27,7 @@ func safeName(s, fallback string) string {
 
 func musicPath(p string) error {
 	p = strings.ReplaceAll(p, "\\", "/")
-	if p != path.Clean(p) || strings.Contains(p, "..") {
+	if p != path.Clean(p) {
 		return fmt.Errorf("%s is not a plain path inside Music, Podcasts or Audiobooks", p)
 	}
 

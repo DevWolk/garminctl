@@ -339,16 +339,12 @@ func (s *activityReader) decodeActivities(ctx context.Context, cp string, entrie
 // skipped with a nil summary; only cancellation and a lost watch end the run.
 func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*ActivitySummary, error) {
 	data, err := s.session.ReadFile(ctx, "GARMIN/Activity/"+entry.Name)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	if lost := device.Lost(ctx, err); lost != nil {
+		return nil, lost
 	}
 
 	if err != nil {
-		if errors.Is(err, device.ErrDisconnected) {
-			return nil, err
-		}
-
-		return nil, nil //nolint:nilnil // an unreadable file stays pending for the next run; the others are still decoded
+		return nil, nil //nolint:nilerr,nilnil // an unreadable file stays pending for the next run; the others are still decoded
 	}
 
 	a, err := s.summarize(data, entry.Name)

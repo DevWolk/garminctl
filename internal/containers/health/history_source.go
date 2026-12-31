@@ -30,6 +30,25 @@ type ActivityHistory struct {
 	Errors     []string       `json:"errors,omitempty"`
 }
 
+// Coverage says what an analysis could not use. It is empty when the analysis
+// saw every activity.
+type Coverage struct {
+	Pending int      `json:"pending,omitempty"` // watch files not decoded yet
+	Errors  []string `json:"errors,omitempty"`
+}
+
+func (h *ActivityHistory) coverage() Coverage { return Coverage{Pending: h.Pending, Errors: h.Errors} }
+
+// lacks reports files the history does not have, and why it may lack them.
+func (h *ActivityHistory) lacks(files []string) error {
+	reasons := []string{"not in the activity history: " + strings.Join(files, ", ")}
+	if h.Pending > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d watch files are not decoded yet", h.Pending))
+	}
+
+	return errors.New(strings.Join(append(reasons, h.Errors...), "; "))
+}
+
 // History returns the activities on the watch and the summaries garminctl
 // kept of files the watch has since deleted.
 func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*ActivityHistory, error) {
@@ -67,24 +86,8 @@ func sortHistory(h []HistoryEntry) {
 	slices.SortStableFunc(h, func(a, b HistoryEntry) int { return b.Start.Compare(a.Start) })
 }
 
-// FIT sport names and the active set type.
-const (
-	sportRunning  = "running"
-	sportWalking  = "walking"
-	sportCycling  = "cycling"
-	sportTraining = "training"
-	setTypeActive = "ACTIVE"
-)
-
-// Connect activity types and the FIT sport names the watch uses for them.
-var connectSports = map[string]string{
-	sportRunning: sportRunning, "treadmill_running": sportRunning, "trail_running": sportRunning, "track_running": sportRunning,
-	sportWalking: sportWalking, "casual_walking": sportWalking, "speed_walking": sportWalking, "hiking": "hiking",
-	sportCycling: sportCycling, "road_biking": sportCycling, "mountain_biking": sportCycling, "indoor_cycling": sportCycling,
-	"lap_swimming": "swimming", "open_water_swimming": "swimming",
-	"strength_training": sportTraining, "indoor_cardio": sportTraining, "hiit": "hiit", "yoga": sportTraining, "pilates": sportTraining,
-	"boxing": "boxing",
-}
+// setTypeActive marks a set with work in it, as opposed to rest.
+const setTypeActive = "ACTIVE"
 
 // connectSummary turns a Connect activity into the watch's summary shape.
 func connectSummary(a ConnectActivity) HistoryEntry {
@@ -93,15 +96,11 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 		start, _ = time.ParseInLocation(time.DateTime, a.Start, time.Local)
 	}
 
-	sport := connectSports[a.Type]
-
-	if sport == "" {
-		sport = a.Type
-	}
+	sport := connectSport(a.Type)
 
 	return HistoryEntry{
-		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport, SubSport: a.Type, Start: start,
-		Timer: a.DurationSec, Elapsed: a.DurationSec, Distance: a.DistanceM,
+		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport.sport, SubSport: sport.sub, Start: start,
+		Timer: a.DurationSec, Elapsed: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
 		Source: "connect", ConnectID: a.ID,
 	}
@@ -148,7 +147,7 @@ func (h *ActivityHistory) filter(sport string, from, to time.Time, limit int) {
 	h.Activities = slices.DeleteFunc(h.Activities, func(a HistoryEntry) bool {
 		t := a.Start.Local()
 
-		return (sport != "" && !strings.EqualFold(a.Sport, sport) && !strings.EqualFold(a.SubSport, sport)) ||
+		return (sport != "" && !a.isSport(sport)) ||
 			(!from.IsZero() && t.Before(from)) || (!to.IsZero() && !t.Before(to))
 	})
 
@@ -197,21 +196,22 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	return out, missing
 }
 
-// ConnectHistory lists Connect activities between from and to, newest first,
-// reading at most the given number of pages of 100.
-func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Time, pages int) ([]ConnectActivity, error) {
+// ConnectHistory lists the Connect activities from the day of from to the day
+// before to, newest first; a zero time does not narrow. With an error it returns
+// what it had read, also when there may be more than it reads.
+func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Time) ([]ConnectActivity, error) {
 	q := ConnectQuery{Limit: maxConnectActivities}
 	if !from.IsZero() {
 		q.From = from.Format(time.DateOnly)
 	}
 
 	if !to.IsZero() {
-		q.To = to.Format(time.DateOnly)
+		q.To = to.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
 
 	var out []ConnectActivity
 
-	for range max(pages, 1) {
+	for range connectPages {
 		list, err := connectActivities(ctx, access, q)
 		if err != nil {
 			return out, err
@@ -219,13 +219,13 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 
 		out = append(out, list...)
 		if len(list) < maxConnectActivities {
-			break
+			return out, nil
 		}
 
 		q.Start += len(list)
 	}
 
-	return out, nil
+	return out, fmt.Errorf("only the newest %d activities were read; older ones are missing", len(out))
 }
 
 // ConnectSets reads the strength sets Connect keeps for an activity, as
@@ -252,11 +252,6 @@ func ConnectSets(ctx context.Context, access AccountAccess, id int64) ([]Strengt
 	}
 
 	return out, nil
-}
-
-// IsStrength reports whether an activity is strength training.
-func IsStrength(a ActivitySummary) bool {
-	return strings.EqualFold(a.SubSport, "strengthTraining") || strings.EqualFold(a.SubSport, "strength_training") || strings.EqualFold(a.Sport, "strength_training")
 }
 
 // RestingHR averages the resting heart rate of the days that have one.

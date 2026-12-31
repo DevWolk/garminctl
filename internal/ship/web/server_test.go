@@ -48,15 +48,16 @@ func TestWithServiceDropsOnlyDisconnectedSessions(t *testing.T) {
 		name   string
 		err    error
 		status int
+		body   string
 		drop   bool
 	}{
-		{name: "disconnected", err: device.ErrDisconnected, status: http.StatusServiceUnavailable, drop: true},
-		{name: "busy", err: device.ErrBusy, status: http.StatusConflict},
-		{name: "missing", err: device.ErrNotFound, status: http.StatusNotFound},
-		{name: "validation", err: device.ErrInvalidArgument, status: http.StatusBadRequest},
-		{name: "cancelled before I/O", err: context.Canceled, status: http.StatusRequestTimeout},
-		{name: "in-flight deadline", err: errors.Join(device.ErrDisconnected, context.DeadlineExceeded), status: http.StatusGatewayTimeout, drop: true},
-		{name: "domain error mentioning bridge", err: errors.New("invalid bridge label"), status: http.StatusInternalServerError},
+		{name: "disconnected", err: device.ErrDisconnected, status: http.StatusServiceUnavailable, body: "\"connected\": false,\n \"error\": \"watch disconnected\"", drop: true},
+		{name: "busy", err: device.ErrBusy, status: http.StatusConflict, body: `"error": "watch is busy"`},
+		{name: "missing", err: device.ErrNotFound, status: http.StatusNotFound, body: `"error": "not found"`},
+		{name: "validation", err: device.ErrInvalidArgument, status: http.StatusBadRequest, body: `"error": "invalid device argument"`},
+		{name: "cancelled before I/O", err: context.Canceled, status: http.StatusRequestTimeout, body: `"error": "context canceled"`},
+		{name: "in-flight deadline", err: errors.Join(device.ErrDisconnected, context.DeadlineExceeded), status: http.StatusGatewayTimeout, body: "\"connected\": false,\n \"error\": \"watch disconnected\\ncontext deadline exceeded\"", drop: true},
+		{name: "domain error mentioning bridge", err: errors.New("invalid bridge label"), status: http.StatusInternalServerError, body: `"error": "invalid bridge label"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -76,7 +77,7 @@ func TestWithServiceDropsOnlyDisconnectedSessions(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/files", nil)
 			httpx.WithWatch(w, r, manager, func(context.Context, *watchsession.Lease) (any, error) { return nil, tt.err })
 
-			if w.Code != tt.status || (closes == 1) != tt.drop {
+			if w.Code != tt.status || w.Body.String() != "{\n "+tt.body+"\n}\n" || (closes == 1) != tt.drop {
 				t.Fatalf("response status=%d, closes=%d, body=%s", w.Code, closes, w.Body)
 			}
 

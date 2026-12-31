@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,14 +22,23 @@ const (
 	MaxTrackBytes = 512 << 20
 )
 
-// WriteJSON writes the existing one-space-indented HTTP JSON representation.
+// WriteJSON answers with v as JSON, indented by one space. A value that has no
+// JSON form becomes an error answer instead of a good status without a body.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
+	var body bytes.Buffer
+
+	enc := json.NewEncoder(&body)
+	enc.SetIndent("", " ")
+
+	if err := enc.Encode(v); err != nil {
+		WriteError(w, http.StatusInternalServerError, "encode the answer: "+err.Error())
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", " ")
-	_ = enc.Encode(v)
+	_, _ = w.Write(body.Bytes())
 }
 
 // ReadBody reads an upload of at most limit bytes. A larger one is refused
@@ -54,8 +64,14 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{"error": msg})
 }
 
-// WriteErr returns the common error envelope using the existing status mapping.
+// WriteErr answers with err and its status. An err that comes from a lost watch
+// becomes the same answer as a watch that cannot be opened.
 func WriteErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, device.ErrDisconnected) {
+		WriteNoWatch(w, err)
+		return
+	}
+
 	WriteError(w, ErrorStatus(err, http.StatusInternalServerError), err.Error())
 }
 

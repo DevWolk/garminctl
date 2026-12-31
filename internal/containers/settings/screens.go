@@ -78,8 +78,8 @@ func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session, quer
 		}
 
 		data, err := sess.ReadCached(ctx, watchsession.PathSports+"/"+e.Name)
-		if errors.Is(err, device.ErrDisconnected) || ctx.Err() != nil {
-			return nil, errors.Join(err, ctx.Err())
+		if lost := device.Lost(ctx, err); lost != nil {
+			return nil, lost
 		}
 
 		profile := ActivityProfile{File: e.Name, Screens: []DataScreen{}}

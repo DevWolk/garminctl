@@ -12,7 +12,7 @@ type (
 	historyIn struct {
 		From    string `json:"from,omitempty" jsonschema:"first day, YYYY-MM-DD"`
 		To      string `json:"to,omitempty" jsonschema:"last day, YYYY-MM-DD"`
-		Sport   string `json:"sport,omitempty" jsonschema:"sport or sub-sport, e.g. running, walking, training"`
+		Sport   string `json:"sport,omitempty" jsonschema:"sport or sub-sport of the watch or a Garmin Connect activity type, e.g. running, yoga, indoor_cardio"`
 		Limit   int    `json:"limit,omitempty" jsonschema:"how many of the newest to return (default all)"`
 		Connect bool   `json:"connect,omitempty" jsonschema:"also add activities from Garmin Connect (sign-in required)"`
 	}

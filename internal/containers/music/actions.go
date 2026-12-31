@@ -33,7 +33,8 @@ func New() Actions {
 // ListAction lists local files, playlists and XML-reported provider caches.
 type ListAction struct{}
 
-// Run retains track ordering and optional playlist/provider error handling.
+// Run leaves out a playlist or the providers when they cannot be read; a lost
+// watch is an error.
 func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library, error) {
 	lib := &Library{Tracks: []Track{}, Playlists: []Playlist{}, Providers: []AudioProvider{}}
 
@@ -46,14 +47,23 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 
 	for _, pf := range playlistFiles {
 		pl, err := readPlaylist(ctx, sess, pf)
-		if err != nil {
-			continue
+		if lost := device.Lost(ctx, err); lost != nil {
+			return nil, lost
 		}
 
-		lib.Playlists = append(lib.Playlists, pl)
+		if err == nil {
+			lib.Playlists = append(lib.Playlists, pl)
+		}
 	}
 
-	lib.Providers = append(lib.Providers, audioProviders(ctx, sess)...)
+	d, err := sess.DeviceXML(ctx)
+	if lost := device.Lost(ctx, err); lost != nil {
+		return nil, lost
+	}
+
+	if err == nil {
+		lib.Providers = append(lib.Providers, audioProviders(d)...)
+	}
 
 	return lib, nil
 }
@@ -131,12 +141,7 @@ func (RemoveTrackAction) Preview(ctx context.Context, sess *watchsession.Session
 		return device.Entry{}, err
 	}
 
-	entry, err := sess.Stat(ctx, p)
-	if err == nil && entry.Dir {
-		err = fmt.Errorf("%s is a folder; only files can be removed", p)
-	}
-
-	return entry, err
+	return sess.DeletableFile(ctx, p)
 }
 
 // WritePlaylistAction writes an M3U file from existing watch paths.

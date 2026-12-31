@@ -75,7 +75,7 @@ delete, make a directory. Three transports implement it, and
 
 | Transport | Used when | How it works |
 | --- | --- | --- |
-| WPD bridge | Windows, and Linux inside WSL | garminctl starts Windows PowerShell with a small C# helper that calls the Windows Portable Devices API. They exchange one JSON message per line. |
+| WPD bridge | Windows, and Linux inside WSL | garminctl starts Windows PowerShell with a small C# helper that calls the Windows Portable Devices API. They exchange one JSON message per line. While no watch is connected, one helper stays and is asked again. |
 | Native MTP | Linux, in a build with CGO | garminctl speaks MTP over libusb. Experimental: not verified on physical hardware. |
 | Directory | `-root DIR` | `DIR` holds the watch's `GARMIN/` tree: a mounted watch, a copy made with `garminctl backup`, or test fixtures. |
 
@@ -105,7 +105,10 @@ one object owns the watch: the
 
 - **Leases.** A request borrows the connection for one bounded group of
   operations and returns it. Requests wait their turn; none of them holds the
-  watch for the lifetime of the process.
+  watch for the lifetime of the process. When a caller leaves in the middle of
+  a request, the watch still gets two seconds to answer it, because interrupting
+  a request ends the connection for everyone. One that takes longer is
+  interrupted, except a write that has started.
 - **Epochs.** Each connection has a number. When a connection ends, because
   the watch was unplugged or the connection was dropped, the work that started
   on it is cancelled. A later connection has a new number, and old work never

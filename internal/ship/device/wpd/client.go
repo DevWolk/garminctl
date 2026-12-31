@@ -215,6 +215,10 @@ func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error
 	}
 
 	b.startWorkers()
+
+	ctx, cancel := device.Lingering(ctx)
+	defer cancel()
+
 	// Admission arms cancellation for blocked pipe writes as well as reads.
 	// abort does not take mu, which is held throughout this exchange. Once the
 	// reply has arrived the operation is complete and cancellation no longer
@@ -369,31 +373,6 @@ var (
 	_ device.Aborter         = (*Device)(nil)
 	_ device.ReconnectPolicy = (*Device)(nil)
 )
-
-// Open connects to the device with the given ID. An empty ID selects the
-// first Garmin device and nothing else; see pick.
-func Open(ctx context.Context, id string) (*Device, error) {
-	b, err := Start(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := b.devices(ctx)
-	if err != nil {
-		return nil, errors.Join(err, b.Close())
-	}
-
-	info, err := pick(list, id)
-	if err != nil {
-		return nil, errors.Join(err, b.Close())
-	}
-
-	if _, err := b.call(ctx, map[string]any{"op": "open", "device": info.ID}); err != nil {
-		return nil, errors.Join(fmt.Errorf("open %s: %w", info.Name, err), b.Close())
-	}
-
-	return &Device{bridge: b, info: info, open: Open}, nil
-}
 
 // pick chooses the device to open from what Windows lists. An explicit id
 // must match exactly. An empty id takes the first Garmin device, recognised
@@ -606,17 +585,16 @@ func (d *Device) Read(ctx context.Context, path string) ([]byte, error) {
 // request runs without the caller's cancellation, bounded by its own timeout.
 // Abort still interrupts it.
 func (d *Device) Write(ctx context.Context, path string, data []byte) error {
-	if err := ctx.Err(); err != nil {
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
 		return err
 	}
+	defer cancel()
 
 	req := pathReq("write", path)
 	req["b64"] = base64.StdEncoding.EncodeToString(data)
 
-	ctx, cancel := device.Detached(ctx, len(data))
-	defer cancel()
-
-	_, err := d.call(ctx, req)
+	_, err = d.call(ctx, req)
 
 	return err
 }

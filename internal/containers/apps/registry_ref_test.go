@@ -116,19 +116,27 @@ func (d *statFailDevice) Stat(ctx context.Context, path string) (device.Entry, e
 
 var errSyntheticStat = errors.New("synthetic stat failure")
 
-func TestRemoveFailsWhenSidecarStatFails(t *testing.T) {
+func TestRemoveFailsWhenAFileCannotBeLookedUp(t *testing.T) {
 	t.Parallel()
 
-	base, _ := testdump.Apps(t)
-	dat := "GARMIN/Apps/DATA/" + testdump.AppRef + ".DAT"
-	sess := appTestSession(t, &statFailDevice{Device: base, path: dat})
+	for name, path := range map[string]string{
+		"binary": AppFolder + "/" + testdump.AppRef + ".PRG",
+		"data":   "GARMIN/Apps/DATA/" + testdump.AppRef + ".DAT",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef)
-	if !errors.Is(err, errSyntheticStat) {
-		t.Fatalf("stat failure ignored: removed=%v, %v", removed, err)
-	}
+			base, _ := testdump.Apps(t)
+			sess := appTestSession(t, &statFailDevice{Device: base, path: path})
 
-	if _, err := base.Stat(t.Context(), dat); err != nil {
-		t.Fatalf("data file gone after a failed check: %v", err)
+			removed, err := withCache(new(SchemaCache)).Remove.Run(t.Context(), sess, testdump.AppRef)
+			if !errors.Is(err, errSyntheticStat) {
+				t.Fatalf("stat failure ignored: removed=%v, %v", removed, err)
+			}
+
+			if _, err := base.Stat(t.Context(), path); err != nil {
+				t.Fatalf("file gone after a failed lookup: %v", err)
+			}
+		})
 	}
 }

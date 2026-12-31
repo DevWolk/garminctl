@@ -280,8 +280,10 @@ func TestStrengthSetsFromFIT(t *testing.T) {
 		t.Fatalf("sets = %+v", got)
 	}
 
-	if s := upperSnake("stretch90_90"); s != "STRETCH_90_90" {
-		t.Fatalf("upperSnake = %s", s)
+	for name, want := range map[string]string{"stretch90_90": "STRETCH_90_90", "45DegreePlank": "_45_DEGREE_PLANK"} {
+		if got := upperSnake(name); got != want {
+			t.Fatalf("upperSnake(%s) = %s, want %s", name, got, want)
+		}
 	}
 }
 
@@ -312,7 +314,7 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 
 	h.MergeConnect([]ConnectActivity{
 		{ID: 7, Type: runningKey, Start: "2026-11-02 08:01:00", DurationSec: 1800},
-		{ID: 8, Type: "strength_training", Start: "2026-11-01 18:00:00", DurationSec: 2400},
+		{ID: 8, Type: gymKey, Start: "2026-11-01 18:00:00", DurationSec: 2400},
 	})
 
 	if h.Connect != 1 || len(h.Activities) != 2 || h.Activities[0].ConnectID != 7 || h.Activities[1].File != "connect:8" || h.Activities[1].Sport != "training" || !IsStrength(h.Activities[1].ActivitySummary) {
@@ -323,7 +325,7 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 		t.Fatalf("find = %v %v", got, missing)
 	}
 
-	h.filter("strength_training", time.Time{}, time.Time{}, 0)
+	h.filter(gymKey, time.Time{}, time.Time{}, 0)
 
 	if len(h.Activities) != 1 {
 		t.Fatalf("filtered = %+v", h.Activities)
@@ -373,8 +375,8 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 	}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
-		{File: "a.fit", Sport: sportTraining, SubSport: "strengthTraining", Start: start, Source: "journal", ConnectID: 1001},
-		{File: "b.fit", Sport: sportTraining, SubSport: "strengthTraining", Start: start.AddDate(0, 0, -2), Source: "journal"},
+		{File: "a.fit", Sport: sportTraining, SubSport: subStrength, Start: start, Source: "journal", ConnectID: 1001},
+		{File: "b.fit", Sport: sportTraining, SubSport: subStrength, Start: start.AddDate(0, 0, -2), Source: "journal"},
 		{File: "c.fit", Sport: sportRunning, Start: start.AddDate(0, 0, -1), Source: "journal", ConnectID: 1000},
 	}}
 

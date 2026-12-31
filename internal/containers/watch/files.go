@@ -2,7 +2,6 @@ package watch
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -33,21 +32,13 @@ func (WriteFileAction) Run(ctx context.Context, sess *watchsession.Session, p st
 	return sess.WriteFile(ctx, p, data)
 }
 
-// DeleteFileAction deletes one file.
+// DeleteFileAction deletes one file. The session refuses folders and the files
+// the watch maintains itself.
 type DeleteFileAction struct{}
 
-// Preview returns the file Run would delete and refuses a folder.
+// Preview returns the file Run would delete.
 func (DeleteFileAction) Preview(ctx context.Context, sess *watchsession.Session, p string) (device.Entry, error) {
-	entry, err := sess.Stat(ctx, p)
-	if err != nil {
-		return device.Entry{}, err
-	}
-
-	if entry.Dir {
-		return device.Entry{}, fmt.Errorf("%s is a folder; only files can be deleted", p)
-	}
-
-	return entry, nil
+	return sess.DeletableFile(ctx, p)
 }
 
 // Run deletes the file at p. There is no undo.

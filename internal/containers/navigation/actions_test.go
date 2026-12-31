@@ -2,6 +2,7 @@ package navigation
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -74,6 +75,47 @@ func TestListAction(t *testing.T) {
 
 	if len(lib.Locations) != 1 || lib.Locations[0].Origin != OriginWatch || strings.Join(lib.Locations[0].Names, ",") != "Fixture home,Fixture trailhead" {
 		t.Fatalf("locations = %+v", lib.Locations)
+	}
+}
+
+// failingReads fails to read the files whose path contains part.
+type failingReads struct {
+	device.Device
+
+	part string
+	err  error
+}
+
+func (d failingReads) Read(ctx context.Context, p string) ([]byte, error) {
+	if strings.Contains(p, d.part) {
+		return nil, d.err
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+func TestListKeepsAnUnreadableFileButReportsALostWatch(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.NavigationRoot(t)
+	withCourses(t, root)
+
+	dev, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	for _, folder := range []string{"/Courses/", "/Location/"} {
+		lib, err := (ListAction{}).Run(t.Context(), watchsession.New(failingReads{dev, folder, device.ErrBusy}))
+		if err != nil || len(lib.Courses) != 1 || len(lib.Locations) != 1 {
+			t.Errorf("%s cannot be read: %+v, %v", folder, lib, err)
+		}
+
+		if lib, err := (ListAction{}).Run(t.Context(), watchsession.New(failingReads{dev, folder, device.ErrDisconnected})); !errors.Is(err, device.ErrDisconnected) {
+			t.Errorf("%s of a lost watch: %+v, %v", folder, lib, err)
+		}
 	}
 }
 

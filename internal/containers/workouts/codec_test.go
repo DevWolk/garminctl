@@ -161,7 +161,7 @@ func TestFitName(t *testing.T) {
 func TestParseHelpers(t *testing.T) {
 	t.Parallel()
 
-	for in, want := range map[string]float64{"10:00": 600, "1:30:00": 5400, "90s": 90, "10m": 600, "1h5m": 3900, "12": 720} {
+	for in, want := range map[string]float64{"10:00": 600, "1:30:00": 5400, "90s": 90, "10m": 600, "1h5m": 3900, "12": 720, "1h30": 5400, "5m30": 330, "1h5m30": 3930} {
 		if got, err := parseDurationSec(in); err != nil || got != want {
 			t.Fatalf("%s -> %v %v, want %v", in, got, err, want)
 		}
@@ -172,17 +172,66 @@ func TestParseHelpers(t *testing.T) {
 			t.Fatalf("%s -> %v %v, want %v", in, got, err, want)
 		}
 	}
+}
+
+func TestParseTarget(t *testing.T) {
+	t.Parallel()
 
 	if tg, err := parseTarget("speed 10-12"); err != nil || tg.kind != targetSpeed || tg.low < 2.7 || tg.hi > 3.4 {
 		t.Fatalf("speed target: %+v %v", tg, err)
 	}
 
-	if tg, err := parseTarget("hr zone 3"); err != nil || tg.kind != targetHRZone || tg.zone != 3 {
-		t.Fatalf("zone target: %+v %v", tg, err)
+	for _, spec := range []string{"hr zone 3", "zone 3", "Heart rate zone 3", "heartrate zone 3", "heart  zone 3"} {
+		if tg, err := parseTarget(spec); err != nil || tg.kind != targetHRZone || tg.zone != 3 {
+			t.Errorf("%s: %+v %v", spec, tg, err)
+		}
+	}
+
+	for _, spec := range []string{"hr 140-160", "Heart rate 140-160", "heartrate 140-160", "heart 140-160", "bpm 140-160"} {
+		if tg, err := parseTarget(spec); err != nil || tg != (target{kind: targetHR, low: 140, hi: 160}) {
+			t.Errorf("%s: %+v %v", spec, tg, err)
+		}
+	}
+
+	for _, spec := range []string{"hr zone 6", "zone x", "hr zone"} {
+		if _, err := parseTarget(spec); err == nil {
+			t.Errorf("%s was accepted", spec)
+		}
 	}
 
 	if _, err := parseTarget("hr 160"); err == nil {
 		t.Fatal("expected an error for a target without a range")
+	}
+}
+
+func TestConnectEstimatesADistanceAtItsTarget(t *testing.T) {
+	t.Parallel()
+
+	const tenK = "10km"
+
+	for name, tc := range map[string]struct {
+		sport string
+		step  StepSpec
+		want  int
+	}{
+		"swim at a pace":         {sportSwimming, StepSpec{Distance: "1500m", Target: "pace 2:00-2:10"}, 1872},
+		"run at a pace":          {sportRunning, StepSpec{Distance: tenK, Target: "pace 4:00-4:10"}, 2448},
+		"ride at a speed":        {sportCycling, StepSpec{Distance: tenK, Target: "speed 20-40"}, 1200},
+		"run at a heart rate":    {sportRunning, StepSpec{Distance: tenK, Target: "hr 140-160"}, 3600},
+		"run without a target":   {sportRunning, StepSpec{Distance: tenK}, 3600},
+		"ride without a target":  {sportCycling, StepSpec{Distance: "50km"}, 7200},
+		"swim without a target":  {sportSwimming, StepSpec{Distance: "100m"}, 120},
+		"run at an empty target": {sportRunning, StepSpec{Distance: tenK, Target: "speed 0-0"}, 3600},
+	} {
+		doc, err := (&WorkoutSpec{Name: "x", Sport: tc.sport, Steps: []StepSpec{tc.step}}).ConnectJSON()
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+
+		if got := doc["estimatedDurationInSecs"]; got != tc.want {
+			t.Errorf("%s: %v s, want %d", name, got, tc.want)
+		}
 	}
 }
 

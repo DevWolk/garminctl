@@ -73,6 +73,10 @@ func runBridgeHelperRequest(id int, op string) {
 		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id+100)
 	case "block":
 		time.Sleep(24 * time.Hour)
+	case "slow":
+		time.Sleep(100 * time.Millisecond)
+
+		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id)
 	case "quit":
 		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id)
 
@@ -227,6 +231,32 @@ func TestBridgeCancellationInterruptsReadAndBlockedWrite(t *testing.T) {
 
 			assertBridgeStopped(t, b)
 		})
+	}
+}
+
+func TestBridgeStaysOpenWhenACallerLeavesBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	b := testProcessBridge(t, "normal")
+	input := &admittedInput{WriteCloser: b.stdin, entered: make(chan struct{})}
+	b.stdin = input
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	done := make(chan error, 1)
+
+	go func() { _, err := b.call(ctx, map[string]any{"op": "slow"}); done <- err }()
+
+	<-input.entered
+	cancel()
+
+	if err := <-done; err != nil {
+		t.Fatalf("answered request = %v", err)
+	}
+
+	if _, err := b.call(t.Context(), map[string]any{"op": "list"}); err != nil {
+		t.Fatalf("the next caller's request: %v", err)
 	}
 }
 

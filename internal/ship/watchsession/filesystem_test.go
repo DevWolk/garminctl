@@ -3,6 +3,8 @@ package watchsession
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,6 +19,10 @@ type mutationTestDevice struct {
 	writeEntered chan struct{}
 	writeGate    <-chan struct{}
 	handleReads  atomic.Int32
+}
+
+func (*mutationTestDevice) Stat(_ context.Context, p string) (device.Entry, error) {
+	return device.Entry{Name: p}, nil
 }
 
 func (d *mutationTestDevice) Write(context.Context, string, []byte) error {
@@ -128,6 +134,42 @@ func TestFailedMutationInvalidatesRawCache(t *testing.T) {
 				t.Fatalf("failed mutation retained stale cache: %q, reads=%d", got, d.readCount())
 			}
 		})
+	}
+}
+
+func TestDeleteFileRefusesFoldersAndMaintainedFiles(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "GARMIN", "Settings"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Mkdir(filepath.Join(root, "GARMIN", "Empty"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(PathSettings)), []byte("settings"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dev, err := device.NewDirFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	for _, p := range []string{PathSettings, `\garmin\settings\SETTINGS.FIT`, PathAppsConfig, "GARMIN/Empty"} {
+		if err := New(dev).DeleteFile(t.Context(), p); !errors.Is(err, device.ErrInvalidArgument) {
+			t.Errorf("delete %s = %v, want a refusal", p, err)
+		}
+	}
+
+	for _, p := range []string{PathSettings, "GARMIN/Empty"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+			t.Errorf("%s was deleted: %v", p, err)
+		}
 	}
 }
 

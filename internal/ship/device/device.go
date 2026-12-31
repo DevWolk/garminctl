@@ -21,6 +21,18 @@ var ErrBusy = errors.New("watch is busy")
 // ErrInvalidArgument identifies rejected device paths or operation parameters.
 var ErrInvalidArgument = errors.New("invalid device argument")
 
+// Lost returns the error of a read after which nothing else can be read either,
+// because the watch is gone or the work was cancelled. It is nil for every other
+// failure, so a caller may leave out a part it can do without.
+func Lost(ctx context.Context, err error) error {
+	cancelled := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	if errors.Is(err, ErrDisconnected) || cancelled || ctx.Err() != nil {
+		return errors.Join(err, ctx.Err())
+	}
+
+	return nil
+}
+
 // TransferTimeout bounds a transfer of size bytes that runs without the
 // caller's cancellation: two minutes plus one second per 256 KiB.
 func TransferTimeout(size int) time.Duration {
@@ -28,10 +40,49 @@ func TransferTimeout(size int) time.Duration {
 }
 
 // Detached keeps ctx's values but not its cancellation, bounded by
-// TransferTimeout(size). A replace switches to it once the old object is being
-// deleted, so a cancelled caller cannot leave the watch without either file.
-func Detached(ctx context.Context, size int) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
+// TransferTimeout(size). A write switches to it right before its first change, so
+// that a cancelled caller cannot leave the watch with neither file or with half
+// of one. A caller who has left before that gets the error and changes nothing.
+func Detached(ctx context.Context, size int) (context.Context, context.CancelFunc, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
+
+	return detached, cancel, nil
+}
+
+// CancelGrace is how long a transport waits for the answer to a request whose
+// caller has gone. The watch answers most requests within 0.3 seconds, and a
+// stopping process gives its jobs 3.
+const CancelGrace = 2 * time.Second
+
+// Lingering keeps ctx's values and deadline, but a cancellation of ctx ends it
+// only after CancelGrace. A transport runs every request under it: interrupting
+// one request ends the connection for everyone who uses it.
+func Lingering(ctx context.Context) (context.Context, context.CancelFunc) {
+	var cancel context.CancelFunc
+
+	lingering := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		lingering, cancel = context.WithDeadline(lingering, deadline)
+	} else {
+		lingering, cancel = context.WithCancel(lingering)
+	}
+
+	stop := context.AfterFunc(ctx, func() {
+		grace := time.NewTimer(CancelGrace)
+		defer grace.Stop()
+
+		select {
+		case <-grace.C:
+			cancel()
+		case <-lingering.Done():
+		}
+	})
+
+	return lingering, func() { stop(); cancel() }
 }
 
 // Entry describes a file or directory on the device.

@@ -12,7 +12,7 @@ import (
 
 // Analysis bounds and defaults.
 const (
-	connectPages       = 10
+	connectPages       = 10 // of 100 activities; the watch is held while they are read
 	restHRDays         = 7
 	maxStrengthConnect = 20
 	loadWarmupDays     = 120
@@ -37,7 +37,7 @@ type historyTask struct {
 
 // HistoryQuery narrows the activity history; an empty field does not narrow.
 type HistoryQuery struct {
-	Sport    string    // sport or sub-sport
+	Sport    string    // sport or sub-sport of the watch, or Garmin Connect activity type
 	From, To time.Time // local days, To exclusive, as DayRange returns them
 	Limit    int       // how many of the newest
 	Connect  bool      // add Garmin Connect's activities
@@ -48,7 +48,7 @@ type ActivityHistoryAction struct{ history historyTask }
 
 // Run returns the activities that match the query, newest first.
 func (a ActivityHistoryAction) Run(ctx context.Context, q HistoryQuery) (*ActivityHistory, error) {
-	h, err := a.history.run(ctx, q.Connect, q.From)
+	h, err := a.history.run(ctx, q.Connect, q.From, q.To)
 	if err != nil {
 		return nil, err
 	}
@@ -58,17 +58,17 @@ func (a ActivityHistoryAction) Run(ctx context.Context, q HistoryQuery) (*Activi
 	return h, nil
 }
 
-// history reads the watch history and, with connect, Garmin Connect's
-// activities that start on or after from (any when zero). A Connect failure is
-// kept in Errors.
-func (s historyTask) run(ctx context.Context, connect bool, from time.Time) (*ActivityHistory, error) {
+// run reads the watch history and, with connect, Garmin Connect's activities
+// between from and to as ConnectHistory takes them. A Connect failure is kept in
+// Errors.
+func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) (*ActivityHistory, error) {
 	h, err := s.jobs.History(ctx, s.wait)
 	if err != nil || !connect {
 		return h, err
 	}
 
 	err = s.lease(ctx, func(ctx context.Context, sess *watchsession.Session) error {
-		acts, err := ConnectHistory(ctx, s.accessFor(sess), from, time.Time{}, connectPages)
+		acts, err := ConnectHistory(ctx, s.accessFor(sess), from, to)
 		h.MergeConnect(acts)
 
 		return err
@@ -85,14 +85,14 @@ type CompareActivitiesAction struct{ history historyTask }
 
 // Run compares 2 to 5 activities by file (connect:ID for Garmin Connect).
 func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comparison, error) {
-	h, err := a.history.run(ctx, HasConnect(files), time.Time{})
+	h, err := a.history.run(ctx, HasConnect(files), time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 
 	acts, missing := h.Find(files)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("not in the activity history: %v", missing)
+		return nil, h.lacks(missing)
 	}
 
 	return Compare(acts)
@@ -100,6 +100,8 @@ func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comp
 
 // SimilarReport is an activity and the ones like it.
 type SimilarReport struct {
+	Coverage
+
 	Target  ActivitySummary `json:"target"`
 	Similar []Similar       `json:"similar"`
 }
@@ -109,27 +111,28 @@ type SimilarActivitiesAction struct{ history historyTask }
 
 // Run finds up to limit activities like file (default 10).
 func (a SimilarActivitiesAction) Run(ctx context.Context, file string, limit int, connect bool) (*SimilarReport, error) {
-	h, err := a.history.run(ctx, connect || HasConnect([]string{file}), time.Time{})
+	h, err := a.history.run(ctx, connect || HasConnect([]string{file}), time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 
 	target, missing := h.Find([]string{file})
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("%s is not in the activity history", file)
+		return nil, h.lacks(missing)
 	}
 
 	if limit <= 0 {
 		limit = DefaultSimilar
 	}
 
-	return &SimilarReport{Target: target[0], Similar: FindSimilar(target[0], h.Summaries(), limit)}, nil
+	return &SimilarReport{Coverage: h.coverage(), Target: target[0], Similar: FindSimilar(target[0], h.Summaries(), limit)}, nil
 }
 
 // VolumeReport is the training volume per period.
 type VolumeReport struct {
+	Coverage
+
 	Periods []VolumePeriod `json:"periods"`
-	Pending int            `json:"pending,omitempty"` // watch files not decoded yet
 }
 
 // TrainingVolumeAction sums the history per period.
@@ -147,7 +150,12 @@ func (a TrainingVolumeAction) Run(ctx context.Context, period string, from, to t
 		count = DefaultVolumeCount
 	}
 
-	h, err := a.history.run(ctx, connect, time.Time{})
+	bounds, err := volumeBounds(period, from, end, count)
+	if err != nil {
+		return nil, err
+	}
+
+	h, err := a.history.run(ctx, connect, bounds[len(bounds)-1][0], bounds[0][1])
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +165,7 @@ func (a TrainingVolumeAction) Run(ctx context.Context, period string, from, to t
 		return nil, err
 	}
 
-	return &VolumeReport{Periods: periods, Pending: h.Pending}, nil
+	return &VolumeReport{Coverage: h.coverage(), Periods: periods}, nil
 }
 
 // TrainingLoadAction models fitness, fatigue and form.
@@ -172,7 +180,7 @@ func (a TrainingLoadAction) Run(ctx context.Context, in LoadInputs, days int, co
 
 	now := time.Now()
 
-	h, err := a.history.run(ctx, connect, now.AddDate(0, 0, -days-loadWarmupDays))
+	h, err := a.history.run(ctx, connect, now.AddDate(0, 0, -days-loadWarmupDays), time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +192,14 @@ func (a TrainingLoadAction) Run(ctx context.Context, in LoadInputs, days int, co
 		return nil, err
 	}
 
-	return Load(acts, in, now, days)
+	model, err := Load(acts, in, now, days)
+	if err != nil {
+		return nil, err
+	}
+
+	model.Coverage = h.coverage()
+
+	return model, nil
 }
 
 // inputs fills the heart rates the caller left at 0: maximum from the
@@ -221,11 +236,14 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 // StrengthReport is the strength history of the activities read.
 type StrengthReport struct {
+	Coverage
+
 	Exercises []ExerciseProgress `json:"exercises"`
 	Workouts  int                `json:"workouts"`
 	// Strength activities the watch deleted: only their summary is kept.
-	WithoutSets int      `json:"withoutSets,omitempty"`
-	Errors      []string `json:"errors,omitempty"`
+	WithoutSets int `json:"withoutSets,omitempty"`
+	// Older workouts that only Garmin Connect holds, beyond the 20 read.
+	NotRead int `json:"notRead,omitempty"`
 }
 
 // StrengthAction follows the strength exercises through the history.
@@ -234,10 +252,10 @@ type StrengthAction struct {
 	profile *fit.Profile
 }
 
-// Run reads the sets of every strength activity: Connect's (as edited, up to 20)
-// when the history found it in Garmin Connect, else the watch file's.
+// Run reads the sets of every strength activity: Connect's (as edited, of the 20
+// newest) when the history found it in Garmin Connect, else the watch file's.
 func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) (*StrengthReport, error) {
-	h, err := a.history.run(ctx, connect, time.Time{})
+	h, err := a.history.run(ctx, connect, time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +264,7 @@ func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) 
 }
 
 func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise string) (*StrengthReport, error) {
-	out := &StrengthReport{Exercises: []ExerciseProgress{}, Errors: h.Errors}
+	out := &StrengthReport{Coverage: h.coverage(), Exercises: []ExerciseProgress{}}
 
 	var workouts []StrengthWorkout
 
@@ -261,11 +279,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 			w := StrengthWorkout{Date: e.Start.Local().Format(time.DateOnly), Source: e.File}
 
 			switch {
-			case e.ConnectID != 0: // Connect keeps the sets as the user edited them
-				if connectRead >= maxStrengthConnect {
-					continue
-				}
-
+			case e.ConnectID != 0 && connectRead < maxStrengthConnect: // Connect keeps the sets as the user edited them
 				connectRead++
 
 				sets, err := ConnectSets(ctx, a.history.accessFor(sess), e.ConnectID)
@@ -283,6 +297,9 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 				}
 
 				w.Sets = d.Sets
+			case e.ConnectID != 0:
+				out.NotRead++
+				continue
 			default: // the watch deleted the file; only the summary is kept
 				out.WithoutSets++
 				continue

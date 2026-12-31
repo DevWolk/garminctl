@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -68,17 +69,36 @@ func WithCurrentWatch[L interface {
 	return out, errors.Join(err, lease.Release())
 }
 
-// WithWatch scopes a JSON response to one watch lease. The initial acquisition
-// error retains the connection-state envelope; body/cleanup errors use WriteErr.
+// Download is an answer that the browser saves as a file instead of reading it.
+type Download struct {
+	Name      string
+	MediaType string
+	Data      []byte
+}
+
+func writeDownload(w http.ResponseWriter, file Download) {
+	w.Header().Set("Content-Type", file.MediaType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", file.Name))
+	_, _ = w.Write(file.Data)
+}
+
+// WriteNoWatch answers that there is no watch to work with.
+func WriteNoWatch(w http.ResponseWriter, err error) {
+	WriteJSON(w, ErrorStatus(err, http.StatusServiceUnavailable), struct {
+		Connected bool   `json:"connected"`
+		Error     string `json:"error,omitempty"`
+	}{Error: err.Error()})
+}
+
+// WithWatch scopes a response to one watch lease: what body returns becomes the
+// JSON answer, a Download becomes a file. An error of opening the watch goes
+// through WriteNoWatch, one of body or of the release through WriteErr.
 // body must use its supplied context and must not retain or release the lease.
 func WithWatch[L WatchLease](w http.ResponseWriter, r *http.Request, owner WatchOwner[L], body func(context.Context, L) (any, error)) {
 	lease, err := owner.Acquire(r.Context())
 	if err != nil {
-		WriteJSON(w, ErrorStatus(err, http.StatusServiceUnavailable), struct {
-			Connected bool   `json:"connected"`
-			Error     string `json:"error,omitempty"`
-		}{Error: err.Error()})
-
+		WriteNoWatch(w, err)
 		return
 	}
 
@@ -90,6 +110,11 @@ func WithWatch[L WatchLease](w http.ResponseWriter, r *http.Request, owner Watch
 	err = errors.Join(err, lease.Release())
 	if err != nil {
 		WriteErr(w, err)
+		return
+	}
+
+	if file, ok := value.(Download); ok {
+		writeDownload(w, file)
 		return
 	}
 

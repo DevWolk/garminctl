@@ -48,7 +48,7 @@ func (c *Command) analyzeHistory(ctx context.Context, args []string) error {
 	fs := c.flags("history")
 	from := fs.String("from", "", "first day, YYYY-MM-DD")
 	to := fs.String("to", "", "last day, YYYY-MM-DD")
-	sport := fs.String("sport", "", "sport or sub-sport")
+	sport := fs.String("sport", "", "sport, sub-sport or Garmin Connect activity type")
 	n := fs.Int("n", 0, "how many of the newest to show (default all)")
 	connect := fs.Bool("connect", false, "add activities from Garmin Connect")
 
@@ -139,12 +139,13 @@ func (c *Command) analyzeSimilar(ctx context.Context, args []string) error {
 
 	if len(r.Similar) == 0 {
 		c.Out.Println("no similar activities")
-		return nil
 	}
 
 	for _, s := range r.Similar {
 		c.Out.Printf("%.2f  %-28s %-16s %7.2f km %8s  HR %3d\n", s.Score, s.File, s.Start.Local().Format("2006-01-02 15:04"), s.Distance/1000, health.FormatDuration(s.Timer), s.AvgHR)
 	}
+
+	c.notes(r.Pending, r.Errors)
 
 	return nil
 }
@@ -191,7 +192,7 @@ func (c *Command) analyzeVolume(ctx context.Context, args []string) error {
 		}
 	}
 
-	c.notes(r.Pending, nil)
+	c.notes(r.Pending, r.Errors)
 
 	return nil
 }
@@ -229,6 +230,8 @@ func (c *Command) analyzeLoad(ctx context.Context, args []string) error {
 	if m.WithoutHR > 0 {
 		c.Out.Printf("%d activities have no heart rate and add no load\n", m.WithoutHR)
 	}
+
+	c.notes(m.Pending, m.Errors)
 
 	return nil
 }
@@ -292,6 +295,10 @@ func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
 		c.Out.Printf("%d strength activities are no longer on the watch; -connect reads their sets from Garmin Connect\n", r.WithoutSets)
 	}
 
+	if r.NotRead > 0 {
+		c.Out.Printf("%d older strength workouts in Garmin Connect were not read\n", r.NotRead)
+	}
+
 	for _, ex := range r.Exercises {
 		c.Out.Printf("%s: best e1RM %.1f kg%s\n", ex.Exercise, ex.BestE1RM, changeText(ex.TrendPct))
 
@@ -304,7 +311,7 @@ func (c *Command) analyzeStrength(ctx context.Context, args []string) error {
 		}
 	}
 
-	c.notes(0, r.Errors)
+	c.notes(r.Pending, r.Errors)
 
 	return nil
 }

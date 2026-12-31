@@ -128,6 +128,32 @@ func TestAppSettingsOfflineFallbackContract(t *testing.T) { //nolint:paralleltes
 	}
 }
 
+func TestInstallRefusesOnlyAnotherKindOfFile(t *testing.T) {
+	t.Parallel()
+
+	dev, _ := testdump.Apps(t)
+	sess := appTestSession(t, dev)
+	install := withCache(new(SchemaCache)).Install
+
+	// The first bytes of a binary from the SDK and of an encrypted one.
+	for _, start := range []string{"\xd0\x00\xd0\x00\x00\x00\x00\x1d", "\xd0\x00\xd0\x0d\x00\x00\x00\x1d", "\xa7\x5c\x81\xe3\x9f\x02\xb6\x4d"} {
+		if _, err := install.Run(t.Context(), sess, []byte(start+strings.Repeat("\x00", 64))); err != nil {
+			t.Errorf("binary that starts with % x: %v", start, err)
+		}
+	}
+
+	for name, data := range map[string]string{
+		"store package": "PK\x03\x04" + strings.Repeat("\x00", 64),
+		"saved page":    "<!DOCTYPE html><html><body>Sign in to download</body></html>",
+		"cut short":     "\xd0\x00\xd0\x00",
+		"empty":         "",
+	} {
+		if target, err := install.Run(t.Context(), sess, []byte(data)); err == nil {
+			t.Errorf("%s was written to %s", name, target)
+		}
+	}
+}
+
 func TestAppBinaryInstallAndRemoveContracts(t *testing.T) {
 	t.Parallel()
 
@@ -140,7 +166,7 @@ func TestAppBinaryInstallAndRemoveContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	data := []byte{0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
+	data := []byte("\xd0\x00\xd0\x00\x00\x00\x00\x1d\x00\x03\x02\x03\x00\x00\x00\x00")
 
 	target, err := withCache(cache).Install.Run(t.Context(), sess, data)
 	if err != nil || !regexp.MustCompile(`^GARMIN/APPS/MEDIA/[0-9A-F]{8}\.PRG$`).MatchString(target) {

@@ -61,14 +61,11 @@ func (s SyncSubAction) run(ctx context.Context, c *Cloud, options SyncOptions, p
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	result, err := s.steps(bound, c, options, progress)
-	cause := errors.Join(context.Cause(bound), c.watch.EpochError(c.epoch))
-
-	release()
-
-	if cause != nil && !errors.Is(err, cause) {
-		err = errors.Join(err, cause)
+	if ended := c.ended(bound); ended != nil && !errors.Is(err, ended) {
+		err = errors.Join(err, ended)
 	}
 
 	return result, err
@@ -83,29 +80,31 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 
 	if options.Upload {
 		up, err := s.upload.Run(ctx, c, progress)
-		if err != nil {
-			if errors.Is(err, gc.ErrNotLoggedIn) {
-				return nil, err
-			}
+		res.Upload = up
 
+		switch {
+		case errors.Is(err, gc.ErrNotLoggedIn):
+			return nil, err
+		case c.ended(ctx) != nil:
+			return res, err // run names the reason
+		case err != nil:
 			res.Errors = append(res.Errors, "upload: "+err.Error())
 		}
-
-		res.Upload = up
 	}
 
 	if options.Download {
 		pulled, err := s.pull.Run(ctx, c)
-		if err != nil {
-			if errors.Is(err, gc.ErrNotLoggedIn) {
-				return nil, err
-			}
-
-			res.Errors = append(res.Errors, "download: "+err.Error())
-		}
-
 		res.Pulled = pulled
 		reportPulled(progress, pulled)
+
+		switch {
+		case errors.Is(err, gc.ErrNotLoggedIn):
+			return nil, err
+		case c.ended(ctx) != nil:
+			return res, err // run names the reason
+		case err != nil:
+			res.Errors = append(res.Errors, "download: "+err.Error())
+		}
 	}
 
 	return res, nil

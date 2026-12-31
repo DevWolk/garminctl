@@ -370,14 +370,14 @@ func (d *Device) WriteHidden(ctx context.Context, dir, name string, data []byte)
 		return err
 	}
 
-	// From the delete of the old file on, the caller's cancellation would
-	// leave the watch with neither file; cleanup of a half-sent object must run
-	// after it too. Abort still interrupts.
-	detached, cancel := device.Detached(ctx, len(data))
+	// Abort still interrupts what follows.
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
+		return err
+	}
 	defer cancel()
 
 	if found {
-		ctx = detached
 		if err := d.DeleteHandle(ctx, old.Handle); err != nil {
 			return fmt.Errorf("replace %s/%s: %w", dir, name, err)
 		}
@@ -386,19 +386,19 @@ func (d *Device) WriteHidden(ctx context.Context, dir, name string, data []byte)
 	h, err := d.SendFile(ctx, storage, handle, name, data)
 	if err != nil {
 		if h != 0 {
-			_ = d.DeleteHandle(detached, h)
+			_ = d.DeleteHandle(ctx, h)
 		}
 
 		return fmt.Errorf("write %s/%s: %w", dir, name, err)
 	}
 
-	o, found, err := d.FindChild(detached, storage, handle, name)
+	o, found, err := d.FindChild(ctx, storage, handle, name)
 	if err != nil {
 		return err
 	}
 
 	if !found || uint64(o.Size) != uint64(len(data)) {
-		_ = d.DeleteHandle(detached, h)
+		_ = d.DeleteHandle(ctx, h)
 		return fmt.Errorf("write %s/%s: the watch lists %d bytes after writing %d", dir, name, o.Size, len(data))
 	}
 

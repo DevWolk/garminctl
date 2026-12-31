@@ -12,14 +12,41 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-type optionalReadFailure struct {
+// failingReads fails to read the files whose path ends in part.
+type failingReads struct {
 	device.Device
+
+	part  string
+	err   error
 	reads int
 }
 
-func (d *optionalReadFailure) Read(context.Context, string) ([]byte, error) {
+func (d *failingReads) Read(ctx context.Context, p string) ([]byte, error) {
+	if !strings.HasSuffix(p, d.part) {
+		return d.Device.Read(ctx, p)
+	}
+
 	d.reads++
-	return nil, errors.New("optional file unavailable")
+
+	return nil, d.err
+}
+
+func TestListReportsALostWatch(t *testing.T) {
+	t.Parallel()
+
+	dev, err := device.NewDirFS(testdump.MusicRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	for _, file := range []string{"Fixture.m3u", "GarminDevice.xml"} {
+		lib, err := (ListAction{}).Run(t.Context(), watchsession.New(&failingReads{Device: dev, part: file, err: device.ErrDisconnected}))
+		if !errors.Is(err, device.ErrDisconnected) {
+			t.Errorf("%s: library=%+v error=%v", file, lib, err)
+		}
+	}
 }
 
 func TestListKeepsTracksWhenOptionalReadsFail(t *testing.T) {
@@ -32,7 +59,7 @@ func TestListKeepsTracksWhenOptionalReadsFail(t *testing.T) {
 
 	t.Cleanup(func() { _ = dev.Close() })
 
-	failed := &optionalReadFailure{Device: dev}
+	failed := &failingReads{Device: dev, err: errors.New("optional file unavailable")}
 
 	lib, err := (ListAction{}).Run(t.Context(), watchsession.New(failed))
 	if err != nil || len(lib.Tracks) != 3 || lib.Playlists == nil || len(lib.Playlists) != 0 || lib.Providers == nil || len(lib.Providers) != 0 || failed.reads != 2 {
@@ -130,5 +157,41 @@ func TestAddTrackRefusesToReplaceAnExistingFile(t *testing.T) {
 	written, err := dev.Read(t.Context(), track.Path)
 	if err != nil || string(written) != "first" {
 		t.Fatalf("existing track = %q (%v), want it unchanged", written, err)
+	}
+}
+
+func TestRemoveTrackTakesAnyNameInsideTheMediaFolders(t *testing.T) {
+	t.Parallel()
+
+	dev, err := device.NewDirFS(testdump.MusicRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = dev.Close() })
+
+	sess := watchsession.New(dev)
+
+	track, err := (AddTrackAction{}).Run(t.Context(), sess, "Music", "And... Go.mp3", []byte("audio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (RemoveTrackAction{}).Run(t.Context(), sess, track.Path); err != nil {
+		t.Fatalf("remove %s: %v", track.Path, err)
+	}
+
+	if err := sess.WriteFile(t.Context(), "GARMIN/keep.txt", []byte("not music")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{"GARMIN/keep.txt", "Music/../GARMIN/keep.txt"} {
+		if err := (RemoveTrackAction{}).Run(t.Context(), sess, p); err == nil {
+			t.Errorf("%s was deleted", p)
+		}
+
+		if pl, err := (WritePlaylistAction{}).Run(t.Context(), sess, "Outside", []string{p}); err == nil {
+			t.Errorf("a playlist with %s was written: %+v", p, pl)
+		}
 	}
 }

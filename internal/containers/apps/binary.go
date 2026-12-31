@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -24,10 +25,12 @@ type RemoveAction struct {
 }
 
 // Run writes a Connect IQ binary to the app folder.
-// The watch registers it after the USB session ends.
+// The watch registers it after the USB session ends. Nothing marks every binary:
+// one built with the SDK starts with D0 00 D0 00, one from the store is encrypted.
+// So Run refuses only what is recognisably another kind of file.
 func (a InstallPRGAction) Run(ctx context.Context, sess *watchsession.Session, data []byte) (string, error) {
-	if len(data) < 16 || data[0] != 0 || data[1] != 0 || data[2] != 0 {
-		return "", errors.New("this does not look like a Connect IQ .PRG file")
+	if kind := http.DetectContentType(data); len(data) < 16 || kind != "application/octet-stream" {
+		return "", fmt.Errorf("this does not look like a Connect IQ .PRG file (%d bytes, %s)", len(data), kind)
 	}
 
 	var b [4]byte
@@ -174,12 +177,10 @@ func oneApp(ref string, found []*App) error {
 func removeAppBinary(ctx context.Context, sess *watchsession.Session, prg string) (string, error) {
 	target := AppFolder + "/" + prg
 
-	if _, err := sess.Stat(ctx, target); err == nil {
-		if err := sess.DeleteFile(ctx, target); err != nil {
-			return "", err
-		}
-
+	if err := sess.DeleteFile(ctx, target); err == nil {
 		return target, nil
+	} else if !isNotFound(err) {
+		return "", err
 	}
 
 	switch err := sess.DeleteHidden(ctx, AppFolder, prg); {
@@ -197,19 +198,12 @@ func removeAppBinary(ctx context.Context, sess *watchsession.Session, prg string
 // removeAppSidecars deletes the settings and data files of an app.
 func removeAppSidecars(ctx context.Context, sess *watchsession.Session, fileName string, removed []string) ([]string, error) {
 	for _, p := range []string{"GARMIN/Apps/SETTINGS/" + fileName + ".SET", "GARMIN/Apps/DATA/" + fileName + ".DAT", "GARMIN/Apps/DATA/" + fileName + ".IDX", "GARMIN/Apps/DATA/" + fileName + ".IMT"} {
-		if _, err := sess.Stat(ctx, p); err != nil {
-			if isNotFound(err) {
-				continue
-			}
-
-			return removed, fmt.Errorf("check %s: %w", p, err)
+		switch err := sess.DeleteFile(ctx, p); {
+		case err == nil:
+			removed = append(removed, p)
+		case !isNotFound(err):
+			return removed, fmt.Errorf("remove %s: %w", p, err)
 		}
-
-		if err := sess.DeleteFile(ctx, p); err != nil {
-			return removed, err
-		}
-
-		removed = append(removed, p)
 	}
 
 	return removed, nil

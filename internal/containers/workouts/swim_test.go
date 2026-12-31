@@ -240,8 +240,8 @@ func TestSwimDetailsInConnect(t *testing.T) {
 		t.Fatalf("steps = %v\nwant    %v", got, want)
 	}
 
-	// 36 s for each 100 m, and two rounds of 2:30 from start to start.
-	if est := doc["estimatedDurationInSecs"]; est != 36+300+3*18 {
+	// 2 minutes for each 100 m, and two rounds of 2:30 from start to start.
+	if est := doc["estimatedDurationInSecs"]; est != 120+300+3*60 {
 		t.Fatalf("estimated duration = %v", est)
 	}
 }
@@ -421,12 +421,12 @@ func TestSwimCodesMatchConnect(t *testing.T) {
 func TestSwimEstimateWithSendOff(t *testing.T) {
 	t.Parallel()
 
-	lap, rest := StepSpec{Distance: hundredM}, StepSpec{Type: stepRest, SendOff: twoMinutes} // 36 s and 2 minutes
+	lap, rest := StepSpec{Distance: hundredM}, StepSpec{Type: stepRest, SendOff: "3:00"} // 2 and 3 minutes
 
 	for want, steps := range map[int][]StepSpec{
-		120:        {lap, rest},
-		3*36 + 120: {{Repeat: 4, Steps: []StepSpec{lap}}, rest},
-		4 * 120:    {{Repeat: 4, Steps: []StepSpec{lap, rest}}},
+		180:         {lap, rest},
+		3*120 + 180: {{Repeat: 4, Steps: []StepSpec{lap}}, rest},
+		4 * 180:     {{Repeat: 4, Steps: []StepSpec{lap, rest}}},
 	} {
 		doc, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).ConnectJSON()
 		if err != nil {

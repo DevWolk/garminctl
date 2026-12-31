@@ -7,6 +7,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -43,6 +44,17 @@ func TestInstalledDecoration(t *testing.T) {
 				t.Fatalf("reads=%d decoration=%+v", reads, out)
 			}
 		})
+	}
+}
+
+func TestBrowseSaysThatTheStoreHasAnotherPage(t *testing.T) { //nolint:paralleltest // replaces the store's shared HTTP client
+	testdump.StoreEnvironment(t, "")
+
+	for size, more := range map[int]bool{2: true, 3: false} {
+		view, err := New(nil).Browse.Run(t.Context(), nil, "", ciqstore.StoreQuery{PageSize: size})
+		if err != nil || len(view.Apps) != 2 || view.More != more {
+			t.Errorf("two apps on a page of %d: %+v, %v", size, view, err)
+		}
 	}
 }
 

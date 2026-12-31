@@ -200,8 +200,8 @@ func describeSatellite(ctx context.Context, sess *watchsession.Session, e device
 	}
 
 	data, err := readRemote(ctx, sess, e.Name)
-	if errors.Is(err, device.ErrDisconnected) || ctx.Err() != nil {
-		return file, errors.Join(err, ctx.Err())
+	if lost := device.Lost(ctx, err); lost != nil {
+		return file, lost
 	}
 
 	if err != nil {
@@ -301,6 +301,14 @@ func writeSatellite(ctx context.Context, sess *watchsession.Session, name string
 			return &WrittenSatellite{Name: name, Bytes: len(data)}, nil
 		}
 	}
+
+	// An update refreshes only a file the watch holds, so the deletes and the write
+	// after them are one change.
+	ctx, cancel, err := device.Detached(ctx, len(data))
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
 
 	for _, m := range matches {
 		if err := deleteRemote(ctx, sess, m); err != nil && !errors.Is(err, device.ErrNotFound) {

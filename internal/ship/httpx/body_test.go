@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -131,5 +132,16 @@ func TestHTTPJSONFormatRemainsDistinctFromCLI(t *testing.T) {
 	const expected = "{\n \"rows\": []\n}\n"
 	if response.Code != http.StatusAccepted || response.Header().Get("Content-Type") != "application/json; charset=utf-8" || response.Body.String() != expected {
 		t.Fatalf("HTTP JSON status=%d headers=%v body=%q", response.Code, response.Header(), response.Body.String())
+	}
+}
+
+func TestWriteJSONReportsAValueWithoutAJSONForm(t *testing.T) {
+	t.Parallel()
+
+	response := httptest.NewRecorder()
+	WriteJSON(response, http.StatusOK, map[string]any{"average": math.NaN()})
+
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "unsupported value: NaN") {
+		t.Fatalf("answer = %d %s", response.Code, response.Body)
 	}
 }

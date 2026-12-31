@@ -37,6 +37,7 @@ type ConnectActivity struct {
 	StartGMT    string  `json:"-"`     // UTC, the same layout
 	DurationSec float64 `json:"durationSec"`
 	DistanceM   float64 `json:"distanceM,omitempty"`
+	AscentM     float64 `json:"ascentM,omitempty"`
 	Calories    float64 `json:"calories,omitempty"`
 	AvgHR       float64 `json:"avgHr,omitempty"`
 	MaxHR       float64 `json:"maxHr,omitempty"`
@@ -124,6 +125,7 @@ type listedActivity struct {
 	Start        string  `json:"startTimeLocal"`
 	StartGMT     string  `json:"startTimeGMT"`
 	Distance     float64 `json:"distance"`
+	Elevation    float64 `json:"elevationGain"`
 	Duration     float64 `json:"duration"`
 	Calories     float64 `json:"calories"`
 	AverageHR    float64 `json:"averageHR"`
@@ -137,7 +139,7 @@ type listedActivity struct {
 func (a listedActivity) short() ConnectActivity {
 	return ConnectActivity{
 		ID: a.ActivityID, Name: a.ActivityName, Type: a.ActivityType.TypeKey, Start: connectTime(a.Start), StartGMT: connectTime(a.StartGMT), DurationSec: a.Duration,
-		DistanceM: a.Distance, Calories: a.Calories, AvgHR: a.AverageHR, MaxHR: a.MaxHR, Steps: a.Steps,
+		DistanceM: a.Distance, AscentM: a.Elevation, Calories: a.Calories, AvgHR: a.AverageHR, MaxHR: a.MaxHR, Steps: a.Steps,
 	}
 }
 
@@ -216,6 +218,7 @@ type activityRecord struct {
 		StartTimeLocal          string   `json:"startTimeLocal"`
 		StartTimeGMT            string   `json:"startTimeGMT"`
 		Distance                float64  `json:"distance"`
+		ElevationGain           float64  `json:"elevationGain"`
 		Duration                float64  `json:"duration"`
 		Calories                float64  `json:"calories"`
 		AverageHR               float64  `json:"averageHR"`
@@ -252,7 +255,7 @@ func connectActivity(ctx context.Context, access AccountAccess, id int64) (*Conn
 	s := rec.SummaryDTO
 	d := &ConnectActivityDetail{
 		ID: rec.ActivityID, Name: rec.ActivityName, Type: rec.ActivityTypeDTO.TypeKey, Start: connectTime(s.StartTimeLocal), StartGMT: connectTime(s.StartTimeGMT), DurationSec: s.Duration,
-		DistanceM: s.Distance, Calories: s.Calories, AvgHR: s.AverageHR, MaxHR: s.MaxHR, Steps: s.Steps,
+		DistanceM: s.Distance, AscentM: s.ElevationGain, Calories: s.Calories, AvgHR: s.AverageHR, MaxHR: s.MaxHR, Steps: s.Steps,
 		Description: rec.Description, AerobicEffect: s.AerobicTrainingEffect, AnaerobicEffect: s.AnaerobicTrainingEffect,
 		EffectLabel: s.TrainingEffectLabel, TrainingLoad: s.ActivityTrainingLoad,
 		ModerateMinutes: s.ModerateIntensityMin, VigorousMinutes: s.VigorousIntensityMin,

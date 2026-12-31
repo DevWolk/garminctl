@@ -276,7 +276,12 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 	}
 
 	for _, f := range courses {
-		if c, ok := readCourse(ctx, sess, f); ok {
+		content, err := decodeAt(ctx, sess, f.Path)
+		if err != nil {
+			return nil, err
+		}
+
+		if c, ok := readCourse(f, content); ok {
 			lib.Courses = append(lib.Courses, c)
 		}
 	}
@@ -287,7 +292,12 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 	}
 
 	for _, f := range locations {
-		if l, ok := readLocations(ctx, sess, f); ok {
+		content, err := decodeAt(ctx, sess, f.Path)
+		if err != nil {
+			return nil, err
+		}
+
+		if l, ok := readLocations(f, content); ok {
 			l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
 			lib.Locations = append(lib.Locations, l)
 		}
@@ -322,19 +332,21 @@ func listFiles(ctx context.Context, sess *watchsession.Session, folders []string
 	return out, nil
 }
 
-// decodeAt reads and decodes a FIT file; a file that does not decode yields nil.
-func decodeAt(ctx context.Context, sess *watchsession.Session, p string) *fit.File {
+// decodeAt reads and decodes a FIT file. A file that cannot be read or decoded
+// yields nil without an error, so that it stays in the list; a lost watch is an
+// error.
+func decodeAt(ctx context.Context, sess *watchsession.Session, p string) (*fit.File, error) {
 	data, err := sess.ReadFile(ctx, p)
 	if err != nil {
-		return nil
+		return nil, device.Lost(ctx, err)
 	}
 
 	f, err := fit.Decode(data)
 	if err != nil {
-		return nil
+		return nil, nil //nolint:nilerr // see above
 	}
 
-	return f
+	return f, nil
 }
 
 // otherType reports a file_id that names a file type other than want. Input
@@ -345,11 +357,11 @@ func otherType(m *fit.Message, want uint64) bool {
 	return v != nil && asUint(v) != want
 }
 
-// readCourse reads a course file; ok is false for a FIT file of another type.
-func readCourse(ctx context.Context, sess *watchsession.Session, file File) (Course, bool) {
+// readCourse describes a course file, whose content f may be nil; ok is false
+// for a FIT file of another type.
+func readCourse(file File, f *fit.File) (Course, bool) {
 	c := Course{File: file, Origin: OriginOther}
 
-	f := decodeAt(ctx, sess, file.Path)
 	if f == nil {
 		return c, true
 	}
@@ -372,12 +384,11 @@ func readCourse(ctx context.Context, sess *watchsession.Session, file File) (Cou
 	return c, true
 }
 
-// readLocations reads a saved-locations file; ok is false for a FIT file of
-// another type.
-func readLocations(ctx context.Context, sess *watchsession.Session, file File) (Locations, bool) {
+// readLocations describes a saved-locations file, whose content f may be nil; ok
+// is false for a FIT file of another type.
+func readLocations(file File, f *fit.File) (Locations, bool) {
 	l := Locations{File: file, Origin: OriginOther, Names: []string{}}
 
-	f := decodeAt(ctx, sess, file.Path)
 	if f == nil {
 		return l, true
 	}

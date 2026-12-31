@@ -134,7 +134,7 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 
 	lease, err := h.Manager.Acquire(r.Context())
 	if err != nil {
-		httpx.WriteError(w, http.StatusServiceUnavailable, err.Error())
+		httpx.WriteNoWatch(w, err)
 		return
 	}
 

@@ -52,6 +52,19 @@ func AddHealth(tb testing.TB, root string) {
 func healthActivityPayload(tb testing.TB) []byte {
 	tb.Helper()
 
+	return activityFIT(tb, healthActivityRecords, healthActivityLap, healthActivitySession)
+}
+
+// IndoorActivity is a synthetic activity file without records, so without positions.
+func IndoorActivity(tb testing.TB) []byte {
+	tb.Helper()
+
+	return activityFIT(tb, healthActivitySession)
+}
+
+func activityFIT(tb testing.TB, parts ...func(testing.TB, *fit.Builder, uint32)) []byte {
+	tb.Helper()
+
 	b := fit.NewBuilder(21217, true)
 	start := fit.Timestamp(time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC))
 
@@ -62,9 +75,10 @@ func healthActivityPayload(tb testing.TB) []byte {
 		{Num: 3, Size: 4, BaseType: fit.BaseUint32z},
 		{Num: 4, Size: 4, BaseType: fit.BaseUint32},
 	}, map[uint8]any{0: 4, 1: 1, 2: 1, 3: 4242, 4: start})
-	healthActivityRecords(tb, b, start)
-	healthActivityLap(tb, b, start)
-	healthActivitySession(tb, b, start)
+
+	for _, write := range parts {
+		write(tb, b, start)
+	}
 
 	return b.Bytes()
 }
@@ -338,9 +352,9 @@ func healthEndpoints() []healthEndpoint {
 	}
 }
 
-const healthConnectListJSON = `[{"activityId":1001,"activityName":"Fixture Strength","startTimeLocal":"2000-01-02 12:00:00","distance":0,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"activityType":{"typeKey":"strength_training"}},{"activityId":1000,"activityName":"Fixture Run","startTimeLocal":"2000-01-01 08:00:00","distance":5000,"duration":1500,"calories":350,"averageHR":150,"maxHR":172,"activityType":{"typeKey":"running"}}]`
+const healthConnectListJSON = `[{"activityId":1001,"activityName":"Fixture Strength","startTimeLocal":"2000-01-02 12:00:00","distance":0,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"activityType":{"typeKey":"strength_training"}},{"activityId":1000,"activityName":"Fixture Run","startTimeLocal":"2000-01-01 08:00:00","distance":5000,"duration":1500,"calories":350,"averageHR":150,"maxHR":172,"elevationGain":42.6,"activityType":{"typeKey":"running"}}]`
 
-const healthConnectActivityJSON = `{"activityId":1001,"activityName":"Fixture Strength","description":"fixture notes","activityTypeDTO":{"typeId":13,"typeKey":"strength_training","parentTypeId":29},"summaryDTO":{"startTimeLocal":"2000-01-02T12:00:00.0","startTimeGMT":"2000-01-02T10:00:00.0","distance":0,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"aerobicTrainingEffect":2.1,"anaerobicTrainingEffect":1.4,"trainingEffectLabel":"BASE","activityTrainingLoad":35.5,"directWorkoutRpe":70,"directWorkoutFeel":75,"moderateIntensityMinutes":10,"vigorousIntensityMinutes":5}}`
+const healthConnectActivityJSON = `{"activityId":1001,"activityName":"Fixture Strength","description":"fixture notes","activityTypeDTO":{"typeId":13,"typeKey":"strength_training","parentTypeId":29},"summaryDTO":{"startTimeLocal":"2000-01-02T12:00:00.0","startTimeGMT":"2000-01-02T10:00:00.0","distance":0,"elevationGain":12.4,"duration":1800,"calories":210,"averageHR":110,"maxHR":150,"steps":40,"aerobicTrainingEffect":2.1,"anaerobicTrainingEffect":1.4,"trainingEffectLabel":"BASE","activityTrainingLoad":35.5,"directWorkoutRpe":70,"directWorkoutFeel":75,"moderateIntensityMinutes":10,"vigorousIntensityMinutes":5}}`
 
 const healthDailyJSON = `{"totalSteps":1234.6,"dailyStepGoal":8000,"totalDistanceMeters":901,"restingHeartRate":55,"minHeartRate":44,"maxHeartRate":144,"averageStressLevel":23,"bodyBatteryHighestValue":90,"bodyBatteryLowestValue":25,"sleepingSeconds":25200,"totalKilocalories":2200,"activeKilocalories":450,"floorsAscended":7,"moderateIntensityMinutes":12,"vigorousIntensityMinutes":8,"activeSeconds":3000,"highlyActiveSeconds":600}`
 

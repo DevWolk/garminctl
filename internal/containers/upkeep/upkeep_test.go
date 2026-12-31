@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -297,6 +298,70 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 	}
 }
 
+// cancelOnDelete ends the caller's context once a file is deleted.
+type cancelOnDelete struct {
+	device.Device
+
+	cancel context.CancelFunc
+}
+
+func (d *cancelOnDelete) Delete(ctx context.Context, p string) error {
+	defer d.cancel()
+
+	return d.Device.Delete(ctx, p)
+}
+
+func TestSatelliteUpdateFinishesAReplaceItStarted(t *testing.T) {
+	t.Parallel()
+
+	root := gpeRoot(t, gpesName, []byte("old"))
+	ctx, cancel := context.WithCancel(t.Context())
+	sess := session(t, &cancelOnDelete{Device: dirFS(t, root), cancel: cancel})
+
+	up, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	if err != nil || len(up.Files) != 1 || !up.Files[0].Changed {
+		t.Fatalf("update = %+v, %v", up, err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
+	if err != nil || len(got) != up.Files[0].Bytes {
+		t.Fatalf("%s holds %d bytes, want %d: %v", gpesName, len(got), up.Files[0].Bytes, err)
+	}
+}
+
+// cancelOnRead ends the caller's context while a file is read.
+type cancelOnRead struct {
+	device.Device
+
+	cancel context.CancelFunc
+}
+
+func (d *cancelOnRead) Read(ctx context.Context, p string) ([]byte, error) {
+	if path.Base(p) == gpesName {
+		d.cancel()
+	}
+
+	return d.Device.Read(ctx, p)
+}
+
+func TestSatelliteUpdateChangesNothingWhenTheCallerLeftBefore(t *testing.T) {
+	t.Parallel()
+
+	root := gpeRoot(t, gpesName, []byte("old"))
+	ctx, cancel := context.WithCancel(t.Context())
+	sess := session(t, &cancelOnRead{Device: dirFS(t, root), cancel: cancel})
+
+	_, err := (SatelliteUpdateAction{config: satelliteConfig(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v", err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpesName)) //nolint:gosec // the test's temp dir
+	if err != nil || string(got) != "old" {
+		t.Fatalf("%s holds %q, %v", gpesName, got, err)
+	}
+}
+
 // gpeRoot is a watch whose satellite folder holds only the given file.
 func gpeRoot(t *testing.T, name string, data []byte) string {
 	t.Helper()
@@ -389,7 +454,7 @@ func TestSatelliteStatusReportsALostWatch(t *testing.T) {
 		name string
 		err  error
 		lost bool
-	}{{"unplugged", device.ErrDisconnected, true}, {"busy", device.ErrBusy, false}} {
+	}{{"unplugged", device.ErrDisconnected, true}, {"cancelled", context.Canceled, true}, {"busy", device.ErrBusy, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 

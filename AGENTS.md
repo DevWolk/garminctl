@@ -231,8 +231,9 @@ Module map:
   construction; app binds feature bodies to the shared runtime.
 - `internal/ship/watchsession` owns cached/raw filesystem access, optional
   capabilities, scoped diagnostics, watch paths and metadata reads.
-  `Session.WriteFile` refuses the files the watch maintains (`Protected`:
-  Settings.fit, GarminDevice.xml, Device.fit, Apps/OUT.BIN). Its Manager
+  `Session.WriteFile` and `DeleteFile` refuse the files the watch maintains
+  (`Protected`: Settings.fit, GarminDevice.xml, Device.fit, Apps/OUT.BIN), and
+  `DeleteFile` refuses folders. Its Manager
   owns leases/epochs/probe/retirement/close. The process runtime builds the one
   Manager; adapters use it directly and construct no second owner.
 - `internal/containers/settings` owns settings models, read/apply/schema Actions,

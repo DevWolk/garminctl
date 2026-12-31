@@ -6,6 +6,7 @@ import "github.com/DevWolk/garminctl/internal/ship/ciqstore"
 // View is a store page merged with what the watch has installed.
 type View struct {
 	Total int                      `json:"total"`
+	More  bool                     `json:"more"` // another page may follow
 	Apps  []App                    `json:"apps"`
 	Types []ciqstore.StoreTypeInfo `json:"types"`
 	Sorts []ciqstore.StoreTypeInfo `json:"sorts"`

@@ -4,7 +4,6 @@ package http
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
-	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -21,11 +19,6 @@ import (
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions health.Actions
-}
-
-type connectionFailure struct {
-	Connected bool   `json:"connected"`
-	Error     string `json:"error,omitempty"`
 }
 
 // RegisterRoutes adds the health, Connect activity and gear routes.
@@ -46,7 +39,7 @@ func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
 	out, err := h.Actions.ListActivities.Run(r.Context(), r.URL.Query().Get("wait") == "1")
 	if err != nil {
 		if _, ok := errors.AsType[*health.WatchAcquireError](err); ok {
-			httpx.WriteJSON(w, httpx.ErrorStatus(err, http.StatusServiceUnavailable), connectionFailure{Error: err.Error()})
+			httpx.WriteNoWatch(w, err)
 			return
 		}
 
@@ -77,32 +70,18 @@ func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lease, err := h.Manager.Acquire(r.Context())
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, lease *watchsession.Lease) (any, error) {
+		out, err := h.Actions.ExportActivity.Run(ctx, lease.Session(), r.PathValue("name"), format)
 
-	out, err := h.Actions.ExportActivity.Run(lease.Context(), lease.Session(), r.PathValue("name"), format)
-	if errors.Is(err, device.ErrDisconnected) {
-		err = errors.Join(err, h.Manager.DropAt(lease.Epoch()))
-	}
+		switch {
+		case errors.Is(err, health.ErrNoTrack):
+			return nil, &httpx.StatusError{Status: http.StatusUnprocessableEntity, Err: err}
+		case err != nil:
+			return nil, err
+		}
 
-	err = errors.Join(err, lease.Release())
-
-	switch {
-	case errors.Is(err, health.ErrNoTrack):
-		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
-		return
-	case err != nil:
-		httpx.WriteErr(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", out.MediaType)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", out.Name))
-	_, _ = w.Write(out.Data) //nolint:gosec // a download built from a watch activity: fixed content type, nosniff, attachment
+		return httpx.Download{Name: out.Name, MediaType: out.MediaType, Data: out.Data}, nil
+	})
 }
 
 func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {

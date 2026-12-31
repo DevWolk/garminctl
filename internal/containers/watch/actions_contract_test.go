@@ -144,20 +144,24 @@ func TestSummaryReportsALostWatch(t *testing.T) {
 	t.Parallel()
 
 	lost := fmt.Errorf("%w: unplugged", device.ErrDisconnected)
-	for name, dev := range map[string]*summaryFaultDevice{
-		"registry": {registry: lost},
-		"pending":  {pending: lost},
-		"storage":  {storage: lost},
+	for name, tc := range map[string]struct {
+		dev  *summaryFaultDevice
+		want error
+	}{
+		"registry":  {&summaryFaultDevice{registry: lost}, device.ErrDisconnected},
+		"pending":   {&summaryFaultDevice{pending: lost}, device.ErrDisconnected},
+		"storage":   {&summaryFaultDevice{storage: lost}, device.ErrDisconnected},
+		"cancelled": {&summaryFaultDevice{pending: context.Canceled}, context.Canceled},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			dev.Device, _ = testdump.Watch(t)
-			sess := watchsession.New(dev)
+			tc.dev.Device, _ = testdump.Watch(t)
+			sess := watchsession.New(tc.dev)
 
 			t.Cleanup(func() { _ = sess.Close() })
 
-			if sum, err := watch.New(fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess); !errors.Is(err, device.ErrDisconnected) || sum != nil {
+			if sum, err := watch.New(fit.MustProfile(), registryCount, nil, nil).Summary.Run(t.Context(), sess); !errors.Is(err, tc.want) || sum != nil {
 				t.Fatalf("summary=%+v error=%v", sum, err)
 			}
 		})
