@@ -111,7 +111,7 @@ Update the guides in the same pull request as the behavior:
 
 | Change | Update |
 | --- | --- |
-| CLI command or flag | The usage text in `internal/app/cli/cli.go` and [docs/cli.md](docs/cli.md). |
+| CLI command or flag | Its line in the `Table` of the feature's `ui/cli` package, from which the help comes, and [docs/cli.md](docs/cli.md). |
 | HTTP route | The pinned list in `tests/contracts/http_routes_test.go` and [docs/http-api.md](docs/http-api.md). |
 | MCP tool | [docs/mcp.md](docs/mcp.md); the contract tests pin the tool definitions. |
 | UI tab or label | [docs/web-ui.md](docs/web-ui.md), and any guide that quotes the label. |

@@ -289,7 +289,7 @@ adapters in `architectureAdapterCalls` and the library allowances in
 
 ### Where to add things
 
-`music` is the smallest feature and a good one to read first.
+`music` is a small feature that shows most of the patterns; read it first.
 
 | To add | Do this |
 | --- | --- |
