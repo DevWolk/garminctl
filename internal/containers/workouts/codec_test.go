@@ -74,7 +74,7 @@ func asIntT(t *testing.T, v any) int {
 func TestWorkoutConnectJSON(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := sampleSpec().ConnectJSON()
+	doc, _, err := sampleSpec().connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestWorkoutConnectJSON(t *testing.T) {
 func TestWorkoutFITRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	data, err := sampleSpec().FIT(1234567890, time.Unix(1700000000, 0))
+	data, err := sampleSpec().fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestConnectEstimatesADistanceAtItsTarget(t *testing.T) {
 		"swim without a target":  {sportSwimming, StepSpec{Distance: "100m"}, 120},
 		"run at an empty target": {sportRunning, StepSpec{Distance: tenK, Target: "speed 0-0"}, 3600},
 	} {
-		doc, _, err := (&WorkoutSpec{Name: "x", Sport: tc.sport, Steps: []StepSpec{tc.step}}).ConnectJSON()
+		doc, _, err := (&WorkoutSpec{Name: "x", Sport: tc.sport, Steps: []StepSpec{tc.step}}).connectJSON()
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -428,7 +428,7 @@ func TestWorkoutExercises(t *testing.T) {
 func TestWorkoutConnectJSONNamesExercises(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := exerciseSpec().ConnectJSON()
+	doc, _, err := exerciseSpec().connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func TestWorkoutConnectJSONNamesExercises(t *testing.T) {
 func TestWorkoutFITNamesExercises(t *testing.T) {
 	t.Parallel()
 
-	data, err := exerciseSpec().FIT(1234567890, time.Unix(1700000000, 0))
+	data, err := exerciseSpec().fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 		{Repeat: 2, Steps: []StepSpec{{Duration: "20s"}, {Type: "rest", Name: restNote, Duration: "10s"}}},
 	}}
 
-	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	data, err := w.fit(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,7 +585,7 @@ func TestWorkoutFITLaysNotesOutPerStep(t *testing.T) {
 	longest := strings.Repeat("a", 252) + "é" // 254 bytes
 	w := &WorkoutSpec{Name: "x", Sport: yoga, Steps: []StepSpec{{Name: longest, Lap: true}, {Lap: true}, {Name: "\x00 Rest\t\x00 ", Type: "rest", Lap: true}}}
 
-	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	data, err := w.fit(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +656,7 @@ func TestWorkoutConnectJSONSport(t *testing.T) {
 	for sport, want := range map[string][2]any{mobility: {11, mobility}, yoga: {7, yoga}, pilates: {8, pilates}} {
 		w := &WorkoutSpec{Name: "x", Sport: sport, Steps: []StepSpec{{Lap: true}}}
 
-		doc, _, err := w.ConnectJSON()
+		doc, _, err := w.connectJSON()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -671,7 +671,7 @@ func TestWorkoutConnectJSONSport(t *testing.T) {
 func TestWorkoutFITWithoutNamesKeepsTheBaseStepLayout(t *testing.T) {
 	t.Parallel()
 
-	data, err := sampleSpec().FIT(1, time.Unix(1700000000, 0))
+	data, err := sampleSpec().fit(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestWorkoutFITSport(t *testing.T) {
 
 			w := &WorkoutSpec{Name: "x", Sport: tt.sport, Steps: []StepSpec{{Lap: true}}}
 
-			data, err := w.FIT(1, time.Unix(1700000000, 0))
+			data, err := w.fit(1, time.Unix(1700000000, 0))
 			if err != nil {
 				t.Fatal(err)
 			}

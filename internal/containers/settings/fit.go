@@ -17,9 +17,9 @@ const FileTypeSettingsChange = 41
 // 4 = value, 253 = timestamp.
 const MesgSettingsChange = 217
 
-// BuildChangeFile produces a settings-change FIT file the watch applies
+// buildChangeFile produces a settings-change FIT file the watch applies
 // from GARMIN/NewFiles. unitID and swVersion come from the device.
-func BuildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, now time.Time) ([]byte, error) {
+func buildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, now time.Time) ([]byte, error) {
 	b := fit.NewBuilder(21217, true)
 
 	ts := fit.Timestamp(now)
@@ -65,7 +65,7 @@ func BuildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, 
 			return nil, fmt.Errorf("raw value %d does not fit the settings-change slot", c.Raw)
 		}
 
-		// The value slot is a uint32; Resolve keeps Raw within int32..uint32,
+		// The value slot is a uint32; resolve keeps Raw within int32..uint32,
 		// and a negative value travels as its two's complement.
 		raw := uint32(c.Raw)
 

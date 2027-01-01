@@ -7,11 +7,11 @@ type PulledFile = connect.PulledFile
 
 // CloudWorkout is a workout stored in Garmin Connect.
 type CloudWorkout struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Sport    string `json:"sport"`
-	Duration int    `json:"estimatedSec"`
-	Updated  string `json:"updated,omitempty"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Sport        string `json:"sport"`
+	EstimatedSec int    `json:"estimatedSec"`
+	Updated      string `json:"updated,omitempty"`
 }
 
 // Outcome is what became of the workout that Connect was asked to queue.

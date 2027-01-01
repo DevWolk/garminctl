@@ -128,7 +128,7 @@ func TestRegistryFixtureDecodesToItsDefinition(t *testing.T) {
 
 	want := registryFixtureApps()
 
-	got, err := ParseAppsConfig(encodeRegistryFixture(t, want))
+	got, err := parseAppsConfig(encodeRegistryFixture(t, want))
 	if err != nil || len(got) != len(want) {
 		t.Fatalf("decoded %d of %d entries: %v", len(got), len(want), err)
 	}

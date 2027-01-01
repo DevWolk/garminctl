@@ -24,9 +24,9 @@ const (
 	fieldFavourite = 9
 )
 
-// ParseAppsConfig decodes OUT.BIN.
+// parseAppsConfig decodes OUT.BIN.
 // Layout: root.3 -> config.2 -> list{1: id, 2: count, repeated 3: App}.
-func ParseAppsConfig(b []byte) ([]App, error) {
+func parseAppsConfig(b []byte) ([]App, error) {
 	root, err := pbFields(b)
 	if err != nil {
 		return nil, err

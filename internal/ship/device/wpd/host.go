@@ -19,7 +19,7 @@ type Host struct {
 }
 
 // NewHost returns a Host that keeps nothing yet.
-func NewHost() *Host { return &Host{start: Start} }
+func NewHost() *Host { return &Host{start: start} }
 
 // Open connects to the device with the given ID. An empty ID selects the
 // first Garmin device and nothing else; see pick.

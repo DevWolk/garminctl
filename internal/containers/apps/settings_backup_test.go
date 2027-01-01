@@ -98,7 +98,7 @@ func TestSetAppSettingsBacksUpSettingsFile(t *testing.T) {
 func connectIQApp(t *testing.T, out []byte) App {
 	t.Helper()
 
-	apps, err := ParseAppsConfig(out)
+	apps, err := parseAppsConfig(out)
 	if err != nil {
 		t.Fatal(err)
 	}

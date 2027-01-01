@@ -97,8 +97,8 @@ func writeStepNote(b *fit.Builder, index int, f flatStep) error {
 	return b.Write(145, defs, map[uint8]any{250: 0, 1: 27, 2: index, 3: 8, 4: data})
 }
 
-// FIT renders the spec as a workout file the watch reads from NewFiles.
-func (w *WorkoutSpec) FIT(unitID uint64, now time.Time) ([]byte, error) {
+// fit renders the spec as a workout file the watch reads from NewFiles.
+func (w *WorkoutSpec) fit(unitID uint64, now time.Time) ([]byte, error) {
 	parsed, err := w.parse()
 	if err != nil {
 		return nil, refusal.Invalidf("%w", err)

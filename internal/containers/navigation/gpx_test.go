@@ -10,7 +10,7 @@ import (
 func TestValidateGPXCounts(t *testing.T) {
 	t.Parallel()
 
-	sum, err := ValidateGPX([]byte(testdump.NavigationGPX))
+	sum, err := validateGPX([]byte(testdump.NavigationGPX))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestValidateGPXCounts(t *testing.T) {
 	}
 
 	route := `<gpx><rte><rtept lat="1" lon="2"/><rtept lat="-89.9" lon="179.9"/></rte></gpx>`
-	if sum, err := ValidateGPX([]byte(route)); err != nil || sum.Routes != 1 || sum.Points != 2 {
+	if sum, err := validateGPX([]byte(route)); err != nil || sum.Routes != 1 || sum.Points != 2 {
 		t.Fatalf("route = %+v, %v", sum, err)
 	}
 }
@@ -41,13 +41,13 @@ func TestValidateGPXRefuses(t *testing.T) {
 		"no position":     `<gpx><wpt><name>x</name></wpt></gpx>`,
 		"truncated":       `<gpx><wpt lat="1" lon="2"/>`,
 	} {
-		if _, err := ValidateGPX([]byte(doc)); err == nil {
+		if _, err := validateGPX([]byte(doc)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 
 	big := []byte("<gpx>" + strings.Repeat(" ", MaxGPXBytes) + "</gpx>")
-	if _, err := ValidateGPX(big); err == nil || !strings.Contains(err.Error(), "at most") {
+	if _, err := validateGPX(big); err == nil || !strings.Contains(err.Error(), "at most") {
 		t.Fatalf("oversized file: %v", err)
 	}
 }
@@ -63,7 +63,7 @@ func TestSafeName(t *testing.T) {
 		".hidden.gpx":            "hidden.gpx",
 		strings.Repeat("a", 100): strings.Repeat("a", 60) + ".gpx",
 	} {
-		if got := SafeName(in, "gpx"); got != want {
+		if got := safeName(in, "gpx"); got != want {
 			t.Errorf("SafeName(%q) = %q, want %q", in, got, want)
 		}
 	}

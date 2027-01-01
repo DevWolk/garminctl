@@ -81,7 +81,7 @@ func (b *Builder) Write(globalNum uint16, fields []FieldDef, values map[uint8]an
 		f := Field{Def: fd, Raw: make([]byte, fd.Size)}
 
 		if fd.BaseType != BaseString {
-			inv := fd.BaseType.InvalidBytes(b.bigEndian)
+			inv := fd.BaseType.invalidBytes(b.bigEndian)
 			for i := 0; i+len(inv) <= len(f.Raw); i += len(inv) {
 				copy(f.Raw[i:], inv)
 			}

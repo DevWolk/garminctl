@@ -79,7 +79,7 @@ func TestInstallValidatesBeforeDeviceMutation(t *testing.T) {
 				return
 			}
 
-			if err != nil || result.Path != "Garmin/RemoteSW/GUPDATE.GCD" || !result.Restart || tracked.writes != 1 {
+			if err != nil || result.Path != "Garmin/RemoteSW/GUPDATE.GCD" || !result.RestartRequired || tracked.writes != 1 {
 				t.Fatalf("staging=%+v error=%v writes=%d", result, err, tracked.writes)
 			}
 		})

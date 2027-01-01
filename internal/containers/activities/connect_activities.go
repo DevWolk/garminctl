@@ -229,7 +229,7 @@ type activityRecord struct {
 		AnaerobicTrainingEffect float64  `json:"anaerobicTrainingEffect"`
 		TrainingEffectLabel     string   `json:"trainingEffectLabel"`
 		ActivityTrainingLoad    float64  `json:"activityTrainingLoad"`
-		DirectWorkoutRpe        *float64 `json:"directWorkoutRpe"`
+		DirectWorkoutRPE        *float64 `json:"directWorkoutRpe"`
 		DirectWorkoutFeel       *float64 `json:"directWorkoutFeel"`
 		ModerateIntensityMin    int      `json:"moderateIntensityMinutes"`
 		VigorousIntensityMin    int      `json:"vigorousIntensityMinutes"`
@@ -274,8 +274,8 @@ func connectActivity(ctx context.Context, account Account, id int64) (*ConnectAc
 		Laps: []ConnectLap{}, HRZones: []HRZone{},
 	}
 
-	if s.DirectWorkoutRpe != nil {
-		d.RPE = int(math.Round(*s.DirectWorkoutRpe / 10))
+	if s.DirectWorkoutRPE != nil {
+		d.RPE = int(math.Round(*s.DirectWorkoutRPE / 10))
 	}
 
 	if s.DirectWorkoutFeel != nil {

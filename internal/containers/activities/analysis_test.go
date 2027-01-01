@@ -18,7 +18,7 @@ import (
 )
 
 func act(file, sport string, start time.Time, sec, meters float64, avgHR, maxHR, ascent int) ActivitySummary {
-	return ActivitySummary{File: file, Sport: sport, Start: start, Timer: sec, Elapsed: sec, Distance: meters, AvgHR: avgHR, MaxHR: maxHR, Ascent: ascent}
+	return ActivitySummary{File: file, Sport: sport, Start: start, TimerSec: sec, ElapsedSec: sec, DistanceM: meters, AvgHR: avgHR, MaxHR: maxHR, AscentM: ascent}
 }
 
 var analysisDay = time.Date(2026, 11, 2, 8, 0, 0, 0, time.UTC)
@@ -30,7 +30,7 @@ func TestCompare(t *testing.T) {
 	b := act("b.fit", runningKey, analysisDay.AddDate(0, 0, 2), 1890, 5000, 160, 175, 20)
 	c := act("c.fit", runningKey, analysisDay.AddDate(0, 0, 4), 2400, 5000, 140, 168, 0)
 
-	got := Compare([]ActivitySummary{a, b, c})
+	got := compare([]ActivitySummary{a, b, c})
 
 	levels := map[string]string{}
 	for _, m := range got.Metrics {
@@ -49,7 +49,7 @@ func TestCompare(t *testing.T) {
 	}
 
 	var compared []string
-	for _, m := range Compare([]ActivitySummary{a, act("d.fit", runningKey, analysisDay, 1800, 5000, 0, 0, 0)}).Metrics {
+	for _, m := range compare([]ActivitySummary{a, act("d.fit", runningKey, analysisDay, 1800, 5000, 0, 0, 0)}).Metrics {
 		compared = append(compared, m.Metric)
 	}
 
@@ -70,7 +70,7 @@ func TestFindSimilar(t *testing.T) {
 		act("walk.fit", "walking", analysisDay, 1800, 5000, 110, 120, 40),
 	}
 
-	got := FindSimilar(target, pool, 5)
+	got := findSimilar(target, pool, 5)
 	if len(got) != 2 || got[0].File != "same.fit" || got[0].Score != 1 || got[1].File != "close.fit" {
 		t.Fatalf("similar = %+v", got)
 	}
@@ -86,7 +86,7 @@ func TestVolumeISOWeeksIn53WeekYear(t *testing.T) {
 		act("w52b.fit", "walking", time.Date(2026, 12, 27, 20, 0, 0, 0, time.UTC), 1800, 3000, 100, 120, 0),
 	}
 
-	got, err := Volume(acts, PeriodWeek, time.Time{}, time.Date(2027, 1, 3, 0, 0, 0, 0, time.UTC), 2)
+	got, err := volume(acts, PeriodWeek, time.Time{}, time.Date(2027, 1, 3, 0, 0, 0, 0, time.UTC), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,17 +116,17 @@ func TestVolumeMonthAndRange(t *testing.T) {
 		act("oct.fit", runningKey, time.Date(2026, 10, 15, 8, 0, 0, 0, time.UTC), 3600, 10000, 150, 170, 0),
 	}
 
-	got, err := Volume(acts, PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 2)
+	got, err := volume(acts, PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 2)
 	if err != nil || len(got) != 2 || got[0].Label != "2026-11" || got[0].Total.Count != 1 || got[1].Label != "2026-10" || got[1].Total.Count != 1 {
 		t.Fatalf("months = %+v, %v", got, err)
 	}
 
-	got, err = Volume(acts, PeriodRange, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 0)
+	got, err = volume(acts, PeriodRange, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 0)
 	if err != nil || len(got) != 1 || got[0].Label != "2026-11-01..2026-11-30" || got[0].Total.Count != 1 || got[0].Change.CountPct == nil || *got[0].Change.CountPct != 0 {
 		t.Fatalf("range = %+v, %v", got, err)
 	}
 
-	if _, err := Volume(acts, "year", time.Time{}, analysisDay, 1); err == nil {
+	if _, err := volume(acts, "year", time.Time{}, analysisDay, 1); err == nil {
 		t.Fatal("an unknown period was accepted")
 	}
 }
@@ -137,13 +137,13 @@ func TestLoadModel(t *testing.T) {
 	in := LoadInputs{RestHR: 50, MaxHR: 200}
 	hour := act("h.fit", runningKey, analysisDay, 3600, 10000, 176, 190, 0) // threshold 180: IF 126/130
 
-	if tss := HRTSS(hour, LoadInputs{RestHR: 50, ThresholdHR: 180}); math.Abs(tss-93.94) > 0.01 {
+	if tss := hrTSS(hour, LoadInputs{RestHR: 50, ThresholdHR: 180}); math.Abs(tss-93.94) > 0.01 {
 		t.Fatalf("hrTSS = %.2f", tss)
 	}
 
 	acts := []ActivitySummary{hour, act("nohr.fit", "walking", analysisDay, 3600, 4000, 0, 0, 0)}
 
-	m, err := Load(acts, in, analysisDay.AddDate(0, 0, 1), 2)
+	m, err := trainingLoad(acts, in, analysisDay.AddDate(0, 0, 1), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestLoadModel(t *testing.T) {
 		t.Fatalf("days = %+v", m.Days)
 	}
 
-	if _, err := Load(acts, LoadInputs{RestHR: 60, MaxHR: 60}, analysisDay, 1); err == nil {
+	if _, err := trainingLoad(acts, LoadInputs{RestHR: 60, MaxHR: 60}, analysisDay, 1); err == nil {
 		t.Fatal("a threshold below rest was accepted")
 	}
 }
@@ -173,10 +173,10 @@ func TestCardiacDrift(t *testing.T) {
 			hr = 154 // 10 % more heart rate for the same speed
 		}
 
-		pts = append(pts, TrackPoint{T: float64(i), Spd: new(3.0), HR: hr})
+		pts = append(pts, TrackPoint{Sec: float64(i), Speed: new(3.0), HR: hr})
 	}
 
-	d, err := CardiacDrift(append(pts, TrackPoint{T: 3601, HR: 200})) // the last record has no speed
+	d, err := cardiacDrift(append(pts, TrackPoint{Sec: 3601, HR: 200})) // the last record has no speed
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestCardiacDrift(t *testing.T) {
 		t.Fatalf("drift = %+v", d)
 	}
 
-	if _, err := CardiacDrift(pts[:1800]); err == nil {
+	if _, err := cardiacDrift(pts[:1800]); err == nil {
 		t.Fatal("a 30-minute effort was measured")
 	}
 }
@@ -203,10 +203,10 @@ func TestClimbs(t *testing.T) {
 			alt += 2 * 0.06 // 6 % for 1000 m
 		}
 
-		pts = append(pts, TrackPoint{T: float64(i), Dist: new(dist), Alt: new(alt)})
+		pts = append(pts, TrackPoint{Sec: float64(i), Distance: new(dist), Altitude: new(alt)})
 	}
 
-	got := Climbs(pts)
+	got := climbs(pts)
 	if len(got) != 1 {
 		t.Fatalf("climbs = %+v", got)
 	}
@@ -216,7 +216,7 @@ func TestClimbs(t *testing.T) {
 		t.Fatalf("climb = %+v", c)
 	}
 
-	if flat := Climbs(pts[:150]); len(flat) != 0 {
+	if flat := climbs(pts[:150]); len(flat) != 0 {
 		t.Fatalf("flat climbs = %+v", flat)
 	}
 }
@@ -224,7 +224,7 @@ func TestClimbs(t *testing.T) {
 func TestStrengthProgress(t *testing.T) {
 	t.Parallel()
 
-	if e := E1RM(100, 5); math.Abs(e-116.67) > 0.01 || E1RM(100, 1) != 100 || E1RM(0, 5) != 0 {
+	if e := e1RM(100, 5); math.Abs(e-116.67) > 0.01 || e1RM(100, 1) != 100 || e1RM(0, 5) != 0 {
 		t.Fatalf("e1RM = %v", e)
 	}
 
@@ -235,7 +235,7 @@ func TestStrengthProgress(t *testing.T) {
 		{Date: "2026-11-03", Source: "a.fit", Sets: []StrengthSet{{Exercise: bench, Reps: 6, WeightKg: 57.5}, {Exercise: "SQUAT/BARBELL_BACK_SQUAT", Reps: 5, WeightKg: 30}}},
 	}
 
-	got := StrengthProgress(workouts, "bench")
+	got := strengthProgress(workouts, "bench")
 	if len(got) != 1 || len(got[0].Sessions) != 2 || got[0].Sessions[0].Date != "2026-11-03" {
 		t.Fatalf("progress = %+v", got)
 	}
@@ -245,7 +245,7 @@ func TestStrengthProgress(t *testing.T) {
 		t.Fatalf("bench = %+v trend %v", p, *p.TrendPct)
 	}
 
-	squat := StrengthProgress(workouts, "squat")
+	squat := strengthProgress(workouts, "squat")
 	if len(squat) != 1 || squat[0].NextKg != 30 {
 		t.Fatalf("squat = %+v", squat)
 	}
@@ -294,17 +294,17 @@ func TestAMissingAltitudeIsNoClimb(t *testing.T) {
 	var flat []TrackPoint
 
 	for i := range 600 {
-		p := TrackPoint{T: float64(i), Dist: new(3 * float64(i))}
+		p := TrackPoint{Sec: float64(i), Distance: new(3 * float64(i))}
 		if i >= 60 {
-			p.Alt = new(180.0)
+			p.Altitude = new(180.0)
 		}
 
 		flat = append(flat, p)
 	}
 
-	flat[300].Dist = nil
+	flat[300].Distance = nil
 
-	if got := Climbs(flat); len(got) != 0 {
+	if got := climbs(flat); len(got) != 0 {
 		t.Fatalf("climbs = %+v", got)
 	}
 }
@@ -339,7 +339,7 @@ func TestAnActivityWithoutRecordsHasAnEmptyTrack(t *testing.T) {
 	}
 
 	for points, want := range map[int]string{10: `"points":[]`, 0: ""} {
-		d, err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).Activity(t.Context(), "gym.fit", points)
+		d, err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).activity(t.Context(), "gym.fit", points)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -381,7 +381,7 @@ func TestHistoryMergeUsesConnectUTC(t *testing.T) {
 	start := time.Date(2026, 11, 11, 15, 59, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: act("w.fit", "walking", start, 978, 774, 60, 97, 0), Source: "watch"}}}
 
-	h.MergeConnect([]ConnectActivity{{ID: 9, Type: "walking", Start: "2026-11-11 15:59:00", StartGMT: "2026-11-11 15:59:00", DurationSec: 978}})
+	h.mergeConnect([]ConnectActivity{{ID: 9, Type: "walking", Start: "2026-11-11 15:59:00", StartGMT: "2026-11-11 15:59:00", DurationSec: 978}})
 
 	if h.Connect != 0 || len(h.Activities) != 1 || h.Activities[0].ConnectID != 9 {
 		t.Fatalf("history = %+v", h)
@@ -398,12 +398,12 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 	local := time.Date(2026, 11, 2, 8, 0, 0, 0, time.Local)
 	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: act("w.fit", runningKey, local, 1800, 5000, 150, 170, 0), Source: "watch"}}}
 
-	h.MergeConnect([]ConnectActivity{
+	h.mergeConnect([]ConnectActivity{
 		{ID: 7, Type: runningKey, Start: "2026-11-02 08:01:00", DurationSec: 1800},
 		{ID: 8, Type: gymKey, Start: "2026-11-01 18:00:00", DurationSec: 2400},
 	})
 
-	if h.Connect != 1 || len(h.Activities) != 2 || h.Activities[0].ConnectID != 7 || h.Activities[1].File != "connect:8" || h.Activities[1].Sport != "training" || !IsStrength(h.Activities[1].ActivitySummary) {
+	if h.Connect != 1 || len(h.Activities) != 2 || h.Activities[0].ConnectID != 7 || h.Activities[1].File != "connect:8" || h.Activities[1].Sport != "training" || !isStrength(h.Activities[1].ActivitySummary) {
 		t.Fatalf("history = %+v", h)
 	}
 

@@ -53,7 +53,7 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 		c.Out.Printf("Part:       %s   Unit ID: %d\n", sum.PartNumber, sum.UnitID)
 		c.Out.Printf("Software:   %s\n", sum.Software)
 		c.Out.Printf("Apps:       %d installed entries\n", sum.AppCount)
-		c.Out.Printf("NewFiles:   %d pending\n", sum.NewFiles)
+		c.Out.Printf("NewFiles:   %d pending\n", sum.PendingNewFiles)
 
 		for _, f := range sum.Pending {
 			c.Out.Printf("  %s\n", pendingLine(f))

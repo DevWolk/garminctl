@@ -14,7 +14,7 @@ var ErrUnreadableQueue = errors.New("the app changes that wait in " + PathAppsIn
 
 // parseQueue reads the registry that waits in IN.BIN.
 func parseQueue(pending []byte) ([]App, error) {
-	next, err := ParseAppsConfig(pending)
+	next, err := parseAppsConfig(pending)
 	if err != nil {
 		return nil, refusal.Conflictf("%w (%w)", ErrUnreadableQueue, err)
 	}

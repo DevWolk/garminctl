@@ -139,16 +139,16 @@ func exportFile(ctx context.Context, sess *watchsession.Session, profile *fit.Pr
 		return nil, refusal.Invalidf("unknown export format %q; use %s", format, strings.Join(ExportFormats, ", "))
 	}
 
-	d, err := newActivityReader(profile, sess).Activity(ctx, name, AllPoints)
+	d, err := newActivityReader(profile, sess).activity(ctx, name, AllPoints)
 	if err != nil {
 		return nil, err
 	}
 
-	return ExportActivity(d, format)
+	return exportActivity(d, format)
 }
 
-// ExportActivity renders a decoded activity as GPX 1.1, TCX or CSV.
-func ExportActivity(d *ActivityDetail, format string) (*ExportedActivity, error) {
+// exportActivity renders a decoded activity as GPX 1.1, TCX or CSV.
+func exportActivity(d *ActivityDetail, format string) (*ExportedActivity, error) {
 	var (
 		data   []byte
 		points int
@@ -225,7 +225,7 @@ func activityGPX(d *ActivityDetail) ([]byte, int, error) {
 			continue
 		}
 
-		pt := gpxPoint{Lat: coord(p.Lat), Lon: coord(p.Lon), Ele: decimal(p.Alt, 1), Time: pointTime(d.Start, p.T).Format(xmlTime)}
+		pt := gpxPoint{Lat: coord(p.Lat), Lon: coord(p.Lon), Ele: decimal(p.Altitude, 1), Time: pointTime(d.Start, p.Sec).Format(xmlTime)}
 		doc.Track.Segment.Points = append(doc.Track.Segment.Points, pt)
 	}
 
@@ -288,16 +288,16 @@ func activityTCX(d *ActivityDetail) ([]byte, int, error) {
 
 	laps := d.Laps
 	if len(laps) == 0 {
-		laps = []LapSummary{{Elapsed: d.Elapsed, Distance: d.Distance, Calories: d.Calories, AvgHR: d.AvgHR, MaxHR: d.MaxHR}}
+		laps = []LapSummary{{ElapsedSec: d.ElapsedSec, DistanceM: d.DistanceM, Calories: d.Calories, AvgHR: d.AvgHR, MaxHR: d.MaxHR}}
 	}
 
 	written := 0
 
 	for i, l := range laps {
 		lap := tcxLap{
-			StartTime: pointTime(d.Start, l.Start).Format(xmlTime),
-			Seconds:   strconv.FormatFloat(l.Elapsed, 'f', 1, 64),
-			Distance:  strconv.FormatFloat(l.Distance, 'f', 1, 64),
+			StartTime: pointTime(d.Start, l.StartSec).Format(xmlTime),
+			Seconds:   strconv.FormatFloat(l.ElapsedSec, 'f', 1, 64),
+			Distance:  strconv.FormatFloat(l.DistanceM, 'f', 1, 64),
 			Calories:  l.Calories,
 			AvgHR:     bpm(l.AvgHR),
 			MaxHR:     bpm(l.MaxHR),
@@ -309,11 +309,11 @@ func activityTCX(d *ActivityDetail) ([]byte, int, error) {
 		// first lap also takes records before its start.
 		end := math.Inf(1)
 		if i+1 < len(laps) {
-			end = laps[i+1].Start
+			end = laps[i+1].StartSec
 		}
 
 		for _, p := range d.Points {
-			if (i > 0 && p.T < l.Start) || p.T >= end {
+			if (i > 0 && p.Sec < l.StartSec) || p.Sec >= end {
 				continue
 			}
 
@@ -330,13 +330,13 @@ func activityTCX(d *ActivityDetail) ([]byte, int, error) {
 }
 
 func tcxTrackpoint(start time.Time, p TrackPoint) tcxPoint {
-	pt := tcxPoint{Time: pointTime(start, p.T).Format(xmlTime), Alt: decimal(p.Alt, 1), Distance: decimal(p.Dist, 2), HR: bpm(p.HR)}
+	pt := tcxPoint{Time: pointTime(start, p.Sec).Format(xmlTime), Alt: decimal(p.Altitude, 1), Distance: decimal(p.Distance, 2), HR: bpm(p.HR)}
 	if hasPosition(p) {
 		pt.Position = &tcxPosition{Lat: coord(p.Lat), Lon: coord(p.Lon)}
 	}
 
-	if p.Cad != nil {
-		pt.Cadence = strconv.Itoa(*p.Cad)
+	if p.Cadence != nil {
+		pt.Cadence = strconv.Itoa(*p.Cadence)
 	}
 
 	return pt
@@ -387,15 +387,15 @@ func activityCSV(d *ActivityDetail) ([]byte, int, error) {
 		}
 
 		cadence := ""
-		if p.Cad != nil {
-			cadence = strconv.Itoa(*p.Cad)
+		if p.Cadence != nil {
+			cadence = strconv.Itoa(*p.Cadence)
 		}
 
 		row := []string{
-			pointTime(d.Start, p.T).Format(xmlTime),
-			strconv.FormatFloat(p.T, 'f', -1, 64),
+			pointTime(d.Start, p.Sec).Format(xmlTime),
+			strconv.FormatFloat(p.Sec, 'f', -1, 64),
 			lat, lon,
-			decimal(p.Alt, 1), decimal(p.Dist, 2), decimal(p.Spd, 3),
+			decimal(p.Altitude, 1), decimal(p.Distance, 2), decimal(p.Speed, 3),
 			positive(p.HR), cadence,
 		}
 		if err := w.Write(row); err != nil {

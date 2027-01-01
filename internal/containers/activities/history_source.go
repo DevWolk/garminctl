@@ -58,9 +58,9 @@ func (h *ActivityHistory) lacks(files []string) error {
 	return refusal.Missingf("%s", strings.Join(append(reasons, h.Errors...), "; "))
 }
 
-// History returns the activities on the watch and the summaries garminctl
+// history returns the activities on the watch and the summaries garminctl
 // kept of files the watch has since deleted.
-func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*ActivityHistory, error) {
+func (c *ActivityCoordinator) history(ctx context.Context, wait bool) (*ActivityHistory, error) {
 	list, err := c.Activities(ctx, wait)
 	if err != nil {
 		return nil, err
@@ -82,9 +82,9 @@ func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*Activity
 	return out, nil
 }
 
-// Kept returns the summaries of the watch that was read last, without asking a watch.
+// kept returns the summaries of the watch that was read last, without asking a watch.
 // It is based on nothing when none are kept.
-func (c *ActivityCoordinator) Kept() *ActivityHistory {
+func (c *ActivityCoordinator) kept() *ActivityHistory {
 	var (
 		newest string
 		read   time.Time
@@ -139,15 +139,15 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 
 	return HistoryEntry{
 		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport.sport, SubSport: sport.sub, Start: start,
-		Timer: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
+		TimerSec: a.DurationSec, DistanceM: a.DistanceM, AscentM: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
 		Source: sourceConnect, ConnectID: a.ID,
 	}
 }
 
-// MergeConnect adds Connect activities the history lacks. An activity that
+// mergeConnect adds Connect activities the history lacks. An activity that
 // starts within two minutes of one already there is the same one.
-func (h *ActivityHistory) MergeConnect(acts []ConnectActivity) {
+func (h *ActivityHistory) mergeConnect(acts []ConnectActivity) {
 	for _, a := range acts {
 		e := connectSummary(a)
 		if e.Start.IsZero() {
@@ -198,8 +198,8 @@ func (h *ActivityHistory) filter(sport string, from, to time.Time, limit int) {
 	}
 }
 
-// Summaries returns the plain summaries.
-func (h *ActivityHistory) Summaries() []ActivitySummary {
+// summaries returns the plain summaries.
+func (h *ActivityHistory) summaries() []ActivitySummary {
 	out := make([]ActivitySummary, len(h.Activities))
 	for i, a := range h.Activities {
 		out[i] = a.ActivitySummary
@@ -211,8 +211,8 @@ func (h *ActivityHistory) Summaries() []ActivitySummary {
 // ConnectPrefix names a Garmin Connect activity in the history: connect:ID.
 const ConnectPrefix = "connect:"
 
-// HasConnect reports whether any file names a Garmin Connect activity.
-func HasConnect(files []string) bool {
+// hasConnect reports whether any file names a Garmin Connect activity.
+func hasConnect(files []string) bool {
 	return slices.ContainsFunc(files, func(f string) bool {
 		return len(f) > len(ConnectPrefix) && strings.EqualFold(f[:len(ConnectPrefix)], ConnectPrefix)
 	})
@@ -238,10 +238,10 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	return out, missing
 }
 
-// ConnectHistory lists the Connect activities from the day of from to the day
+// connectHistory lists the Connect activities from the day of from to the day
 // before to, newest first; a zero time does not narrow. With an error it returns
 // what it had read, also when there may be more than it reads.
-func ConnectHistory(ctx context.Context, account Account, from, to time.Time) ([]ConnectActivity, error) {
+func connectHistory(ctx context.Context, account Account, from, to time.Time) ([]ConnectActivity, error) {
 	q := ConnectQuery{Limit: maxConnectActivities}
 	if !from.IsZero() {
 		q.From = from.Format(time.DateOnly)
@@ -270,9 +270,9 @@ func ConnectHistory(ctx context.Context, account Account, from, to time.Time) ([
 	return out, fmt.Errorf("only the newest %d activities were read; older ones are missing", len(out))
 }
 
-// ConnectSets reads the strength sets Connect keeps for an activity, as
+// connectStrengthSets reads the strength sets Connect keeps for an activity, as
 // CATEGORY/NAME exercises.
-func ConnectSets(ctx context.Context, account Account, id int64) ([]StrengthSet, error) {
+func connectStrengthSets(ctx context.Context, account Account, id int64) ([]StrengthSet, error) {
 	d := &ConnectActivityDetail{}
 	if err := connectSets(ctx, account, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
 		return nil, err
@@ -296,8 +296,8 @@ func ConnectSets(ctx context.Context, account Account, id int64) ([]StrengthSet,
 	return out, nil
 }
 
-// HighestHR is the highest maximum heart rate among the activities.
-func HighestHR(acts []ActivitySummary) float64 {
+// highestHR is the highest maximum heart rate among the activities.
+func highestHR(acts []ActivitySummary) float64 {
 	hr := 0
 
 	for _, a := range acts {

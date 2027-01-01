@@ -158,9 +158,9 @@ func connectTarget(e map[string]any, t target) {
 	e["targetType"] = targetType(kind.connectID, kind.connectKey)
 }
 
-// ConnectJSON renders the spec in Garmin Connect's workout format and estimates how
+// connectJSON renders the spec in Garmin Connect's workout format and estimates how
 // long the workout takes.
-func (w *WorkoutSpec) ConnectJSON() (doc map[string]any, seconds int, err error) {
+func (w *WorkoutSpec) connectJSON() (doc map[string]any, seconds int, err error) {
 	parsed, err := w.parse()
 	if err != nil {
 		return nil, 0, refusal.Invalidf("%w", err)

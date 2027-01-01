@@ -65,8 +65,8 @@ func (j *SyncJob) Wait(ctx context.Context) (*SyncResult, error) {
 	}
 }
 
-// Snapshot returns independent slices/results for UI progress consumers.
-func (j *SyncJob) Snapshot() SyncSnapshot {
+// snapshot returns independent slices/results for UI progress consumers.
+func (j *SyncJob) snapshot() SyncSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 
@@ -149,9 +149,9 @@ func (c *SyncCoordinator) Start(ctx context.Context, options SyncOptions, run Sy
 	return c.start(ctx, options, run, false)
 }
 
-// JoinOrStart joins compatible work for synchronous clients. Conflicting
+// joinOrStart joins compatible work for synchronous clients. Conflicting
 // parameters or connection epochs return ErrSyncBusy without a second runner.
-func (c *SyncCoordinator) JoinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
+func (c *SyncCoordinator) joinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
 	return c.start(ctx, options, run, true)
 }
 
@@ -224,7 +224,7 @@ func (c *SyncCoordinator) Snapshot() SyncSnapshot {
 		return SyncSnapshot{}
 	}
 
-	return job.Snapshot()
+	return job.snapshot()
 }
 
 // Close rejects starts, cancels runtime-owned sync and joins its completion.

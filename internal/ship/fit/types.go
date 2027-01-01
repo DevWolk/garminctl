@@ -79,8 +79,8 @@ func (b BaseType) Size() int {
 	}
 }
 
-// Known reports whether the code is a base type defined by the FIT protocol.
-func (b BaseType) Known() bool {
+// known reports whether the code is a base type defined by the FIT protocol.
+func (b BaseType) known() bool {
 	_, ok := baseTypeNames[b]
 	return ok
 }
@@ -109,8 +109,8 @@ type Definition struct {
 	DevFields []DevFieldDef
 }
 
-// DataSize is the size in bytes of one data record using this definition.
-func (d *Definition) DataSize() int {
+// dataSize is the size in bytes of one data record using this definition.
+func (d *Definition) dataSize() int {
 	n := 0
 	for _, f := range d.Fields {
 		n += int(f.Size)
@@ -216,8 +216,8 @@ func (f *File) MessagesByNum(num uint16) []*Message {
 	return out
 }
 
-// Invalid reports whether the raw element holds the FIT "invalid" value.
-func (b BaseType) Invalid(raw []byte, bigEndian bool) bool {
+// invalid reports whether the raw element holds the FIT "invalid" value.
+func (b BaseType) invalid(raw []byte, bigEndian bool) bool {
 	switch b {
 	case BaseEnum, BaseUint8, BaseByte:
 		return raw[0] == 0xFF
@@ -252,8 +252,8 @@ func (b BaseType) Invalid(raw []byte, bigEndian bool) bool {
 	return false
 }
 
-// InvalidBytes returns the FIT invalid value pattern for one element.
-func (b BaseType) InvalidBytes(bigEndian bool) []byte {
+// invalidBytes returns the FIT invalid value pattern for one element.
+func (b BaseType) invalidBytes(bigEndian bool) []byte {
 	n := b.Size()
 	out := make([]byte, n)
 
@@ -315,7 +315,7 @@ func (f *Field) Value(bigEndian bool) any {
 	}
 
 	size := bt.Size()
-	if !bt.Known() || size == 0 || len(f.Raw)%size != 0 {
+	if !bt.known() || size == 0 || len(f.Raw)%size != 0 {
 		return append([]byte(nil), f.Raw...)
 	}
 
@@ -346,7 +346,7 @@ func decodeString(raw []byte) any {
 }
 
 func decodeScalar(bt BaseType, raw []byte, bigEndian bool) any {
-	if bt.Invalid(raw, bigEndian) {
+	if bt.invalid(raw, bigEndian) {
 		return nil
 	}
 
@@ -435,7 +435,7 @@ func (f *Field) SetValue(v any, bigEndian bool) error {
 
 func encodeScalar(bt BaseType, dst []byte, v any, bigEndian bool) error {
 	if v == nil {
-		copy(dst, bt.InvalidBytes(bigEndian))
+		copy(dst, bt.invalidBytes(bigEndian))
 		return nil
 	}
 

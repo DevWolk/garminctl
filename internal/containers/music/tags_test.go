@@ -27,7 +27,7 @@ func TestReadTagsID3v2(t *testing.T) {
 	hdr := []byte{'I', 'D', '3', 3, 0, 0, byte(size >> 21 & 0x7f), byte(size >> 14 & 0x7f), byte(size >> 7 & 0x7f), byte(size & 0x7f)}
 	data := slices.Concat(hdr, frames)
 
-	tags := ReadTags(data)
+	tags := readTags(data)
 	if tags.Title != "Song" || tags.Artist != "Artist/Name" || tags.Album != "Album" {
 		t.Fatalf("tags: %+v", tags)
 	}

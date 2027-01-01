@@ -42,7 +42,7 @@ func Run(version string, start func() (*Backend, error)) (runErr error) {
 	if startupErr != nil {
 		assets.set(startupErrorHandler(startupErr))
 	} else {
-		assets.set(proxyWithPageFailure(service.backend.URL, desktopScript, service.pageFailed))
+		assets.set(newProxy(service.backend.URL, desktopScript, service.pageFailed))
 	}
 
 	window := host.app.Window.NewWithOptions(windowOptions(startupErr))

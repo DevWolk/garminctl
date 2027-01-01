@@ -74,7 +74,7 @@ func strengthOnBothSides() *ActivityHistory {
 	onWatch.SubSport = subStrength
 
 	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: onWatch, Source: "watch"}}}
-	h.MergeConnect([]ConnectActivity{{ID: 8, Type: gymKey, StartGMT: "2026-11-02 18:00:00", DurationSec: 2300}})
+	h.mergeConnect([]ConnectActivity{{ID: 8, Type: gymKey, StartGMT: "2026-11-02 18:00:00", DurationSec: 2300}})
 
 	return h
 }
@@ -82,7 +82,7 @@ func strengthOnBothSides() *ActivityHistory {
 func TestVolumeCountsASportOfBothSourcesOnce(t *testing.T) {
 	t.Parallel()
 
-	got, err := Volume(strengthOnBothSides().Summaries(), PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 1)
+	got, err := volume(strengthOnBothSides().summaries(), PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,12 +96,12 @@ func TestVolumeKeepsSportsThatShareASubSportApart(t *testing.T) {
 	t.Parallel()
 
 	h := &ActivityHistory{}
-	h.MergeConnect([]ConnectActivity{
+	h.mergeConnect([]ConnectActivity{
 		{ID: 1, Type: "virtual_run", StartGMT: "2026-11-02 18:00:00"},
 		{ID: 2, Type: "virtual_ride", StartGMT: "2026-11-03 18:00:00"},
 	})
 
-	got, err := Volume(h.Summaries(), PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 1)
+	got, err := volume(h.summaries(), PeriodMonth, time.Time{}, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestFindSimilarCrossesSources(t *testing.T) {
 
 	h := strengthOnBothSides()
 
-	got := FindSimilar(h.Activities[0].ActivitySummary, h.Summaries(), 5)
+	got := findSimilar(h.Activities[0].ActivitySummary, h.summaries(), 5)
 	if len(got) != 1 || got[0].File != "connect:8" {
 		t.Fatalf("similar to the watch's session = %+v", got)
 	}
@@ -151,7 +151,7 @@ func TestConnectActivityKeepsItsAscent(t *testing.T) {
 	t.Parallel()
 
 	listed := listedActivity{Elevation: 42.6}
-	if e := connectSummary(listed.short()); e.Ascent != 42 {
-		t.Fatalf("ascent = %d m, want 42", e.Ascent)
+	if e := connectSummary(listed.short()); e.AscentM != 42 {
+		t.Fatalf("ascent = %d m, want 42", e.AscentM)
 	}
 }

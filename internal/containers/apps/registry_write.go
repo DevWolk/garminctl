@@ -318,5 +318,5 @@ func readRegistry(ctx context.Context, sess *watchsession.Session) ([]App, error
 		return nil, err
 	}
 
-	return ParseAppsConfig(b)
+	return parseAppsConfig(b)
 }

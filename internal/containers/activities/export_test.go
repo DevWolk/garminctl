@@ -15,16 +15,16 @@ import (
 func exportDetail() *ActivityDetail {
 	return &ActivityDetail{
 		File: "2026-07-03-12-42-32.fit", Sport: sportRunning, Start: time.Date(2026, 7, 3, 12, 42, 32, 0, time.UTC),
-		Elapsed: 120, Distance: 400, Calories: 30, AvgHR: 140, MaxHR: 160,
+		ElapsedSec: 120, DistanceM: 400, Calories: 30, AvgHR: 140, MaxHR: 160,
 		Points: []TrackPoint{
-			{T: 0, Lat: 40.7812, Lon: -73.9666, HR: 120, Alt: new(40.0), Dist: new(0.0), Spd: new(3.0), Cad: new(80)},
-			{T: 30, Lat: 40.783, Lon: -73.9652, HR: 135, Alt: new(41.25), Dist: new(100.0), Spd: new(3.3), Cad: new(82)},
-			{T: 60, HR: 150, Dist: new(200.0)},
-			{T: 90.5, Lat: 40.7851, Lon: -73.9683, HR: 158, Alt: new(42.0), Dist: new(300.0), Spd: new(3.4)},
+			{Sec: 0, Lat: 40.7812, Lon: -73.9666, HR: 120, Altitude: new(40.0), Distance: new(0.0), Speed: new(3.0), Cadence: new(80)},
+			{Sec: 30, Lat: 40.783, Lon: -73.9652, HR: 135, Altitude: new(41.25), Distance: new(100.0), Speed: new(3.3), Cadence: new(82)},
+			{Sec: 60, HR: 150, Distance: new(200.0)},
+			{Sec: 90.5, Lat: 40.7851, Lon: -73.9683, HR: 158, Altitude: new(42.0), Distance: new(300.0), Speed: new(3.4)},
 		},
 		Laps: []LapSummary{
-			{Start: 0, Elapsed: 60, Distance: 200, Calories: 14, AvgHR: 130, MaxHR: 150},
-			{Start: 60, Elapsed: 60, Distance: 200, Calories: 16, AvgHR: 152, MaxHR: 160},
+			{StartSec: 0, ElapsedSec: 60, DistanceM: 200, Calories: 14, AvgHR: 130, MaxHR: 150},
+			{StartSec: 60, ElapsedSec: 60, DistanceM: 200, Calories: 16, AvgHR: 152, MaxHR: 160},
 		},
 	}
 }
@@ -32,7 +32,7 @@ func exportDetail() *ActivityDetail {
 func TestExportGPX(t *testing.T) {
 	t.Parallel()
 
-	got, err := ExportActivity(exportDetail(), FormatGPX)
+	got, err := exportActivity(exportDetail(), FormatGPX)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,9 +73,9 @@ func TestExportGPXNeedsPositions(t *testing.T) {
 	t.Parallel()
 
 	d := exportDetail()
-	d.Points = []TrackPoint{{T: 0, HR: 100}}
+	d.Points = []TrackPoint{{Sec: 0, HR: 100}}
 
-	if _, err := ExportActivity(d, FormatGPX); !errors.Is(err, ErrNoTrack) {
+	if _, err := exportActivity(d, FormatGPX); !errors.Is(err, ErrNoTrack) {
 		t.Fatalf("error = %v, want ErrNoTrack", err)
 	}
 }
@@ -83,7 +83,7 @@ func TestExportGPXNeedsPositions(t *testing.T) {
 func TestExportTCX(t *testing.T) {
 	t.Parallel()
 
-	got, err := ExportActivity(exportDetail(), FormatTCX)
+	got, err := exportActivity(exportDetail(), FormatTCX)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestExportTCXWithoutLaps(t *testing.T) {
 	d := exportDetail()
 	d.Laps = nil
 
-	got, err := ExportActivity(d, FormatTCX)
+	got, err := exportActivity(d, FormatTCX)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestExportTCXWithoutLaps(t *testing.T) {
 func TestExportCSV(t *testing.T) {
 	t.Parallel()
 
-	got, err := ExportActivity(exportDetail(), FormatCSV)
+	got, err := exportActivity(exportDetail(), FormatCSV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestExportCSV(t *testing.T) {
 func TestExportRefusesUnknownFormat(t *testing.T) {
 	t.Parallel()
 
-	if _, err := ExportActivity(exportDetail(), "kml"); err == nil {
+	if _, err := exportActivity(exportDetail(), "kml"); err == nil {
 		t.Fatal("kml accepted")
 	}
 }

@@ -256,7 +256,7 @@ func TestTwoSnapshotsAreComparedWithoutTheWatch(t *testing.T) {
 		ids = append(ids, snap.ID)
 	}
 
-	want := settings.SnapshotDiff{From: ids[0], To: ids[1], Files: []settings.FileDiff{{Path: settings.PathSettings, Change: "changed", Before: 1, After: 2}}, Fields: []settings.FieldDiff{}}
+	want := settings.SnapshotDiff{From: ids[0], To: ids[1], Files: []settings.FileDiff{{Path: settings.PathSettings, Change: "changed", BeforeBytes: 1, AfterBytes: 2}}, Fields: []settings.FieldDiff{}}
 
 	var tool, route settings.SnapshotDiff
 

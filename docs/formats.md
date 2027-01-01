@@ -123,7 +123,7 @@ under `14.7` and `14.10`. garminctl reads these files and does not write them.
 session and check the setting on the watch; a directory dump only records the
 pending file.
 
-`BuildChangeFile` uses big-endian FIT profile 21.217 and writes:
+`buildChangeFile` uses big-endian FIT profile 21.217 and writes:
 
 - `file_id` (message 0): type 41, manufacturer 1, product 65534, creation
   timestamp, device serial number and file number 1.
@@ -192,7 +192,7 @@ imply a missing `.SET` file.
 
 ## App registry and binaries
 
-[`ParseAppsConfig`](../internal/containers/apps/registry.go) reads protobuf nesting
+[`parseAppsConfig`](../internal/containers/apps/registry.go) reads protobuf nesting
 `root.3 -> config.2 -> repeated list.3`. Each app contains:
 
 | Field | Encoding | Meaning |

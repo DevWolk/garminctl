@@ -66,7 +66,7 @@ func TestSyncCoordinatorSharesHTTPConflictAndCompatibleMCPWaiter(t *testing.T) {
 		t.Fatalf("cancelled waiter: %v", err)
 	}
 
-	if !job.Snapshot().Running || runs.Load() != 1 || gate.Snapshot().Jobs != 1 {
+	if !job.snapshot().Running || runs.Load() != 1 || gate.Snapshot().Jobs != 1 {
 		t.Fatal("waiter cancellation affected shared job or admission")
 	}
 
@@ -85,13 +85,13 @@ func assertSyncCompatibility(t *testing.T, c *SyncCoordinator, job *SyncJob, opt
 		t.Fatalf("HTTP start joined instead of conflicting: %v", err)
 	}
 
-	joined, err := c.JoinOrStart(t.Context(), options, run)
+	joined, err := c.joinOrStart(t.Context(), options, run)
 	if err != nil || joined != job {
 		t.Fatalf("compatible waiter: %v same=%t", err, joined == job)
 	}
 
 	for _, other := range []SyncOptions{{Upload: false, Download: true, Epoch: 7}, {Upload: true, Download: false, Epoch: 7}, {Upload: true, Download: true, Epoch: 8}} {
-		if _, err := c.JoinOrStart(t.Context(), other, run); !errors.Is(err, ErrSyncBusy) {
+		if _, err := c.joinOrStart(t.Context(), other, run); !errors.Is(err, ErrSyncBusy) {
 			t.Fatalf("conflicting waiter joined: %v", err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestSyncCoordinatorConcurrentStartsRunOnlyOneJob(t *testing.T) {
 
 			begin := c.Start
 			if i%2 == 0 {
-				begin = c.JoinOrStart
+				begin = c.joinOrStart
 			}
 
 			job, err := begin(t.Context(), options, run)
@@ -193,7 +193,7 @@ func TestSyncJobKeepsItsOwnResultAndDefensiveCopies(t *testing.T) {
 	result.Upload.Files[0].Path = "changed upload"
 	result.Pulled[0].Name = "changed download"
 	result.Errors[0] = "changed detail"
-	view := first.Snapshot()
+	view := first.snapshot()
 	view.Log[0] = "changed log"
 	view.Result.Pulled[0].Name = "changed snapshot"
 
@@ -217,7 +217,7 @@ func TestSyncJobKeepsItsOwnResultAndDefensiveCopies(t *testing.T) {
 		t.Fatalf("old waiter read mutated/new result: %+v %v", old, err)
 	}
 
-	if view := first.Snapshot(); len(view.Log) != 1 || view.Log[0] != "first log" || view.Running {
+	if view := first.snapshot(); len(view.Log) != 1 || view.Log[0] != "first log" || view.Running {
 		t.Fatalf("final snapshot mutated: %+v", view)
 	}
 

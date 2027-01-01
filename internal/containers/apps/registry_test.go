@@ -15,7 +15,7 @@ func TestParseAppsConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	apps, err := ParseAppsConfig(b)
+	apps, err := parseAppsConfig(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestRewriteAppsRoundTrip(t *testing.T) {
 		t.Fatalf("flag flip changed the length: %d -> %d", len(b), len(flipped))
 	}
 
-	apps, err := ParseAppsConfig(flipped)
+	apps, err := parseAppsConfig(flipped)
 	if err != nil {
 		t.Fatal(err)
 	}

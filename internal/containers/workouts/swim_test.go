@@ -50,7 +50,7 @@ func swimSpec(pool string) *WorkoutSpec {
 func TestSwimConnectJSON(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := swimSpec(pool25).ConnectJSON()
+	doc, _, err := swimSpec(pool25).connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestSwimConnectJSON(t *testing.T) {
 		t.Fatalf("swim pace = %v-%v m/s", step["targetValueOne"], step["targetValueTwo"])
 	}
 
-	yards, _, err := swimSpec("25yd").ConnectJSON()
+	yards, _, err := swimSpec("25yd").connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestSwimFIT(t *testing.T) {
 	t.Parallel()
 
 	for pool, want := range map[string][2]float64{pool25: {25, 0}, "25yd": {22.86, 1}} {
-		data, err := swimSpec(pool).FIT(1, time.Unix(1700000000, 0))
+		data, err := swimSpec(pool).fit(1, time.Unix(1700000000, 0))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestSwimPaceUnits(t *testing.T) {
 	spec := swimSpec("")
 	spec.Steps[0].Steps[0].Target = "pace 20:00-25:00 /km"
 
-	doc, _, err := spec.ConnectJSON()
+	doc, _, err := spec.connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestSwimPaceUnits(t *testing.T) {
 	}
 
 	run := &WorkoutSpec{Name: "r", Sport: sportRunning, Steps: []StepSpec{{Distance: hundredM, Target: "pace 0:20-0:25 /100m"}}}
-	if _, err := run.FIT(1, time.Unix(0, 0)); err != nil {
+	if _, err := run.fit(1, time.Unix(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -155,7 +155,7 @@ func TestSwimFITMatchesConnect(t *testing.T) {
 		{Type: "cooldown", Distance: hundredM},
 	}}
 
-	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	data, err := w.fit(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func detailedSwim() *WorkoutSpec {
 func TestSwimDetailsInConnect(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := detailedSwim().ConnectJSON()
+	doc, _, err := detailedSwim().connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestSwimDetailsInFITMatchConnect(t *testing.T) {
 		want = append(want, c.want)
 	}
 
-	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	data, err := w.fit(1, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestSwimWordsRoundTrip(t *testing.T) {
 		spec.Steps = append(spec.Steps, StepSpec{Type: stepInterval, Lap: true, Equipment: strings.ReplaceAll(c.name, " ", "-")})
 	}
 
-	doc, _, err := spec.ConnectJSON()
+	doc, _, err := spec.connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,11 +379,11 @@ func TestSwimDetailsRefused(t *testing.T) {
 	open := detailedSwim()
 	open.PoolLength = ""
 
-	if _, err := open.FIT(1, time.Unix(0, 0)); err == nil || !strings.Contains(err.Error(), "needs poolLength") {
+	if _, err := open.fit(1, time.Unix(0, 0)); err == nil || !strings.Contains(err.Error(), "needs poolLength") {
 		t.Errorf("strokes without a pool in a watch file: %v", err)
 	}
 
-	if _, _, err := open.ConnectJSON(); err != nil {
+	if _, _, err := open.connectJSON(); err != nil {
 		t.Errorf("strokes without a pool in Garmin Connect: %v", err)
 	}
 }
@@ -428,7 +428,7 @@ func TestSwimEstimateWithSendOff(t *testing.T) {
 		3*120 + 180: {{Repeat: 4, Steps: []StepSpec{lap}}, rest},
 		4 * 180:     {{Repeat: 4, Steps: []StepSpec{lap, rest}}},
 	} {
-		doc, _, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).ConnectJSON()
+		doc, _, err := (&WorkoutSpec{Name: "x", Sport: sportSwimming, Steps: steps}).connectJSON()
 		if err != nil {
 			t.Fatal(err)
 		}

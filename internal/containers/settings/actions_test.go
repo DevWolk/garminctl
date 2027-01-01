@@ -159,7 +159,7 @@ func undocumentedScalars(t *testing.T, view *View, n int) []scalarField {
 
 	var out []scalarField
 
-	for _, r := range view.Rows() {
+	for _, r := range view.rows(fit.MustProfile()) {
 		raw, ok := r.Raw.(int64)
 		if !ok {
 			if u, isUint := r.Raw.(uint64); isUint && u < 200 {

@@ -35,7 +35,7 @@ func nestedSpec(t *testing.T) *WorkoutSpec {
 func TestWorkoutFITFlattensNestedRepeats(t *testing.T) {
 	t.Parallel()
 
-	data, err := nestedSpec(t).FIT(1234567890, time.Unix(1700000000, 0))
+	data, err := nestedSpec(t).fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestWorkoutFITFlattensNestedRepeats(t *testing.T) {
 func TestWorkoutConnectJSONNestsRepeats(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := nestedSpec(t).ConnectJSON()
+	doc, _, err := nestedSpec(t).connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func setsSpec(t *testing.T) *WorkoutSpec {
 func TestWorkoutConnectJSONCountsRepsAndWeight(t *testing.T) {
 	t.Parallel()
 
-	doc, _, err := setsSpec(t).ConnectJSON()
+	doc, _, err := setsSpec(t).connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestWorkoutConnectJSONCountsRepsAndWeight(t *testing.T) {
 func TestWorkoutFITCountsRepsAndWeight(t *testing.T) {
 	t.Parallel()
 
-	data, err := setsSpec(t).FIT(1234567890, time.Unix(1700000000, 0))
+	data, err := setsSpec(t).fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,11 +174,11 @@ func TestWorkoutWalkingStaysOffConnect(t *testing.T) {
 	for _, sport := range []string{"walking", "hiking"} {
 		w := specFrom(t, `{"name":"x","sport":"`+sport+`","steps":[{"duration":"30m"}]}`)
 
-		if _, _, err := w.ConnectJSON(); err == nil || !strings.Contains(err.Error(), "save it only to the watch") {
+		if _, _, err := w.connectJSON(); err == nil || !strings.Contains(err.Error(), "save it only to the watch") {
 			t.Errorf("%s ConnectJSON() = %v, want it refused", sport, err)
 		}
 
-		if _, err := w.FIT(1234567890, time.Unix(1700000000, 0)); err != nil {
+		if _, err := w.fit(1234567890, time.Unix(1700000000, 0)); err != nil {
 			t.Errorf("%s FIT() = %v", sport, err)
 		}
 	}

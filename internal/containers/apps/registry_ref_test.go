@@ -46,7 +46,7 @@ func TestVisibilityAddressesOneEntryByKind(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	queued, err := ParseAppsConfig(in)
+	queued, err := parseAppsConfig(in)
 	if err != nil {
 		t.Fatal(err)
 	}

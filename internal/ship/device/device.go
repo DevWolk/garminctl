@@ -61,14 +61,14 @@ func Lost(ctx context.Context, err error) error {
 	return err
 }
 
-// TransferTimeout bounds a transfer of size bytes that runs without the
+// transferTimeout bounds a transfer of size bytes that runs without the
 // caller's cancellation: two minutes plus one second per 256 KiB.
-func TransferTimeout(size int) time.Duration {
+func transferTimeout(size int) time.Duration {
 	return 2*time.Minute + time.Duration(max(size, 0)/(256<<10))*time.Second
 }
 
 // Detached keeps ctx's values but not its cancellation, bounded by
-// TransferTimeout(size). A write switches to it right before its first change, so
+// transferTimeout(size). A write switches to it right before its first change, so
 // that a cancelled caller cannot leave the watch with neither file or with half
 // of one. A caller who has left before that gets the error and changes nothing.
 func Detached(ctx context.Context, size int) (context.Context, context.CancelFunc, error) {
@@ -76,7 +76,7 @@ func Detached(ctx context.Context, size int) (context.Context, context.CancelFun
 		return nil, nil, err
 	}
 
-	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), TransferTimeout(size))
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), transferTimeout(size))
 
 	return detached, cancel, nil
 }
@@ -156,7 +156,7 @@ type HiddenReader interface {
 // RawMTPReader is an optional diagnostic capability. A data-in opcode is not
 // necessarily read-only; callers must not add automatic retries for unknown ops.
 type RawMTPReader interface {
-	MtpRead(ctx context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error)
+	MTPRead(ctx context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error)
 }
 
 // Info identifies a device.

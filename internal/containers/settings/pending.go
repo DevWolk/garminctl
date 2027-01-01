@@ -27,7 +27,7 @@ type PendingChangesAction struct {
 
 // Run compares the changes of file, which waits at path, with Settings.fit.
 func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) (*PendingChanges, error) {
-	plans, err := a.store.Plans()
+	plans, err := a.store.plans()
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func signed(base string, raw int64) int64 {
 	return raw
 }
 
-// changeIn reads one message of a settings-change file, as BuildChangeFile writes it.
+// changeIn reads one message of a settings-change file, as buildChangeFile writes it.
 func changeIn(m *fit.Message) ResolvedChange {
 	number := func(field uint8) uint64 { n, _ := m.Value(field).(uint64); return n }
 

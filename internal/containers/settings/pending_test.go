@@ -128,7 +128,7 @@ func TestOnlyTenChangesAreNamed(t *testing.T) {
 		changes = append(changes, ResolvedChange{MesgNum: 2, FieldNum: field, Raw: 77})
 	}
 
-	data, err := BuildChangeFile(changes, 1, 1754, time.Unix(0, 0))
+	data, err := buildChangeFile(changes, 1, 1754, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

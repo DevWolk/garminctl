@@ -155,7 +155,7 @@ func TestFieldInvalidSentinelsAndBackingArray(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if &f.Raw[0] != &original[0] || !bytes.Equal(f.Raw[:bt.Size()], bt.InvalidBytes(big)) {
+			if &f.Raw[0] != &original[0] || !bytes.Equal(f.Raw[:bt.Size()], bt.invalidBytes(big)) {
 				t.Fatalf("%s nil changed backing storage or invalid sentinel", bt)
 			}
 

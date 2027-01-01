@@ -246,7 +246,7 @@ func TestInfoReadsFilesOnlyWhenSomeWait(t *testing.T) {
 			sess, dev := failingSession(t, waiting(t, tt.files), "", nil)
 
 			got, err := pendingActions("").Info.Run(t.Context(), sess)
-			if err != nil || got.NewFiles != len(tt.want) || !slices.Equal(kinds(got.Pending), tt.want) || dev.reads != tt.reads {
+			if err != nil || got.PendingNewFiles != len(tt.want) || !slices.Equal(kinds(got.Pending), tt.want) || dev.reads != tt.reads {
 				t.Fatalf("%+v after %d reads, %v", got, dev.reads, err)
 			}
 		})

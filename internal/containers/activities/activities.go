@@ -40,15 +40,15 @@ type ActivitySummary struct {
 	Sport      string    `json:"sport"`
 	SubSport   string    `json:"subSport,omitempty"`
 	Start      time.Time `json:"start,omitzero"`
-	Elapsed    float64   `json:"elapsedSec,omitempty"`
-	Timer      float64   `json:"timerSec,omitempty"`
-	Distance   float64   `json:"distanceM,omitempty"`
+	ElapsedSec float64   `json:"elapsedSec,omitempty"`
+	TimerSec   float64   `json:"timerSec,omitempty"`
+	DistanceM  float64   `json:"distanceM,omitempty"`
 	Calories   int       `json:"calories,omitempty"`
 	AvgHR      int       `json:"avgHr,omitempty"`
 	MaxHR      int       `json:"maxHr,omitempty"`
-	AvgSpeed   float64   `json:"avgSpeedMs,omitempty"`
-	Ascent     int       `json:"ascentM,omitempty"`
-	Descent    int       `json:"descentM,omitempty"`
+	AvgSpeedMs float64   `json:"avgSpeedMs,omitempty"`
+	AscentM    int       `json:"ascentM,omitempty"`
+	DescentM   int       `json:"descentM,omitempty"`
 	AvgCadence int       `json:"avgCadence,omitempty"`
 	HasGPS     bool      `json:"hasGps,omitempty"`
 }
@@ -114,7 +114,7 @@ func fieldStr(m *fit.NamedMessage, name string) string {
 	return fmt.Sprint(f.Value)
 }
 
-func semicircles(v float64) float64 { return v * 180 / 2147483648 }
+func degrees(v float64) float64 { return v * 180 / 2147483648 }
 
 // summarize reads the session of one activity file.
 func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
@@ -144,15 +144,15 @@ func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, e
 
 		return v
 	}
-	a.Elapsed, a.Timer, a.Distance = get("totalElapsedTime"), get("totalTimerTime"), get("totalDistance")
+	a.ElapsedSec, a.TimerSec, a.DistanceM = get("totalElapsedTime"), get("totalTimerTime"), get("totalDistance")
 	a.Calories, a.AvgHR, a.MaxHR = int(get("totalCalories")), int(get("avgHeartRate")), int(get("maxHeartRate"))
 
-	a.AvgSpeed = get("enhancedAvgSpeed")
-	if a.AvgSpeed == 0 {
-		a.AvgSpeed = get("avgSpeed")
+	a.AvgSpeedMs = get("enhancedAvgSpeed")
+	if a.AvgSpeedMs == 0 {
+		a.AvgSpeedMs = get("avgSpeed")
 	}
 
-	a.Ascent, a.Descent, a.AvgCadence = int(get("totalAscent")), int(get("totalDescent")), int(get("avgCadence"))
+	a.AscentM, a.DescentM, a.AvgCadence = int(get("totalAscent")), int(get("totalDescent")), int(get("avgCadence"))
 	a.HasGPS = !math.IsNaN(fieldNum(&m, "startPositionLat"))
 
 	return a, nil
@@ -313,25 +313,25 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 // TrackPoint is one downsampled record of an activity. A field is missing when the
 // record does not have it: standing still at the sea is speed 0 at altitude 0.
 type TrackPoint struct {
-	T    float64  `json:"t"` // seconds since start
-	Lat  float64  `json:"lat,omitempty"`
-	Lon  float64  `json:"lon,omitempty"`
-	HR   int      `json:"hr,omitempty"`
-	Spd  *float64 `json:"spd,omitempty"` // m/s
-	Alt  *float64 `json:"alt,omitempty"`
-	Dist *float64 `json:"dist,omitempty"`
-	Cad  *int     `json:"cad,omitempty"`
+	Sec      float64  `json:"t"` // seconds since start
+	Lat      float64  `json:"lat,omitempty"`
+	Lon      float64  `json:"lon,omitempty"`
+	HR       int      `json:"hr,omitempty"`
+	Speed    *float64 `json:"spd,omitempty"` // m/s
+	Altitude *float64 `json:"alt,omitempty"`
+	Distance *float64 `json:"dist,omitempty"`
+	Cadence  *int     `json:"cad,omitempty"`
 }
 
 // LapSummary is one lap; a number is missing as in ActivitySummary.
 type LapSummary struct {
-	Start    float64 `json:"startSec"`
-	Elapsed  float64 `json:"elapsedSec,omitempty"`
-	Distance float64 `json:"distanceM,omitempty"`
-	Calories int     `json:"calories,omitempty"`
-	AvgHR    int     `json:"avgHr,omitempty"`
-	MaxHR    int     `json:"maxHr,omitempty"`
-	AvgSpeed float64 `json:"avgSpeedMs,omitempty"`
+	StartSec   float64 `json:"startSec"`
+	ElapsedSec float64 `json:"elapsedSec,omitempty"`
+	DistanceM  float64 `json:"distanceM,omitempty"`
+	Calories   int     `json:"calories,omitempty"`
+	AvgHR      int     `json:"avgHr,omitempty"`
+	MaxHR      int     `json:"maxHr,omitempty"`
+	AvgSpeedMs float64 `json:"avgSpeedMs,omitempty"`
 }
 
 // ActivityDetail is the summary plus track, laps and strength sets.
@@ -342,15 +342,15 @@ type ActivityDetail struct {
 	Sets   []StrengthSet `json:"sets,omitempty"`
 }
 
-// How much of the track Activity returns.
+// How much of the track activity returns.
 const (
 	PagePoints = 1500 // enough for a chart and a map on a screen
 	AllPoints  = math.MaxInt
 )
 
-// Activity decodes one activity with its laps, sets and at most maxPoints of its
+// activity decodes one activity with its laps, sets and at most maxPoints of its
 // track, which is thinned out evenly.
-func (s *activityReader) Activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
+func (s *activityReader) activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
 		return nil, refusal.Invalidf("bad activity name")
 	}
@@ -416,11 +416,11 @@ func round(v float64, digits int) float64 {
 func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 	p := TrackPoint{}
 	if ts, ok := numOr(m, "timestamp"); ok {
-		p.T = ts - start
+		p.Sec = ts - start
 	}
 
 	if lat, lon := fieldNum(m, "positionLat"), fieldNum(m, "positionLong"); !math.IsNaN(lat) && !math.IsNaN(lon) {
-		p.Lat, p.Lon = round(semicircles(lat), 7), round(semicircles(lon), 7)
+		p.Lat, p.Lon = round(degrees(lat), 7), round(degrees(lon), 7)
 	}
 
 	if v, ok := numOr(m, "heartRate"); ok {
@@ -428,19 +428,19 @@ func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 	}
 
 	if v, ok := numOr(m, "enhancedSpeed", "speed"); ok {
-		p.Spd = new(round(v, 3))
+		p.Speed = new(round(v, 3))
 	}
 
 	if v, ok := numOr(m, "enhancedAltitude", "altitude"); ok {
-		p.Alt = new(round(v, 1))
+		p.Altitude = new(round(v, 1))
 	}
 
 	if v, ok := numOr(m, "distance"); ok {
-		p.Dist = new(round(v, 2))
+		p.Distance = new(round(v, 2))
 	}
 
 	if v, ok := numOr(m, "cadence"); ok {
-		p.Cad = new(int(v))
+		p.Cadence = new(int(v))
 	}
 
 	return p
@@ -450,15 +450,15 @@ func trackPoint(m *fit.NamedMessage, start float64) TrackPoint {
 func lapSummary(m *fit.NamedMessage, start float64) LapSummary {
 	l := LapSummary{}
 	if v, ok := numOr(m, "startTime"); ok {
-		l.Start = v - start
+		l.StartSec = v - start
 	}
 
 	if v, ok := numOr(m, "totalElapsedTime"); ok {
-		l.Elapsed = v
+		l.ElapsedSec = v
 	}
 
 	if v, ok := numOr(m, "totalDistance"); ok {
-		l.Distance = v
+		l.DistanceM = v
 	}
 
 	if v, ok := numOr(m, "totalCalories"); ok {
@@ -474,7 +474,7 @@ func lapSummary(m *fit.NamedMessage, start float64) LapSummary {
 	}
 
 	if v, ok := numOr(m, "enhancedAvgSpeed", "avgSpeed"); ok {
-		l.AvgSpeed = v
+		l.AvgSpeedMs = v
 	}
 
 	return l

@@ -220,7 +220,7 @@ func stage(ctx context.Context, sess *watchsession.Session, u *SoftwareUpdate, d
 		note += " The watch restarts to apply it; keep it charged and do not interrupt the restart."
 	}
 
-	return &InstallResult{PartNumber: u.PartNumber, Path: target, Bytes: len(data), Restart: restart, Note: note}, nil
+	return &InstallResult{PartNumber: u.PartNumber, Path: target, Bytes: len(data), RestartRequired: restart, Note: note}, nil
 }
 
 // InventoryAction reads installed components from device.fit.

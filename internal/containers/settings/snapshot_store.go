@@ -128,9 +128,9 @@ func (s *SnapshotStore) snapshots() ([]Snapshot, error) {
 	return out, nil
 }
 
-// Load reads a snapshot and its files, keyed by watch path, and checks each
+// load reads a snapshot and its files, keyed by watch path, and checks each
 // file against the digest saved with it.
-func (s *SnapshotStore) Load(id string) (*Snapshot, map[string][]byte, error) {
+func (s *SnapshotStore) load(id string) (*Snapshot, map[string][]byte, error) {
 	if !filepath.IsLocal(id) || id == "." || strings.ContainsAny(id, `/\:`) {
 		return nil, nil, refusal.Invalidf("invalid snapshot id %q", id)
 	}
@@ -168,9 +168,9 @@ func (s *SnapshotStore) Load(id string) (*Snapshot, map[string][]byte, error) {
 	return &snap, files, nil
 }
 
-// AddPlan records an applied plan and keeps the newest 20.
-func (s *SnapshotStore) AddPlan(plan AppliedPlan) error {
-	plans, err := s.Plans()
+// addPlan records an applied plan and keeps the newest 20.
+func (s *SnapshotStore) addPlan(plan AppliedPlan) error {
+	plans, err := s.plans()
 	if err != nil {
 		return err
 	}
@@ -187,8 +187,8 @@ func (s *SnapshotStore) AddPlan(plan AppliedPlan) error {
 	return writeJSONFile(filepath.Join(s.Dir, appliedPlansFile), plans)
 }
 
-// Plans returns the recorded applied plans, oldest first.
-func (s *SnapshotStore) Plans() ([]AppliedPlan, error) {
+// plans returns the recorded applied plans, oldest first.
+func (s *SnapshotStore) plans() ([]AppliedPlan, error) {
 	var plans []AppliedPlan
 
 	err := readJSONFile(filepath.Join(s.Dir, appliedPlansFile), &plans)

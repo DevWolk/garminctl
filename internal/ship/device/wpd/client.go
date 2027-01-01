@@ -117,8 +117,8 @@ func scriptPath(ctx context.Context) (string, error) {
 // startLimit bounds the start of a bridge, a second attempt included.
 const startLimit = time.Minute
 
-// Start launches the bridge process and waits for it to be ready.
-func Start(ctx context.Context) (*Bridge, error) {
+// start launches the bridge process and waits for it to be ready.
+func start(ctx context.Context) (*Bridge, error) {
 	ps := hostexec.PowerShellPath()
 	if ps == "" {
 		return nil, errors.New("powershell.exe not found; the MTP bridge needs Windows or WSL")
@@ -374,7 +374,7 @@ func validateRequestPath(req map[string]any) error {
 
 // Devices lists the portable devices Windows currently sees.
 func Devices(ctx context.Context) ([]device.Info, error) {
-	b, err := Start(ctx)
+	b, err := start(ctx)
 	if err != nil {
 		return nil, err
 	}

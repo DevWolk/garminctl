@@ -71,7 +71,7 @@ func (a *App) FinishClose() {
 
 // OpenExternal opens an ordinary link in the user's default web browser.
 func (a *App) OpenExternal(raw string) error {
-	u, err := ExternalURL(raw)
+	u, err := externalURL(raw)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (a *App) Download(relative, name string) error {
 		return errors.New("desktop backend is not ready")
 	}
 
-	u, err := DownloadURL(a.backend.URL, relative)
+	u, err := exportURL(a.backend.URL, relative)
 	if err != nil {
 		return err
 	}

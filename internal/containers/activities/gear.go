@@ -36,15 +36,15 @@ type UsedGear struct {
 const gearPath = "/gear-service/gear/filterGear?"
 
 type rawGear struct {
-	UUID         string  `json:"uuid"`
-	Name         string  `json:"displayName"`
-	CustomModel  string  `json:"customMakeModel"`
-	Make         string  `json:"gearMakeName"`
-	Model        string  `json:"gearModelName"`
-	Type         string  `json:"gearTypeName"`
-	Status       string  `json:"gearStatusName"`
-	DateBegin    string  `json:"dateBegin"`
-	MaximumMeter float64 `json:"maximumMeters"`
+	UUID          string  `json:"uuid"`
+	Name          string  `json:"displayName"`
+	CustomModel   string  `json:"customMakeModel"`
+	Make          string  `json:"gearMakeName"`
+	Model         string  `json:"gearModelName"`
+	Type          string  `json:"gearTypeName"`
+	Status        string  `json:"gearStatusName"`
+	DateBegin     string  `json:"dateBegin"`
+	MaximumMeters float64 `json:"maximumMeters"`
 }
 
 func (g rawGear) name() string { return cmp.Or(g.Name, g.CustomModel) }
@@ -83,7 +83,7 @@ func (a GearAction) Run(ctx context.Context) ([]Gear, error) {
 	out := make([]Gear, 0, len(raw))
 
 	for _, g := range raw {
-		item := Gear{ID: g.UUID, Name: g.name(), Type: g.Type, Status: g.Status, Make: g.Make, Model: g.Model, Since: gc.Day(g.DateBegin), MaxKm: g.MaximumMeter / 1000}
+		item := Gear{ID: g.UUID, Name: g.name(), Type: g.Type, Status: g.Status, Make: g.Make, Model: g.Model, Since: gc.Day(g.DateBegin), MaxKm: g.MaximumMeters / 1000}
 
 		var st struct {
 			TotalDistance   float64 `json:"totalDistance"`

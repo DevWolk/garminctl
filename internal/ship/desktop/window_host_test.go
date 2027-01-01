@@ -116,7 +116,7 @@ func TestWindowCanCloseAfterNativePageFailureOnReload(t *testing.T) {
 	app := &App{host: host}
 	app.Ready()
 
-	proxy := proxyWithPageFailure(target, nil, app.pageFailed)
+	proxy := newProxy(target, nil, app.pageFailed)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+windowsDesktopHost+"/", nil)
 	response := httptest.NewRecorder()
 	proxy.ServeHTTP(response, request)
@@ -171,7 +171,7 @@ func TestWindowCanCloseAfterReloadFailsOnAnUnreachableBackend(t *testing.T) {
 			app := &App{host: host}
 			app.Ready()
 
-			proxy := proxyWithPageFailure(gone, nil, app.pageFailed)
+			proxy := newProxy(gone, nil, app.pageFailed)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+windowsDesktopHost+test.path, nil)
 			request.Header.Set("Accept", test.accept)
 

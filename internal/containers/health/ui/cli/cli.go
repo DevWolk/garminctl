@@ -60,7 +60,7 @@ func (c *Commands) printExtras(x *health.Extras) {
 	}
 
 	if x.FitnessAge > 0 {
-		c.Out.Printf("fitness age %.0f (chronological %s)\n", x.FitnessAge, clix.Measured(float64(x.ChronologicalA), ""))
+		c.Out.Printf("fitness age %.0f (chronological %s)\n", x.FitnessAge, clix.Measured(float64(x.ChronologicalAge), ""))
 	}
 
 	if x.HRV != nil {

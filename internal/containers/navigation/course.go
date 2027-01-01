@@ -103,7 +103,7 @@ type coursePoint struct {
 // within coursePointReach become course points. fallback names a course whose
 // file does not.
 func parseCourse(ctx context.Context, data []byte, fallback string) (*course, error) {
-	if _, err := ValidateGPX(data); err != nil {
+	if _, err := validateGPX(data); err != nil {
 		return nil, err
 	}
 
@@ -203,7 +203,7 @@ func (d *gpxDoc) path() (*course, error) {
 	return nil, fmt.Errorf("the GPX file has %d %s (%s) and a course holds one; send one file for each", len(names), kind, strings.Join(names, ", "))
 }
 
-// check refuses values ValidateGPX does not look at: the points of a route's
+// check refuses values validateGPX does not look at: the points of a route's
 // shape and elevations.
 func (p gpxPoint) check() error {
 	if math.IsNaN(p.Lat) || math.IsNaN(p.Lon) || math.Abs(p.Lat) > 90 || math.Abs(p.Lon) > 180 {

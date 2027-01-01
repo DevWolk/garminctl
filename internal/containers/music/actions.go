@@ -87,7 +87,7 @@ func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folde
 		return nil, refusal.Invalidf("folder is one of %s", strings.Join(MusicFolders, ", "))
 	}
 
-	tags := ReadTags(data)
+	tags := readTags(data)
 	base := strings.TrimSuffix(path.Base(filename), path.Ext(filename))
 	title := safeName(tags.Title, safeName(base, "track"))
 

@@ -116,7 +116,7 @@ type SendGPXAction struct{}
 
 // Run validates data and writes it as name, or name_2 … on a clash.
 func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentGPX, error) {
-	sum, err := ValidateGPX(data)
+	sum, err := validateGPX(data)
 	if err != nil {
 		return nil, refusal.Invalidf("%w", err)
 	}
@@ -131,7 +131,7 @@ func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name s
 		return nil, ErrNoGPXInput
 	}
 
-	target, err := freeName(ctx, sess, folder, SafeName(name, gpxExt))
+	target, err := freeName(ctx, sess, folder, safeName(name, gpxExt))
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 		return nil, err
 	}
 
-	target, err := freeName(ctx, sess, folder, SafeName(name, fitExt))
+	target, err := freeName(ctx, sess, folder, safeName(name, fitExt))
 	if err != nil {
 		return nil, err
 	}

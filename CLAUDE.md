@@ -11,7 +11,7 @@ Garmin watch manager with a native desktop app, CLI, web UI and MCP server.
   `-root DIR` for offline work; `DIR` must contain the copied `GARMIN/` tree.
 - Never rewrite `GARMIN/Settings/Settings.fit` directly; device settings go
   through a type-41 settings-change file in `GARMIN/NewFiles` (see
-  `settings.BuildChangeFile`). The watch applies NewFiles on USB disconnect.
+  `buildChangeFile` in `internal/containers/settings/fit.go`). The watch applies NewFiles on USB disconnect.
 - Preserve unknown fields and record order when editing binary formats.
   Keep codec round-trip tests passing and add fixtures for new formats.
 - `make check` (module metadata, lint and govulncheck for Linux and Windows

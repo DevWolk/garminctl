@@ -38,11 +38,11 @@ func TestWorkoutRejectsInvalidNumbersBeforeNarrowing(t *testing.T) {
 	}
 	for i, step := range cases {
 		w := &WorkoutSpec{Name: "invalid numeric input", Steps: []StepSpec{step}}
-		if data, err := w.FIT(1, time.Unix(1700000000, 0)); err == nil || data != nil {
+		if data, err := w.fit(1, time.Unix(1700000000, 0)); err == nil || data != nil {
 			t.Fatalf("case %d produced a FIT: bytes=%d error=%v", i, len(data), err)
 		}
 
-		if doc, _, err := w.ConnectJSON(); err == nil || doc != nil {
+		if doc, _, err := w.connectJSON(); err == nil || doc != nil {
 			t.Fatalf("case %d produced Connect JSON: %+v, %v", i, doc, err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestWorkoutRetainsProtocolUnitTruncation(t *testing.T) {
 		{Target: "hr 4294967195-4294967195"},
 	} {
 		w := &WorkoutSpec{Name: "boundary", Steps: []StepSpec{step}}
-		if _, err := w.FIT(1, time.Unix(1700000000, 0)); err != nil {
+		if _, err := w.fit(1, time.Unix(1700000000, 0)); err != nil {
 			t.Fatalf("valid protocol boundary %+v: %v", step, err)
 		}
 	}
@@ -91,7 +91,7 @@ func TestWorkoutRejectsRepeatAndEstimateOverflow(t *testing.T) {
 	}
 
 	w = &WorkoutSpec{Name: "estimate overflow", Steps: []StepSpec{{Repeat: int(largeRepeat), Steps: steps}}}
-	if doc, _, err := w.ConnectJSON(); err == nil || doc != nil {
+	if doc, _, err := w.connectJSON(); err == nil || doc != nil {
 		t.Fatalf("overflowing estimate produced Connect JSON: %+v, %v", doc, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	doc, _, err := spec.ConnectJSON()
+	doc, _, err := spec.connectJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 		testdump.CheckJSON(t, spec, "18ee58ad3652a59b9b79335af057ff92d409643ae059acd4fd8afc70fa83ba84")
 	})
 
-	data, err := spec.FIT(0xfedcba9876543210, time.Unix(1700000000, 0))
+	data, err := spec.fit(0xfedcba9876543210, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestGeneratedWorkoutFITPreservesExistingBytes(t *testing.T) {
 
 	// Captured from the parent implementation before changing error handling;
 	// pace targets now round to the nearest mm/s.
-	data, err := sampleSpec().FIT(1234567890, time.Unix(1700000000, 0))
+	data, err := sampleSpec().fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestWorkoutFITRejectsUnencodableStepCount(t *testing.T) {
 
 	w := &WorkoutSpec{Name: "too many steps", Sport: "running", Steps: make([]StepSpec, math.MaxUint16+1)}
 
-	data, err := w.FIT(1, time.Unix(1700000000, 0))
+	data, err := w.fit(1, time.Unix(1700000000, 0))
 	if refusal.KindOf(err) != refusal.Invalid || data != nil {
 		t.Fatalf("invalid workout produced a partial FIT: bytes=%d error=%v", len(data), err)
 	}
@@ -162,12 +162,12 @@ func TestGeneratedWorkoutFITUsesLow32SerialBits(t *testing.T) {
 
 	now := time.Unix(1700000000, 0)
 
-	data, err := sampleSpec().FIT(0xfedcba9876543210, now)
+	data, err := sampleSpec().fit(0xfedcba9876543210, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	low, err := sampleSpec().FIT(0x76543210, now)
+	low, err := sampleSpec().fit(0x76543210, now)
 	if err != nil || !bytes.Equal(data, low) {
 		t.Fatalf("workout serial boundary changed: %v", err)
 	}

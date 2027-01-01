@@ -20,15 +20,12 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// Proxy bridges the native WebView's private asset origin to the loopback API.
-// Only requests from Wails' own origin are allowed to have their Origin rewritten.
-func Proxy(backend *url.URL, script []byte) http.Handler {
-	return proxyWithPageFailure(backend, script, nil)
-}
-
 var errNativePage = errors.New("native page unavailable")
 
-func proxyWithPageFailure(backend *url.URL, script []byte, pageFailed func()) http.Handler {
+// newProxy bridges the native WebView's private asset origin to the loopback API.
+// Only requests from Wails' own origin are allowed to have their Origin rewritten.
+// pageFailed, when given, is called when the page itself could not be had.
+func newProxy(backend *url.URL, script []byte, pageFailed func()) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(backend)
@@ -185,8 +182,8 @@ func appendDesktopBridge(body []byte, nonce string) ([]byte, error) {
 	return rendered.Bytes(), nil
 }
 
-// DownloadURL accepts only the application's file export endpoints.
-func DownloadURL(base *url.URL, relative string) (*url.URL, error) {
+// exportURL accepts only the application's file export endpoints.
+func exportURL(base *url.URL, relative string) (*url.URL, error) {
 	u, err := url.Parse(relative)
 	if err != nil || u.IsAbs() || u.Host != "" || !savesFile(u.Path) {
 		return nil, fmt.Errorf("unsupported download URL: %q", relative)
@@ -202,8 +199,8 @@ func savesFile(p string) bool {
 	return activity || p == "/api/file" || p == "/api/decode"
 }
 
-// ExternalURL permits ordinary web links, never local files or OS commands.
-func ExternalURL(raw string) (string, error) {
+// externalURL permits ordinary web links, never local files or OS commands.
+func externalURL(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
 		return "", fmt.Errorf("not a web link: %q", raw)

@@ -33,8 +33,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/cloud/settings", httpx.Admit(h.Manager.Gate(), h.cloudSettingsPut))
 }
 
-// Snapshot preserves the shared web sync-state response shape.
-func Snapshot(state connect.SyncSnapshot) map[string]any {
+// snapshot preserves the shared web sync-state response shape.
+func snapshot(state connect.SyncSnapshot) map[string]any {
 	return map[string]any{"running": state.Running, "startedAt": state.StartedAt, "endedAt": state.EndedAt, "log": state.Log, "result": state.Result, "error": state.Error}
 }
 
@@ -120,11 +120,11 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusAccepted, Snapshot(h.Actions.SyncState.Run()))
+	httpx.WriteJSON(w, http.StatusAccepted, snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudSyncState(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, Snapshot(h.Actions.SyncState.Run()))
+	httpx.WriteJSON(w, http.StatusOK, snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudMessages(w http.ResponseWriter, r *http.Request) {

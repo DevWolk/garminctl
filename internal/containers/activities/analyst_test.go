@@ -224,7 +224,7 @@ func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 			})
 
-			got, err := ConnectHistory(t.Context(), account, time.Time{}, time.Time{})
+			got, err := connectHistory(t.Context(), account, time.Time{}, time.Time{})
 			if len(got) != tc.read || (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
 				t.Fatalf("read %d, want %d: %v", len(got), tc.read, err)
 			}

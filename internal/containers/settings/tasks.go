@@ -30,9 +30,9 @@ func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *
 
 var errDataScreens = refusal.Invalidf("data screens belong to an activity profile; change them on the watch or in Garmin Connect")
 
-// Resolve maps a change onto message and field numbers using the profile
+// resolve maps a change onto message and field numbers using the profile
 // and, when available, the current settings for the previous value.
-func Resolve(profile *fit.Profile, c Change, view *View) (ResolvedChange, error) {
+func resolve(profile *fit.Profile, c Change, view *View) (ResolvedChange, error) {
 	rc := ResolvedChange{Change: c}
 	if err := validateChangeIndices(c); err != nil {
 		return rc, err
@@ -163,7 +163,7 @@ func viewField(view *View, rc ResolvedChange) *fit.NamedField {
 		return nil
 	}
 
-	m, ok := view.Message(strconv.Itoa(int(rc.MesgNum)), rc.Index)
+	m, ok := view.message(strconv.Itoa(int(rc.MesgNum)), rc.Index)
 	if !ok {
 		return nil
 	}

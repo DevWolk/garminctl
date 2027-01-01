@@ -66,7 +66,7 @@ func keptSummaries(t *testing.T, root string) (cache string) {
 	cache = t.TempDir()
 
 	c := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-	if _, err := c.History(t.Context(), true); err != nil {
+	if _, err := c.history(t.Context(), true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -251,7 +251,7 @@ func TestTheSummariesOfTheWatchReadLastAreKept(t *testing.T) {
 	}
 
 	want := &ActivityHistory{BasedOn: []string{"summaries kept on this computer (watch last read 2026-12-11 08:00)"}, Activities: []HistoryEntry{{File: "42", Source: sourceJournal}}, Journal: 1}
-	if got := (&ActivityCoordinator{cache: cache}).Kept(); !reflect.DeepEqual(got, want) {
+	if got := (&ActivityCoordinator{cache: cache}).kept(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -318,7 +318,7 @@ func TestTwoActivitiesCloseTogetherKeepTheirOwnConnectID(t *testing.T) {
 	first := time.Date(2026, time.December, 1, 8, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{{File: "late.fit", Start: first.Add(26 * time.Second)}, {File: "early.fit", Start: first}}}
 
-	h.MergeConnect([]ConnectActivity{{ID: 2, StartGMT: "2026-12-01 08:00:26"}, {ID: 1, StartGMT: "2026-12-01 08:00:00"}})
+	h.mergeConnect([]ConnectActivity{{ID: 2, StartGMT: "2026-12-01 08:00:26"}, {ID: 1, StartGMT: "2026-12-01 08:00:00"}})
 
 	if len(h.Activities) != 2 || h.Activities[0].ConnectID != 2 || h.Activities[1].ConnectID != 1 || h.Connect != 0 {
 		t.Fatalf("%+v", h.Activities)

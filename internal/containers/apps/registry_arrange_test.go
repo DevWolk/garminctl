@@ -37,7 +37,7 @@ func names(apps []App, kind string) []string {
 func parseFixture(t *testing.T, out []byte) []App {
 	t.Helper()
 
-	apps, err := ParseAppsConfig(out)
+	apps, err := parseAppsConfig(out)
 	if err != nil {
 		t.Fatal(err)
 	}

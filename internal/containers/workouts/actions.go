@@ -97,7 +97,7 @@ func (WriteLocalAction) Run(ctx context.Context, sess *watchsession.Session, spe
 		return "", err
 	}
 
-	data, err := spec.FIT(dx.UnitID, time.Now())
+	data, err := spec.fit(dx.UnitID, time.Now())
 	if err != nil {
 		return "", err
 	}
@@ -146,7 +146,7 @@ type Preview struct {
 
 // Preview checks the workout for Garmin Connect without creating it.
 func (CreateAction) Preview(spec WorkoutSpec) (*Preview, error) {
-	_, seconds, err := spec.ConnectJSON()
+	_, seconds, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (CreateAction) Preview(spec WorkoutSpec) (*Preview, error) {
 
 // Run creates the workout and returns its id.
 func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, _, err := spec.ConnectJSON()
+	doc, _, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout
 		return nil, errors.New("no workout id in the Garmin Connect answer")
 	}
 
-	return &CloudWorkout{ID: saved.ID, Name: spec.Name, Sport: spec.Sport, Duration: int(math.Round(saved.Duration))}, nil
+	return &CloudWorkout{ID: saved.ID, Name: spec.Name, Sport: spec.Sport, EstimatedSec: int(math.Round(saved.Duration))}, nil
 }
 
 // SendAction puts a Connect workout on the watch.
@@ -268,7 +268,7 @@ type UpdateAction struct{ client Account }
 
 // Run sends the whole workout built from spec under the existing id.
 func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, seconds, err := spec.ConnectJSON()
+	doc, seconds, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -279,5 +279,5 @@ func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*Cl
 		return nil, err
 	}
 
-	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, Duration: seconds}, nil
+	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, EstimatedSec: seconds}, nil
 }

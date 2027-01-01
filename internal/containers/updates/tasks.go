@@ -32,7 +32,7 @@ type omtResponse struct {
 			Version   string   `json:"version"`
 			ChangeLog []string `json:"changeLog"`
 		} `json:"releaseNotes"`
-		EulaURL     string `json:"eulaUrl"`
+		EULAURL     string `json:"eulaUrl"`
 		Deliverable struct {
 			DownloadURL string `json:"downloadUrl"`
 			MD5         string `json:"md5"`
@@ -108,7 +108,7 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 			Description: u.Description, Severity: u.Severity, IsPrimaryFirmware: u.IsPrimaryFirmware,
 			IsRestartRequired: u.Installation.IsRestartRequired, IsProductInstalled: u.Installation.IsProductInstalled,
 			SizeBytes: u.Deliverable.SizeInBytes, DownloadURL: u.Deliverable.DownloadURL, MD5: u.Deliverable.MD5,
-			InstallPath: u.Installation.Path, FileName: u.Installation.FileName, EulaURL: u.EulaURL, ReleaseDate: u.ReleaseDate,
+			InstallPath: u.Installation.Path, FileName: u.Installation.FileName, EULAURL: u.EULAURL, ReleaseDate: u.ReleaseDate,
 		}
 		for _, rn := range u.ReleaseNotes {
 			for _, line := range rn.ChangeLog {

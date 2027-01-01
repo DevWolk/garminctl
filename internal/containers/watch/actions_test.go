@@ -44,7 +44,7 @@ func TestSummaryUsesSuppliedRegistryCapability(t *testing.T) {
 			}
 
 			sum, err := watch.New(nil, fit.MustProfile(), count, nil, "", nil).Summary.Run(t.Context(), sess)
-			if err != nil || sum == nil || sum.AppCount != test.want || sum.NewFiles != 2 || calls != 1 {
+			if err != nil || sum == nil || sum.AppCount != test.want || sum.PendingNewFiles != 2 || calls != 1 {
 				t.Fatalf("summary=%+v error=%v counter calls=%d", sum, err, calls)
 			}
 		})

@@ -430,15 +430,15 @@ func saveHistoryCache(path string, m map[string]DailyHealth) {
 // Extras is the rest of what Garmin Connect knows: fitness metrics,
 // personal records, badges and weight.
 type Extras struct {
-	VO2Max         float64          `json:"vo2max,omitempty"`
-	VO2MaxDate     string           `json:"vo2maxDate,omitempty"`
-	FitnessAge     float64          `json:"fitnessAge,omitempty"`
-	ChronologicalA int              `json:"chronologicalAge,omitempty"`
-	HRV            *HRVStatus       `json:"hrv,omitempty"`
-	Records        []PersonalRecord `json:"records,omitzero"` // missing when the part was not asked for or not read
-	Badges         []Badge          `json:"badges,omitzero"`
-	Weight         []WeightEntry    `json:"weight,omitzero"`
-	Errors         []string         `json:"errors,omitempty"`
+	VO2Max           float64          `json:"vo2max,omitempty"`
+	VO2MaxDate       string           `json:"vo2maxDate,omitempty"`
+	FitnessAge       float64          `json:"fitnessAge,omitempty"`
+	ChronologicalAge int              `json:"chronologicalAge,omitempty"`
+	HRV              *HRVStatus       `json:"hrv,omitempty"`
+	Records          []PersonalRecord `json:"records,omitzero"` // missing when the part was not asked for or not read
+	Badges           []Badge          `json:"badges,omitzero"`
+	Weight           []WeightEntry    `json:"weight,omitzero"`
+	Errors           []string         `json:"errors,omitempty"`
 }
 
 // HRVStatus is the nightly heart-rate-variability summary in ms. An average is
@@ -587,7 +587,7 @@ func (c *accountReader) fetchFitnessMetrics(ctx context.Context, x *Extras, toda
 	if err := c.gc.GetJSON(ctx, "/fitnessage-service/fitnessage/"+today, &fa); err != nil {
 		x.Errors = append(x.Errors, "fitness age: "+err.Error())
 	} else {
-		x.FitnessAge, x.ChronologicalA = fa.FitnessAge, fa.ChronologicalAge
+		x.FitnessAge, x.ChronologicalAge = fa.FitnessAge, fa.ChronologicalAge
 	}
 
 	var hrv struct {

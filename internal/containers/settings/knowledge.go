@@ -107,8 +107,8 @@ func (k *Knowledge) field(mesg uint16, num uint8) Note {
 	return k.Fields[strconv.Itoa(int(mesg))+"."+strconv.Itoa(int(num))]
 }
 
-// ManagedByConnect reports whether the field is in the Connect-managed set.
-func (k *Knowledge) ManagedByConnect(mesg uint16, field uint8) bool {
+// managedByConnect reports whether the field is in the Connect-managed set.
+func (k *Knowledge) managedByConnect(mesg uint16, field uint8) bool {
 	return k.managed[fmt.Sprintf("%d.%d", mesg, field)]
 }
 

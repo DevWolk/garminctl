@@ -50,12 +50,12 @@ func Decode(data []byte) (*File, error) {
 func checkCRCs(data []byte, hdrSize, end int) error {
 	if hdrSize == 14 {
 		want := le.Uint16(data[12:14])
-		if want != 0 && CRC(data[:12]) != want {
+		if want != 0 && crc(data[:12]) != want {
 			return errors.New("fit: header CRC mismatch")
 		}
 	}
 
-	if end+2 <= len(data) && CRC(data[:end]) != le.Uint16(data[end:end+2]) {
+	if end+2 <= len(data) && crc(data[:end]) != le.Uint16(data[end:end+2]) {
 		return errors.New("fit: file CRC mismatch")
 	}
 
@@ -159,7 +159,7 @@ func decodeDefinition(local uint8, hasDev bool, b []byte) (*Definition, int, err
 }
 
 func decodeData(def *Definition, b []byte) (*Message, int, error) {
-	size := def.DataSize()
+	size := def.dataSize()
 	if len(b) < size {
 		return nil, 0, errors.New("truncated data record")
 	}

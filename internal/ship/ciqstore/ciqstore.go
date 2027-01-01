@@ -113,7 +113,7 @@ type Schema struct {
 	byKey      map[string]*Setting
 }
 
-// Get returns the setting with the given key. Schemas from Parse and Load
+// Get returns the setting with the given key. Schemas from parse and Load
 // are indexed and safe for concurrent reads; a literal Schema is scanned.
 func (s *Schema) Get(key string) (*Setting, bool) {
 	if s.byKey != nil {
@@ -169,9 +169,9 @@ func checkPartNumber(partNumber string) error {
 	return nil
 }
 
-// PageURL is the public settings page for an app version on a device.
+// pageURL is the public settings page for an app version on a device.
 // Callers validate appID and partNumber with checkIDs first.
-func PageURL(appID string, version int, partNumber string) string {
+func pageURL(appID string, version int, partNumber string) string {
 	return fmt.Sprintf("https://apps.garmin.com/en-US/appSettings2/%s/versions/%d/devices/%s/edit?singlePage=true", appID, version, partNumber)
 }
 
@@ -200,7 +200,7 @@ func (c *Client) fetch(ctx context.Context, appID string, version int, partNumbe
 		return nil, err
 	}
 
-	url := PageURL(appID, version, partNumber)
+	url := pageURL(appID, version, partNumber)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -228,7 +228,7 @@ func (c *Client) fetch(ctx context.Context, appID string, version int, partNumbe
 		return nil, err
 	}
 
-	schema, err := Parse(body)
+	schema, err := parse(body)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}
@@ -278,8 +278,8 @@ func saveSchema(path string, schema *Schema) error {
 	return hostfile.WriteFile(path, data)
 }
 
-// Parse extracts the settings from the page HTML.
-func Parse(page []byte) (*Schema, error) {
+// parse extracts the settings from the page HTML.
+func parse(page []byte) (*Schema, error) {
 	doc, err := html.Parse(bytes.NewReader(page))
 	if err != nil {
 		return nil, err

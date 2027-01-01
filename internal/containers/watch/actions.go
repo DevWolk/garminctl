@@ -101,7 +101,7 @@ func (a InfoAction) Run(ctx context.Context, sess *watchsession.Session) (*Info,
 		return nil, err
 	}
 
-	if sum.NewFiles == 0 {
+	if sum.PendingNewFiles == 0 {
 		return &Info{Summary: sum}, nil
 	}
 
@@ -127,7 +127,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 		return nil, err
 	}
 
-	sum := &Summary{Device: sess.Info(), Model: dx.Description, PartNumber: dx.PartNumber, UnitID: dx.UnitID, Software: dx.SoftwareVersionString(), ProfileVers: a.profile.Version}
+	sum := &Summary{Device: sess.Info(), Model: dx.Description, PartNumber: dx.PartNumber, UnitID: dx.UnitID, Software: dx.SoftwareVersionString(), FITProfile: a.profile.Version}
 
 	count, appsErr := a.apps(ctx, sess)
 	if appsErr == nil {
@@ -136,7 +136,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 
 	entries, listErr := sess.List(ctx, watchsession.PathNewFiles)
 	if listErr == nil {
-		sum.NewFiles = len(entries)
+		sum.PendingNewFiles = len(entries)
 	}
 
 	st, storageErr := sess.StorageInfo(ctx)

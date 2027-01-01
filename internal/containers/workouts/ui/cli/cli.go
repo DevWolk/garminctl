@@ -44,7 +44,7 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(list, func() {
 		for _, w := range list {
-			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, trunc(w.Name, 32), w.Sport, clix.Duration(float64(w.Duration)), w.Updated)
+			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, trunc(w.Name, 32), w.Sport, clix.Duration(float64(w.EstimatedSec)), w.Updated)
 		}
 	})
 }

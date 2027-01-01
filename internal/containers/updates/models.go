@@ -20,7 +20,7 @@ type (
 		MD5                string   `json:"md5"`
 		InstallPath        string   `json:"installPath"`
 		FileName           string   `json:"fileName"`
-		EulaURL            string   `json:"eulaUrl,omitempty"`
+		EULAURL            string   `json:"eulaUrl,omitempty"`
 		ReleaseNotes       []string `json:"releaseNotes,omitempty"`
 		ReleaseDate        string   `json:"releaseDate,omitempty"`
 		OnWatch            bool     `json:"onWatch,omitempty"` // its file is on the watch: it waits for an unplug, or the watch did not install it
@@ -29,11 +29,11 @@ type (
 
 // InstallResult reports an installed update.
 type InstallResult struct {
-	PartNumber string `json:"partNumber"`
-	Path       string `json:"path"`
-	Bytes      int    `json:"bytes"`
-	Restart    bool   `json:"restartRequired"`
-	Note       string `json:"note"`
+	PartNumber      string `json:"partNumber"`
+	Path            string `json:"path"`
+	Bytes           int    `json:"bytes"`
+	RestartRequired bool   `json:"restartRequired"`
+	Note            string `json:"note"`
 }
 
 // SoftwarePart is one installed software component reported in device.fit.

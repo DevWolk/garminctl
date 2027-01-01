@@ -185,17 +185,6 @@ func (FindExercisesAction) Run(q ExerciseQuery) ([]Exercise, error) {
 // spaces.
 var muscleSpaces = strings.NewReplacer("_", " ", "-", " ")
 
-// Muscles lists the primary muscles FindExercisesAction can filter by, as
-// MuscleNames writes them.
-func Muscles() ([]string, error) {
-	c, err := loadExercises()
-	if err != nil {
-		return nil, err
-	}
-
-	return MuscleNames(c.muscles), nil
-}
-
 // MuscleNames writes catalog muscle ids for people: LOWER_BACK is "lower
 // back".
 func MuscleNames(ids []string) []string {

@@ -83,7 +83,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 		return nil, err
 	}
 
-	sent.Path, err = freeName(ctx, sess, folder, SafeName(name, fitExt))
+	sent.Path, err = freeName(ctx, sess, folder, safeName(name, fitExt))
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (SendPlacesAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 // parsePlaces returns the waypoints of a GPX file, each with a name.
 func parsePlaces(data []byte) ([]gpxPoint, error) {
-	if _, err := ValidateGPX(data); err != nil {
+	if _, err := validateGPX(data); err != nil {
 		return nil, err
 	}
 

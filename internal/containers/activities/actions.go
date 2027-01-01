@@ -98,7 +98,7 @@ type ReadActivityAction struct{ profile *fit.Profile }
 
 // Run returns laps and sets with at most points of the track.
 func (a ReadActivityAction) Run(ctx context.Context, sess *watchsession.Session, name string, points int) (*ActivityDetail, error) {
-	return newActivityReader(a.profile, sess).Activity(ctx, name, points)
+	return newActivityReader(a.profile, sess).activity(ctx, name, points)
 }
 
 // ListQuery narrows the activities on the watch; an empty field does not narrow.

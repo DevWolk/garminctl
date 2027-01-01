@@ -65,7 +65,7 @@ func (s SyncSubAction) join(ctx context.Context, options SyncOptions) (*SyncJob,
 		return nil, err
 	}
 
-	return s.jobs.JoinOrStart(ctx, options, s.runner(options, nil))
+	return s.jobs.joinOrStart(ctx, options, s.runner(options, nil))
 }
 
 func (s SyncSubAction) runner(options SyncOptions, progress Progress) SyncRunner {
@@ -189,7 +189,7 @@ func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEp
 
 	select {
 	case <-job.Done():
-		return syncNotes(job.Snapshot())
+		return syncNotes(job.snapshot())
 	case <-ctx.Done():
 		return nil, false
 	}
