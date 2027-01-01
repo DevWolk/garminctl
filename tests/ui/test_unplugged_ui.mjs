@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadActivities} from '../../internal/ship/web/ui/activities.js';
-import {loadCloud, pollSync} from '../../internal/ship/web/ui/cloud.js';
+import {loadCloud, pollSync, start as startCloud} from '../../internal/ship/web/ui/cloud.js';
 import {pollStatus, start as startConnection} from '../../internal/ship/web/ui/connection.js';
 import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs} from '../../internal/ship/web/ui/overview.js';
@@ -154,8 +154,11 @@ test('a finished sync lets health be read again, also when it failed in the end'
   const pulled = [{path: 'GARMIN/NewFiles/1.FIT'}, {path: 'GARMIN/NewFiles/2.FIT', error: 'HTTP 503'}, {error: 'too large'}, {skipped: 'unknown type'}];
   assert.match((await sync({endedAt: '2026-12-01T10:15:00Z', result: {pulled}}))[0], /: 1 item written to the watch$/);
 
-  const seen = {connected: false, auto: {events: [{at: '2999-12-01T10:00:00Z', kind: 'synced', text: 'Synced'}]}};
-  assert.deepEqual(await poll(pollStatus, '/api/status', seen), ['', true, ['GET ' + newFiles]]);
+  // The same after a plug-in, whose events the page sees in the status. Each is newer than the last.
+  const after = (kind, at) => poll(pollStatus, '/api/status', {connected: false, auto: {events: [{at, kind, text: kind}]}});
+  assert.deepEqual(await after('synced', '2999-12-01T10:00:00Z'), ['', true, ['GET ' + newFiles]]);
+  assert.deepEqual(await after('error', '2999-12-01T10:05:00Z'), ['', true, ['GET ' + newFiles]]);
+  assert.deepEqual(await after('plugged', '2999-12-01T10:10:00Z'), ['', false, []]);
 });
 
 test('a day can be chosen while the range is being read again', () => {
@@ -205,6 +208,44 @@ test('a workout is saved in Connect without the watch, and sent when it is there
   assert.deepEqual(await save({connected: true}, 'Saved and queued.', null), [false, sent, ['Saved and queued.', 'warn']]);
   assert.deepEqual(await save({pluggedIn: true}, 'Saved and written.', [written]), [true, sent, ['Saved and written.', '']]); // nobody had opened it
   assert.deepEqual(await save({local: true}, 'Written.'), [false, {send: false, local: true}, ['Written.', '']]); // the route opens the watch
+});
+
+test('a sign-in and a sign-out forget the health of the account before', async () => {
+  const page = openPage((method, url) => (url === '/api/cloud/status' ? {loggedIn: false} : url === '/api/cloud/login' ? {needsMfa: page.element('#login-email').value === 'mfa'} : {}));
+  page.dialog.decide = () => 'ok';
+  page.element('#mfa-code').focus = () => {};
+  startCloud();
+  const submitted = form => page.element(form).dispatch('submit', {preventDefault() {}});
+  const forgets = async act => { state.health.daily = [{date: '2026-12-31'}]; await act(); await settled(); return state.health.daily === null; };
+  assert.equal(await forgets(() => submitted('#login-form')), true);
+  page.element('#login-email').value = 'mfa';
+  assert.equal(await forgets(() => submitted('#login-form')), false); // not signed in yet
+  assert.equal(await forgets(() => submitted('#mfa-form')), true);
+  assert.equal(await forgets(() => page.element('#btn-logout').onclick()), true);
+  assert.deepEqual(page.toasts(), [['Signed in', ''], ['Signed in', '']]);
+
+  const today = () => page.asked().filter(text => text === 'GET /api/health/daily?days=2').length;
+  assert.equal(today(), 0);
+  state.connected = true; // Overview shows the account only beside a watch
+  await submitted('#mfa-form');
+  await settled();
+  assert.equal(today(), 1);
+});
+
+test('a lost request does not end the reading of the activities, a refusal does', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const activities = '/api/health/activities';
+  for (const load of [loadActivities, loadRecentActs]) {
+    const page = openAnswers();
+    state.connected = true;
+    load();
+    await page.lose(activities);
+    t.mock.timers.tick(3000);
+    assert.deepEqual(page.open(), ['GET ' + activities]);
+    await page.fail(activities, 'no watch connected', 503);
+    t.mock.timers.tick(60000);
+    assert.deepEqual(page.open(), []);
+  }
 });
 
 test('the account tab claims nothing about a watch that nobody asked', async () => {

@@ -3,6 +3,7 @@ import { accountError, esc, fmtDur, fmtHM, humanize } from './format.js';
 import { barChart, lacks, lineChart, seriesChart } from './charts.js';
 import { loadActivities } from './activities.js';
 import { connectActivitiesChanged } from './connectactivities.js';
+import { readAccountSectionsAgain } from './sections.js';
 import { routePath } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
@@ -27,7 +28,7 @@ export async function loadHealth() {
       const failed = failures(daily);
       $('#health-status').textContent = [days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '', failed ? `Some values are missing: ${failed}` : ''].filter(Boolean).join(' ');
       loadExtras();
-    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(accountError(e))}</p>`; $('#health-status').textContent = ''; }
+    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(accountError(e))}</p>`; $('#health-status').textContent = ''; if (!state.health.extras) renderExtras({}); }
     finally { if (!outdated()) state.health.asked = null; }
   }
   if (state.health.daily) renderDaily();
@@ -36,6 +37,7 @@ export async function loadHealth() {
 export function healthChanged() {
   state.health.daily = state.health.extras = state.health.asked = state.health.askedExtras = null;
   connectActivitiesChanged();
+  readAccountSectionsAgain();
   if (state.tab === 'health') loadHealth();
 }
 export function renderDaily() {
@@ -69,10 +71,9 @@ async function loadExtras() {
     const extras = await api('GET', '/api/health/extras');
     if (outdated()) return;
     state.health.extras = extras; $('#extras-status').textContent = ''; renderExtras();
-  } catch (e) { if (outdated()) return; $('#extras-status').textContent = e.message; $('#extras-tiles').replaceChildren(); }
+  } catch (e) { if (outdated()) return; $('#extras-status').textContent = e.message; renderExtras({}); }
 }
-export function renderExtras() {
-  const x = state.health.extras;
+export function renderExtras(x = state.health.extras) {
   const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   $('#extras-tiles').innerHTML = (x.vo2max ? tile('VO2 max', x.vo2max.toFixed(1), `as of ${esc(x.vo2maxDate)}`) : '')
     + (x.fitnessAge ? tile('Fitness age', Math.round(x.fitnessAge), x.chronologicalAge ? `you are ${x.chronologicalAge}` : '') : '')

@@ -6,7 +6,7 @@ import {api, state} from '../../internal/ship/web/ui/page.js';
 import {loadSettings} from '../../internal/ship/web/ui/settings.js';
 import {openAnswers, settled} from './page.mjs';
 
-const status = '/api/status', gone = 'The garminctl server does not answer. Start it again.';
+const status = '/api/status', server = '/api/server', gone = 'The garminctl server does not answer. Start it again.';
 const discarded = ['Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn'];
 // A server that was started again gives its first connection the number 1 again.
 const watch = model => ({connected: true, connection: 1, summary: {model}});
@@ -15,7 +15,14 @@ const watch = model => ({connected: true, connection: 1, summary: {model}});
 // lost returns the connection line.
 async function connectedPage() {
   const page = openAnswers(), line = () => page.element('#conn-text').textContent;
-  const poll = how => async (...answer) => { pollStatus(); await page[how](status, ...answer); return line(); };
+  const poll = how => async (...answer) => {
+    pollStatus();
+    // Once the server counts as gone, it is asked for itself before the status.
+    const first = page.open().at(-1) === 'GET ' + server, reached = how === 'answer' || (how === 'fail' && answer[1] !== 502);
+    if (first && reached) await page.answer(server, {});
+    await page[how](first && !reached ? server : status, ...answer);
+    return line();
+  };
   const answered = poll('answer'), refused = poll('fail'), lost = poll('lose');
   await answered(watch('Watch A'));
   state.pending.set('backlight', 1);
@@ -86,6 +93,22 @@ test('the Connect button can find the server before the next poll does', async (
   assert.deepEqual([await page.answered(watch('Watch B')), state.pending.size, page.toasts().length], ['Connected', 1, 1]);
 });
 
+test('a server that is back says so while its watch is busy, and can have another account', async () => {
+  const page = await connectedPage();
+  state.health.daily = [{date: '2026-12-31', steps: 1}];
+  await page.lost(); await page.lost();
+  pollStatus();
+  await page.answer(server, {});
+  assert.deepEqual([page.line(), page.open().at(-1)], ['Connecting…', 'GET ' + status]);
+  await page.lose(status);
+  assert.equal(page.line(), gone);
+  assert.deepEqual([state.health.daily.length, await page.answered(watch('Watch A')), state.health.daily], [1, 'Connected', null]);
+
+  state.health.daily = [{date: '2026-12-31', steps: 1}];
+  await page.lost(); await page.lost();
+  assert.deepEqual([await page.answered({connected: false}), state.health.daily], ['Not connected', null]);
+});
+
 test('a request that hangs does not hide that the server is back, and a busy watch has no limit', async t => {
   const page = await connectedPage(), answering = globalThis.fetch, limit = new AbortController();
   const limits = t.mock.method(AbortSignal, 'timeout', () => limit.signal).mock;
@@ -97,7 +120,7 @@ test('a request that hangs does not hide that the server is back, and a busy wat
   globalThis.fetch = answering;
   assert.deepEqual([page.line(), await page.answered(watch('Watch B'))], [gone, 'Connected']);
   await page.answered(watch('Watch B'));
-  // Only for the two requests that were sent while the server was gone; the next one is due after 7 s.
+  // Only for the two questions to a server that was gone; the next one is due after 7 s.
   assert.deepEqual(limits.calls.map(call => call.arguments), [[5000], [5000]]);
 });
 

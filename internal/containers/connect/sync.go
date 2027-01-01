@@ -110,10 +110,8 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 		res.Upload = up
 
 		switch {
-		case errors.Is(err, gc.ErrNotLoggedIn):
-			return nil, err
-		case c.ended(ctx) != nil:
-			return res, err // run names the reason
+		case errors.Is(err, gc.ErrNotLoggedIn), c.ended(ctx) != nil:
+			return res, err // run adds why the connection to the watch ended
 		case err != nil:
 			res.Errors = append(res.Errors, "upload: "+err.Error())
 		}
@@ -124,10 +122,8 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 		res.Pulled = pulled
 
 		switch {
-		case errors.Is(err, gc.ErrNotLoggedIn):
-			return nil, err
-		case c.ended(ctx) != nil:
-			return res, err // run names the reason
+		case errors.Is(err, gc.ErrNotLoggedIn), c.ended(ctx) != nil:
+			return res, err // run adds why the connection to the watch ended
 		case err != nil:
 			res.Errors = append(res.Errors, "download: "+err.Error())
 		}
@@ -197,44 +193,53 @@ func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEp
 
 // syncNotes describes a finished sync in the terms of AutoSyncAction.Run.
 func syncNotes(state SyncSnapshot) (notes []string, failed bool) {
-	res := state.Result
-
-	switch state.Error {
-	case "":
-	case gc.ErrNotLoggedIn.Error(): // another process has signed out
-		return []string{signedOut}, false
-	default:
+	// Somebody has signed out while the sync ran, here or in another process.
+	left := state.Error == gc.ErrNotLoggedIn.Error()
+	if state.Error != "" && !left {
 		return []string{"sync failed: " + state.Error}, true
 	}
 
-	if res == nil {
-		return nil, false
+	moved := false
+	if state.Result != nil {
+		notes, moved = state.Result.notes()
 	}
 
-	var parts []string
-
-	if res.Upload != nil && res.Upload.Uploaded > 0 {
-		parts = append(parts, fmt.Sprintf("%d file(s) uploaded to Garmin Connect", res.Upload.Uploaded))
+	switch {
+	case left && len(notes) == 0:
+		return []string{signedOut}, false
+	case left:
+		notes = append(notes, "the rest waits, you are signed out of Garmin Connect")
 	}
 
-	if res.Upload != nil && res.Upload.Failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d upload(s) failed", res.Upload.Failed))
+	return notes, len(notes) > 0 && !moved
+}
+
+// notes names what a sync moved and what failed, and tells whether it moved anything.
+func (r *SyncResult) notes() (notes []string, moved bool) {
+	if r.Upload != nil && r.Upload.Uploaded > 0 {
+		moved = true
+
+		notes = append(notes, fmt.Sprintf("%d file(s) uploaded to Garmin Connect", r.Upload.Uploaded))
 	}
 
-	written, failure := Written(res.Pulled)
+	if r.Upload != nil && r.Upload.Failed > 0 {
+		notes = append(notes, fmt.Sprintf("%d upload(s) failed", r.Upload.Failed))
+	}
+
+	written, failure := Written(r.Pulled)
 	if written > 0 {
-		parts = append(parts, fmt.Sprintf("%d item(s) from Connect written to the watch", written))
+		moved = true
+
+		notes = append(notes, fmt.Sprintf("%d item(s) from Connect written to the watch", written))
 	}
 
-	if missing := len(res.Pulled) - written; failure != "" {
-		parts = append(parts, fmt.Sprintf("%d item(s) from Connect failed: %s", missing, failure))
+	if missing := len(r.Pulled) - written; failure != "" {
+		notes = append(notes, fmt.Sprintf("%d item(s) from Connect failed: %s", missing, failure))
 	}
 
-	if len(res.Errors) > 0 {
-		parts = append(parts, fmt.Sprintf("%d sync error(s)", len(res.Errors)))
+	if len(r.Errors) > 0 {
+		notes = append(notes, fmt.Sprintf("%d sync error(s)", len(r.Errors)))
 	}
 
-	moved := written > 0 || res.Upload != nil && res.Upload.Uploaded > 0
-
-	return parts, len(parts) > 0 && !moved
+	return notes, moved
 }

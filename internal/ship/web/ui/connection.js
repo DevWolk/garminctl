@@ -43,11 +43,14 @@ const serverGone = () => unanswered >= 2; // one alone can fail when the network
 export async function pollStatus() {
   if (asking) return; // requests that wait together for a busy watch would fail together
   asking = true;
-  // A request to a server that is gone can hang for minutes and miss that it is back. So it
-  // ends before the next one is due.
-  const limit = serverGone() ? AbortSignal.timeout(5000) : undefined;
   let st;
-  try { st = await api('GET', '/api/status', undefined, false, limit); } catch (e) {
+  try {
+    // The status waits for a busy watch. Whether a server that was gone is back is asked of
+    // the server alone. A request to one that is gone can hang for minutes and miss that it is
+    // back, so it ends before the next one is due.
+    if (serverGone()) { await api('GET', '/api/server', undefined, false, AbortSignal.timeout(5000)); setConn('busy', 'Connecting…'); }
+    st = await api('GET', '/api/status');
+  } catch (e) {
     if (!e.status || e.status === 502) { // the desktop window answers 502 when it cannot reach the server
       unanswered++;
       if (serverGone()) setConn('bad', 'The garminctl server does not answer. Start it again.');
@@ -61,13 +64,19 @@ export async function pollStatus() {
     if (t <= autoSeen) continue;
     autoSeen = t;
     toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
-    if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+    // What came of a plug-in. A part of it that failed does not take back the files of the rest.
+    if (['synced', 'error'].includes(ev.kind)) { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
   }
   if (st.connected && (!state.connected || st.connection !== state.connection || serverGone())) {
     watchConnected(st);
   } else if (!st.connected && (state.connected || serverGone())) {
     watchGone(serverGone() ? 'Not connected' : 'Unplugged');
   }
+  serverAnswered();
+}
+// A server that was started again can have another account.
+function serverAnswered() {
+  if (serverGone()) healthChanged();
   unanswered = 0;
 }
 function watchGone(text) {
@@ -117,7 +126,7 @@ function dropWatchData() {
 function followConnection(connection) {
   if (state.connection && (state.connection !== connection || serverGone())) dropWatchData();
   state.connection = connection;
-  unanswered = 0;
+  serverAnswered();
 }
 // Reload rereads the watch. It asks before dropping unsaved watch and app edits
 // and keeps them when the watch cannot be reread.

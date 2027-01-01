@@ -54,6 +54,7 @@ type satelliteService struct {
 	client   *http.Client
 	stateDir string
 	now      func() time.Time
+	turn     chan struct{} // the update that downloads holds it; the next one finds the copy and the limits
 }
 
 // SatelliteFile is one satellite data file on the watch. Created and Outdated are
@@ -447,6 +448,14 @@ func (e *rateLimitError) Error() string {
 // while a 429 Retry-After lasts, and downloads otherwise.
 func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) ([]byte, string, error) {
 	c := a.service
+
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+
 	now := c.now()
 	st := loadState(c.stateDir)
 
