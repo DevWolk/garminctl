@@ -63,8 +63,8 @@ func TestWatchCLIReadContracts(t *testing.T) {
 		json bool
 		hash string
 	}{
-		{name: "info text", cmd: infoCommand, hash: "a45243bedada3754fd4008c80fd8c38e6b84a821b0f35b17b1d6bef262e60612"},
-		{name: "info JSON", cmd: infoCommand, json: true, hash: "918027973413c7e47f03fd95185965d53962ddaa40b1611df83f7555fe583c29"},
+		{name: "info text", cmd: infoCommand, hash: "34f4d3df9db54f0e1375a7de252cead9e22fd2a0009fc55e316bcd465a96b177"},
+		{name: "info JSON", cmd: infoCommand, json: true, hash: "8c080db3079b64cd36f4320659fdf9c77b0686e818528263ad29598469e7f9df"},
 		{name: "list text", cmd: "ls", args: []string{watchStorageDir}, hash: "3c9fda9c6036f1cf1e381855c971c8c3f8a87404d2c0cadb2e61c63789954fd6"},
 		{name: "list JSON", cmd: "ls", args: []string{watchStorageDir}, json: true, hash: "f68106f20d987560fcc0269b013fc907aca8ff790a2a6b97a8f002a14132b1f8"},
 		{name: "decode text", cmd: "decode", args: []string{watchsession.PathSettings}, hash: "775cafea06677caec6e73fd15356ae14694071f34d9e9341b1cfb1b92e157317"},

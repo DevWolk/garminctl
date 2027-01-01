@@ -128,14 +128,7 @@ func (v *View) rows(p *fit.Profile) []Row {
 	var rows []Row
 
 	for _, m := range v.Messages {
-		mesgName := m.Name
-		if mn, ok := v.Knowledge.Messages[strconv.Itoa(int(m.Num))]; ok && mesgName == "" {
-			mesgName = mn.Name
-		}
-
-		if mesgName == "" {
-			mesgName = "mesg" + strconv.Itoa(int(m.Num))
-		}
+		mesgName := cmp.Or(m.Name, v.Knowledge.messageName(m.Num))
 
 		for _, f := range m.Fields {
 			r := Row{Mesg: mesgName, MesgNum: m.Num, Index: m.Index, Field: f.Name, FieldNum: f.Num, Type: f.Type, Units: f.Units, Known: f.Known, Value: f.Value, Raw: f.Raw}

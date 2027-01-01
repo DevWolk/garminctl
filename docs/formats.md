@@ -27,6 +27,13 @@ rather than assuming that every device has the same files.
 | App binaries | `GARMIN/APPS/MEDIA/<file>.PRG` | Use hidden-object operations when needed. |
 | Activities and local audio | `GARMIN/Activity`, `Music`, `Audiobooks`, `Podcasts` | Activity FIT files and user-managed audio. |
 
+[`watch/pending.go`](../internal/containers/watch/pending.go) describes what waits in
+`NewFiles`: by the type in `file_id`, and a settings-change file by what differs from
+`Settings.fit`. Garmin Connect and garminctl both write product 65534. Three things
+tell garminctl's files apart: a settings change is in its own record of changes, a
+workout has no `file_creator` message (49), and any other file has a name that is no
+UUID, because a sync names its files by UUID.
+
 The [WPD bridge](../internal/ship/device/wpd/client.go) exchanges JSON lines with a
 PowerShell/C# helper on Windows, including Windows PowerShell through WSL.
 Binary payloads are base64. A failed reply marks a missing path with `notFound`;

@@ -27,8 +27,10 @@ type Discover func(context.Context) ([]device.Info, error)
 type Actions struct {
 	ListDevices ListDevicesAction
 
-	Summary SummaryAction
-	Decode  DecodeAction
+	Summary      SummaryAction
+	Info         InfoAction
+	PendingFiles PendingFilesAction
+	Decode       DecodeAction
 
 	ListFiles     ListFilesAction
 	ReadFile      ReadFileAction
@@ -46,12 +48,16 @@ type Actions struct {
 
 // New builds the actions. The manager lends the watch to a backup, the profile
 // names FIT records, apps counts the installed entries of a session.
-func New(manager *watchsession.Manager, profile *fit.Profile, apps AppCount, backups BackupRoot, discover Discover) Actions {
+func New(manager *watchsession.Manager, profile *fit.Profile, apps AppCount, changes SettingsChanges, backups BackupRoot, discover Discover) Actions {
+	summary, pending := summaryTask{profile: profile, apps: apps}, pendingFilesTask{changes}
+
 	return Actions{
 		ListDevices: ListDevicesAction{discover},
 
-		Summary: SummaryAction{profile: profile, apps: apps},
-		Decode:  DecodeAction{profile},
+		Summary:      SummaryAction{summary},
+		Info:         InfoAction{summary: summary, files: pending},
+		PendingFiles: PendingFilesAction{pending},
+		Decode:       DecodeAction{profile},
 
 		ListFiles:     ListFilesAction{},
 		ReadFile:      ReadFileAction{},
@@ -75,15 +81,47 @@ type ListDevicesAction struct{ discover Discover }
 func (a ListDevicesAction) Run(ctx context.Context) ([]device.Info, error) { return a.discover(ctx) }
 
 // SummaryAction combines required metadata with optional headline counts/storage.
-type SummaryAction struct {
+type SummaryAction struct{ summary summaryTask }
+
+// Run gathers the headline facts about the watch.
+func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
+	return a.summary.run(ctx, sess)
+}
+
+// InfoAction is the summary with what waits for the unplug.
+type InfoAction struct {
+	summary summaryTask
+	files   pendingFilesTask
+}
+
+// Run reads every waiting file, so it is for a question and not for a poll.
+func (a InfoAction) Run(ctx context.Context, sess *watchsession.Session) (*Info, error) {
+	sum, err := a.summary.run(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	if sum.NewFiles == 0 {
+		return &Info{Summary: sum}, nil
+	}
+
+	files, err := a.files.run(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Info{Summary: sum, Pending: files}, nil
+}
+
+type summaryTask struct {
 	profile *fit.Profile
 	apps    AppCount
 }
 
-// Run gathers the headline facts about the watch without owning its Session.
+// run gathers the headline facts about the watch without owning its Session.
 // A count or the storage may be missing, but a lost watch is an error: the
 // metadata comes from the cache and does not show it.
-func (a SummaryAction) Run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
+func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summary, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return nil, err

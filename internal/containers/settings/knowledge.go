@@ -33,6 +33,12 @@ func elements(raw any) []any {
 	return []any{raw}
 }
 
+// messageName names a message that Garmin does not document.
+func (k *Knowledge) messageName(num uint16) string {
+	n := strconv.Itoa(int(num))
+	return cmp.Or(k.Messages[n].Name, "mesg"+n)
+}
+
 // meaning names a raw value, or each element of an array. It is empty when no
 // element has a name.
 func (n Note) meaning(raw any) string {

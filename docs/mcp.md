@@ -107,7 +107,7 @@ description says otherwise.
 
 | Tool | What it does | Changes | Sign-in |
 | --- | --- | --- | --- |
-| `watch_info` | Model, unit ID, software, app count, pending files and storage. | | |
+| `watch_info` | Model, unit ID, software, app count and storage, and what waits in `GARMIN/NewFiles` for the unplug: each file, what it changes and whether garminctl or Garmin Connect made it. | | |
 | `watch_list_files` | List a directory on the watch. | | |
 | `watch_decode_fit` | Decode a FIT file; `message` picks one kind of message, `offset` and `limit` read up to 400 at a time. | | |
 | `watch_delete_file` | Delete one file, never a folder. Without `confirm` it only names the file. There is no undo. | Yes | |

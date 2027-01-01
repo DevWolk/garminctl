@@ -43,7 +43,7 @@ func TestSummaryUsesSuppliedRegistryCapability(t *testing.T) {
 				return 8, test.err
 			}
 
-			sum, err := watch.New(nil, fit.MustProfile(), count, "", nil).Summary.Run(t.Context(), sess)
+			sum, err := watch.New(nil, fit.MustProfile(), count, nil, "", nil).Summary.Run(t.Context(), sess)
 			if err != nil || sum == nil || sum.AppCount != test.want || sum.NewFiles != 2 || calls != 1 {
 				t.Fatalf("summary=%+v error=%v counter calls=%d", sum, err, calls)
 			}
@@ -70,7 +70,7 @@ func TestDecodeRetainsFreshReadAndCachePopulation(t *testing.T) {
 
 	t.Cleanup(func() { _ = sess.Close() })
 
-	action := watch.New(nil, fit.MustProfile(), nil, "", nil).Decode
+	action := watch.New(nil, fit.MustProfile(), nil, nil, "", nil).Decode
 
 	first, err := action.Run(t.Context(), sess, watchsession.PathSettings)
 	if err != nil {

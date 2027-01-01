@@ -20,6 +20,7 @@ type Handler struct {
 // RegisterRoutes retains the existing file and decode paths.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/files", h.files)
+	mux.HandleFunc("GET /api/files/pending", h.pending)
 	mux.HandleFunc("GET /api/file", h.fileGet)
 	mux.HandleFunc("POST /api/file", httpx.Admit(h.Manager.Gate(), h.filePut))
 	mux.HandleFunc("DELETE /api/file", httpx.Admit(h.Manager.Gate(), h.fileDelete))
@@ -29,6 +30,12 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
 		return h.Actions.ListFiles.Run(ctx, sess, r.URL.Query().Get("path"))
+	})
+}
+
+func (h *Handler) pending(w http.ResponseWriter, r *http.Request) {
+	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
+		return h.Actions.PendingFiles.Run(ctx, sess)
 	})
 }
 

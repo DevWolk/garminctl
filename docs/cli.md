@@ -123,7 +123,7 @@ changing with [`cloud settings set`](#garmin-connect).
 ```text
 version                         Print the build version.
 devices                         List the watches this computer sees.
-info                            Show the watch, software, storage and pending files.
+info                            Show the watch, software, storage and what waits for the unplug.
 ls [PATH]                       List a directory; the default is the storage root.
 cat [-o FILE] PATH              Print a text file, or save a file with -o.
 put FILE PATH                   Write a local file to the watch.

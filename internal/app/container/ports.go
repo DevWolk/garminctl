@@ -55,6 +55,19 @@ func ports(r *di.Registry) {
 		}, nil
 	})
 
+	di.Provide(r, func(r *di.Resolver) (watch.SettingsChanges, error) {
+		pending := di.Need[settings.Actions](r).Pending
+
+		return func(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) ([]string, bool, error) {
+			changes, err := pending.Run(ctx, sess, path, file)
+			if err != nil {
+				return nil, false, err
+			}
+
+			return changes.Lines, changes.Own, nil
+		}, nil
+	})
+
 	di.Provide(r, func(r *di.Resolver) (http.RoundTripper, error) { return di.Need[Host](r).Transport, nil })
 	di.Provide(r, func(r *di.Resolver) (*ciqstore.Client, error) {
 		return ciqstore.New(di.Need[Host](r).Transport, inCache(r, "appsettings")), nil
