@@ -21,7 +21,6 @@ function watchConnected({ connection, summary }) {
   storeConnectionChanged();
   setConn('ok', 'Connected');
   $('#devname').textContent = summary.model;
-  $('#btn-connect').textContent = 'Reconnect';
   renderOverview(summary);
   loadNewFiles();
   reloadTab();
@@ -48,6 +47,7 @@ const serverGone = () => unanswered >= 2; // one alone can fail when the network
 export async function pollStatus() {
   if (asking) return; // requests that wait together for a busy watch would fail together
   asking = true;
+  const epoch = state.epoch;
   let st;
   try {
     // The status waits for a busy watch. Whether a server that was gone is back is asked of
@@ -63,6 +63,7 @@ export async function pollStatus() {
     }
     st = { connected: state.connected && !serverGone(), connection: state.connection }; // an error says nothing new about the watch
   } finally { asking = false; }
+  if (epoch !== state.epoch) return; // the answer is older than what the user did meanwhile
   if (st.auto) state.autoSync = st.auto.enabled;
   for (const ev of (st.auto && st.auto.events) || []) {
     const t = new Date(ev.at).getTime();
@@ -89,8 +90,7 @@ function watchGone(text) {
   storeConnectionChanged();
   dropWatchData();
 }
-// Disconnect lets go of the watch, so another program can use it. What the page reads by
-// itself leaves the watch alone then; something that the user starts opens it again.
+// Disconnect lets go of the watch, so another program can use it, until connect.
 async function disconnect() {
   if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Unsaved watch and app settings changes are lost when the watch is disconnected.</p>', ok: 'Discard and disconnect' })) return;
   try { await api('POST', '/api/disconnect'); } catch (e) { toast('Could not disconnect: ' + e.message, 'bad'); return; }

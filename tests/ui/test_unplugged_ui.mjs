@@ -297,7 +297,7 @@ test('a disconnected watch is left alone, and unsaved edits are asked about firs
   startConnection();
   await pollStatus();
   await settled();
-  assert.deepEqual([state.connected, button.hidden], [true, false]);
+  assert.deepEqual([state.connected, button.hidden, page.element('#btn-connect').textContent], [true, false, 'Reconnect']);
   state.pending.set('backlight', 1);
   page.dialog.decide = () => 'cancel';
   await button.onclick();
@@ -308,11 +308,23 @@ test('a disconnected watch is left alone, and unsaved edits are asked about firs
   const asked = page.asked().length;
   // What their timers call, and what follows the work that the watch was busy with.
   for (const load of [loadRecentActs, loadActivities, loadNewFiles, loadSatellite, loadNavigation, loadMusic, readFolderAgain]) await load();
+  assert.equal(page.element('#btn-connect').textContent, 'Connect watch');
   assert.deepEqual([state.connected, button.hidden, page.element('#conn-text').textContent, page.element('#hero-state .big').removed, page.asked().length - asked, page.toasts()], [false, true, 'Disconnected', true, 0, []]);
 
   status = {...status, connection: 2, auto: {enabled: true, events: []}}; // the server opens the watch by itself
   await pollStatus();
   assert.deepEqual([state.connected, button.hidden], [true, true]);
+});
+
+test('a status asked for before Disconnect does not connect the watch again', async () => {
+  const page = openAnswers(), watch = {connected: true, connection: 1, summary: {model: 'Watch'}};
+  startConnection();
+  Object.assign(state, {connected: true, connection: 1});
+  pollStatus();
+  page.element('#btn-disconnect').onclick();
+  await page.answer('/api/disconnect', {});
+  await page.answer('/api/status', watch);
+  assert.deepEqual([state.connected, page.element('#conn-text').textContent, page.open()], [false, 'Disconnected', []]);
 });
 
 test('a refused Disconnect says so and changes nothing', async () => {

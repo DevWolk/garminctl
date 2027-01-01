@@ -53,6 +53,7 @@ export function setConn(kind, text) {
   const c = $('#conn');
   c.className = 'conn ' + kind;
   $('#conn-text').textContent = text;
+  $('#btn-connect').textContent = kind === 'ok' ? 'Reconnect' : 'Connect watch';
   if (kind === 'bad') $('#hero-state .big')?.remove(); // Overview says "Connected over USB" there
   // With automatic sync the server opens the watch again a few seconds later.
   $('#btn-disconnect').hidden = kind !== 'ok' || state.autoSync;

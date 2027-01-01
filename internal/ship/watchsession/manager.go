@@ -25,6 +25,9 @@ var ErrSessionChanged = errors.New("watch connection changed; restart the operat
 // job can tell whether its error already names it.
 var errEpochEnded = fmt.Errorf("%w: %w", device.ErrDisconnected, ErrSessionChanged)
 
+// errLetGo is what a use gets between LetGo and Allow.
+var errLetGo = fmt.Errorf("%w: garminctl let go of it; choose Connect watch on its page", device.ErrDisconnected)
+
 // operationLimit bounds one lease independently of a long sync/decode job.
 const operationLimit = 10 * time.Minute
 
@@ -55,6 +58,7 @@ type Manager struct {
 	current *connection
 	retired *connection
 	broken  error  // a transport did not close, so a second one could meet it
+	letGo   bool   // nothing opens the watch before Allow
 	active  *lease // holds the slot
 	opened  ConnectionEpoch
 
@@ -87,8 +91,24 @@ func (m *Manager) CurrentEpoch() ConnectionEpoch {
 	return m.current.epoch
 }
 
-// Drop retires the current connection without a lease, as an explicit
-// disconnect request does.
+// LetGo leaves the watch to other programs: it drops the current connection, and
+// until Allow no use opens another one, also not one that waits already.
+func (m *Manager) LetGo() {
+	m.setLetGo(true)
+	m.Drop()
+}
+
+// Allow lets the next use open the watch again after LetGo.
+func (m *Manager) Allow() { m.setLetGo(false) }
+
+func (m *Manager) setLetGo(letGo bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.letGo = letGo
+}
+
+// Drop retires the current connection without a lease.
 func (m *Manager) Drop() { m.dropAt(m.CurrentEpoch()) }
 
 // dropAt retires only the connection with that epoch, so late news of a lost watch
@@ -164,7 +184,7 @@ func (m *Manager) freeSlot() error {
 // expected is zero and none is open.
 func (m *Manager) connect(ctx context.Context, expected ConnectionEpoch) (*connection, error) {
 	m.lockSettled()
-	conn, broken, over := m.current, m.broken, m.over(ctx)
+	conn, broken, letGo, over := m.current, m.broken, m.letGo, m.over(ctx)
 	m.mu.Unlock()
 
 	// The end of the expected connection comes first: a Drop also cancels ctx, and
@@ -180,6 +200,8 @@ func (m *Manager) connect(ctx context.Context, expected ConnectionEpoch) (*conne
 		return nil, fmt.Errorf("watch cleanup failed: %w", broken)
 	case conn != nil:
 		return conn, nil
+	case letGo:
+		return nil, errLetGo
 	default:
 		return m.openConnection(ctx)
 	}
@@ -203,7 +225,12 @@ func (m *Manager) openConnection(ctx context.Context) (*connection, error) {
 	conn.epoch = m.opened
 	m.current = conn
 
-	if err := m.over(ctx); err != nil {
+	err = m.over(ctx)
+	if err == nil && m.letGo {
+		err = errLetGo
+	}
+
+	if err != nil {
 		m.retire() // the watch came too late
 
 		return nil, err

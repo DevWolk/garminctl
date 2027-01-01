@@ -14,9 +14,9 @@ The web UI is garminctl's interface in a browser. The
 2. Open `http://127.0.0.1:8787`.
 3. Connect the watch by USB. The server detects it. **Connect watch** opens it
    by hand, and **Reload** rereads the watch. **Disconnect** lets go of it, so
-   another program can use it, until you do something here that needs the watch.
-   While automatic sync is on, the server opens the watch by itself and the
-   button is not shown.
+   another program can use it: until you choose **Connect watch** again, this
+   server does not open it, for an assistant either. While automatic sync is on,
+   the server opens the watch by itself and the button is not shown.
 
 To read a directory copy instead of a watch, or to change the address, see the
 [server options](cli.md#servers).
