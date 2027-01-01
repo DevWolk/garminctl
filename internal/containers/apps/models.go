@@ -29,7 +29,7 @@ func IDKey(id string) string { return strings.ToLower(id) }
 
 // UpdateAvailable reports whether the store's internal version latest is newer
 // than the installed build.
-func (a App) UpdateAvailable(latest int) bool { return latest > a.Version }
+func (a *App) UpdateAvailable(latest int) bool { return latest > a.Version }
 
 // PendingChanges is what the pending IN.BIN changes in the registry.
 type PendingChanges struct {

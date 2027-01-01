@@ -1,4 +1,6 @@
-// Package web serves the browser UI and the JSON API.
+// Package web serves the browser UI and the JSON API. It also follows the plugging in of
+// the watch: it runs the sync and the update check that the composition hands it and says
+// what came of them.
 package web
 
 import (

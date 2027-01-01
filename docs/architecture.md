@@ -199,7 +199,9 @@ The features are `watch`, `settings`, `apps`, `activities`, `health`,
 `workouts`, `navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
 `application`. `activities` holds what the watch and Garmin Connect recorded, its
 export, gear and training analysis; `health` holds what Garmin Connect knows of
-the body. `navigation` holds GPX files, courses and saved locations; `upkeep`
+the body. Some names of `activities` begin with the other source: the commands
+`health activities` and `health gear`, the routes under `/api/connect` and the tools
+`connect_activity…` belong to it. `navigation` holds GPX files, courses and saved locations; `upkeep`
 holds crash reports, storage and satellite data. `application` is
 `garminctl self-update`; it has a CLI adapter only.
 
@@ -215,7 +217,7 @@ holds crash reports, storage and satellite data. `application` is
 | Port | A named type for what a core needs from outside, such as `updates.InstalledApps`. The core declares it, and the container binds it. |
 | Provider | The `provider` package of a feature. Its `Feature` registers the actions, routes and tools in the service graph, its `CLI` the command. |
 | Adapter | A `ui/cli`, `ui/http` or `ui/mcp` package that turns one interface's input and output into calls to actions. |
-| Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. |
+| Shell | The generic host of an interface: [`web`](../internal/ship/web) for HTTP, [`mcpserver`](../internal/ship/mcpserver) for MCP, [`desktop`](../internal/ship/desktop) for the window. `web` also follows the plugging in of the watch: it starts the sync and the update check that `internal/app` hands it, and tells what came of them. |
 | Process runtime | The object in [`internal/app/process`](../internal/app/process/runtime.go) that owns the watch owner and the long-running jobs of one process. |
 | Watch owner | The `watchsession.Manager`. It lends the watch, one lease at a time. |
 | Account client | The Garmin Connect client, [`gc.Client`](../internal/ship/gc/client.go), with the saved sign-in. |
@@ -238,10 +240,12 @@ adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch ses
 - The watch session is never part of an action. The caller borrows the watch and
   passes the session to `Run`. An action that outlasts one lease, such as a sync
   or the analysis of the activity history, borrows the watch itself, step by
-  step; its `Run` has no session parameter and is called without a lease. The
+  step; its `Run` has no session parameter and is called without a lease. Who has
+  the watch and asks for it again is refused at once. The
   analysis goes on with the summaries kept on the computer when there is no watch.
-- An action does not use another action. What two of them share is a task or a
-  sub-action.
+- An action does not use another action of its feature. What two of them share is a
+  task or a sub-action. Of another feature it may get the `Run` of an action through
+  a port.
 
 ### How a process is put together
 
@@ -331,8 +335,13 @@ Go and the watch ask for these differences:
 | --- | --- | --- |
 | Containers are grouped in sections. | One flat list. | The features do not need a level above them. |
 | Every component is a class with `run()`. | Actions and sub-actions are types. A task without dependencies is a function. | A type with one method and no fields says less than a function. |
+| One file for each class, in a folder for each kind. | A core is one package; a file holds the actions and tasks that belong together. | A Go package is a folder. Many small ones would have to export what now stays inside the core. |
+| An action has the one public method `run()`. | An action that deletes also has `Preview`. | The person sees what will be deleted, decided by the same code that deletes it. |
+| An action handles the errors. | An action returns them; the adapter turns them into an exit status, an HTTP status or a tool error. | A Go error is a value, and only the adapter knows what its interface does with it. |
+| An action calls actions of other containers. | Only through a port that the container binds. | The core stays free of the other feature, and a test passes a function of its own. |
+| The sign-in belongs to a container. | The client with the sign-in is in the ship, the actions that use it in `connect`. | `health`, `workouts` and `activities` ask Garmin Connect, too. |
 | Containers of a section call each other's tasks directly. | Four declared edges between cores; everything else goes through a port. | Go refuses import cycles, and a port shows the exact function that is borrowed. |
-| Components extend parent classes of the ship. | No parents. The ship offers functions and small interfaces. | Go has no inheritance; embedding a parent would only hide where a method comes from. |
+| Components extend parent classes of the ship. | No parents. The ship offers functions and small interfaces. Only the command line adapters embed [`clix.Output`](../internal/ship/clix/printer.go), which prints for all of them. | Go has no inheritance; embedding a parent hides where a method comes from. |
 | Controllers call actions through requests and transformers. | An adapter decodes, runs the action and encodes in one method. | The core returns plain structs, so there is nothing to transform between. |
 | The framework finds and injects classes. | Each provider registers its feature by hand. | Reading the providers shows the whole wiring; nothing is found by name or scanned at the start. |
 | Models are stored through repositories. | There is no database. A core works on a watch session, Garmin's services and a few files. | The watch is the store. |

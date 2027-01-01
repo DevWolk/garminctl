@@ -18,7 +18,7 @@ func testSyncCoordinator(parent context.Context, t *testing.T) (*SyncCoordinator
 	c := NewSyncCoordinator(parent, gate)
 
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 		defer cancel()
 
 		if err := c.Close(ctx); err != nil {
@@ -229,7 +229,7 @@ func TestSyncJobKeepsItsOwnResultAndDefensiveCopies(t *testing.T) {
 func TestSyncJobUsesRuntimeLifetimeAndExistingDeadline(t *testing.T) {
 	t.Parallel()
 
-	runtimeCtx, stopRuntime := context.WithCancel(context.Background())
+	runtimeCtx, stopRuntime := context.WithCancel(t.Context())
 	defer stopRuntime()
 
 	c, gate := testSyncCoordinator(runtimeCtx, t)

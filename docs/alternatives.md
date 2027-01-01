@@ -23,9 +23,8 @@ golf courses, product registration or Wi-Fi setup.
 Use **garminctl** when you want an AI assistant or a script to set up the
 watch, or want to change watch settings on the computer over USB.
 
-On Linux, also look at [openExpress](#open-source-tools). It covers maps and
-courses, which garminctl does not, and garminctl's own Linux USB support is
-experimental.
+On Linux, also look at [openExpress](#open-source-tools). It covers maps, which
+garminctl does not, and garminctl's own Linux USB support is experimental.
 
 garminctl does not replace or change Garmin Express, so you can keep both
 installed. By default Garmin Express

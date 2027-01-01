@@ -28,6 +28,7 @@ const (
 	architectureMCP         = "github.com/modelcontextprotocol/go-sdk/mcp"
 	architectureNew         = "New"
 	architectureGraph       = "ship/di"
+	architectureHTML        = "golang.org/x/net/html"
 	architectureWindows     = "golang.org/x/sys/windows"
 	architectureRegistry    = "golang.org/x/sys/windows/registry"
 )
@@ -506,13 +507,13 @@ func architectureCoreImportViolation(from, to string) string {
 var architectureLibraries = map[string][]string{
 	architectureGraph:        {architectureContainer + "/v2"},
 	"ship/device/mtp":        {"github.com/google/gousb"},
-	"ship/ciqstore":          {"golang.org/x/net/html"},
+	"ship/ciqstore":          {architectureHTML},
 	"ship/gc":                {"golang.org/x/net/publicsuffix"},
 	"ship/hostfile":          {architectureWindows}, // file protection
 	"ship/hostexec":          {architectureWindows}, // console hiding
 	"ship/mcpx":              {architectureMCP},
 	"ship/mcpserver":         {architectureMCP},
-	"ship/desktop":           {"github.com/wailsapp/wails/v3/pkg/application", "github.com/wailsapp/wails/v3/pkg/events", "golang.org/x/net/html", "golang.org/x/net/html/atom"},
+	"ship/desktop":           {"github.com/wailsapp/wails/v3/pkg/application", "github.com/wailsapp/wails/v3/pkg/events", architectureHTML, "golang.org/x/net/html/atom"},
 	"containers/application": {"golang.org/x/mod/semver"}, // which release is newer
 }
 

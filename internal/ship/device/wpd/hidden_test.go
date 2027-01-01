@@ -19,14 +19,14 @@ const garminObjectReply = "{\"id\":1,\"ok\":true,\"objectId\":\"o10\",\"storage\
 
 // objectInfo is a GetObjectInfo dataset for a file, or a folder when dir.
 func objectInfo(name string, size uint32, dir bool) []byte {
-	b := make([]byte, 52)
-	binary.LittleEndian.PutUint32(b[8:], size)
+	fixed := make([]byte, 52)
+	binary.LittleEndian.PutUint32(fixed[8:], size)
 
 	if dir {
-		binary.LittleEndian.PutUint16(b[4:], 0x3001)
+		binary.LittleEndian.PutUint16(fixed[4:], 0x3001)
 	}
 
-	b = append(b, byte(len(name)+1))
+	b := slices.Concat(fixed, []byte{byte(len(name) + 1)})
 	for _, unit := range append(utf16.Encode([]rune(name)), 0) {
 		b = binary.LittleEndian.AppendUint16(b, unit)
 	}

@@ -156,7 +156,7 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 	transport.owner = l
 	coordinator := NewSyncCoordinator(t.Context(), l.Gate())
 	t.Cleanup(func() {
-		if err := coordinator.Close(context.Background()); err != nil {
+		if err := coordinator.Close(context.WithoutCancel(t.Context())); err != nil {
 			t.Error(err)
 		}
 	})
@@ -477,7 +477,7 @@ func startManagedTestSync(t *testing.T, c *Cloud, l *watchsession.Manager, optio
 	t.Helper()
 	coordinator := NewSyncCoordinator(t.Context(), l.Gate())
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 		defer cancel()
 
 		if err := coordinator.Close(ctx); err != nil {

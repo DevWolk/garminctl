@@ -51,7 +51,7 @@ const patience = time.Minute
 func closeManager(t *testing.T, manager *Manager) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), patience)
 	defer cancel()
 
 	if err := manager.Close(ctx); err != nil {

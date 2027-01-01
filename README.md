@@ -32,8 +32,8 @@ Through [MCP](docs/mcp.md), an assistant can:
 - read your activities and health data, and analyse training volume, load and strength progress.
 
 You can do the same by hand in the desktop app, in a browser or on the command
-line. By hand you can also upload music, sideload apps, and upload or download
-the watch's files.
+line; only the training analysis is not in the app. By hand you can also write any
+file to the watch and download its files.
 
 ### Compared with Garmin Express
 

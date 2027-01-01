@@ -57,10 +57,20 @@ func (m *Manager) acquireCurrent(ctx context.Context) (*lease, error) {
 	return held, err
 }
 
+// leaseKey finds in a context the manager whose lease it belongs to.
+type leaseKey struct{}
+
+// errNested is a mistake in the code: the call would wait for itself until its lease ends.
+var errNested = errors.New("this call has the watch already; an action that borrows it itself runs without a lease")
+
 // acquireAt waits until the watch is free. It rejects a missing or changed
 // expected connection without reopening; an expected epoch of zero takes any
 // connection and opens one if needed.
 func (m *Manager) acquireAt(ctx context.Context, expected ConnectionEpoch) (*lease, error) {
+	if ctx.Value(leaseKey{}) == m {
+		return nil, errNested
+	}
+
 	admission, err := m.gate.Enter(ctx)
 	if err != nil {
 		return nil, err
@@ -81,7 +91,7 @@ func (m *Manager) acquireAt(ctx context.Context, expected ConnectionEpoch) (*lea
 // lend makes a lease of the slot and the admission the caller has.
 func (m *Manager) lend(ctx context.Context, expected ConnectionEpoch, admission func()) (*lease, error) {
 	held := &lease{owner: m, admission: admission}
-	held.ctx, held.cancel = context.WithTimeout(ctx, operationLimit)
+	held.ctx, held.cancel = context.WithTimeout(context.WithValue(ctx, leaseKey{}, m), operationLimit)
 
 	m.mu.Lock()
 	m.active = held

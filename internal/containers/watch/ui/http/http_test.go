@@ -19,7 +19,7 @@ func testFileHandler(t *testing.T) (*watchsession.Manager, *http.ServeMux) {
 	manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return nil, errors.New("synthetic missing watch") })
 
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 		defer cancel()
 
 		if err := manager.Close(ctx); err != nil {

@@ -249,6 +249,38 @@ func TestUseAtStaysOnOneConnection(t *testing.T) {
 	}
 }
 
+// Such a call would wait for itself until its lease ends, and everybody else with it.
+func TestTheWatchIsNotLentToACallThatHasIt(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewManager(func(context.Context) (device.Device, error) { return &leaseDevice{}, nil })
+
+		for name, borrow := range map[string]func(context.Context, func(context.Context, *Session) (any, error)) (any, error){
+			"Use": manager.Use[any], "UseCurrent": manager.UseCurrent[any],
+		} {
+			_, err := manager.Use(t.Context(), func(ctx context.Context, _ *Session) (any, error) {
+				return borrow(ctx, func(context.Context, *Session) (any, error) {
+					t.Errorf("%s lent the watch a second time", name)
+
+					return nil, nil
+				})
+			})
+			if !errors.Is(err, errNested) {
+				t.Errorf("%s inside a loan = %v", name, err)
+			}
+		}
+
+		if _, err := NewManager(func(context.Context) (device.Device, error) { return &leaseDevice{}, nil }).Use(t.Context(), func(ctx context.Context, _ *Session) (any, error) {
+			return manager.Use(ctx, func(context.Context, *Session) (any, error) { return nil, nil })
+		}); err != nil {
+			t.Errorf("another watch was refused: %v", err)
+		}
+
+		closeManager(t, manager)
+	})
+}
+
 func TestUseCurrentOpensNoWatch(t *testing.T) {
 	t.Parallel()
 

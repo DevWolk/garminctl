@@ -65,7 +65,7 @@ func languageChange() map[string]any { return map[string]any{"language": 2} }
 func closeOwner(t *testing.T, manager *watchsession.Manager) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 	defer cancel()
 
 	if err := manager.Close(ctx); err != nil {
