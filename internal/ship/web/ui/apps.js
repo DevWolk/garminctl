@@ -192,7 +192,7 @@ function appRow({ k, sc, v, text }) {
   const onChange = () => {
     let nv = isBool ? ctl.checked : (ctl.type === 'number' || (sc && sc.type === 'select' && t === 'number') ? Number(ctl.value) : ctl.value);
     if (picker && /^[0-9A-Fa-f]{6}$/.test(ctl.value)) picker.value = '#' + ctl.value;
-    const same = nv === v || (ctl.type === 'number' && Number.isNaN(nv));
+    const same = nv === v || (ctl.type === 'number' && ctl.value === ''); // Number('') is 0
     if (same) { state.appPending.delete(k); ctl.classList.remove('changed'); }
     else {
       const toLabel = sc && sc.type === 'select' ? (sc.options.find((o) => o.value === String(nv)) || {}).label || String(nv) : (isBool ? (nv ? 'On' : 'Off') : String(nv));
@@ -207,6 +207,8 @@ function appRow({ k, sc, v, text }) {
   };
   // Track typing before Back or a captured link can switch the selected app.
   ctl.addEventListener(isBool || ctl.tagName === 'SELECT' ? 'change' : 'input', onChange);
+  // The message waits for the end of the typing: between two numbers the field is empty too.
+  if (ctl.type === 'number') ctl.addEventListener('change', () => { if (ctl.value === '') toast(`${text}: cannot parse ""`, 'bad'); });
   if (picker) picker.addEventListener('input', () => { ctl.value = picker.value.slice(1).toUpperCase(); onChange(); });
   return row;
 }

@@ -17,7 +17,7 @@ for (const name of ['setTimeout', 'setInterval']) {
 Object.assign(globalThis, {window: globalThis, PopStateEvent: Event});
 
 export class Element {
-  constructor(html = '') { this.html = html; }
+  constructor(html = '') { this.html = html; this.type = html.match(/^<input type="(\w+)"/)?.[1]; }
   textContent = ''; value = ''; hidden = false; checked = false; disabled = false;
   children = []; parts = new Map(); listeners = {}; attributes = []; style = {}; dataset = {};
   classList = {add() {}, remove() {}, toggle() {}};
@@ -25,8 +25,13 @@ export class Element {
   get innerHTML() { return this.#written + this.children.map(child => child.html).join(''); }
   set innerHTML(html) { this.#written = html; this.children = []; }
   get content() { return {firstElementChild: new Element(this.innerHTML)}; } // of a <template>
+  // A control that is asked for by an attribute, such as [data-key], has the type of its tag.
   querySelector(selector) {
-    if (!this.parts.has(selector)) this.parts.set(selector, new Element());
+    if (!this.parts.has(selector)) {
+      const attribute = selector.match(/^\[([\w-]+)\]$/)?.[1];
+      const tag = attribute && this.html.match(new RegExp(`<[^<>]* ${attribute}=[^<>]*>`));
+      this.parts.set(selector, new Element(tag ? tag[0] : ''));
+    }
     return this.parts.get(selector);
   }
   // As many as the element was made with; only for the name of a tag.
