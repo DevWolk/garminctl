@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {state} from '../../internal/ship/web/ui/page.js';
-import {loadStore, start, storeConnectionChanged} from '../../internal/ship/web/ui/store.js';
+import {loadStore, showStoreApp, start, storeConnectionChanged} from '../../internal/ship/web/ui/store.js';
 import {applyRoute, showTab} from '../../internal/ship/web/ui/tabs.js';
 import {openAnswers} from './page.mjs';
 
@@ -12,7 +12,7 @@ function storePage() {
   start();
   const url = number => page.requests[number].url;
   return {
-    element: page.element, toasts: page.toasts, more: page.element('#store-more'),
+    element: page.element, toasts: page.toasts, answer: page.answer, url, more: page.element('#store-more'),
     asked: name => page.requests.map(request => new URL(request.url, 'http://page').searchParams.get(name)),
     found: (number, names, more) => page.answer(url(number), {types: [], sorts: [], total: -1, more, apps: names.map(name => ({id: name, name}))}),
     fail: number => page.fail(url(number), 'store is busy'),
@@ -132,4 +132,19 @@ test('the address names the app chosen in the store, and the list after Back', a
 
   await page.visit('sun');
   assert.deepEqual([state.store.selected, page.element('#store-detail').hidden], [null, true]);
+});
+
+test('an app of the store says what it costs, when it was updated and what it may use', async () => {
+  const page = storePage(), app = {id: 'A', name: '<Sun>', developer: 'Dev', type: 'Watch face', rating: 4.5, reviewCount: 1200, downloads: 56000, version: '2.1', storeUrl: 'https://apps.garmin.com/apps/A'};
+  const text = html => html.replace(/<[^>]+>/g, '|').replace(/[|\s]*\|[|\s]*/g, '|');
+  const shown = async more => { showStoreApp('A'); await page.answer('/api/store/apps/A', {...app, ...more}); return text(page.element('#store-detail').innerHTML); };
+  const head = '|&lt;Sun&gt;|Dev · Watch face|Connect a watch to check compatibility|Rating|★ 4.5 from 1,200 reviews|Downloads|56k|Version|2.1', rest = '|Open in store ↗|Queue the install or update in the Connect IQ phone app, then sync on the Garmin Connect tab.|';
+  assert.equal(await shown({}), `${head}|Price|Free${rest}`);
+  assert.equal(await shown({updated: '2026-12-02', price: '$1.50', trialMode: 1, sizeBytes: 34824, permissions: ['UserProfile', 'Sensor']}),
+    `${head} · Dec 2, 2026|Price|$1.50 (trial available)|Size|35 kB|Permissions|User profile, Sensor${rest}`);
+
+  page.search('sun');
+  await page.answer(page.url(2), {types: [], sorts: [], total: 2, more: false, apps: [{...app, price: '$1.50'}, app]});
+  assert.deepEqual(page.element('#store-grid').children.map(({html}) => text(html)), ['|?|&lt;Sun&gt;|Dev|★ 4.5|(1,200)|56k downloads · $1.50|', '|?|&lt;Sun&gt;|Dev|★ 4.5|(1,200)|56k downloads · Free|']);
+  assert.equal(page.element('#store-count').textContent, '2 of 2 results');
 });

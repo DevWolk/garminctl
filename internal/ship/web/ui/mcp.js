@@ -1,5 +1,5 @@
 import { $, api, prefs, state, toast } from './page.js';
-import { esc } from './format.js';
+import { esc, fmtWhen, plural } from './format.js';
 
 // Connection text per assistant, for the endpoint this server reports.
 const command = 'run once in your terminal';
@@ -29,7 +29,7 @@ const showSetup = () => {
   field.value = setup.text;
   field.rows = setup.text.split('\n').length;
 };
-const when = (value) => value ? new Date(value).toLocaleString() : '–';
+const when = (value) => value ? fmtWhen(value) : '–';
 export async function loadMCP() {
   if (loading) return;
   loading = true;
@@ -40,11 +40,11 @@ export async function loadMCP() {
     showSetup();
     const clients = data.status.clients || [], calls = data.status.activity || [];
     const active = clients.filter(client => client.sessionActive);
-    $('#mcp-status').textContent = `MCP available · ${active.length} open session${active.length === 1 ? '' : 's'}`;
-    $('#mcp-clients').innerHTML = active.length ? active.map(client => `<tr><th scope="row">${esc(client.name)}</th><td>${esc(client.version || '–')}</td><td>${esc(when(client.connectedAt))}</td><td>${esc(when(client.lastSeen))}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">No open sessions. Connect an assistant using the command or URL above.</td></tr>';
+    $('#mcp-status').textContent = `MCP available · ${plural(active.length, 'open session')}`;
+    $('#mcp-clients').innerHTML = active.length ? active.map(client => `<tr><th scope="row" class="line">${esc(client.name)}</th><td>${esc(client.version || '–')}</td><td class="line">${esc(when(client.connectedAt))}</td><td class="line">${esc(when(client.lastSeen))}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">No open sessions. Connect an assistant using the command or URL above.</td></tr>';
     const recent = clients.filter(client => !client.sessionActive);
     $('#mcp-recent').innerHTML = recent.length ? recent.map(client => `<p>${esc(client.name)} ${esc(client.version)} · last seen ${esc(when(client.lastSeen))}</p>`).join('') : '<p>No closed sessions yet.</p>';
-    $('#mcp-activity').innerHTML = calls.length ? calls.map(call => `<tr><td>${esc(when(call.startedAt))}</td><td>${esc(call.client)}</td><th scope="row">${esc(call.tool)}</th><td>${call.running ? 'Running' : call.failed ? 'Error' : 'Success'}</td><td>${call.running ? '–' : esc(call.durationMs + ' ms')}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">No tool calls yet.</td></tr>';
+    $('#mcp-activity').innerHTML = calls.length ? calls.map(call => `<tr><th scope="row">${esc(call.tool)}</th><td class="state">${call.running ? 'Running' : call.failed ? '<span class="tag crit">Error</span>' : 'Success'}</td><td class="num">${call.running ? '–' : esc(call.durationMs.toLocaleString() + ' ms')}</td><td class="line">${esc(call.client)}</td><td class="line">${esc(when(call.startedAt))}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">No tool calls yet.</td></tr>';
   } catch (error) {
     $('#mcp-status').textContent = `MCP status unavailable: ${error.message}`;
   } finally { loading = false; }

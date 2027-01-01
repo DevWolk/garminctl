@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {applyAppChanges, loadAppSettings} from '../../internal/ship/web/ui/apps.js';
-import {appButtons, appsAfterUnplug, queueAppChange} from '../../internal/ship/web/ui/installed.js';
+import {applyAppChanges, loadApps, loadAppSettings} from '../../internal/ship/web/ui/apps.js';
+import {appButtons, appsAfterUnplug, loadInstalled, queueAppChange} from '../../internal/ship/web/ui/installed.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {appChangeTexts, noAppChanges} from '../../internal/ship/web/ui/pending.js';
-import {openAnswers, openPage} from './page.mjs';
+import {Element, openAnswers, openPage} from './page.mjs';
 
 const activity = (id, more) => ({id, name: id, typeName: 'activity', hidden: false, ...more});
 const watch = () => [activity('walk'), activity('run', {hidden: true}), {id: 'walk', name: 'walk', typeName: 'glance', hidden: false}, activity('yoga')];
@@ -48,8 +48,32 @@ test('a change is sent, then the page shows what is waiting now', async () => {
   assert.deepEqual(page.requests.slice(0, 2), [{method: 'PUT', url: '/api/apps/arrangement', body: {kind: 'activity'}}, {method: 'GET', url: '/api/apps/pending', body: undefined}]);
   assert.deepEqual(page.toasts(), [['done', '']]);
   assert.deepEqual(state.installed.pending, pending);
-  assert.deepEqual(page.element('#inst-table tbody').children.map(({html}) => html.match(/<b>(.*?)<\/b>/)[1]), ['yoga', 'walk', 'run', 'walk']);
+  assert.deepEqual(page.element('#inst-table tbody').children.map(({html}) => html.match(/class="what">(.*?)</)[1]), ['yoga', 'walk', 'run', 'walk']);
   assert.deepEqual(page.element('#inst-table').attributes, ['aria-busy=true', 'no aria-busy']);
+});
+
+test('an entry says what it is, where it comes from and whether the watch lists it', async () => {
+  const apps = [
+    {id: 'f', name: '<Face>', typeName: 'watchface', hidden: false, native: false, version: 12, size: 34824, fileName: 'F'}, activity('run', {native: true, hidden: true}), activity('walk', {native: true}), activity('yoga', {native: true}),
+  ];
+  const page = openPage((method, url) => (url === '/api/apps' ? apps : {entries: [{id: 'yoga', typeName: 'activity', hidden: true}], order: []}));
+  await loadInstalled();
+  const text = row => [row.html, ...row.querySelector('.side-btns').children.map(({html}) => html)].join('').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.deepEqual(page.element('#inst-table tbody').children.map(text), [
+    '|run|Activity · built in|Hidden|⤒|↑|↓|☆|Show|', '|walk|Activity · built in|Shown|⤒|↑|↓|☆|Hide|', '|yoga|Activity · built in|Hidden on unplug|⤒|↑|↓|☆|Show|',
+    '|&lt;Face&gt;|Watch face · Connect IQ v12 · 35 kB|Settings|Store ↗|Remove|',
+  ]);
+  assert.equal(page.element('#inst-status').textContent, '4 of 4 · 1 from Connect IQ, 3 built in · 2 hidden from the lists · 1 change waiting for unplug');
+});
+
+test('a kind that is chosen keeps the keyboard', async () => {
+  const page = openPage((method, url) => (url === '/api/apps' ? watch() : noAppChanges)), chips = page.element('#inst-types');
+  await loadInstalled();
+  const [, , glances] = chips.children;
+  document.querySelectorAll = () => chips.children;
+  document.activeElement = {closest: () => (chips.children.includes(glances) ? glances : null)};
+  glances.onclick();
+  assert.deepEqual(chips.children.map(chip => [chip.dataset.item, / active/.test(chip.html), chip.querySelector('a, button') === Element.focused]), [['kind:all', false, false], ['kind:activity', false, false], ['kind:glance', true, true]]);
 });
 
 test('a failed read of the queue is not shown as an empty one', async () => {
@@ -91,6 +115,16 @@ test('a saved setting replaces the one read before, the others stay', async () =
   await applyAppChanges();
   assert.deepEqual(values(), [['Mode', '2'], ['Title', 'Old']]);
   assert.deepEqual([page.dialog.asked, page.requests.at(-1)], [['Save to Face?'], {method: 'PUT', url: '/api/apps/FACE0001/settings', body: {values: {Mode: 2}}}]);
+  assert.deepEqual(page.toasts(), [['Saved 1 setting to Face', '']]);
+});
+
+test('an app is listed with its kind, and so is the one that is open', async () => {
+  const page = openPage((method, url) => (url === '/api/apps' ? [{...face, version: 23}, activity('run')] : {items: []}));
+  state.connected = true;
+  await loadApps();
+  assert.deepEqual(page.element('#apps-list').children.map(({html}) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')), ['|FA|Face|Watch face · v23|', '|1 built-in entry in |Apps &amp; glances|.|']);
+  await loadAppSettings(face);
+  assert.equal(page.element('#app-hint').textContent, 'Watch face · FACE0001.SET');
 });
 
 test('only an app without a store form is read-only, not one the store could not be asked about', async () => {

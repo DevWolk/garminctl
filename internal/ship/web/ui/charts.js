@@ -1,59 +1,63 @@
 import { state } from './page.js';
+import { fmtDay } from './format.js';
 
-function svgChart(w, h, inner) { return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`; }
 // A row has no field for what Garmin Connect has no value of.
 export const lacks = (row, key) => row[key] === undefined;
-export function barChart(rows, key, opts) {
-  const W = 400, H = 120, pad = 18, n = rows.length, bw = (W - pad) / n;
-  const max = Math.max(opts.max || 0, ...rows.map((r) => r[key] || 0)) || 1;
-  let g = '';
-  rows.forEach((r, i) => {
-    const v = r[key] || 0, bh = v / max * (H - pad - 4);
-    if (!lacks(r, key)) g += `<rect class="bar${state.health.selDay === r.date ? ' sel' : ''}" data-date="${r.date}" x="${(pad + i * bw + 1).toFixed(1)}" y="${(H - pad - bh).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${bh.toFixed(1)}"><title>${r.date}: ${v}${opts.unit || ''}</title></rect>`;
-    if (i % Math.ceil(n / 7) === 0) g += `<text class="lbl" x="${(pad + i * bw + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${r.date.slice(5)}</text>`;
-  });
-  if (opts.goal) { const y = H - pad - opts.goal / max * (H - pad - 4); g += `<line class="goal" x1="${pad}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }
-  g += `<text class="lbl" x="2" y="10">${max}${opts.unit || ''}</text>`;
-  return svgChart(W, H, g);
+const noData = '<p class="muted">No data.</p>';
+// The marks are drawn in a field of 1000 by 100 that is stretched to its place. The ends of its scale and
+// the names of its times are text around it, which stretching would spoil.
+function plot(marks, [min, max], times) {
+  return `<div class="plot"><div class="scale"><span>${max.toLocaleString()}</span><span>${min.toLocaleString()}</span></div><svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path class="base" d="M0 100H1000"/>${marks}</svg><div class="times">${times.map(([x, text]) => `<span style="left:${(x / 10).toFixed(1)}%">${text}</span>`).join('')}</div></div>`;
 }
-export function lineChart(rows, keys, opts) {
-  const W = 400, H = 120, pad = 18, n = rows.length;
-  const vals = rows.flatMap((r) => keys.filter((k) => !lacks(r, k)).map((k) => r[k]));
-  if (!vals.length) return '<p class="muted">No data.</p>';
-  const max = Math.max(...vals, 1), min = opts.zero ? 0 : Math.min(...vals);
-  const x = (i) => pad + i * (W - pad) / Math.max(1, n - 1), y = (v) => H - pad - (v - min) / Math.max(1, max - min) * (H - pad - 8);
-  let g = '';
-  keys.forEach((k, ki) => {
-    const pts = rows.map((r, i) => lacks(r, k) ? null : `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).filter(Boolean);
-    if (pts.length === 1) pts.push(pts[0]); // a line of one point is not drawn, a line of no length is a dot
-    g += `<polyline class="line${ki ? ' teal' : ''}" points="${pts.join(' ')}"/>`;
-  });
-  rows.forEach((r, i) => { if (i % Math.ceil(n / 7) === 0) g += `<text class="lbl" x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="middle">${r.date.slice(5)}</text>`; });
-  g += `<text class="lbl" x="2" y="10">${max}${opts.unit || ''}</text><text class="lbl" x="2" y="${H - pad}">${min}</text>`;
-  return svgChart(W, H, g);
+// Values that are all the same need a scale too: it starts at zero.
+function scaleOf(values, { max, zero } = {}) {
+  const top = max || Math.max(...values, 1), low = zero ? 0 : Math.min(...values);
+  return [low === top ? 0 : low, top];
 }
+const heightOn = ([min, max]) => (v) => 100 - (v - min) / (max - min) * 100;
+const path = (points, kind) => `<polyline class="line${kind}" points="${points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>`;
+
+// One place per day, which answers the pointer in all of its height: a bar may be low or missing.
+const middle = (rows, i) => (i + .5) / rows.length * 1000;
+function dayChart(rows, scale, textOf, { line = '', barOf = () => '', goal = '' }) {
+  const wide = 1000 / rows.length, every = Math.ceil(rows.length / 5);
+  const days = rows.map((r, i) => `<g class="day${state.health.selDay === r.date ? ' sel' : ''}" data-date="${r.date}"><title>${fmtDay(r.date)}: ${textOf(r)}</title><rect class="place" x="${(i * wide).toFixed(1)}" width="${wide.toFixed(1)}" height="100"/>${barOf(r, middle(rows, i) - wide * .35, wide * .7)}</g>`);
+  return plot(line + days.join('') + goal, scale, rows.flatMap((r, i) => (i % every ? [] : [[middle(rows, i), fmtDay(r.date)]])));
+}
+// Bars from zero, or from what the field low has of the same day.
+export function barChart(rows, key, { max = 0, goal = 0, low, unit = '' } = {}) {
+  const scale = [0, Math.max(max, goal, ...rows.map((r) => r[key] || 0)) || 1], y = heightOn(scale);
+  const known = (r) => !lacks(r, key) && !(low && lacks(r, low));
+  return dayChart(rows, scale,
+    (r) => (known(r) ? `${low ? r[low] + '–' : ''}${r[key].toLocaleString()}${unit}` : 'no data'),
+    {
+      barOf: (r, x, width) => (known(r) ? `<rect class="bar" x="${x.toFixed(1)}" y="${y(r[key]).toFixed(1)}" width="${width.toFixed(1)}" height="${(y(low ? r[low] : 0) - y(r[key])).toFixed(1)}"/>` : ''),
+      goal: goal ? `<path class="goal" d="M0 ${y(goal).toFixed(1)}H1000"/>` : '',
+    });
+}
+export function lineChart(rows, key, { unit = '' } = {}) {
+  const known = rows.flatMap((r, i) => (lacks(r, key) ? [] : [[middle(rows, i), r[key]]]));
+  if (!known.length) return noData;
+  const scale = scaleOf(known.map(([, v]) => v)), y = heightOn(scale), points = known.map(([x, v]) => [x, y(v)]);
+  if (points.length === 1) points.push(points[0]); // a line of one point is not drawn, a line of no length is a dot
+  return dayChart(rows, scale, (r) => (lacks(r, key) ? 'no data' : r[key] + unit), { line: path(points, '') });
+}
+// A line of values over time, from a first moment to a last one.
+function timeChart(series, first, last, opts, times) {
+  const scale = scaleOf(series.map(([, v]) => v), opts), y = heightOn(scale), x = (t) => (t - first) / (last - first || 1) * 1000;
+  const points = series.map(([t, v]) => [x(t), y(v)]);
+  const area = opts.area ? `<polygon class="area" points="${points[0][0].toFixed(1)},100 ${points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ')} ${points.at(-1)[0].toFixed(1)},100"/>` : '';
+  return plot(area + path(points, opts.teal ? ' teal' : ''), scale, times.map(([t, text]) => [x(t), text]));
+}
+// The samples of one day.
 export function seriesChart(series, opts) {
-  if (!series || !series.length) return '<p class="muted">No data.</p>';
-  const W = 800, H = 120, pad = 18;
-  const t0 = series[0][0], t1 = series[series.length - 1][0] || t0 + 1;
-  const vals = series.map((p) => p[1]);
-  const max = opts.max || Math.max(...vals, 1), min = opts.zero ? 0 : Math.min(...vals);
-  const x = (t) => pad + (t - t0) / Math.max(1, t1 - t0) * (W - pad), y = (v) => H - pad - (v - min) / Math.max(1, max - min) * (H - pad - 8);
-  const pts = series.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
-  let g = opts.area ? `<polygon class="area" points="${x(series[0][0]).toFixed(1)},${H - pad} ${pts.join(' ')} ${x(series[series.length - 1][0]).toFixed(1)},${H - pad}"/>` : '';
-  g += `<polyline class="line${opts.teal ? ' teal' : ''}" points="${pts.join(' ')}"/>`;
-  for (let h = 0; h <= 24; h += 6) { const t = new Date(t0); t.setHours(h, 0, 0, 0); if (t >= t0 && t <= t1) g += `<text class="lbl" x="${x(t.getTime()).toFixed(1)}" y="${H - 5}" text-anchor="middle">${h}:00</text>`; }
-  g += `<text class="lbl" x="2" y="10">${max}</text><text class="lbl" x="2" y="${H - pad}">${min}</text>`;
-  return svgChart(W, H, g);
+  if (!series?.length) return noData;
+  const first = series[0][0], last = series.at(-1)[0];
+  const hours = [0, 6, 12, 18, 24].map((h) => [new Date(first).setHours(h, 0, 0, 0), `${h}:00`]);
+  return timeChart(series, first, last, opts, hours.filter(([t]) => t >= first && t <= last));
 }
+// The samples of an activity, by the time since its start.
 export function seriesChartT(series, area) {
-  const W = 800, H = 110, pad = 18, t1 = series[series.length - 1][0] || 1;
-  const vals = series.map((p) => p[1]), max = Math.max(...vals), min = Math.min(...vals);
-  const x = (t) => pad + t / t1 * (W - pad), y = (v) => H - pad - (v - min) / Math.max(1, max - min) * (H - pad - 8);
-  const pts = series.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
-  let g = area ? `<polygon class="area" points="${x(0).toFixed(1)},${H - pad} ${pts.join(' ')} ${x(t1).toFixed(1)},${H - pad}"/>` : '';
-  g += `<polyline class="line${area ? ' teal' : ''}" points="${pts.join(' ')}"/>`;
-  for (let m = 0; m * 60000 <= t1; m += Math.max(5, Math.ceil(t1 / 60000 / 6 / 5) * 5)) g += `<text class="lbl" x="${x(m * 60000).toFixed(1)}" y="${H - 5}" text-anchor="middle">${m}'</text>`;
-  g += `<text class="lbl" x="2" y="10">${max}</text><text class="lbl" x="2" y="${H - pad}">${min}</text>`;
-  return svgChart(W, H, g);
+  const last = series.at(-1)[0], minutes = last / 60000, every = Math.max(5, Math.ceil(minutes / 30) * 5);
+  return timeChart(series, 0, last, { area, teal: area }, Array.from({ length: Math.floor(minutes / every) + 1 }, (_, i) => [i * every * 60000, `${i * every} min`]));
 }

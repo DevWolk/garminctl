@@ -21,7 +21,10 @@ import { loadMCP } from './mcp.js';
 const tabsWithoutWatch = new Set(['cloud', 'store', 'health', 'training']);
 export function showTab(tab, fromRoute) {
   state.tab = tab;
-  document.querySelectorAll('.nav-item').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  for (const x of document.querySelectorAll('.nav-item[data-tab]')) {
+    x.classList.toggle('active', x.dataset.tab === tab);
+    x.setAttribute('aria-current', x.dataset.tab === tab ? 'page' : 'false');
+  }
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + tab));
   if (!fromRoute) { const [item, params] = tabRoute(tab); setRoute(tab, item, params); }
   if (state.connected || tabsWithoutWatch.has(tab)) loadTab(tab);

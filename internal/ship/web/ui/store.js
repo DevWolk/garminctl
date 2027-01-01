@@ -1,5 +1,5 @@
 import { $, api, el, prefs, state, toast } from './page.js';
-import { esc, fmtCount, fmtSize, humanize, stars } from './format.js';
+import { esc, fmtCount, fmtDate, fmtSize, humanize, plural, stars } from './format.js';
 import { appAddress, navigate, setRoute, storeParams } from './routes.js';
 import { fetchApps } from './apps.js';
 
@@ -25,7 +25,7 @@ export async function loadStore(more) {
     st.apps = st.apps.concat(view.apps); st.total = view.total;
     $('#store-more').hidden = !view.more;
     renderStore();
-    $('#store-count').textContent = st.total >= 0 ? `${st.apps.length} of ${st.total} results` : `${st.apps.length} shown`;
+    $('#store-count').textContent = st.total >= 0 ? `${st.apps.length} of ${plural(st.total, 'result')}` : `${st.apps.length} shown`;
   } catch (e) {
     if (turn !== st.turn) return;
     if (more) toast(e.message, 'bad'); else $('#store-grid').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
@@ -67,8 +67,8 @@ function renderStore() {
     const card = el(`<button class="store-card${state.store.selected === a.id ? ' active' : ''}" data-id="${esc(a.id)}">
       ${a.iconUrl ? `<img src="${esc(a.iconUrl)}" alt="" loading="lazy">` : '<span class="app-ico">?</span>'}
       <span class="body"><span class="name">${esc(a.name)}</span><span class="dev">${esc(a.developer)}</span>
-      <span class="meta"><b>${stars(a.rating)}</b> (${Number(a.reviewCount || 0).toLocaleString()}) · ${fmtCount(a.downloads)} downloads</span>
-      <span class="meta">${esc(a.price || 'Free')}${a.trialMode ? ' · trial' : ''} ${badge}</span></span></button>`);
+      <span class="meta"><b>${stars(a.rating)}</b> (${Number(a.reviewCount || 0).toLocaleString()})</span>
+      <span class="meta">${fmtCount(a.downloads)} downloads · ${esc(a.price || 'Free')}${a.trialMode ? ' · trial' : ''}</span>${badge}</span></button>`);
     card.onclick = () => showStoreApp(a.id);
     grid.appendChild(card);
   }
@@ -90,9 +90,9 @@ export async function showStoreApp(id) {
       <div class="head">${d.iconUrl ? `<img class="icon" src="${esc(d.iconUrl)}" alt="">` : ''}<div><h2>${esc(d.name)}</h2><div class="hint">${esc(d.developer)} · ${esc(d.type)}</div></div></div>
       <div>${status}</div>
       <dl class="facts">
-        <dt>Rating</dt><dd>${stars(d.rating)} from ${Number(d.reviewCount || 0).toLocaleString()} reviews</dd>
+        <dt>Rating</dt><dd>${stars(d.rating)} from ${plural(d.reviewCount || 0, 'review')}</dd>
         <dt>Downloads</dt><dd>${fmtCount(d.downloads)}</dd>
-        <dt>Version</dt><dd>${esc(d.version)}${d.updated ? ' · ' + esc(d.updated) : ''}</dd>
+        <dt>Version</dt><dd>${esc(d.version)}${d.updated ? ' · ' + esc(fmtDate(d.updated)) : ''}</dd>
         <dt>Price</dt><dd>${esc(d.price || 'Free')}${d.trialMode ? ' (trial available)' : ''}</dd>
         ${d.sizeBytes ? `<dt>Size</dt><dd>${fmtSize(d.sizeBytes)}${state.connected ? ' on this watch' : ''}${state.connected && state.summary && state.summary.storage ? ` · ${fmtSize(state.summary.storage.freeBytes)} free` : ''}</dd>` : ''}
         ${d.hasSettings !== undefined && d.hasSettings !== null ? `<dt>Settings</dt><dd>${d.hasSettings ? 'editable here once installed' : 'none'}</dd>` : ''}

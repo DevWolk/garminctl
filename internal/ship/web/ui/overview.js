@@ -1,5 +1,5 @@
 import { $, api, el, prefs, state } from './page.js';
-import { esc, fmtDur, fmtHM, fmtSize, humanize, pad2 } from './format.js';
+import { esc, fmtDay, fmtDur, fmtHM, fmtSize, fmtTime, humanize, pad2 } from './format.js';
 import { lacks } from './charts.js';
 import { appAddress, navigate, routePath } from './routes.js';
 import { fetchApps, settingValues } from './apps.js';
@@ -17,7 +17,7 @@ export function renderOverview(s) {
   $('#hero-apps').onclick = () => navigate('installed', '');
   const now = new Date();
   if (!heroValues) $('#hero-face').textContent = `${pad2(now.getHours())}\n${pad2(now.getMinutes())}`;
-  $('#overview-when').textContent = `Read ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  $('#overview-when').textContent = `Read ${fmtTime(now)}`;
   renderHeroState();
   loadHeroFace();
   loadToday();
@@ -88,7 +88,7 @@ export async function loadRecentActs() {
     const acts = list.activities.slice(0, 5);
     ul.innerHTML = acts.length ? '' : `<li class="muted">${list.pending ? 'Decoding activities from the watch…' : 'No activities on the watch.'}</li>`;
     for (const a of acts) {
-      ul.appendChild(el(`<li><span><a class="sport" href="${esc(routePath('health', a.file))}">${esc(humanize(a.sport))}</a> <span class="when">${a.start ? esc(new Date(a.start).toLocaleDateString([], { month: 'short', day: 'numeric' })) : ''}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</span></li>`));
+      ul.appendChild(el(`<li><span><a class="sport" href="${esc(routePath('health', a.file))}">${esc(humanize(a.sport))}</a> <span class="when">${a.start ? esc(fmtDay(a.start)) : ''}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</span></li>`));
     }
     if (list.pending) recentTimer = setTimeout(loadRecentActs, 3000);
   } catch (e) {

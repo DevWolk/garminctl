@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { delivered, esc, fmt, humanize, writtenCount } from './format.js';
+import { delivered, esc, fmt, fmtTime, humanize, plural, writtenCount } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { accountChanged, healthChanged } from './health.js';
@@ -31,7 +31,7 @@ async function loadCloudMessages() {
     const fresh = msgs.filter((m) => m.messageStatus === 'new');
     $('#badge-cloud').hidden = fresh.length === 0; $('#badge-cloud').textContent = fresh.length;
     if (!msgs.length) { ul.innerHTML = '<li class="muted">No items queued.</li>'; return; }
-    ul.innerHTML = msgs.map((m) => `<li><div><div class="what">${esc(m.metaData.messageName || m.messageType)} <span class="tag${m.messageStatus === 'new' ? ' new' : ''}">${esc(m.messageStatus)}</span></div><div class="meta">${esc(m.messageType)} · ${esc(m.metaData.fileType)} · ${esc(m.deviceXmlDataType)}</div></div></li>`).join('');
+    ul.innerHTML = msgs.map((m) => `<li><div><div class="what">${esc(m.metaData.messageName || humanize(m.messageType))}<span class="tag${m.messageStatus === 'new' ? ' new' : ''}">${esc(humanize(m.messageStatus))}</span></div><div class="meta">${esc([humanize(m.messageType), m.metaData.fileType].filter(Boolean).join(' · '))}</div></div></li>`).join('');
   } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 async function loadCloudSettings() {
@@ -100,13 +100,13 @@ export async function pollSync() {
     const duplicates = lines.filter((l) => /: duplicate/.test(l)).length;
     const rows = lines.filter((l) => !/: duplicate/.test(l))
       .map((l) => `<li class="${/: uploaded|->/.test(l) ? 'ok' : /failed|error|: .*\(.*\)$/.test(l) ? 'bad' : ''}">${esc(l)}</li>`);
-    if (duplicates) rows.push(`<li>${duplicates} file${duplicates === 1 ? '' : 's'} already in Garmin Connect</li>`);
+    if (duplicates) rows.push(`<li>${plural(duplicates, 'file')} already in Garmin Connect</li>`);
     log.innerHTML = rows.join('');
     log.dataset.lines = String(lines.length);
     log.scrollTop = log.scrollHeight;
   }
   $('#btn-sync').disabled = !!j.running;
-  if (j.running) { $('#sync-status').textContent = `Syncing… ${j.log ? j.log.length : 0} files so far`; cloudTimer = setTimeout(pollSync, 1000); return; }
+  if (j.running) { $('#sync-status').textContent = `Syncing… ${plural(lines.length, 'file')} so far`; cloudTimer = setTimeout(pollSync, 1000); return; }
   // A sync that failed in the end has a result too: what it did until then.
   if (j.result && syncSeen !== j.endedAt) { syncSeen = j.endedAt; healthChanged(); loadCloudMessages(); loadNewFiles(); if ((j.result.pulled || []).length) { state.apps = []; } }
   if (j.error) { $('#sync-status').textContent = 'Failed: ' + j.error; return; }
@@ -115,8 +115,8 @@ export async function pollSync() {
     const parts = [];
     if (u) parts.push(`uploaded ${u.uploaded}, already in Connect ${u.duplicate}, failed ${u.failed}, unchanged ${u.skipped}`);
     const pulled = writtenCount(j.result.pulled);
-    parts.push(`${pulled} item${pulled === 1 ? '' : 's'} written to the watch`);
-    $('#sync-status').textContent = `Done ${new Date(j.endedAt).toLocaleTimeString()}: ${parts.join('; ')}`;
+    parts.push(`${plural(pulled, 'item')} written to the watch`);
+    $('#sync-status').textContent = `Done ${fmtTime(j.endedAt)}: ${parts.join('; ')}`;
   } else $('#sync-status').textContent = '';
 }
 

@@ -58,8 +58,8 @@ test('what waits for the unplug is shown as the server describes it', async () =
   const list = page.element('#newfiles').children;
   const rows = list.map(({html}) => html.replace(/<button.*/, '').replace(/<(?!b>|i>|\/b>)[^>]+>/g, '|').replace(/\|+/g, '|'));
   assert.deepEqual(rows, [
-    '|Settings changes, from garminctl|alarm.time: 420 → 360|&lt;b&gt;1&lt;/b&gt; have the value already|2027-01-01 17:43:57 · 1,234 B · |a.FIT|',
-    '|Course: &lt;b&gt;Loop&lt;/b&gt;| · 9 B · |&lt;i&gt;.gpx|',
+    '|Settings changes, from garminctl|alarm.time: 420 → 360|&lt;b&gt;1&lt;/b&gt; have the value already|Jan 1, 2027, 5:43 PM · 1 kB · |a.FIT|',
+    '|Course: &lt;b&gt;Loop&lt;/b&gt;|9 B · |&lt;i&gt;.gpx|',
   ]);
 
   page.dialog.decide = () => 'ok';
@@ -202,7 +202,7 @@ test('health that could not be read is asked for again', async () => {
   const page = openAnswers();
   loadHealth();
   await page.fail(daily, 'not signed in to Garmin Connect', 401);
-  assert.match(page.element('#health-charts').innerHTML, /not signed in to Garmin Connect \(sign in on the Garmin Connect tab\)/);
+  assert.match(page.element('#health-charts').innerHTML, /Sign in on the Garmin Connect tab first\./);
   loadHealth();
   assert.deepEqual(page.open(), ['GET ' + daily]);
 });
@@ -352,7 +352,7 @@ test('nothing that the page shows of a watch stays when it leaves', async () => 
   const text = id => page.element(id).innerHTML.replace(/<[^>]+>/g, ''), hidden = id => page.element(id).hidden;
   const lists = ['#acts-table tbody', '#recent-acts', '#newfiles', '#music-table tbody', '#music-playlists', '#files-table tbody'];
   const rest = () => [page.element('#acts-sports').children.length, page.element('#acts-status').textContent, page.element('#music-status').textContent, page.element('#music-delete').disabled, ...['#act-detail', '#badge-pending', '#music-providers', '#decode-panel'].map(hidden)];
-  assert.deepEqual(rest(), [2, 'Decoding 3 of 10 files from the watch…', '1 tracks · 1 B', false, false, false, false, false]);
+  assert.deepEqual(rest(), [2, 'Decoding 3 of 10 files from the watch…', '1 track · 1 B', false, false, false, false, false]);
   state.connected = false;
   resetWatchData();
   assert.deepEqual(lists.map(text), ['Connect the watch to see its activities.', 'Connect the watch to see its activities.', 'Connect the watch to see what waits for the unplug.', 'Connect the watch to list its music.', 'Connect the watch to list its playlists.', 'Connect the watch to see its files.']);

@@ -165,7 +165,7 @@ test('a running sync is asked for until an answer says that it has ended', async
   await page.lose(sync);
   t.mock.timers.tick(1000);
   await page.lose(sync);
-  assert.deepEqual([shown(), page.open()], [[true, 'Syncing… 1 files so far'], []]);
+  assert.deepEqual([shown(), page.open()], [[true, 'Syncing… 1 file so far'], []]);
 
   t.mock.timers.tick(1000);
   await page.answer(sync, {endedAt: '2026-12-01T11:00:00Z', error: 'watch disconnected'});

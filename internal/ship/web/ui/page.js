@@ -41,6 +41,14 @@ export async function busy(button, work) {
   button.disabled = true;
   try { return await work(); } finally { button.disabled = false; }
 }
+// Draws a part of the page again. The keyboard stays on the link or button it was on, named by the data-item around it.
+export function keepKeyboard(draw) {
+  const itemOf = (e) => e?.closest('[data-item]')?.dataset.item, held = itemOf(document.activeElement);
+  draw();
+  if (itemOf(document.activeElement) === held) return;
+  const again = [...document.querySelectorAll('[data-item]')].find((e) => e.dataset.item === held);
+  (again?.querySelector('a, button') || again)?.focus();
+}
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 export function toast(msg, kind) {

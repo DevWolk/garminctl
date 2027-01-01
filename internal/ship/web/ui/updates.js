@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmtSize, humanize, kindLabel } from './format.js';
+import { esc, fmtSize, fmtTime, humanize, kindName, plural } from './format.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
 import { loadSatellite } from './upkeep.js';
@@ -31,19 +31,19 @@ function renderUpdates() {
   const appAvail = (u.apps || []).filter((x) => x.updateAvailable);
   const n = swAvail.length + appAvail.length;
   $('#badge-updates').hidden = n === 0; $('#badge-updates').textContent = n;
-  const result = [n ? `${n} update${n > 1 ? 's' : ''} available` : '', u.softwareError || u.appsError || u.inventoryError || (u.apps || []).some((a) => a.error) ? 'some checks failed' : ''].filter(Boolean);
-  $('#updates-status').textContent = [`Checked ${u.checkedAt.toLocaleTimeString()}`, ...(result.length ? result : ['no updates found'])].join(' · ');
+  const result = [n ? `${plural(n, 'update')} available` : '', u.softwareError || u.appsError || u.inventoryError || (u.apps || []).some((a) => a.error) ? 'some checks failed' : ''].filter(Boolean);
+  $('#updates-status').textContent = [`Checked ${fmtTime(u.checkedAt)}`, ...(result.length ? result : ['no updates found'])].join(' · ');
 
   const sw = $('#sw-list'); sw.replaceChildren();
   if (u.softwareError) sw.innerHTML = `<li class="muted">${esc(u.softwareError)}</li>`;
   else if (!u.software.length) sw.innerHTML = '<li class="muted">No software updates found.</li>';
   for (const x of u.software || []) {
-    const tag = x.onWatch ? '<span class="tag new">On the watch · unplug to install</span>' : x.isProductInstalled ? '<span class="tag ok">Installed</span>' : `<span class="tag new">Update</span>`;
+    const tag = x.onWatch ? '<span class="tag new">On the watch · unplug to install</span>' : x.isProductInstalled ? '' : '<span class="tag new">Update</span>';
     const kind = x.isPrimaryFirmware ? 'Watch firmware' : x.dataType || 'Data';
-    const sev = x.severity && !/^(unspecified|low|normal|optional)$/i.test(x.severity) ? `<span class="tag${/mandatory|critical|high/i.test(x.severity) ? ' crit' : ''}">${esc(x.severity)}</span>` : '';
+    const sev = x.severity && !/^(unspecified|low|normal|optional)$/i.test(x.severity) ? `<span class="tag${/mandatory|critical|high/i.test(x.severity) ? ' crit' : ''}">${esc(humanize(x.severity))}</span>` : '';
     const notes = (x.releaseNotes || []).filter(Boolean);
     const li = el(`<li><div><div class="what"><b>${esc(x.productName)}</b><span class="ver">${esc(x.version)}</span>${tag}${sev}</div>
-      <div class="meta">${esc(kind)} · ${fmtSize(x.sizeBytes)} · <span class="mono">${esc(x.installPath)}/${esc(x.fileName)}</span>${x.isRestartRequired ? ' · restarts the watch' : ''}</div>
+      <div class="meta">${esc([kind, fmtSize(x.sizeBytes), x.isProductInstalled && !x.onWatch && 'installed', x.isRestartRequired && 'restarts the watch'].filter(Boolean).join(' · '))}</div><div class="meta mono">${esc(x.installPath)}/${esc(x.fileName)}</div>
       ${notes.length ? `<details><summary>What changed</summary><ul>${notes.slice(0, 20).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div>
       <div class="side-btns"></div></li>`);
     const b = el(`<button class="btn small${x.isProductInstalled || x.onWatch ? '' : ' primary'}">${x.onWatch ? 'Write again' : x.isProductInstalled ? 'Reinstall' : 'Install'}</button>`);
@@ -61,9 +61,9 @@ function renderUpdates() {
   if (u.appsError) al.innerHTML = `<li class="muted">${esc(u.appsError)}</li>`;
   else if (!(u.apps || []).length) al.innerHTML = '<li class="muted">No store apps installed.</li>';
   for (const a of u.apps || []) {
-    const tag = a.error ? '' : a.updateAvailable ? '<span class="tag new">Update available</span>' : '<span class="tag ok">Up to date</span>';
+    const tag = a.updateAvailable ? '<span class="tag new">Update available</span>' : '';
     const ver = a.updateAvailable ? `v${a.installedVersion} → v${a.latestVersion}${a.latestName ? ' (' + esc(a.latestName) + ')' : ''}` : `v${a.installedVersion}`;
-    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc(kindLabel[a.app.typeName] || humanize(a.app.typeName))}${a.error ? ` · ${esc(a.error)}` : ''}</div></div>
+    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc([kindName(a.app.typeName), a.error || (a.updateAvailable ? '' : 'up to date')].filter(Boolean).join(' · '))}</div></div>
       <div class="side-btns"><a class="btn small" href="${esc(a.storeUrl)}" target="_blank" rel="noopener">Store ↗</a></div></li>`));
   }
 
@@ -72,7 +72,7 @@ function renderUpdates() {
   const head = inv.slice(0, 12), rest = inv.slice(12);
   $('#sw-inventory').innerHTML = head.length ? head.map(part).join('') : `<span class="muted">${esc(u.inventoryError || 'Nothing reported.')}</span>`;
   $('#sw-inventory-more').hidden = !rest.length;
-  $('#sw-inventory-more').querySelector('summary').textContent = `${rest.length} more components`;
+  $('#sw-inventory-more').querySelector('summary').textContent = plural(rest.length, 'more component');
   $('#sw-inventory-rest').innerHTML = rest.map(part).join('');
   markAppUpdates();
 }

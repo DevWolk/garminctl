@@ -59,6 +59,7 @@ test('a folder, a file and an activity are links that open here', async () => {
   start();
   assert.equal(clickLink('/files/GARMIN/Activity'), false);
   assert.deepEqual([state.tab, state.path], ['files', 'GARMIN/Activity']);
+  assert.deepEqual(document.querySelectorAll('.nav-item[data-tab]').filter(item => item.attributes.at(-1) === 'aria-current=page').map(item => item.dataset.tab), ['files']);
   for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) assert.equal(clickLink('/files/Music', {[key]: true}), true, key);
   assert.equal(clickLink('/api/file?path=a'), true);
   assert.equal(state.path, 'GARMIN/Activity');
@@ -77,10 +78,11 @@ test('the decoded file leads back to its folder, and a deleted one is not read a
 });
 
 test('the order of a folder is changed with a button and told', async () => {
-  const page = openPage(() => [{name: 'a', size: 1}, {name: 'b', size: 2}]);
+  const page = openPage(() => [{name: 'a', size: 1}, {name: 'b', size: 2000, modified: '2026-12-31T18:05:00'}]);
   await loadFiles('');
   startFiles();
-  const heads = document.querySelectorAll('#files-table th[data-sort]'), names = () => page.element('#files-table tbody').children.map(row => row.innerHTML.match(/<td>(.*?)</)[1]);
+  assert.deepEqual(page.element('#files-table tbody').children.map(row => [...row.innerHTML.matchAll(/<td class="(?:num|muted line)">(.*?)</g)].map(([, text]) => text)), [['1 B', ''], ['2 kB', 'Dec 31, 2026, 6:05 PM']]);
+  const heads = document.querySelectorAll('#files-table th[data-sort]'), names = () => page.element('#files-table tbody').children.map(row => row.innerHTML.match(/<td class="long">(.*?)</)[1]);
   assert.deepEqual(names(), ['a', 'b']);
   heads[1].querySelector('button').onclick();
   assert.deepEqual([names(), heads.map(head => head.attributes.at(-1))], [['b', 'a'], ['aria-sort=none', 'aria-sort=descending', 'aria-sort=none']]);
