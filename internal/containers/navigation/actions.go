@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -34,10 +35,11 @@ const (
 
 // Origins of a course or locations file.
 const (
-	OriginConnect = "connect"
-	OriginGPX     = "gpx"
-	OriginWatch   = "watch"
-	OriginOther   = "other"
+	OriginGarminctl = "garminctl"
+	OriginConnect   = "connect"
+	OriginGPX       = "gpx"
+	OriginWatch     = "watch"
+	OriginOther     = "other"
 )
 
 // Actions are the operations of the navigation feature, ready to call.
@@ -244,7 +246,7 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		return nil, err
 	}
 
-	lib := &Library{Waiting: []File{}, Courses: []Course{}, Locations: []Locations{}}
+	lib := &Library{Waiting: []File{}, Courses: []Course{}}
 
 	if folder, ok := dx.InputFolder(gpxDataType, gpxExt); ok {
 		lib.GPXInput = folder
@@ -275,24 +277,43 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		}
 	}
 
-	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
+	lib.Locations, err = savedPlaces(ctx, sess, dx)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, f := range locations {
+	return lib, nil
+}
+
+// savedPlaces lists the saved-locations files, with those that still wait for the watch.
+func savedPlaces(ctx context.Context, sess *watchsession.Session, dx *deviceinfo.DeviceXML) ([]Locations, error) {
+	files, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
+	if err != nil {
+		return nil, err
+	}
+
+	out := []Locations{}
+
+	for _, f := range files {
 		content, err := decodeAt(ctx, sess, f.Path)
 		if err != nil {
 			return nil, err
 		}
 
-		if l, ok := readLocations(f, content); ok {
-			l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
-			lib.Locations = append(lib.Locations, l)
+		l, ok := readLocations(f, content)
+		if !ok {
+			continue
 		}
+
+		l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
+		if l.Waiting && l.Origin == OriginConnect && !watchsession.NamedLikeQueued(path.Base(f.Path)) {
+			l.Origin = OriginGarminctl // placesFile follows Garmin Connect, only the name differs
+		}
+
+		out = append(out, l)
 	}
 
-	return lib, nil
+	return out, nil
 }
 
 // listFiles lists the files with extension ext in folders, sorted by path.

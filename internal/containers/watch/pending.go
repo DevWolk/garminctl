@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -53,10 +52,6 @@ var pendingTypes = map[uint64]struct {
 
 // maxNames bounds the names of one file: a GPX file may bring a hundred places.
 const maxNames = 10
-
-// syncedName matches the names under which Garmin's programs and the sync leave a file.
-// garminctl writes ".fit" after the name of a file that the user gave.
-var syncedName = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.FIT$`)
 
 // PendingFilesAction tells what the watch will take in when it is unplugged.
 type PendingFilesAction struct{ files pendingFilesTask }
@@ -183,7 +178,7 @@ func readFIT(ctx context.Context, sess *watchsession.Session, path string) (*fit
 // files by UUID, and so does garminctl for a workout, but only Garmin Connect's workouts
 // name their creator.
 func madeBy(name string, kind uint64, file *fit.File) string {
-	if !syncedName.MatchString(name) || kind == fit.TypeWorkout && len(file.MessagesByNum(fit.MesgFileCreator)) == 0 {
+	if !watchsession.NamedLikeQueued(name) || kind == fit.TypeWorkout && len(file.MessagesByNum(fit.MesgFileCreator)) == 0 {
 		return fromGarminctl
 	}
 

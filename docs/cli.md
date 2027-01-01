@@ -467,9 +467,8 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   SIZE. Deleting the watch's saved-locations file removes every location in
   it; deleting one that is still waiting leaves the saved ones alone.
 - Courses are listed from the folders the watch declares for course files
-  (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`
-  (also a file from `gpx places`), `gpx` (made from a GPX file by a Garmin
-  program), `watch` or `other`.
+  (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
+  `gpx` (made from a GPX file by a Garmin program), `watch` or `other`.
 
 ## Upkeep
 

@@ -388,7 +388,8 @@ locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
 
 The origin comes from `file_id`: manufacturer 1 with product 65534 is Garmin
 Connect, product 20119 a file made from GPX, any other Garmin product the watch
-itself.
+itself. garminctl's own saved places have product 65534 too; while they wait,
+their name tells them apart, because the sync names its files by UUID.
 
 ## Watch upkeep
 
