@@ -2,6 +2,7 @@ package updates
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/md5" //nolint:gosec // Garmin's update manifest publishes MD5 checksums; integrity check only, not security
 	"encoding/hex"
@@ -104,7 +105,7 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 	out := make([]SoftwareUpdate, 0, len(r.Updates))
 	for _, u := range r.Updates {
 		su := SoftwareUpdate{
-			PartNumber: u.PartNumber, ProductName: u.ProductName, Version: firstNonEmpty(u.DisplayVersion, u.Version), DataType: u.DataType,
+			PartNumber: u.PartNumber, ProductName: u.ProductName, Version: cmp.Or(u.DisplayVersion, u.Version), DataType: u.DataType,
 			Description: u.Description, Severity: u.Severity, IsPrimaryFirmware: u.IsPrimaryFirmware,
 			IsRestartRequired: u.Installation.IsRestartRequired, IsProductInstalled: u.Installation.IsProductInstalled,
 			SizeBytes: u.Deliverable.SizeInBytes, DownloadURL: u.Deliverable.DownloadURL, MD5: u.Deliverable.MD5,
@@ -122,14 +123,6 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 	sort.SliceStable(out, func(i, j int) bool { return out[i].IsPrimaryFirmware && !out[j].IsPrimaryFirmware })
 
 	return out, nil
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-
-	return b
 }
 
 // offeredPart picks the offered update with the given part number, the last one

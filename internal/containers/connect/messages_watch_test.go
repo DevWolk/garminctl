@@ -121,7 +121,7 @@ func TestAnUnplugIsNamedAlthoughSettingsWereWrittenBefore(t *testing.T) {
 	action := ApplySettingsAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: cloud.watch}
 
 	res, err := action.Run(t.Context(), languageChange())
-	if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Press Sync to try again." || len(res.Pulled) != 2 {
+	if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Sync to try again." || len(res.Pulled) != 2 {
 		t.Fatalf("result=%+v error=%v", res, err)
 	}
 }

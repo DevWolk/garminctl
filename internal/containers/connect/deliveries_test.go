@@ -438,7 +438,7 @@ func TestAnUnplugBeforeTheFileComesIsNamed(t *testing.T) {
 				}()
 
 				res, err := action.Run(t.Context(), languageChange())
-				if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Press Sync to try again." {
+				if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Sync to try again." {
 					t.Fatalf("result=%+v error=%v", res, err)
 				}
 			})
@@ -596,7 +596,7 @@ func TestTheNoteIsAboutTheFileOfTheChange(t *testing.T) {
 		secondFile = "/2.fit"
 
 		written    = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
-		notQueued  = "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
+		notQueued  = "Saved in Garmin Connect. Connect has not queued a settings file yet; sync later or let the phone sync."
 		incomplete = "Saved in Garmin Connect, but the delivery to the watch is not complete: "
 		reset      = `Get "https://connectapi.garmin.com%s": connection reset`
 	)
@@ -612,7 +612,7 @@ func TestTheNoteIsAboutTheFileOfTheChange(t *testing.T) {
 		note     string
 	}{
 		"both come":                       {after: time.Second, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2}}, ends: deliveryDelay, note: written},
-		"its file cannot be fetched":      {broken: secondFile, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2, Error: refused(secondFile)}}, note: incomplete + refused(secondFile) + ". Press Sync to try again."},
+		"its file cannot be fetched":      {broken: secondFile, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2, Error: refused(secondFile)}}, note: incomplete + refused(secondFile) + ". Sync to try again."},
 		"the other cannot be fetched":     {broken: firstFile, pulled: []PulledFile{{MessageID: 1, Waited: true, Error: refused(firstFile)}, {MessageID: 2}}, note: written + " Another file from the queue was not delivered: " + refused(firstFile) + "."},
 		"its file does not come":          {after: never, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: notQueued},
 		"neither comes":                   {broken: firstFile, after: never, pulled: []PulledFile{{MessageID: 1, Waited: true, Error: refused(firstFile)}}, ends: 3 * deliveryDelay, note: notQueued + " Another file from the queue was not delivered: " + refused(firstFile) + "."},
@@ -621,7 +621,7 @@ func TestTheNoteIsAboutTheFileOfTheChange(t *testing.T) {
 		"look 1 and the last one fail":    {unlisted: []int{1, 5}, pulled: []PulledFile{{MessageID: 1}, {MessageID: 2}}, ends: 3 * deliveryDelay, note: written},
 		"only looks 1 and 5 succeed":      {unlisted: []int{2, 3, 4}, pulled: []PulledFile{{MessageID: 1, Waited: true}, {MessageID: 2}}, ends: 3 * deliveryDelay, note: written},
 		"only looks 1 and 4 succeed":      {unlisted: []int{2, 3, 5}, after: never, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: notQueued},
-		"only look 1 succeeds":            {unlisted: []int{2, 3, 4, 5}, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: incomplete + refused(deviceMessagesPath+"?device_id=42") + ". Press Sync to try again."},
+		"only look 1 succeeds":            {unlisted: []int{2, 3, 4, 5}, pulled: []PulledFile{{MessageID: 1, Waited: true}}, ends: 3 * deliveryDelay, note: incomplete + refused(deviceMessagesPath+"?device_id=42") + ". Sync to try again."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

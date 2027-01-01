@@ -203,7 +203,7 @@ func softwareUpdateNames(actions updates.Actions) func(context.Context, watchses
 		var names []string
 
 		for _, u := range offered {
-			if !u.IsProductInstalled && !u.OnWatch {
+			if u.ToInstall() {
 				names = append(names, u.ProductName+" "+u.Version)
 			}
 		}

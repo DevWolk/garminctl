@@ -217,10 +217,10 @@ func applyNote(file Outcome, err error) string {
 	}
 
 	if file.Failure != "" {
-		return "Saved in Garmin Connect, but the delivery to the watch is not complete: " + file.Failure + ". Press Sync to try again."
+		return "Saved in Garmin Connect, but the delivery to the watch is not complete: " + file.Failure + ". Sync to try again."
 	}
 
-	note := "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
+	note := "Saved in Garmin Connect. Connect has not queued a settings file yet; sync later or let the phone sync."
 	if file.Written {
 		note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
 	}

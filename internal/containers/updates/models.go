@@ -3,29 +3,30 @@ package updates
 
 import "github.com/DevWolk/garminctl/internal/containers/apps"
 
-type (
-	// SoftwareUpdate is one item the update service offers for the watch.
-	SoftwareUpdate struct {
-		PartNumber         string   `json:"partNumber"`
-		ProductName        string   `json:"productName"`
-		Version            string   `json:"version"`
-		DataType           string   `json:"dataType"`
-		Description        string   `json:"description"`
-		Severity           string   `json:"severity"`
-		IsPrimaryFirmware  bool     `json:"isPrimaryFirmware"`
-		IsRestartRequired  bool     `json:"isRestartRequired"`
-		IsProductInstalled bool     `json:"isProductInstalled"`
-		SizeBytes          int64    `json:"sizeBytes"`
-		DownloadURL        string   `json:"downloadUrl"`
-		MD5                string   `json:"md5"`
-		InstallPath        string   `json:"installPath"`
-		FileName           string   `json:"fileName"`
-		EULAURL            string   `json:"eulaUrl,omitempty"`
-		ReleaseNotes       []string `json:"releaseNotes,omitempty"`
-		ReleaseDate        string   `json:"releaseDate,omitempty"`
-		OnWatch            bool     `json:"onWatch,omitempty"` // its file is on the watch: it waits for an unplug, or the watch did not install it
-	}
-)
+// SoftwareUpdate is one item the update service offers for the watch.
+type SoftwareUpdate struct {
+	PartNumber         string   `json:"partNumber"`
+	ProductName        string   `json:"productName"`
+	Version            string   `json:"version"`
+	DataType           string   `json:"dataType"`
+	Description        string   `json:"description"`
+	Severity           string   `json:"severity"`
+	IsPrimaryFirmware  bool     `json:"isPrimaryFirmware"`
+	IsRestartRequired  bool     `json:"isRestartRequired"`
+	IsProductInstalled bool     `json:"isProductInstalled"`
+	SizeBytes          int64    `json:"sizeBytes"`
+	DownloadURL        string   `json:"downloadUrl"`
+	MD5                string   `json:"md5"`
+	InstallPath        string   `json:"installPath"`
+	FileName           string   `json:"fileName"`
+	EULAURL            string   `json:"eulaUrl,omitempty"`
+	ReleaseNotes       []string `json:"releaseNotes,omitempty"`
+	ReleaseDate        string   `json:"releaseDate,omitempty"`
+	OnWatch            bool     `json:"onWatch,omitempty"` // its file is on the watch: it waits for an unplug, or the watch did not install it
+}
+
+// ToInstall tells whether the update still has to be brought to the watch.
+func (u SoftwareUpdate) ToInstall() bool { return !u.IsProductInstalled && !u.OnWatch }
 
 // InstallResult reports an installed update.
 type InstallResult struct {
