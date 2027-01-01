@@ -304,7 +304,7 @@ func TestServer_FileDownload(t *testing.T) {
 		t.Fatalf("download: %d, %d bytes (want %d)", resp.StatusCode, len(got), len(want))
 	}
 
-	if cd := resp.Header.Get("Content-Disposition"); !strings.Contains(cd, `filename="garmindevice.xml"`) {
+	if cd := resp.Header.Get("Content-Disposition"); cd != "attachment; filename=garmindevice.xml" {
 		t.Fatalf("Content-Disposition = %q", cd)
 	}
 

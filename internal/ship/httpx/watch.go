@@ -2,7 +2,7 @@ package httpx
 
 import (
 	"context"
-	"fmt"
+	"mime"
 	"net/http"
 
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
@@ -24,7 +24,7 @@ type Download struct {
 func writeDownload(w http.ResponseWriter, file Download) {
 	w.Header().Set("Content-Type", file.MediaType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", file.Name))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
 	_, _ = w.Write(file.Data)
 }
 
