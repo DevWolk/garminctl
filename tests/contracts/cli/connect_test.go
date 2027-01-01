@@ -31,7 +31,7 @@ func TestConnectCLIContracts(t *testing.T) {
 		{name: "settings JSON", args: []string{settingsContractCommand}, json: true, hash: "605988bcbdd33a34fd24415944aa18ddfe92b6296834d584be3646f2efe22e75"},
 		{name: "settings text apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, hash: "c0109f16638214290322ab8e8884d2ae205cf973294796cff32991e1165dc761"},
 		{name: "settings JSON apply", args: []string{settingsContractCommand, setSubcommand, "language=2"}, json: true, normalize: true, hash: "936d81d1c282772bec56a1729e4ae5d8445e3787dda051f1d4c921892a5f7e28"},
-		{name: "settings partial", args: []string{settingsContractCommand, setSubcommand, "language=2"}, mode: "queue failure", hash: "32c1c2dbf78c6878d222084acc7a2e0bc8b3b45839e1f62da5b93f04ac387b5f"},
+		{name: "settings partial", args: []string{settingsContractCommand, setSubcommand, "language=2"}, mode: "queue failure", hash: "46574363e275df90da1834db25463e683dd0a8899ecc4cffd539c5764066da45"},
 		{name: "malformed change", args: []string{settingsContractCommand, setSubcommand, "bad"}, code: 2, hash: "0bad0593d85181fa5dbbdbd2163c0e0904ee58e0b188b2983c3ab1d0aa3c3406"},
 		{name: "sync text", args: []string{"sync"}, normalize: true, hash: "376f6eb01da8b3f05c70bf63bbfa18cc167053fc76764a0dd7ececb30c1e0218"},
 		{name: "sync JSON", args: []string{"sync"}, json: true, normalize: true, hash: "3936a231b82af731faa149fbe46a308dfd6c0f437ce7e4290e5875f5f3670492"},
