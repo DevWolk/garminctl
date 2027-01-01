@@ -3,6 +3,8 @@ package ciq
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -166,6 +168,36 @@ func TestDecodeTakesNoMemoryForClaimedValues(t *testing.T) { //nolint:parallelte
 		if refused > full {
 			t.Errorf("%s: a damaged file of %d bytes took %d bytes of memory, one full of values %d", name, len(damaged), refused, full)
 		}
+	}
+}
+
+// JSON has no form for an infinite number or for what is no number, so one of them
+// must not take the other settings with it.
+func TestToJSONValueLeavesOutNumbersWithoutAJSONForm(t *testing.T) {
+	t.Parallel()
+
+	file, err := Encode(Dict{
+		{Key: "altitude", Value: math.Float32frombits(0xFFC12345)}, // no number, with bits of its own
+		{Key: "limits", Value: []any{float32(math.Inf(-1)), float32(1.1), 2.5}},
+		{Key: "pressure", Value: math.Inf(1)},
+		{Key: "units", Value: "m"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings, err := Decode(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := json.Marshal(ToJSONValue(settings))
+	if want := `{"altitude":null,"limits":[null,1.1,2.5],"pressure":null,"units":"m"}`; err != nil || string(got) != want {
+		t.Errorf("settings as JSON %s, %v, want %s", got, err, want)
+	}
+
+	if out, err := Encode(settings); err != nil || !bytes.Equal(out, file) {
+		t.Errorf("the file is written back as % x, %v, want % x", out, err, file)
 	}
 }
 

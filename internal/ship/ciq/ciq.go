@@ -433,8 +433,13 @@ func (e *encoder) putDict(x Dict) error {
 	return nil
 }
 
+// finite reports whether JSON has a form for f: it has none for an infinite number
+// and for what is no number.
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
 // ToJSONValue converts a decoded value into plain Go types suitable for
-// encoding/json: Dict becomes map[string]any (key order is lost).
+// encoding/json: Dict becomes map[string]any (key order is lost), and a number that
+// is not finite becomes nil.
 func ToJSONValue(v any) any {
 	switch x := v.(type) {
 	case Dict:
@@ -451,6 +456,14 @@ func ToJSONValue(v any) any {
 		}
 
 		return out
+	case float32:
+		if !finite(float64(x)) {
+			return nil
+		}
+	case float64:
+		if !finite(x) {
+			return nil
+		}
 	}
 
 	return v
@@ -523,7 +536,7 @@ func coerceFloat(existing, newValue any) (any, error) {
 	}
 
 	// An infinite number can be written, but no answer can show it again.
-	if math.IsNaN(f) || math.IsInf(f, 0) {
+	if !finite(f) {
 		return nil, fmt.Errorf("%v does not fit the setting", newValue)
 	}
 

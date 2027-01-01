@@ -157,7 +157,7 @@ func (m *Message) Field(num uint8) (*Field, bool) {
 }
 
 // Value decodes a field by its number. It returns nil when the field is
-// absent or holds the FIT invalid value.
+// absent or holds no value.
 func (m *Message) Value(num uint8) any {
 	f, ok := m.Field(num)
 	if !ok {
@@ -306,7 +306,8 @@ func writeUint(dst []byte, v uint64, bigEndian bool) {
 }
 
 // Value decodes the field. Scalars decode to int64, uint64, float64 or
-// string; arrays decode to []any. Invalid elements decode to nil.
+// string; arrays decode to []any. Invalid elements decode to nil, and so do
+// floats that are not finite.
 func (f *Field) Value(bigEndian bool) any {
 	bt := f.Def.BaseType
 	if bt == BaseString {
@@ -362,12 +363,22 @@ func decodeScalar(bt BaseType, raw []byte, bigEndian bool) any {
 	case BaseSint64:
 		return int64(u)
 	case BaseFloat32:
-		return float64(math.Float32frombits(uint32(u)))
+		return finite(float64(math.Float32frombits(uint32(u))))
 	case BaseFloat64:
-		return math.Float64frombits(u)
+		return finite(math.Float64frombits(u))
 	default:
 		return u
 	}
+}
+
+// finite returns v, or nil when it is infinite or no number: JSON has no form for
+// these, so one of them would take the whole answer with it.
+func finite(v float64) any {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+
+	return v
 }
 
 // SetValue encodes v into the field in place. The field keeps its size; a

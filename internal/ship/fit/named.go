@@ -120,7 +120,7 @@ func (p *Profile) applyProfile(fp *FieldProfile, raw any) any {
 			return raw
 		}
 
-		return fv/fp.Scale - fp.Offset
+		return finite(fv/fp.Scale - fp.Offset)
 	}
 
 	return raw
