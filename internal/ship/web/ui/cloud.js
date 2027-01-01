@@ -57,6 +57,7 @@ export function renderCloudSettings() {
       ctl = el(`<input type="text" value="${esc(cur)}">`);
     }
     const row = el(`<div class="row cloud-row${pending !== undefined ? ' changed' : ''}"><div><div class="label">${esc(humanize(it.key))}</div><div class="key">${esc(it.key)}</div>${it.hint ? `<div class="meta">${esc(it.hint)}</div>` : ''}</div><div class="control"></div></div>`);
+    ctl.setAttribute('aria-label', humanize(it.key));
     row.querySelector('.control').appendChild(ctl);
     ctl.addEventListener('change', () => {
       let v;

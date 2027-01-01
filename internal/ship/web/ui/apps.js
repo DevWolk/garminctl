@@ -186,7 +186,9 @@ function appRow({ k, sc, v, text }) {
   const row = el(`<div class="row app-row ${readonly ? 'readonly' : ''}"><div><div class="label">${esc(text)}</div><div class="key">${esc(k)}</div></div><div class="control">${control}</div></div>`);
   const ctl = row.querySelector('[data-key]');
   if (!ctl) return row;
+  ctl.setAttribute('aria-label', text);
   const picker = row.querySelector('[data-color]');
+  if (picker) picker.setAttribute('aria-label', text + ', colour picker');
   const isBool = ctl.type === 'checkbox';
   if (state.appPending.has(k)) { ctl.classList.add('changed'); if (isBool) ctl.checked = state.appPending.get(k).value; else ctl.value = state.appPending.get(k).value; }
   const onChange = () => {

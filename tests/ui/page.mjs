@@ -48,6 +48,11 @@ export class Element {
   removeAttribute(name) { this.attributes.push(`no ${name}`); }
   contains() { return false; }
   select() { this.selected = true; }
+  focus() { Element.focused = this; }
+  closest() { return this.parent ??= new Element(); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
+  replaceWith(node) { this.replaced = node; }
+  options = [];
   remove() { this.removed = true; }
 }
 
@@ -86,13 +91,19 @@ export function openPage(answer = () => ({})) {
   const dialog = new Dialog(element('#dlg-title'));
   root.parts.set('#dlg', dialog);
   const tabs = Array.from(index.matchAll(/data-tab="([a-z]+)"/g), ([, tab]) => Object.assign(new Element(), {dataset: {tab}}));
+  // The elements of index.html that have an attribute such as data-source.
+  const marks = new Map(), marked = selector => {
+    const name = selector.match(/\[data-(\w+)\]$/)?.[1];
+    if (!marks.has(selector)) marks.set(selector, name ? Array.from(index.matchAll(new RegExp(`data-${name}="([^"]+)"`, 'g')), ([, value]) => Object.assign(new Element(), {dataset: {[name]: value}})) : []);
+    return marks.get(selector);
+  };
   const goTo = address => { const {origin, pathname, search} = new URL(address, 'http://page'); globalThis.location = {origin, pathname, search}; };
   goTo('/');
   for (const name of ['addEventListener', 'dispatchEvent']) globalThis[name] = events[name].bind(events);
   globalThis.history = {pushState: (data, title, address) => goTo(address), replaceState: (data, title, address) => goTo(address)};
   globalThis.document = {
     querySelector: element, getElementById: id => element('#' + id), createElement: () => new Element(),
-    querySelectorAll: selector => selector === '.nav-item[data-tab]' ? tabs : [],
+    querySelectorAll: selector => selector === '.nav-item[data-tab]' ? tabs : marked(selector),
   };
   globalThis.fetch = async (url, {method, body}) => {
     const request = {method, url, body: body && JSON.parse(body)};

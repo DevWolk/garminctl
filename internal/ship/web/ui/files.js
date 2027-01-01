@@ -1,6 +1,6 @@
 import { $, api, el, state, toast } from './page.js';
 import { esc, fmt } from './format.js';
-import { navigate, routePath, setRoute } from './routes.js';
+import { routePath, setRoute } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
 let listing = null; // { path, entries } of the open folder
@@ -15,10 +15,9 @@ export async function loadFiles(path, decodePath = '') {
   loadDecode(decodePath);
   const parts = path ? path.split('/') : [];
   let acc = '';
-  const crumbs = [`<a href="#" data-p="">Watch</a>`];
-  for (const p of parts) { acc += (acc ? '/' : '') + p; crumbs.push(`<span class="sep">/</span><a href="#" data-p="${esc(acc)}">${esc(p)}</a>`); }
+  const crumbs = ['<a href="/files">Watch</a>'];
+  for (const p of parts) { acc += (acc ? '/' : '') + p; crumbs.push(`<span class="sep">/</span><a href="${esc(routePath('files', acc))}">${esc(p)}</a>`); }
   $('#crumbs').innerHTML = crumbs.join('');
-  $('#crumbs').querySelectorAll('a').forEach((a) => a.onclick = (ev) => { ev.preventDefault(); loadFiles(a.dataset.p); });
   const tb = $('#files-table tbody');
   tb.innerHTML = '<tr><td colspan="4" class="muted">Reading…</td></tr>';
   try {
@@ -32,7 +31,7 @@ function renderFiles() {
   const { path, entries } = listing;
   const tb = $('#files-table tbody');
   const { key, dir } = sort;
-  document.querySelectorAll('#files-table th.sortable').forEach((th) => { th.classList.toggle('asc', th.dataset.sort === key && dir === 1); th.classList.toggle('desc', th.dataset.sort === key && dir === -1); });
+  document.querySelectorAll('#files-table th[data-sort]').forEach((th) => th.setAttribute('aria-sort', th.dataset.sort !== key ? 'none' : dir === 1 ? 'ascending' : 'descending'));
   entries.sort((a, b) => {
     if (a.dir !== b.dir) return a.dir ? -1 : 1;
     const v = key === 'size' ? (a.size || 0) - (b.size || 0) : key === 'modified' ? String(a.modified || '').localeCompare(String(b.modified || '')) : a.name.localeCompare(b.name);
@@ -45,17 +44,10 @@ function renderFiles() {
       const tr = document.createElement('tr');
       if (e.dir) {
         tr.className = 'dir';
-        tr.innerHTML = `<td>${esc(e.name)}/</td><td class="num"></td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td></td>`;
-        tr.onclick = () => loadFiles(full);
+        tr.innerHTML = `<td><a href="${esc(routePath('files', full))}">${esc(e.name)}/</a></td><td class="num"></td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td></td>`;
       } else {
         const isFit = /\.fit$/i.test(e.name);
-        const decodeParams = new URLSearchParams({ view: 'decode' });
-        tr.innerHTML = `<td>${esc(e.name)}</td><td class="num">${e.size.toLocaleString()}</td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td class="actions"><a href="/api/file?path=${encodeURIComponent(full)}">Download</a>${isFit ? `<a class="decode-link" href="${esc(routePath('files', full, decodeParams))}">Decode</a>` : ''}<button class="btn small danger">Delete</button></td>`;
-        if (isFit) tr.querySelector('.decode-link').onclick = (ev) => {
-          if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
-          ev.preventDefault();
-          navigate('files', full, decodeParams);
-        };
+        tr.innerHTML = `<td>${esc(e.name)}</td><td class="num">${e.size.toLocaleString()}</td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td class="actions"><a href="/api/file?path=${encodeURIComponent(full)}" aria-label="Download ${esc(e.name)}">Download</a>${isFit ? `<a href="${esc(routePath('files', full, new URLSearchParams({ view: 'decode' })))}" aria-label="Decode ${esc(e.name)}">Decode</a>` : ''}<button class="btn small danger" aria-label="Delete ${esc(e.name)}">Delete</button></td>`;
         tr.querySelector('button').onclick = async () => {
           if (!await confirmDialog({ title: 'Delete from the watch?', body: `<p>${esc(full)} will be removed permanently.</p>`, ok: 'Delete' })) return;
           try { await api('DELETE', '/api/file?path=' + encodeURIComponent(full)); toast('Deleted ' + e.name); } catch (err) { toast(err.message, 'bad'); }
@@ -76,7 +68,6 @@ async function loadDecode(path) {
   $('#decode-download').href = '/api/decode?path=' + encodeURIComponent(path);
   $('#decode-download').download = path.split('/').pop() + '.json';
   $('#decode-close').href = routePath('files', state.path);
-  $('#decode-close').onclick = (ev) => { ev.preventDefault(); navigate('files', state.path); };
   status.textContent = 'Decoding FIT…';
   groups.replaceChildren();
   try {
@@ -131,7 +122,7 @@ function renderDecodeGroup(details, name, records) {
 }
 
 export function start() {
-  document.querySelectorAll('#files-table th.sortable').forEach((th) => th.onclick = () => {
+  document.querySelectorAll('#files-table th[data-sort]').forEach((th) => th.querySelector('button').onclick = () => {
     const k = th.dataset.sort;
     sort = { key: k, dir: sort.key === k ? -sort.dir : (k === 'name' ? 1 : -1) };
     if (listing) renderFiles();

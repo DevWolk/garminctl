@@ -12,7 +12,7 @@ function renderMusic() {
   const lib = music.lib, tb = $('#music-table tbody'); tb.replaceChildren();
   const mq = ($('#music-q').value || '').trim().toLowerCase();
   for (const t of lib.tracks.filter((t) => !mq || `${t.artist || ''} ${t.album || ''} ${t.title}`.toLowerCase().includes(mq))) {
-    const tr = el(`<tr><td class="chk"><input type="checkbox" data-path="${esc(t.path)}"${music.sel.has(t.path) ? ' checked' : ''}></td><td>${esc(t.artist || '')}</td><td>${esc(t.album || '')}</td><td title="${esc(t.path)}">${esc(t.title)}${t.folder !== 'Music' ? ` <span class="tag">${esc(t.folder)}</span>` : ''}</td><td class="num">${fmtSize(t.size)}</td></tr>`);
+    const tr = el(`<tr><td class="chk"><input type="checkbox" aria-label="Select ${esc(t.title)}" data-path="${esc(t.path)}"${music.sel.has(t.path) ? ' checked' : ''}></td><td>${esc(t.artist || '')}</td><td>${esc(t.album || '')}</td><td title="${esc(t.path)}">${esc(t.title)}${t.folder !== 'Music' ? ` <span class="tag">${esc(t.folder)}</span>` : ''}</td><td class="num">${fmtSize(t.size)}</td></tr>`);
     tr.querySelector('input').onchange = (ev) => { if (ev.target.checked) music.sel.add(t.path); else music.sel.delete(t.path); updateMusicButtons(); };
     tb.appendChild(tr);
   }

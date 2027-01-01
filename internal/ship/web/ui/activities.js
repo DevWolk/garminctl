@@ -1,7 +1,7 @@
 import { $, api, el, prefs, state } from './page.js';
 import { esc, fmtDur, humanize, pace } from './format.js';
 import { seriesChartT } from './charts.js';
-import { setRoute } from './routes.js';
+import { routePath, setRoute } from './routes.js';
 
 let actsTimer = null;
 export async function loadActivities() {
@@ -33,8 +33,7 @@ export function renderActivities() {
   const time = (a) => a.start ? new Date(a.start).getTime() : 0; // a file that cannot be read has none
   all.sort((a, b) => key === 'date-asc' ? time(a) - time(b) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : time(b) - time(a));
   for (const a of all.slice(0, state.health.actsShown)) {
-    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}"><td>${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : '–'}</td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
-    tr.onclick = () => showActivity(a.file);
+    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}"><td><a href="${esc(routePath('health', a.file))}">${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : esc(a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
     tb.appendChild(tr);
   }
   if (!all.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No activities available in this view.</td></tr>';

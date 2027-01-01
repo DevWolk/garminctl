@@ -77,6 +77,14 @@ export async function applyRoute() {
 export function start() {
   document.querySelectorAll('.nav-item[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   window.addEventListener('popstate', applyRoute);
+  // A link to another place of the page opens it here; with a modifier key the browser opens a new tab.
+  window.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[href^="/"]');
+    if (!a || ev.defaultPrevented || a.target || a.pathname.startsWith('/api/') || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    history.pushState(null, '', a.href);
+    applyRoute();
+  });
   window.addEventListener('reload-tab', () => loadTab(state.tab));
   // Ask before reloading or closing with unsaved edits.
   window.addEventListener('beforeunload', (ev) => {

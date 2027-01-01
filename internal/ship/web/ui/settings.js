@@ -69,7 +69,7 @@ export function renderSettings() {
     const title = groupTitles[name] || (name.startsWith('mesg') || name.startsWith('unknown') ? `Undocumented message ${rows[0].mesgNum}` : humanize(name));
     const chip = el(`<button class="chip" type="button">${esc(title)} <span class="muted">${rows.length}</span></button>`);
     jump.appendChild(chip);
-    const g = el(`<section class="group"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${rows.length} field${rows.length > 1 ? 's' : ''}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
+    const g = el(`<section class="group" aria-label="${esc(title)}"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${rows.length} field${rows.length > 1 ? 's' : ''}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
     const list = g.querySelector('.rows');
     for (const r of rows) list.appendChild(settingRow(r, counts[name] > 1));
     root.appendChild(g);
@@ -91,12 +91,12 @@ export function settingRow(r, repeated) {
     // A value outside the named options (for example a bit mask) stays selectable as a number.
     const named = r.options.includes(cur);
     const opts = named ? r.options : [cur, ...r.options];
-    control = `<select data-key="${esc(key)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(!named && o === cur ? `${o} (unnamed value)` : humanizeEnum(o))}</option>`).join('')}</select>`;
+    control = `<select data-key="${esc(key)}" aria-label="${esc(label)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(!named && o === cur ? `${o} (unnamed value)` : humanizeEnum(o))}</option>`).join('')}</select>`;
   } else if (isBool) {
     // WebView2 lacks the switch attribute; role="switch" carries the same semantics and the class draws it.
     control = `<input type="checkbox" class="switch" switch role="switch" data-key="${esc(key)}" aria-label="${esc(label)}" ${Number(r.raw) ? 'checked' : ''}>`;
   } else if (isEditable(r)) {
-    control = `<input type="number" step="any" data-key="${esc(key)}" value="${esc(fmt(r.value))}">`;
+    control = `<input type="number" step="any" data-key="${esc(key)}" aria-label="${esc(label)}" value="${esc(fmt(r.value))}">`;
   } else {
     control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
   }

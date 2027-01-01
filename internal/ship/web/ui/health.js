@@ -78,9 +78,8 @@ export function renderExtras() {
   const notRead = 'Could not be read from Garmin Connect.'; // the list is missing then
   const tb = $('#records-table tbody'); tb.replaceChildren();
   for (const r of x.records || []) {
-    const tr = el(`<tr${r.activityId ? ' class="act"' : ''}><td>${esc(r.label)}</td><td class="num"><b>${esc(r.display)}</b></td><td>${esc(r.date)}</td></tr>`);
-    if (r.activityId) tr.onclick = () => window.open(`https://connect.garmin.com/modern/activity/${r.activityId}`, 'garmin-connect');
-    tb.appendChild(tr);
+    const label = r.activityId ? `<a href="https://connect.garmin.com/modern/activity/${r.activityId}" target="garmin-connect" rel="noopener">${esc(r.label)}</a>` : esc(r.label);
+    tb.appendChild(el(`<tr${r.activityId ? ' class="act"' : ''}><td>${label}</td><td class="num"><b>${esc(r.display)}</b></td><td>${esc(r.date)}</td></tr>`));
   }
   if (!x.records?.length) tb.innerHTML = `<tr><td colspan="3" class="muted">${x.records ? 'No personal records yet.' : notRead}</td></tr>`;
   const wl = $('#weight-list'); wl.innerHTML = x.weight?.length ? '' : `<li class="muted">${x.weight ? 'No weigh-ins in the last year. Log your weight above.' : notRead}</li>`;
@@ -90,7 +89,7 @@ export function renderExtras() {
   for (const e of x.errors || []) toast(e, 'warn');
 }
 export async function showDay(date) {
-  state.health.selDay = date;
+  state.health.selDay = date; $('#health-day').value = date;
   if (state.health.daily) renderDaily(); // else it is being read again
   const box = $('#day-detail'); box.hidden = false; box.innerHTML = `<p class="muted">Loading ${date}…</p>`;
   try {
@@ -129,6 +128,7 @@ export function start() {
       $('#weight-kg').value = ''; state.health.extras = null; loadExtras();
     } catch (e) { toast(e.message, 'bad'); }
   });
+  $('#health-day').addEventListener('change', () => { if ($('#health-day').value) showDay($('#health-day').value); });
   $('#health-days').value = prefs.get('healthDays', '14');
   $('#health-days').addEventListener('change', () => { prefs.set('healthDays', $('#health-days').value); state.health.daily = null; loadHealth(); });
 }
