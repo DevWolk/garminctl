@@ -1,8 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {loadCloud, pollSync} from '../../internal/ship/web/ui/cloud.js';
+import {loadActivities} from '../../internal/ship/web/ui/activities.js';
+import {loadCloud, pollSync, start as startCloud} from '../../internal/ship/web/ui/cloud.js';
 import {pollStatus} from '../../internal/ship/web/ui/connection.js';
 import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
+import {loadRecentActs} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {navigate, parseRoute, reloadTab, setRoute} from '../../internal/ship/web/ui/routes.js';
 import {showTab, start} from '../../internal/ship/web/ui/tabs.js';
@@ -189,6 +191,43 @@ test('a workout is saved in Connect without the watch, and sent when it is there
   assert.deepEqual(await save({connected: true}, 'Saved and queued.', null), [false, sent, ['Saved and queued.', 'warn']]);
   assert.deepEqual(await save({pluggedIn: true}, 'Saved and written.', [written]), [true, sent, ['Saved and written.', '']]); // nobody had opened it
   assert.deepEqual(await save({local: true}, 'Written.'), [false, {send: false, local: true}, ['Written.', '']]); // the route opens the watch
+});
+
+test('a sign-in and a sign-out forget the health of the account before', async () => {
+  const page = openPage((method, url) => (url === '/api/cloud/status' ? {loggedIn: false} : url === '/api/cloud/login' ? {needsMfa: page.element('#login-email').value === 'mfa'} : {}));
+  page.dialog.decide = () => 'ok';
+  page.element('#mfa-code').focus = () => {};
+  startCloud();
+  const submitted = form => page.element(form).dispatch('submit', {preventDefault() {}});
+  const forgets = async act => { state.health.daily = [{date: '2026-12-31'}]; await act(); await settled(); return state.health.daily === null; };
+  assert.equal(await forgets(() => submitted('#login-form')), true);
+  page.element('#login-email').value = 'mfa';
+  assert.equal(await forgets(() => submitted('#login-form')), false); // not signed in yet
+  assert.equal(await forgets(() => submitted('#mfa-form')), true);
+  assert.equal(await forgets(() => page.element('#btn-logout').onclick()), true);
+  assert.deepEqual(page.toasts(), [['Signed in', ''], ['Signed in', '']]);
+
+  const today = () => page.asked().filter(text => text === 'GET /api/health/daily?days=2').length;
+  assert.equal(today(), 0);
+  state.connected = true; // Overview shows the account only beside a watch
+  await submitted('#mfa-form');
+  await settled();
+  assert.equal(today(), 1);
+});
+
+test('a lost request does not end the reading of the activities, a refusal does', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const activities = '/api/health/activities';
+  for (const load of [loadActivities, loadRecentActs]) {
+    const page = openAnswers();
+    load();
+    await page.lose(activities);
+    t.mock.timers.tick(3000);
+    assert.deepEqual(page.open(), ['GET ' + activities]);
+    await page.fail(activities, 'no watch connected', 503);
+    t.mock.timers.tick(60000);
+    assert.deepEqual(page.open(), []);
+  }
 });
 
 test('the account tab claims nothing about a watch that nobody asked', async () => {

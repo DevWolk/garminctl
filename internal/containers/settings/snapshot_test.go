@@ -287,7 +287,10 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 func TestVerifyTellsARefusalFromALaterChange(t *testing.T) {
 	t.Parallel()
 
-	const refused = "The watch did not take some changes; it may have refused the value."
+	const (
+		refused = "The watch did not take some changes; it may have refused the value."
+		changed = "Some settings were changed since, for example on the watch or by a Garmin Connect sync. Set them again if you want your values back."
+	)
 
 	for _, tt := range []struct {
 		name   string
@@ -298,11 +301,8 @@ func TestVerifyTellsARefusalFromALaterChange(t *testing.T) {
 	}{
 		{name: "taken", sent: []int64{1}, now: 1, want: []string{StatusApplied}, answer: "The watch has every recorded change."},
 		{name: "refused", sent: []int64{1}, now: 0, want: []string{StatusNotApplied}, answer: refused},
-		{
-			name: "changed later", sent: []int64{1}, now: 2, want: []string{StatusChanged},
-			answer: "Some settings were changed since, for example on the watch or by a Garmin Connect sync. Set them again if you want your values back.",
-		},
-		{name: "only the earlier one taken", sent: []int64{1, 2}, now: 1, want: []string{StatusNotApplied, StatusReplaced}, answer: refused},
+		{name: "changed later", sent: []int64{1}, now: 2, want: []string{StatusChanged}, answer: changed},
+		{name: "changed later to an earlier value", sent: []int64{1, 2}, now: 1, want: []string{StatusChanged, StatusReplaced}, answer: changed},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

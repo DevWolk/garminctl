@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -243,7 +244,7 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 func satelliteTest(t *testing.T, tr http.RoundTripper, now time.Time) satelliteService {
 	t.Helper()
 
-	return satelliteService{client: &http.Client{Transport: tr}, stateDir: t.TempDir(), now: func() time.Time { return now }}
+	return satelliteService{client: &http.Client{Transport: tr}, stateDir: t.TempDir(), now: func() time.Time { return now }, turn: make(chan struct{}, 1)}
 }
 
 func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
@@ -380,6 +381,41 @@ func TestTheWatchIsFreeDuringASatelliteDownload(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Two updates at once read and keep the same copies and limits, so they take turns.
+func TestTheSecondSatelliteUpdateWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			update   SatelliteUpdateAction
+			requests int
+		)
+
+		second := make(chan error, 1)
+		service := duringDownload{next: testdump.SatelliteTransport{TB: t}, do: func(context.Context) error {
+			requests++
+			if requests > 1 {
+				return nil
+			}
+
+			go func() {
+				_, err := update.Run(t.Context())
+				second <- err
+			}()
+
+			synctest.Wait() // the other update has gone as far as it can
+
+			return nil
+		}}
+		update = SatelliteUpdateAction{service: satelliteTest(t, service, time.Now()), watch: managed(t, dirFS(t, gpeRoot(t, gpeName, []byte("old"))))}
+
+		_, err := update.Run(t.Context())
+		if secondErr := <-second; err != nil || secondErr != nil || requests != 1 {
+			t.Fatalf("%d requests, errors %v and %v", requests, err, secondErr)
+		}
+	})
 }
 
 func TestSatelliteDataGoesOnlyToTheWatchThatAskedForIt(t *testing.T) {

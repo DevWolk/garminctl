@@ -3,6 +3,7 @@ import { delivered, esc, fmt, humanize, writtenCount } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { healthChanged } from './health.js';
+import { showAccount } from './overview.js';
 import { confirmDialog } from './dialog.js';
 
 let accountSettings = [];
@@ -116,6 +117,9 @@ export async function pollSync() {
   } else $('#sync-status').textContent = '';
 }
 
+// What the page read belongs to the account that was signed in before.
+function accountChanged() { healthChanged(); showAccount(); loadCloud(); }
+
 export function start() {
   $('#login-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -124,18 +128,18 @@ export function start() {
       const res = await api('POST', '/api/cloud/login', { email: $('#login-email').value.trim(), password: $('#login-password').value });
       $('#login-password').value = '';
       if (res.needsMfa) { $('#login-form').hidden = true; $('#mfa-form').hidden = false; $('#mfa-hint').textContent = `Garmin sent a verification code by ${res.mfaMethod}.`; $('#mfa-code').focus(); }
-      else { toast('Signed in'); loadCloud(); }
+      else { toast('Signed in'); accountChanged(); }
     } catch (e) { toast(e.message, 'bad'); }
     finally { $('#btn-login').disabled = false; }
   });
   $('#mfa-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    try { await api('POST', '/api/cloud/mfa', { code: $('#mfa-code').value.trim() }); $('#mfa-code').value = ''; toast('Signed in'); loadCloud(); }
+    try { await api('POST', '/api/cloud/mfa', { code: $('#mfa-code').value.trim() }); $('#mfa-code').value = ''; toast('Signed in'); accountChanged(); }
     catch (e) { toast(e.message, 'bad'); }
   });
   $('#btn-logout').onclick = async () => {
     if (!await confirmDialog({ title: 'Sign out of Garmin Connect?', body: '<p>The saved session token is deleted. Nothing on the watch changes.</p>', ok: 'Sign out' })) return;
-    try { await api('POST', '/api/cloud/logout'); state.cloudPending.clear(); updateActionBar(); loadCloud(); } catch (e) { toast(e.message, 'bad'); }
+    try { await api('POST', '/api/cloud/logout'); state.cloudPending.clear(); updateActionBar(); accountChanged(); } catch (e) { toast(e.message, 'bad'); }
   };
   $('#btn-sync').onclick = async () => {
     try {

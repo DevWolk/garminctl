@@ -30,6 +30,7 @@ func New(transport http.RoundTripper, cache CacheDir, watch *watchsession.Manage
 		client:   &http.Client{Timeout: 2 * time.Minute, Transport: transport},
 		stateDir: filepath.Join(string(cache), "satellite"),
 		now:      time.Now,
+		turn:     make(chan struct{}, 1),
 	}
 
 	return Actions{
