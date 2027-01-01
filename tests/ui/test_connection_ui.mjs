@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {pollSync} from '../../internal/ship/web/ui/cloud.js';
 import {connect, pollStatus} from '../../internal/ship/web/ui/connection.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {openAnswers} from './page.mjs';
@@ -86,4 +87,22 @@ test('once the server is back, the page trusts the number of the connection agai
   state.pending.set('backlight', 1);
   assert.deepEqual([await page.answered(watch('Watch A')), state.pending.size, page.toasts()], ['Connected', 1, [discarded]]);
   assert.equal(await page.answered({connected: false}), 'Unplugged');
+});
+
+test('a running sync is asked for until an answer says that it has ended', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const page = openAnswers(), sync = '/api/cloud/sync';
+  const shown = () => [page.element('#btn-sync').disabled, page.element('#sync-status').textContent];
+  pollSync();
+  await page.answer(sync, {running: true, log: ['1.fit: uploaded']});
+  t.mock.timers.tick(1000);
+  await page.lose(sync);
+  t.mock.timers.tick(1000);
+  await page.lose(sync);
+  assert.deepEqual([shown(), page.open()], [[true, 'Syncing… 1 files so far'], []]);
+
+  t.mock.timers.tick(1000);
+  await page.answer(sync, {endedAt: '2026-12-01T11:00:00Z', error: 'watch disconnected'});
+  t.mock.timers.tick(1000);
+  assert.deepEqual([shown(), page.open()], [[false, 'Failed: watch disconnected'], []]);
 });

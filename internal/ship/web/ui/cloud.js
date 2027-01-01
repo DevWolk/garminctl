@@ -88,7 +88,7 @@ export async function applyCloudChanges() {
 export async function pollSync() {
   clearTimeout(cloudTimer);
   let j;
-  try { j = await api('GET', '/api/cloud/sync'); } catch (e) { return; }
+  try { j = await api('GET', '/api/cloud/sync'); } catch (e) { cloudTimer = setTimeout(pollSync, 1000); return; } // the sync goes on without this answer
   const log = $('#sync-log');
   const lines = j.log || [];
   if (String(lines.length) !== log.dataset.lines) {
