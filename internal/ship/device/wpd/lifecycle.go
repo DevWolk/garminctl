@@ -73,8 +73,8 @@ func newBridge(stdin io.WriteCloser, stdout io.ReadCloser, stderr *bridgeDiagnos
 }
 
 func (b *Bridge) readLoop() {
+	defer close(b.responses) // last, so that whoever finds it closed finds readerDone closed as well
 	defer close(b.readerDone)
-	defer close(b.responses)
 
 	out := bufio.NewReaderSize(b.stdout, 1<<20)
 
@@ -99,6 +99,7 @@ func (b *Bridge) readLoop() {
 		select {
 		case b.responses <- resp:
 		case <-b.stop:
+			b.readErr = errors.New("bridge closed")
 			return
 		}
 	}
@@ -110,7 +111,7 @@ func (b *Bridge) readResponse(ctx context.Context) (*response, error) {
 		return nil, ctx.Err()
 	case resp, ok := <-b.responses:
 		if !ok {
-			return nil, errors.Join(device.ErrDisconnected, b.readErr)
+			return nil, b.readErr
 		}
 
 		return &resp, nil
@@ -129,21 +130,55 @@ func (b *Bridge) abort() {
 	})
 }
 
+// fail ends the bridge after cause, with which the watch is lost.
 func (b *Bridge) fail(cause error) error {
-	b.abort()
+	err := b.end(cause)
+	if errors.Is(err, device.ErrDisconnected) {
+		return err
+	}
 
-	err := errors.Join(device.ErrDisconnected, cause, b.awaitExit(bridgeCleanupTimeout))
+	return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
+}
+
+// end stops the process after cause. When the process had ended by itself, its exit and
+// what it printed say why, and end adds them.
+func (b *Bridge) end(cause error) error {
 	select {
-	case <-b.processDone:
-		err = errors.Join(err, b.waitErr)
+	case <-b.readerDone:
+		_ = b.awaitExit(bridgeGracePeriod) // its output ended, so its exit is near
 	default:
 	}
 
-	if diagnostic := b.stderr.summary(); diagnostic != "" {
-		return fmt.Errorf("%w (%s)", err, diagnostic)
+	alone := b.exited()
+
+	b.abort()
+
+	if err := b.awaitExit(bridgeCleanupTimeout); err != nil {
+		return fmt.Errorf("%w, %w", cause, err)
 	}
 
-	return err
+	if !alone {
+		return cause
+	}
+
+	if b.waitErr != nil {
+		cause = fmt.Errorf("%w, %w", cause, b.waitErr)
+	}
+
+	if diagnostic := b.stderr.summary(); diagnostic != "" {
+		cause = fmt.Errorf("%w (%s)", cause, diagnostic)
+	}
+
+	return cause
+}
+
+func (b *Bridge) exited() bool {
+	select {
+	case <-b.processDone:
+		return true
+	default:
+		return false
+	}
 }
 
 func (b *Bridge) awaitExit(timeout time.Duration) error {
@@ -196,7 +231,7 @@ func (d *bridgeDiagnostics) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-var bridgeErrorIdentifier = regexp.MustCompile(`(?i)\b(?:0x[0-9a-f]{8}|CS[0-9]{4}|ParserError|COMException|UnauthorizedAccessException|OutOfMemoryException)\b`)
+var bridgeErrorIdentifier = regexp.MustCompile(`(?i)\b(?:0x[0-9a-f]{8}|CS[0-9]{4}|ParserError|COMException|UnauthorizedAccessException|OutOfMemoryException|UtilAcceptVsock:[0-9]+: accept4 failed [0-9]+)\b`)
 
 func (d *bridgeDiagnostics) summary() string {
 	d.mu.Lock()

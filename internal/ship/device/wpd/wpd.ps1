@@ -64,7 +64,7 @@ namespace GarminCtl
         void Transfer(out IPortableDeviceResources res);
         void CreateObjectWithPropertiesOnly(IPortableDeviceValues values, [MarshalAs(UnmanagedType.LPWStr)] ref string id);
         void CreateObjectWithPropertiesAndData(IPortableDeviceValues values, out IStream stream, ref uint optimalSize, IntPtr cookie);
-        void Delete(uint options, IPortableDevicePropVariantCollection ids, IntPtr results);
+        [PreserveSig] int Delete(uint options, IPortableDevicePropVariantCollection ids, IntPtr results);
         void GetObjectIDsFromPersistentUniqueIDs();
         void Cancel();
         void Move();
@@ -545,7 +545,7 @@ namespace GarminCtl
                 {
                     if (e.Dir && string.Equals(e.Name, part, StringComparison.OrdinalIgnoreCase)) { found = e; break; }
                 }
-                if (found == null) throw new FileNotFoundException("directory not found: " + path);
+                if (found == null) throw new FileNotFoundException(path);
                 dirCache[sofar] = found.Id;
                 id = found.Id;
             }
@@ -573,7 +573,7 @@ namespace GarminCtl
         public byte[] Read(string path)
         {
             var e = Find(path);
-            if (e == null) throw new FileNotFoundException("not found: " + path);
+            if (e == null) throw new FileNotFoundException(path);
             IPortableDeviceResources res;
             content.Transfer(out res);
             uint optimal = 0;
@@ -605,19 +605,28 @@ namespace GarminCtl
         public void Delete(string path)
         {
             var e = Find(path);
-            if (e == null) throw new FileNotFoundException("not found: " + path);
-            DeleteId(e.Id);
+            if (e == null) throw new FileNotFoundException(path);
+            if (!DeleteId(e.Id)) throw new IOException("the watch still lists it; unplug the watch and check again");
             var parts = Split(path);
             dirCache.Remove(string.Join("/", parts).ToLowerInvariant());
         }
 
-        void DeleteId(string id)
+        // DeleteId is false when the watch kept the object. So it does with one whose file
+        // it has thrown away itself, as it does with music it cannot play: that stays listed
+        // until the watch is unplugged, and a new file of its name can be written.
+        bool DeleteId(string id)
         {
             var coll = (IPortableDevicePropVariantCollection)Create("08a99e2f-6d6d-4b80-af5a-baf2bcbe4cb9");
             var pv = new PropVariant();
             pv.vt = 31;
             pv.p = Marshal.StringToCoTaskMemUni(id);
-            try { coll.Add(ref pv); content.Delete(0, coll, IntPtr.Zero); }
+            try
+            {
+                coll.Add(ref pv);
+                int hr = content.Delete(0, coll, IntPtr.Zero);
+                Marshal.ThrowExceptionForHR(hr);
+                return hr == 0; // not S_FALSE
+            }
             finally { Marshal.FreeCoTaskMem(pv.p); Marshal.ReleaseComObject(coll); }
         }
 
@@ -704,12 +713,12 @@ while ($true) {
             'devices' { $resp.devices = @([GarminCtl.Wpd]::Devices() | ForEach-Object { @{ id = $_.Id; name = $_.Name; manufacturer = $_.Manufacturer; description = $_.Description } }) }
             'open'    { $wpd.Open($req.device) }
             'list'    { $resp.entries = @($wpd.List($req.path) | ForEach-Object { @{ name = $_.Name; dir = $_.Dir; size = $_.Size; modified = $_.Modified } }) }
-            'stat'    { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = 'not found'; $resp.notFound = $true } else { $resp.entry = @{ name = $e.Name; dir = $e.Dir; size = $e.Size; modified = $e.Modified } } }
+            'stat'    { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = $req.path; $resp.notFound = $true } else { $resp.entry = @{ name = $e.Name; dir = $e.Dir; size = $e.Size; modified = $e.Modified } } }
             'read'    { $resp.b64 = [Convert]::ToBase64String($wpd.Read($req.path)) }
             'write'   { $wpd.Write($req.path, [Convert]::FromBase64String($req.b64)) }
             'delete'  { $wpd.Delete($req.path) }
             'mkdir'   { $wpd.Mkdir($req.path) | Out-Null }
-            'objectid' { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = 'not found'; $resp.notFound = $true } else { $resp.objectId = $e.Id; $resp.storage = $wpd.StorageId } }
+            'objectid' { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = $req.path; $resp.notFound = $true } else { $resp.objectId = $e.Id; $resp.storage = $wpd.StorageId } }
             'mtpread' { [uint32]$code = 0; [uint32[]]$rp = @(); $data = $wpd.MtpRead([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.b64 = [Convert]::ToBase64String($data); $resp.code = $code; $resp.params = @($rp) }
             'mtpwrite' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpWrite([uint32]$req.opcode, [uint32[]]@($req.params), [Convert]::FromBase64String($req.b64), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }
             'mtpnodata' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpNoData([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }
@@ -717,14 +726,11 @@ while ($true) {
         }
         Reply $resp
     } catch {
-        $msg = $_.Exception.Message
-        if ($_.Exception.InnerException) { $msg = $msg + ': ' + $_.Exception.InnerException.Message }
-        # The client reads absence from this flag, never from the message text.
-        $missing = $false
-        for ($ex = $_.Exception; $ex -ne $null; $ex = $ex.InnerException) {
-            if ($ex -is [System.IO.FileNotFoundException]) { $missing = $true }
-        }
-        Reply @{ id = $req.id; ok = $false; error = $msg; notFound = $missing }
+        # PowerShell puts what a method throws into a sentence of its own; the reason is inside.
+        $ex = $_.Exception
+        if ($ex -is [System.Management.Automation.MethodInvocationException]) { $ex = $ex.InnerException }
+        # The client reads absence from notFound, never from the message text.
+        Reply @{ id = $req.id; ok = $false; error = $ex.Message; notFound = $ex -is [System.IO.FileNotFoundException] }
     }
 }
 

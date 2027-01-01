@@ -2,6 +2,7 @@ package wpd
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,12 +20,21 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
+// stillborn is the mode of a bridge that ends before it is ready.
+const stillborn = "stillborn"
+
 func TestBridgeProcessHelper(t *testing.T) {
 	t.Parallel()
 
 	mode := os.Getenv("GARMINCTL_TEST_BRIDGE_PROCESS")
 	if mode == "" {
 		return
+	}
+
+	if mode == stillborn {
+		_, _ = fmt.Fprintln(os.Stderr, "<3>WSL (4242 - ) ERROR: UtilAcceptVsock:281: accept4 failed 110")
+
+		os.Exit(1)
 	}
 
 	_, _ = fmt.Fprintln(os.Stdout, `{"ok":true,"ready":true}`)
@@ -70,6 +80,8 @@ func runBridgeHelperRequest(id int, op string) {
 		_, _ = fmt.Fprintf(os.Stdout, `{"id":%d,"ok":true}`, id)
 
 		os.Exit(25)
+	case "gone":
+		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":false,\"error\":\"Shutdown was already called. (0x802A0002)\"}\n", id)
 	case "mismatch":
 		_, _ = fmt.Fprintf(os.Stdout, "{\"id\":%d,\"ok\":true}\n", id+100)
 	case "block":
@@ -83,7 +95,8 @@ func runBridgeHelperRequest(id int, op string) {
 	}
 }
 
-func testProcessBridge(t *testing.T, mode string) *Bridge {
+// bridgeCommand runs this test binary as a bridge; see TestBridgeProcessHelper.
+func bridgeCommand(t *testing.T, mode string) *exec.Cmd {
 	t.Helper()
 
 	executable, err := os.Executable()
@@ -96,7 +109,13 @@ func testProcessBridge(t *testing.T, mode string) *Bridge {
 	cmd.Env = append(os.Environ(), "GARMINCTL_TEST_BRIDGE_PROCESS="+mode, "GORACE=atexit_sleep_ms=0")
 	hostexec.HideConsole(cmd)
 
-	b, err := startBridge(cmd)
+	return cmd
+}
+
+func testProcessBridge(t *testing.T, mode string) *Bridge {
+	t.Helper()
+
+	b, err := startBridge(bridgeCommand(t, mode))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +151,63 @@ func assertBridgeStopped(t *testing.T, b *Bridge) {
 	}
 }
 
+func TestABridgeThatEndsBeforeItIsReadyIsStartedOnceMore(t *testing.T) {
+	t.Parallel()
+
+	const unborn = "the Windows bridge did not start: bridge response stream: EOF, exit status 1 (bridge stderr: UtilAcceptVsock:281: accept4 failed 110)"
+
+	for name, tt := range map[string]struct {
+		modes []string
+		want  string
+	}{
+		"the second one is ready": {modes: []string{stillborn, "normal"}},
+		"neither is":              {modes: []string{stillborn, stillborn}, want: unborn},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
+			defer cancel()
+
+			starts := 0
+
+			b, err := startTwice(ctx, func() *exec.Cmd {
+				starts++
+				return bridgeCommand(t, tt.modes[starts-1])
+			})
+			if starts != 2 || fmt.Sprint(err) != cmp.Or(tt.want, "<nil>") || errors.Is(err, device.ErrDisconnected) {
+				t.Fatalf("%d starts, error %v", starts, err)
+			}
+
+			if b != nil {
+				if err := b.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestABridgeIsNotStartedAgainForACallerWhoLeft(t *testing.T) {
+	t.Parallel()
+
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+
+	starts := 0
+
+	b, err := startTwice(ctx, func() *exec.Cmd {
+		starts++
+
+		leave()
+
+		return bridgeCommand(t, "normal")
+	})
+	if b != nil || starts != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("bridge %v, %d starts, error %v", b, starts, err)
+	}
+}
+
 func TestBridgeProcessFailuresJoinWorkersAndOmitPayload(t *testing.T) {
 	t.Parallel()
 
@@ -139,10 +215,11 @@ func TestBridgeProcessFailuresJoinWorkersAndOmitPayload(t *testing.T) {
 		op   string
 		want string
 	}{
-		{op: "crash", want: "0x802A0002"},
-		{op: "invalid-json", want: "invalid JSON"},
-		{op: "partial", want: "unexpected EOF"},
-		{op: "mismatch", want: "ID does not match"},
+		{op: "crash", want: "watch disconnected: bridge response stream: EOF, exit status 23 (bridge stderr: COMException, 0x802A0002)"},
+		{op: "invalid-json", want: "watch disconnected: bridge sent invalid JSON, exit status 24 (bridge stderr: ParserError)"},
+		{op: "partial", want: "watch disconnected: bridge response stream: unexpected EOF, exit status 25"},
+		{op: "mismatch", want: "watch disconnected: bridge response ID does not match request"},
+		{op: "gone", want: "watch disconnected: Shutdown was already called. (0x802A0002)"},
 	} {
 		t.Run(tt.op, func(t *testing.T) {
 			t.Parallel()
@@ -152,7 +229,7 @@ func TestBridgeProcessFailuresJoinWorkersAndOmitPayload(t *testing.T) {
 			defer cancel()
 
 			_, err := b.call(ctx, map[string]any{"op": tt.op})
-			if !errors.Is(err, device.ErrDisconnected) || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "secret-file-content") {
+			if !errors.Is(err, device.ErrDisconnected) || err.Error() != tt.want {
 				t.Fatalf("child failure = %v", err)
 			}
 
@@ -250,6 +327,25 @@ func TestBridgeStaysOpenWhenACallerLeavesBeforeTheAnswer(t *testing.T) {
 
 	if _, err := b.call(t.Context(), map[string]any{"op": "list"}); err != nil {
 		t.Fatalf("the next caller's request: %v", err)
+	}
+}
+
+// The reader may take the end of the bridge or the waiting caller when both are there, so
+// the test asks often enough to meet both.
+func TestAReplyThatComesWithTheEndIsNeverNothing(t *testing.T) {
+	t.Parallel()
+
+	for range 50 {
+		replies, process := io.Pipe()
+		b := bridgeOver(&bridgeInput{}, replies)
+
+		b.abort()
+
+		go func() { _, _ = io.WriteString(process, "{\"id\":1,\"ok\":true}\n"); _ = process.Close() }()
+
+		if resp, err := b.readResponse(t.Context()); (resp == nil) == (err == nil) {
+			t.Fatalf("reply %v with error %v", resp, err)
+		}
 	}
 }
 

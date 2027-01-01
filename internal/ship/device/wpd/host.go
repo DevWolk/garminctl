@@ -58,14 +58,13 @@ func (h *Host) bridge(ctx context.Context) (*Bridge, error) {
 		return h.start(ctx)
 	}
 
-	select {
-	case <-b.processDone:
-		_ = b.Close() // the process has ended; this frees its pipes
-
-		return h.start(ctx)
-	default:
+	if !b.exited() {
 		return b, nil
 	}
+
+	_ = b.Close() // the process has ended; this frees its pipes
+
+	return h.start(ctx)
 }
 
 func (h *Host) keep(b *Bridge) error {

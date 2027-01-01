@@ -4,6 +4,7 @@
 package wpd
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -113,6 +114,9 @@ func scriptPath(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// startLimit bounds the start of a bridge, a second attempt included.
+const startLimit = time.Minute
+
 // Start launches the bridge process and waits for it to be ready.
 func Start(ctx context.Context) (*Bridge, error) {
 	ps := hostexec.PowerShellPath()
@@ -125,26 +129,48 @@ func Start(ctx context.Context) (*Bridge, error) {
 		return nil, err
 	}
 
-	// The bridge outlives ctx (which only bounds the start-up); Close stops it.
-	//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath, sp our script file
-	cmd := exec.CommandContext(context.WithoutCancel(ctx), ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
-	hostexec.HideConsole(cmd)
+	ctx, cancel := context.WithTimeout(ctx, startLimit)
+	defer cancel()
 
+	return startTwice(ctx, func() *exec.Cmd {
+		// The bridge outlives ctx (which only bounds the start-up); Close stops it.
+		//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath, sp our script file
+		cmd := exec.CommandContext(context.WithoutCancel(ctx), ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
+		hostexec.HideConsole(cmd)
+
+		return cmd
+	})
+}
+
+// startTwice gives a bridge that did not start a second chance: short of memory, WSL
+// gives up on a Windows program after ten seconds, and the next one starts.
+func startTwice(ctx context.Context, command func() *exec.Cmd) (*Bridge, error) {
+	b, err := startReady(ctx, command())
+	if err != nil && ctx.Err() == nil {
+		b, err = startReady(ctx, command())
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("the Windows bridge did not start: %w", err)
+	}
+
+	return b, nil
+}
+
+// startReady starts a bridge and waits until it says that it is ready.
+func startReady(ctx context.Context, cmd *exec.Cmd) (*Bridge, error) {
 	b, err := startBridge(cmd)
 	if err != nil {
 		return nil, err
 	}
 
-	readyCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-
-	resp, err := b.readResponse(readyCtx)
-	if err != nil {
-		return nil, fmt.Errorf("bridge did not start: %w", b.fail(errors.Join(readyCtx.Err(), err)))
+	resp, err := b.readResponse(ctx)
+	if err == nil && (!resp.Ready || !resp.OK || resp.ID != 0) {
+		err = errors.New("bridge did not report ready")
 	}
 
-	if !resp.Ready || !resp.OK || resp.ID != 0 {
-		return nil, b.fail(errors.New("bridge did not report ready"))
+	if err != nil {
+		return nil, b.end(cmp.Or(ctx.Err(), err))
 	}
 
 	return b, nil
@@ -173,8 +199,32 @@ func asciiJSON(v any) ([]byte, error) {
 	return data, err
 }
 
-// call sends one request and waits for its response.
+// While another program moves a file to or from the watch, Windows refuses every other
+// request: for 2.5 seconds with a file of 20 MB. busyLimit lets one of 200 MB pass.
+const (
+	busyPause = 100 * time.Millisecond
+	busyLimit = 30 * time.Second
+)
+
+// call sends one request and waits for its response. Windows refuses a request to a busy
+// watch at its first step, before the watch sees it, so call asks again until it is free.
 func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error) {
+	for limit := time.Now().Add(busyLimit); ; {
+		resp, err := b.ask(ctx, req)
+		if !errors.Is(err, device.ErrBusy) || !time.Now().Before(limit) {
+			return resp, err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: %w", ctx.Err(), err)
+		case <-time.After(busyPause):
+		}
+	}
+}
+
+// ask sends one request once.
+func (b *Bridge) ask(ctx context.Context, req map[string]any) (*response, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -237,7 +287,17 @@ func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error
 		}
 	}()
 
-	return b.exchange(ctx, append(data, '\n'), func() { state.CompareAndSwap(running, replied) })
+	resp, err := b.exchange(ctx, append(data, '\n'), func() { state.CompareAndSwap(running, replied) })
+	if err != nil || resp.OK {
+		return resp, err
+	}
+
+	err = remoteError(req, resp)
+	if errors.Is(err, device.ErrDisconnected) {
+		return nil, b.fail(err)
+	}
+
+	return nil, err
 }
 
 // exchange runs with mu held and the caller's cancellation hook armed. It calls
@@ -249,37 +309,29 @@ func (b *Bridge) exchange(ctx context.Context, data []byte, settle func()) (*res
 	}
 
 	if err != nil {
-		return nil, b.fail(errors.Join(ctx.Err(), fmt.Errorf("bridge write: %w", err)))
+		return nil, b.fail(cmp.Or(ctx.Err(), fmt.Errorf("bridge write: %w", err)))
 	}
 
 	resp, err := b.readResponse(ctx)
 	if err != nil {
-		return nil, b.fail(errors.Join(ctx.Err(), err))
+		return nil, b.fail(cmp.Or(ctx.Err(), err))
 	}
 
 	if resp.ID != b.nextID || resp.Ready {
-		return nil, b.fail(errors.Join(ctx.Err(), errors.New("bridge response ID does not match request")))
+		return nil, b.fail(cmp.Or(ctx.Err(), errors.New("bridge response ID does not match request")))
 	}
 
 	// The reply settles the outcome even if ctx ends now: reporting a completed
 	// write as failed would make a retry duplicate it.
 	settle()
 
-	if !resp.OK {
-		err := remoteError(resp)
-		if errors.Is(err, device.ErrDisconnected) {
-			return nil, b.fail(err)
-		}
-
-		return nil, err
-	}
-
 	return resp, nil
 }
 
 // remoteError classifies a failed bridge reply. Absence comes only from the
-// bridge's flag: other failures can mention "not found" in their text.
-func remoteError(resp *response) error {
+// bridge's flag: other failures can mention "not found" in their text. A failure of no
+// known kind names the request, because Windows does not.
+func remoteError(req map[string]any, resp *response) error {
 	message := resp.Error
 
 	err := errors.New(message)
@@ -297,6 +349,10 @@ func remoteError(resp *response) error {
 
 	if isStale(err) {
 		return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
+	}
+
+	if path, ok := req["path"].(string); ok {
+		return fmt.Errorf("%v %s: %w", req["op"], path, err)
 	}
 
 	return err
@@ -422,9 +478,11 @@ func isStale(err error) bool {
 	return staleHRESULT(m) || strings.Contains(m, "Shutdown was already called") || strings.Contains(m, "is not connected")
 }
 
+// staleHRESULT knows what Windows answers once the watch is gone. In the middle of a
+// write that is also "no such device" (0x800701B1) or "aborted" (0x800703E3).
 func staleHRESULT(message string) bool {
 	message = strings.ToUpper(message)
-	for _, code := range []string{"0X802A0002", "0X8007048F", "0X800706BA", "0X8007001F"} {
+	for _, code := range []string{"0X802A0002", "0X8007048F", "0X800706BA", "0X8007001F", "0X800701B1", "0X800703E3"} {
 		if strings.Contains(message, code) {
 			return true
 		}
