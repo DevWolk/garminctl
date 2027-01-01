@@ -58,8 +58,14 @@ later with `garminctl cloud mfa CODE`.
 
 ### After signing in or out in a terminal
 
-A running app or server keeps the account it has loaded and does not notice the
-change. Sign in or out in its own **Garmin Connect** tab, or restart it.
+A running app or server goes on with the account it has loaded, and still syncs
+with it, until the access that Garmin gave it for a limited time ends. Then it
+reads the saved sign-in again and follows it: it uses the account that is signed
+in now, or is signed out too. While it is signed out, it does not look for a new
+sign-in.
+
+To change the account at once, sign in or out in its own **Garmin Connect** tab,
+or restart it.
 
 ### Where the sign-in is stored
 

@@ -117,7 +117,8 @@ func DefaultStorePath() string {
 	return filepath.Join(dir, "garminctl", "garmin-connect.json")
 }
 
-// New creates a client and loads a saved session from store, if any.
+// New creates a client and loads a saved session from store, if any. The client works
+// with that one until it needs a new token, and then reads the file again.
 func New(store string) *Client {
 	c := &Client{HTTP: &http.Client{Timeout: 5 * time.Minute, CheckRedirect: checkRedirect}, store: store, now: time.Now}
 	c.consumer = builtConsumer(buildConsumerKey, buildConsumerSecret)
@@ -127,7 +128,7 @@ func New(store string) *Client {
 }
 
 // StoreError reports a saved-session read or protection failure. A missing
-// session file is normal. Existing clients keep their loaded account snapshot.
+// session file is normal.
 func (c *Client) StoreError() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -151,21 +152,13 @@ func (c *Client) Email() string {
 	return c.sess.Email
 }
 
-// Logout forgets the session.
+// Logout forgets the session and a sign-in that waits for its code.
 func (c *Client) Logout() error {
-	return c.logout(nil)
-}
-
-func (c *Client) logout(expected *OAuth1Token) error {
 	c.authMu.Lock()
 	defer c.authMu.Unlock()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
-	if expected != nil && c.sess.OAuth1 != expected {
-		return nil
-	}
 
 	if err := prepareStoreDir(c.store); err != nil {
 		return err
@@ -175,15 +168,30 @@ func (c *Client) logout(expected *OAuth1Token) error {
 		return err
 	}
 
+	return c.removeSession()
+}
+
+// removeSession deletes the saved session. The caller holds mu.
+func (c *Client) removeSession() error {
 	if err := os.Remove(c.store); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 
 	c.sess = Session{}
-	c.pending = nil
 	c.storeErr = nil
 
 	return nil
+}
+
+// reload takes over what the file says now: another garminctl process may have signed in
+// or out, or renewed the token. The caller holds mu.
+func (c *Client) reload() error {
+	stored, err := loadSession(c.store)
+	if err == nil {
+		c.sess = stored
+	}
+
+	return err
 }
 
 func (c *Client) saveSession(s Session) error {
@@ -527,8 +535,16 @@ func (c *Client) bearer(ctx context.Context) (string, error) {
 	defer c.refreshMu.Unlock()
 
 	// Another caller may have refreshed or lost the session while this one
-	// waited.
-	o1, o2 = c.tokens()
+	// waited, and another process may have done so at any time.
+	c.mu.Lock()
+	err := c.reload()
+	o1, o2 = c.sess.OAuth1, c.sess.OAuth2
+	c.mu.Unlock()
+
+	if err != nil {
+		return "", err
+	}
+
 	if o1 == nil || o1.Token == "" {
 		return "", ErrNotLoggedIn
 	}
@@ -537,30 +553,45 @@ func (c *Client) bearer(ctx context.Context) (string, error) {
 		return o2.TokenType + " " + o2.AccessToken, nil
 	}
 
-	n2, err := c.exchange(ctx, o1, false)
-	if err != nil {
-		// Only Garmin's 401 to the exchange means the saved token is no longer
-		// valid. A network error or a 403 from a firewall in front of Garmin is
-		// temporary and must not delete the session.
-		if rejected := (*HTTPError)(nil); errors.As(err, &rejected) && rejected.Status == http.StatusUnauthorized {
-			return "", errors.Join(fmt.Errorf("%w: the saved session was rejected, sign in again", ErrNotLoggedIn), c.logout(o1))
-		}
+	return c.refresh(ctx, o1)
+}
 
+// refresh exchanges the token of a sign-in for a new bearer and saves it. A sign-in that
+// Garmin refuses is removed.
+func (c *Client) refresh(ctx context.Context, o1 *OAuth1Token) (string, error) {
+	n2, err := c.exchange(ctx, o1, false)
+
+	// Only Garmin's 401 to the exchange means the saved token is no longer
+	// valid. A network error or a 403 from a firewall in front of Garmin is
+	// temporary and must not delete the session.
+	answer, ok := errors.AsType[*HTTPError](err)
+	rejected := ok && answer.Status == http.StatusUnauthorized
+
+	if err != nil && !rejected {
 		return "", err
 	}
 
 	c.mu.Lock()
-	if c.sess.OAuth1 != o1 {
-		c.mu.Unlock()
+	defer c.mu.Unlock()
+
+	// Garmin's answer is about the sign-in of o1, and the file may hold another one or
+	// none by now.
+	if err := c.reload(); err != nil {
+		return "", err
+	}
+
+	if c.sess.OAuth1 == nil || c.sess.OAuth1.Token != o1.Token {
 		return "", fmt.Errorf("%w: the account changed during token refresh; retry the request", ErrNotLoggedIn)
+	}
+
+	if rejected {
+		return "", errors.Join(fmt.Errorf("%w: the saved session was rejected, sign in again", ErrNotLoggedIn), c.removeSession())
 	}
 
 	next := c.sess
 	next.OAuth2 = n2
-	err = c.saveSession(next)
-	c.mu.Unlock()
 
-	if err != nil {
+	if err := c.saveSession(next); err != nil {
 		return "", err
 	}
 
