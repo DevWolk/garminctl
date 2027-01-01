@@ -4,7 +4,7 @@ import {pollSync} from '../../internal/ship/web/ui/cloud.js';
 import {connect, pollStatus} from '../../internal/ship/web/ui/connection.js';
 import {api, state} from '../../internal/ship/web/ui/page.js';
 import {loadSettings} from '../../internal/ship/web/ui/settings.js';
-import {openAnswers} from './page.mjs';
+import {openAnswers, settled} from './page.mjs';
 
 const status = '/api/status', gone = 'The garminctl server does not answer. Start it again.';
 const discarded = ['Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn'];
@@ -84,6 +84,21 @@ test('the Connect button can find the server before the next poll does', async (
   assert.deepEqual(page.shown(), ['Connected', true, 'Watch B', 0, [discarded]]);
   state.pending.set('backlight', 1);
   assert.deepEqual([await page.answered(watch('Watch B')), state.pending.size, page.toasts().length], ['Connected', 1, 1]);
+});
+
+test('a request that hangs does not hide that the server is back, and a busy watch has no limit', async t => {
+  const page = await connectedPage(), answering = globalThis.fetch, limit = new AbortController();
+  const limits = t.mock.method(AbortSignal, 'timeout', () => limit.signal).mock;
+  await page.lost(); await page.lost();
+  globalThis.fetch = (url, {signal}) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  pollStatus();
+  limit.abort();
+  await settled();
+  globalThis.fetch = answering;
+  assert.deepEqual([page.line(), await page.answered(watch('Watch B'))], [gone, 'Connected']);
+  await page.answered(watch('Watch B'));
+  // Only for the two requests that were sent while the server was gone; the next one is due after 7 s.
+  assert.deepEqual(limits.calls.map(call => call.arguments), [[5000], [5000]]);
 });
 
 test('a page that had lost its watch before says so again and keeps nothing of it', async () => {

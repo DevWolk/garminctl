@@ -42,8 +42,11 @@ const serverGone = () => unanswered >= 2; // one alone can fail when the network
 export async function pollStatus() {
   if (asking) return; // requests that wait together for a busy watch would fail together
   asking = true;
+  // A request to a server that is gone can hang for minutes and miss that it is back. So it
+  // ends before the next one is due.
+  const limit = serverGone() ? AbortSignal.timeout(5000) : undefined;
   let st;
-  try { st = await api('GET', '/api/status'); } catch (e) {
+  try { st = await api('GET', '/api/status', undefined, false, limit); } catch (e) {
     if (!e.status || e.status === 502) { // the desktop window answers 502 when it cannot reach the server
       unanswered++;
       if (serverGone()) setConn('bad', 'The garminctl server does not answer. Start it again.');

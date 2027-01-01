@@ -21,8 +21,8 @@ export const state = {
   cloudPending: new Map(),
 };
 
-export async function api(method, url, body, raw) {
-  const opts = { method, headers: {} };
+export async function api(method, url, body, raw, signal) {
+  const opts = { method, headers: {}, signal };
   if (body !== undefined) {
     if (raw) opts.body = body; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   }
