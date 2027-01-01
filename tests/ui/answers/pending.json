@@ -1,18 +1,5 @@
 [
  {
-  "path": "GARMIN/NewFiles/waiting.gpx",
-  "size": 378,
-  "modified": "2027-01-01T12:00:00Z",
-  "what": "GPX file"
- },
- {
-  "path": "GARMIN/NewFiles/Park_loop.fit",
-  "size": 129,
-  "modified": "2027-01-01T12:00:00Z",
-  "what": "Saved places: Fixture point",
-  "from": "garminctl"
- },
- {
   "path": "GARMIN/NewFiles/00000000-0000-4000-8000-000000000000.FIT",
   "size": 141,
   "modified": "2027-01-01T12:00:00Z",

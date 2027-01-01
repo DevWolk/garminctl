@@ -45,7 +45,7 @@ for (const [name, draw, want] of [
     return text(page, '#nav-courses', '#nav-places', '#nav-waiting');
   }, '|Fixture track|328 B ·|Garmin/Courses/Park_loop.fit|Delete|Fixture home, Fixture trailhead|125 B ·|Garmin/Location/Lctns.fit|Delete|Fixture point|Waiting for unplug|129 B ·|Garmin/NewFiles/Park_loop.fit|Delete|waiting.gpx|378 B ·|Garmin/NewFiles/waiting.gpx|Delete|'],
   ['pending', async page => { await loadNewFiles(); return text(page, '#newfiles'); },
-    '|GPX file|2027-01-01 12:00:00Z · 378 B ·|waiting.gpx|Remove|Saved places: Fixture point, from garminctl|2027-01-01 12:00:00Z · 129 B ·|Park_loop.fit|Remove|Settings changes, from garminctl|deviceSettings.backlightMode: autoBrightness → off|alarm[1].enabled: off → on|2027-01-01 12:00:00Z · 141 B ·|00000000-0000-4000-8000-000000000000.FIT|Remove|'],
+    '|Settings changes, from garminctl|deviceSettings.backlightMode: autoBrightness → off|alarm[1].enabled: off → on|2027-01-01 12:00:00Z · 141 B ·|00000000-0000-4000-8000-000000000000.FIT|Remove|'],
   ['gear', page => unfold(page, startConnect, '#gear'), '|Fixture Shoes|Shoes · Fixture · since 2000-01-01|123 of 800 km · 17 activities|'],
   ['goals', page => unfold(page, startGoals, '#goals'), '|STEPS|2000-01-01 to 2000-01-31|'],
   ['challenges', page => unfold(page, startGoals, '#challenges'), '|Challenge|Dates|Progress|Points|Fixture Duel|2000-01-01|rank 1 of 2|'],

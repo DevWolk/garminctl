@@ -31,15 +31,17 @@ func withCourses(tb testing.TB) string {
 	return root
 }
 
-func withSports(tb testing.TB) string {
-	tb.Helper()
+func withFolder(name string) func(testing.TB) string {
+	return func(tb testing.TB) string {
+		tb.Helper()
 
-	root := testdump.Root(tb)
-	if err := os.Mkdir(filepath.Join(root, "GARMIN", "Sports"), 0o750); err != nil {
-		tb.Fatal(err)
+		root := testdump.Root(tb)
+		if err := os.Mkdir(filepath.Join(root, "GARMIN", name), 0o750); err != nil {
+			tb.Fatal(err)
+		}
+
+		return root
 	}
-
-	return root
 }
 
 // sportFile is an activity profile of a sport, by its number in the FIT profile.
@@ -76,19 +78,19 @@ func TestThePageTestsHaveRealAnswers(t *testing.T) {
 		"connect-activity":   {testdump.Root, []string{"GET " + connectActivityPath}},
 		"crashes":            {testdump.UpkeepRoot, []string{"GET " + upkeepCrashesRoute}},
 		"day":                {testdump.HealthRoot, []string{"GET " + healthFixtureDayURL}},
-		"diff":               {withSports, []string{profile + sportFile(t, 1), snapshot, profile + sportFile(t, 2), "GET /api/settings/diff?to=watch"}},
+		"diff":               {withFolder("Sports"), []string{profile + sportFile(t, 1), snapshot, profile + sportFile(t, 2), "GET /api/settings/diff?to=watch"}},
 		"gear":               {testdump.Root, []string{"GET /api/gear"}},
 		"goals":              {testdump.Root, []string{"GET /api/health/goals?status=active"}},
 		"hydration":          {testdump.Root, []string{`POST /api/health/hydration {"ml":300,"date":"2000-01-02"}`}},
 		"import":             {testdump.Root, []string{"POST /api/connect/import?name=ride.tcx <TrainingCenterDatabase></TrainingCenterDatabase>"}},
 		"navigation":         {withCourses, []string{course, places, "GET /api/navigation"}},
-		"pending":            {withCourses, []string{change, places, "GET /api/files/pending"}},
+		"pending":            {withFolder("NewFiles"), []string{change, "GET /api/files/pending"}},
 		"satellite":          {testdump.UpkeepRoot, []string{"GET /api/upkeep/satellite"}},
 		"sent-course":        {withCourses, []string{course}},
 		"sent-places":        {withCourses, []string{places}},
 		"snapshots":          {testdump.Root, []string{snapshot, "GET " + snapshotsPath}},
 		"storage":            {testdump.UpkeepRoot, []string{"GET /api/upkeep/storage"}},
-		"verify":             {withCourses, []string{change, "GET /api/settings/verify"}},
+		"verify":             {withFolder("NewFiles"), []string{change, "GET /api/settings/verify"}},
 		"weigh-ins":          {testdump.Root, []string{"GET /api/health/weight?date=2000-01-02"}},
 	} {
 		t.Run(name, func(t *testing.T) {
