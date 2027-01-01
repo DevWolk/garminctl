@@ -46,7 +46,7 @@ have names have a **Change** button, which offers these values.
 | Watch settings | Filter the grouped fields, edit values, and review the changes before applying them. See whether the watch took the saved changes, and compare two snapshots of its settings files. |
 | App settings | Edit Connect IQ app settings with the labels from the store. The Easy+ watch face has a live preview. |
 | Apps & glances | Browse what is installed, hide, show and reorder entries, mark favourites, remove Connect IQ apps, open their settings or store pages, and see pending changes. |
-| Health & activities | View the activities on the watch with GPS maps and charts, and download them as GPX, TCX or CSV. Find the activities kept in Garmin Connect, change their name, type, effort, strength sets and gear, delete them, and import a file as a new one. View daily and intraday health, records, badges, gear and weight history, and log a weigh-in. |
+| Health & activities | View the activities on the watch with GPS maps and charts, and download them as GPX, TCX or CSV. Find the activities kept in Garmin Connect, change their name, type, effort, strength sets and gear, delete them, and import a file as a new one. View daily and intraday health, records, badges, goals, challenges, gear and weight history, log or delete a weigh-in, and add water. |
 | Navigation | Send a GPX file to the watch as a course, as saved places or unchanged. See, download and delete its courses, its saved places and the GPX files that wait for the unplug. |
 | Workouts | Preview a workout written as JSON, save it and send it through Garmin Connect, write it straight to the watch, or send and delete Connect workouts. |
 | Music | Upload and delete audio, create playlists, and see how much streaming apps have cached. |
@@ -60,7 +60,7 @@ have names have a **Change** button, which offers these values.
 Below the tabs, **Garmin online** links to Garmin's own websites.
 
 - The activities on the watch come from its files. Those in Garmin Connect, daily
-  health, records, badges, gear and weight need
+  health, records, badges, goals, challenges, gear and weight need
   [Garmin Connect sign-in](cloud-sync.md), but no watch.
 - **Workouts**, **Store** and **Garmin Connect** also work while the watch is
   unplugged. A workout is then saved in Garmin Connect; send it to the watch later.

@@ -10,6 +10,7 @@ import * as apps from './apps.js';
 import * as files from './files.js';
 import * as updates from './updates.js';
 import * as health from './health.js';
+import * as goals from './goals.js';
 import * as activities from './activities.js';
 import * as connectactivities from './connectactivities.js';
 import * as workouts from './workouts.js';
@@ -20,6 +21,6 @@ import * as store from './store.js';
 import * as cloud from './cloud.js';
 import * as mcp from './mcp.js';
 
-for (const part of [dialog, tabs, overview, connection, settings, snapshots, upkeep, apps, files, updates, health, activities, connectactivities, workouts, installed, music, navigation, store, cloud, mcp]) part.start();
+for (const part of [dialog, tabs, overview, connection, settings, snapshots, upkeep, apps, files, updates, health, goals, activities, connectactivities, workouts, installed, music, navigation, store, cloud, mcp]) part.start();
 tabs.applyRoute();
 connection.pollStatus();

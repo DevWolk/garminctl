@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {renderActivities, showActivity} from '../../internal/ship/web/ui/activities.js';
 import {fmtHM, pace} from '../../internal/ship/web/ui/format.js';
-import {loadHealth, renderDaily, renderExtras, showDay} from '../../internal/ship/web/ui/health.js';
+import {loadHealth, renderDaily, renderExtras, showDay, start} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs, loadToday} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
-import {openAnswers} from './page.mjs';
+import {openAnswers, openPage, settled} from './page.mjs';
 
 // What the server really answers; tests/contracts compares these files with it.
 const recorded = name => JSON.parse(readFileSync(new URL(`answers/${name}.json`, import.meta.url), 'utf8'));
@@ -245,4 +245,35 @@ test('a file that cannot be read has no date and no time, and comes last', async
     assert.match(html, /0:55/);
     nothingMadeUp(html);
   }
+});
+
+test('water is added to today, and the day that is open shows it', async () => {
+  let day = {ml: 1000, goalMl: 2000, date: '2026-12-31'};
+  const page = openPage((method, url, body) => { if (method !== 'POST') return {hydration: day, samples: {}}; if (!body.ml) throw Object.assign(new Error('ml must not be 0'), {status: 400}); return day; });
+  start();
+  const field = page.element('#water-ml'), status = page.element('#water-status');
+  const add = async ml => { field.value = ml; await page.element('#water-form').dispatch('submit', {preventDefault() {}}); await settled(); return [status.textContent, field.value]; };
+  assert.deepEqual(await add('250'), ['1,000 of 2,000 ml today', '']);
+  assert.deepEqual(page.requests, [{method: 'POST', url: '/api/health/hydration', body: {ml: 250}}]);
+  assert.deepEqual([await add('0'), page.toasts()], [['1,000 of 2,000 ml today', '0'], [['ml must not be 0', 'bad']]]);
+  state.health.selDay = '2026-12-31';
+  day = {ml: 750, date: '2026-12-31'};
+  assert.deepEqual(await add('-250'), ['750 ml today', '']);
+  assert.match(page.element('#day-detail').innerHTML, /Water: 750 ml/);
+});
+
+test('a weigh-in is deleted by its id, chosen from those of its day', async () => {
+  let entries = [{id: 5, kg: 78.4, time: '07:10', source: 'MANUAL'}, {id: 6, kg: 78.9}];
+  const page = openPage((method, url) => (url.startsWith('/api/health/weight?date') ? (method === 'GET' ? {entries} : {deleted: {}}) : {weight: [{date: '2026-12-31', kg: 78.4}]}));
+  state.health.extras = {weight: [{date: '2026-12-31', kg: 78.4}]};
+  renderExtras();
+  const remove = async decision => { page.dialog.decide = () => decision; await page.element('#weight-list').children[0].querySelector('button').onclick(); await settled(); return page.requests.filter(r => r.method === 'DELETE').map(r => r.url); };
+  assert.deepEqual(await remove('cancel'), []);
+  assert.equal(page.element('#dlg-body').innerHTML, '<label class="form">Weigh-in<select id="weigh-in"><option value="5" selected>78.4 kg · 07:10 · Manual</option><option value="6">78.9 kg</option></select></label>');
+  page.element('#weigh-in').value = '6';
+  assert.deepEqual(await remove('ok'), ['/api/health/weight?date=2026-12-31&id=6']);
+  assert.deepEqual([page.toasts(), page.asked().at(-1)], [[['Weigh-in deleted', '']], 'GET /api/health/extras']);
+  entries = [];
+  assert.equal((await remove('ok')).length, 1);
+  assert.deepEqual(page.toasts().at(-1), ['Garmin Connect has no weigh-in of 2026-12-31 any more.', 'warn']);
 });

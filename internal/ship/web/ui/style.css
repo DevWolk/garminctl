@@ -175,7 +175,7 @@ th > button:hover { color: var(--fg); }
 .pending li:first-child { border-top: 0; }
 .pending .what { font-weight: 600; }
 .pending .meta { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
-.pending .side-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pending .side-btns { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .act-export { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .self-start { align-self: flex-start; }
 .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -222,7 +222,8 @@ th > button:hover { color: var(--fg); }
 .rows { display: flex; flex-direction: column; }
 .screens { margin-bottom: 14px; }
 .screens > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
-.screens > div:not(:empty) { display: flex; flex-direction: column; gap: 10px; max-width: 900px; margin: 4px 0 14px; }
+.screens > div:not(:empty, .chips) { display: flex; flex-direction: column; gap: 10px; max-width: 900px; margin: 4px 0 14px; }
+.screens > .chips { margin-bottom: 8px; }
 .screens h3 { font-size: 14px; margin: 14px 0 4px; }
 .screens ol { margin: 0; padding-left: 30px; }
 .screens li.off { color: var(--muted); }
