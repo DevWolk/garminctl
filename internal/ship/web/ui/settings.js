@@ -3,6 +3,7 @@ import { esc, fmt, humanize, humanizeEnum } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
+import { readAgain, readWhenOpened } from './sections.js';
 
 const groupTitles = {
   deviceSettings: 'Watch', userProfile: 'User profile', zonesTarget: 'Zone targets', hrZone: 'Heart rate zones',
@@ -20,16 +21,6 @@ export async function loadSettings() {
     renderSettings();
   } catch (e) { $('#settings-groups').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
-// Reading every activity profile takes a while, so it waits until the section is opened.
-let screensLoaded = false;
-export const forgetScreens = () => { screensLoaded = false; };
-async function loadScreens() {
-  const list = $('#settings-screens-list'), epoch = state.epoch;
-  list.innerHTML = '<p class="muted">Reading the activity profiles…</p>';
-  let html, loaded = false;
-  try { html = screensHTML((await api('GET', '/api/settings/screens')).profiles); loaded = true; } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
-  if (epoch === state.epoch) { list.innerHTML = html; screensLoaded = loaded; }
-}
 export function screensHTML(profiles) {
   if (!profiles.length) return '<p class="muted">The watch has no activity profiles.</p>';
   return profiles.map((p) => `<h3>${esc(p.name || p.file)}</h3>` + (p.error ? `<p class="muted">${esc(p.error)}</p>` : `<ol>${p.screens.map((s) => {
@@ -37,9 +28,10 @@ export function screensHTML(profiles) {
     return `<li${s.on ? '' : ' class="off"'}>${esc(text)}${s.on ? '' : '<span class="tag">off</span>'}</li>`;
   }).join('')}</ol>`)).join('');
 }
+export const settingName = (r, index = 0) => `${groupTitles[r.mesg] || humanize(r.mesg)} · ${index ? `${index + 1}. ` : ''}${humanize(r.field)}`;
 function rowKey(r) { return `${r.mesgNum}[${r.index}].${r.fieldNum}`; }
 function isEditable(r) {
-  return r.known && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
+  return (r.known || r.offered) && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
 }
 export function renderSettings() {
   const root = $('#settings-groups');
@@ -69,7 +61,7 @@ export function renderSettings() {
     const title = groupTitles[name] || (name.startsWith('mesg') || name.startsWith('unknown') ? `Undocumented message ${rows[0].mesgNum}` : humanize(name));
     const chip = el(`<button class="chip" type="button">${esc(title)} <span class="muted">${rows.length}</span></button>`);
     jump.appendChild(chip);
-    const g = el(`<section class="group"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${rows.length} field${rows.length > 1 ? 's' : ''}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
+    const g = el(`<section class="group" aria-label="${esc(title)}"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${rows.length} field${rows.length > 1 ? 's' : ''}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
     const list = g.querySelector('.rows');
     for (const r of rows) list.appendChild(settingRow(r, counts[name] > 1));
     root.appendChild(g);
@@ -91,17 +83,19 @@ export function settingRow(r, repeated) {
     // A value outside the named options (for example a bit mask) stays selectable as a number.
     const named = r.options.includes(cur);
     const opts = named ? r.options : [cur, ...r.options];
-    control = `<select data-key="${esc(key)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(!named && o === cur ? `${o} (unnamed value)` : humanizeEnum(o))}</option>`).join('')}</select>`;
+    control = `<select data-key="${esc(key)}" aria-label="${esc(label)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(!named && o === cur ? `${o} (unnamed value)` : humanizeEnum(o))}</option>`).join('')}</select>`;
   } else if (isBool) {
     // WebView2 lacks the switch attribute; role="switch" carries the same semantics and the class draws it.
     control = `<input type="checkbox" class="switch" switch role="switch" data-key="${esc(key)}" aria-label="${esc(label)}" ${Number(r.raw) ? 'checked' : ''}>`;
   } else if (isEditable(r)) {
-    control = `<input type="number" step="any" data-key="${esc(key)}" value="${esc(fmt(r.value))}">`;
+    control = `<input type="number" step="any" data-key="${esc(key)}" aria-label="${esc(label)}" value="${esc(fmt(r.value))}">`;
   } else {
     control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
+    if (r.meaning && !Array.isArray(r.raw)) control += `<button class="btn small" type="button" aria-label="Change ${esc(label)}">Change</button>`;
   }
   const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}${r.known ? '' : ` · ${r.mesgNum}.${r.fieldNum}`}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
-  const ctl = row.querySelector('[data-key]');
+  const change = row.querySelector('button'), ctl = row.querySelector('[data-key]');
+  if (change) change.onclick = () => offerValues(r, row, repeated);
   if (ctl) {
     // Switches submit 1 or 0, which the settings encoder accepts for bool fields.
     const read = () => (isBool ? (ctl.checked ? '1' : '0') : ctl.value);
@@ -124,6 +118,16 @@ export function settingRow(r, repeated) {
   }
   return row;
 }
+// The values of a field that Garmin does not document are named in the schema of its message.
+async function offerValues(r, row, repeated) {
+  try {
+    const { options } = (await api('GET', '/api/schema?mesg=' + r.mesgNum)).find((f) => f.num === r.fieldNum);
+    Object.assign(r, { value: r.meaning, options, offered: true });
+  } catch (e) { toast(e.message, 'bad'); return; }
+  const open = settingRow(r, repeated);
+  row.replaceWith(open);
+  open.querySelector('select').focus();
+}
 export async function applySettings() {
   const list = [...state.pending.values()], epoch = state.epoch;
   const body = `<ul class="changes">${list.map((c) => `<li><span>${esc(c.label)}</span><span><span class="from">${esc(c.from)}</span><span class="to">${esc(c.to)}</span></span></li>`).join('')}</ul><p class="note">Unplug the watch after saving to apply these changes.</p>`;
@@ -133,12 +137,12 @@ export async function applySettings() {
     const res = await api('POST', '/api/settings/apply', { changes: list.map(({ mesg, index, field, value }) => ({ mesg, index, field, value })) });
     state.pending.clear(); updateActionBar();
     toast(res.note, list.some((c) => c.managed) ? 'warn' : '');
-    loadNewFiles();
+    loadNewFiles(); readAgain('#settings-verify');
   } catch (e) { toast(e.message, 'bad'); }
 }
 
 export function start() {
-  $('#settings-screens').addEventListener('toggle', (e) => { if (e.target.open && !screensLoaded) loadScreens(); });
+  readWhenOpened('#settings-screens', 'Reading the activity profiles…', () => '/api/settings/screens', ({ profiles }, list) => { list.innerHTML = screensHTML(profiles); });
   $('#settings-filter').addEventListener('input', renderSettings);
   $('#settings-unknown').addEventListener('change', renderSettings);
 }

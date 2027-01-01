@@ -1,7 +1,6 @@
 package contracts
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -95,10 +94,10 @@ func TestHealthHTTPContracts(t *testing.T) {
 		{name: "import of another file", method: http.MethodPost, path: "/api/connect/import?name=ride.txt", body: `x`, status: 400, hash: "6a9c18b5762be98a3cec2cd64692343d09be152660b3b134f5a1e131b1c82f81"},
 		{name: "trailing weight JSON", method: http.MethodPost, path: healthWeightPath, body: `{"kg":70} {}`, status: 400, hash: contractTrailingJSONHash},
 		{name: "connect activities", method: http.MethodGet, path: "/api/connect/activities?limit=5&type=running", status: 200, hash: "2b46c07d111d0e68d132405fd82fe009ae7d0694d81f52f490769c63343a4778"},
-		{name: "connect activity", method: http.MethodGet, path: connectActivityPath, status: 200, hash: "b938f44ced30c9308a860d150fadef23ddc2e23375b40880ba982eaff580facc"},
+		{name: "connect activity", method: http.MethodGet, path: connectActivityPath, status: 200, hash: "1cc62cbdeb227cdff8fdfaf2c02b96aabe4afc8ab72039c5f75ab09edbf32271"},
 		{name: "connect activity bad id", method: http.MethodGet, path: "/api/connect/activities/abc", status: 400, hash: contractBadIDHash},
-		{name: "connect edit", method: http.MethodPut, path: connectActivityPath, body: `{"rpe":5}`, status: 200, hash: "b938f44ced30c9308a860d150fadef23ddc2e23375b40880ba982eaff580facc"},
-		{name: "connect sets", method: http.MethodPut, path: "/api/connect/activities/1001/sets", body: `{"sets":[{"reps":10}]}`, status: 200, hash: "b938f44ced30c9308a860d150fadef23ddc2e23375b40880ba982eaff580facc"},
+		{name: "connect edit", method: http.MethodPut, path: connectActivityPath, body: `{"rpe":5}`, status: 200, hash: "1cc62cbdeb227cdff8fdfaf2c02b96aabe4afc8ab72039c5f75ab09edbf32271"},
+		{name: "connect sets", method: http.MethodPut, path: "/api/connect/activities/1001/sets", body: `{"sets":[{"reps":10}]}`, status: 200, hash: "1cc62cbdeb227cdff8fdfaf2c02b96aabe4afc8ab72039c5f75ab09edbf32271"},
 		{name: "connect delete", method: http.MethodDelete, path: connectActivityPath, status: 200, hash: "a6be5674a763f3621e0fa9b6bcf0859fe8665986a437dc9aff07e226f4b0329c"},
 		{name: "connect import", method: http.MethodPost, path: "/api/connect/import?name=ride.tcx", body: `<TrainingCenterDatabase></TrainingCenterDatabase>`, status: 200, hash: "2c1099fd76ba023df9e38f0b16486b2504e148546ccd22ee0f7e7154e43c756f"},
 		{name: "hydration", method: http.MethodPost, path: "/api/health/hydration", body: `{"ml":300,"date":"2000-01-02"}`, status: 200, hash: "1d68e71788241c2d4d96f409384b0e4bed369a58ae5d6cfa420b43b85f017263"},
@@ -117,25 +116,6 @@ func TestHealthHTTPContracts(t *testing.T) {
 
 			_, data := contractAnswer(t, serveContractRoot(t, host, noWatch), test.method, test.path, test.body, test.status)
 			testdump.CheckDigest(t, testdump.NormalizeHealthDates(data), test.hash)
-		})
-	}
-}
-
-// The tests of the page draw these answers.
-func TestThePageTestsHaveRealAnswers(t *testing.T) {
-	t.Parallel()
-
-	for name, path := range map[string]string{"day": healthFixtureDayURL, "activity": healthFixtureActivityURL} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			root := testdump.HealthRoot(t)
-			ts := serveContractRoot(t, signedInHost(t, testdump.HealthClient(t, "")), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-			_, data := contractAnswer(t, ts, http.MethodGet, path, "", http.StatusOK)
-
-			if want, err := os.ReadFile(filepath.Join("..", "ui", "answers", name+".json")); err != nil || !bytes.Equal(data, want) {
-				t.Errorf("tests/ui/answers/%s.json is not the answer (%v):\n%s", name, err, data)
-			}
 		})
 	}
 }

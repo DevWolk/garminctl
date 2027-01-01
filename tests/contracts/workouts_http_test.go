@@ -28,6 +28,7 @@ func TestWorkoutsHTTPContracts(t *testing.T) {
 	}{
 		{name: "workouts list", method: http.MethodGet, path: workoutsAPI, status: 200, hash: "d9fc4d91a459b2d5eb3f3a3acd9714448d18c731c50de37fd096c2dd5a8635c9"},
 		{name: "empty workouts", method: http.MethodGet, path: workoutsAPI, mode: emptyFixtureMode, status: 200, hash: "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"},
+		{name: "exercises", method: http.MethodGet, path: "/api/workouts/exercises", status: 200, hash: "a9a6076701bcc36fbdba008e1fb2a53f56ec86e03d57bdb59e7a65580681236a"},
 		{name: "preview", method: http.MethodPost, path: previewAPI, body: `{"spec":` + testdump.WorkoutSpecJSON + `}`, status: 200, hash: "5a081cf9b1f51fe32cc43ebb8e0c479ae4a3c0ec8f5ed30d8a0e5fb4749e859b"},
 		{name: "invalid preview", method: http.MethodPost, path: previewAPI, body: `{"spec":{}}`, status: 400, hash: "af00d8cc85b9a2bc18b49de20d31d98d3dc37d9bdb9f6ad6c511d1656c32d937"},
 		{name: "a field that no spec has", method: http.MethodPost, path: previewAPI, body: `{"spec":{"name":"x","sport":"strength","steps":[{"reps":5,"weight":20}]}}`, status: 400, hash: "f4a2870daca39796747ec5ee80d60b45bac6cd290067f5416c33743ba02ce705"},

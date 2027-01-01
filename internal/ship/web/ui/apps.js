@@ -186,7 +186,9 @@ function appRow({ k, sc, v, text }) {
   const row = el(`<div class="row app-row ${readonly ? 'readonly' : ''}"><div><div class="label">${esc(text)}</div><div class="key">${esc(k)}</div></div><div class="control">${control}</div></div>`);
   const ctl = row.querySelector('[data-key]');
   if (!ctl) return row;
+  ctl.setAttribute('aria-label', text);
   const picker = row.querySelector('[data-color]');
+  if (picker) picker.setAttribute('aria-label', text + ', colour picker');
   const isBool = ctl.type === 'checkbox';
   if (state.appPending.has(k)) { ctl.classList.add('changed'); if (isBool) ctl.checked = state.appPending.get(k).value; else ctl.value = state.appPending.get(k).value; }
   const onChange = () => {
@@ -224,7 +226,7 @@ function setupPreview(app) {
   if (state.preview.timer) { clearInterval(state.preview.timer); state.preview.timer = null; }
   if (!ok) return;
   state.preview.screen = 1;
-  document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.screen === '1'));
+  document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('active', b.dataset.screen === '1'));
   renderPreview();
   state.preview.timer = setInterval(() => { if (!box.hidden && state.tab === 'apps') renderPreview(); }, 1000);
 }
@@ -233,7 +235,7 @@ export function renderPreview() {
   if (box.hidden || !state.app) return;
   const v = previewValues();
   $('#seg-screen2').disabled = !v.secondscreen;
-  if (!v.secondscreen && state.preview.screen === 2) { state.preview.screen = 1; document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.screen === '1')); }
+  if (!v.secondscreen && state.preview.screen === 2) { state.preview.screen = 1; document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('active', b.dataset.screen === '1')); }
   const labelFor = (key, id) => { const sc = schemaFor(key); const o = sc && sc.options.find((x) => x.value === String(id)); return o ? o.label : id; };
   const systemIs24h = (state.rows.find((r) => r.field === 'timeMode') || {}).value === 'hour24';
   $('#face').innerHTML = EasyFace.render(v, { screen: state.preview.screen, aod: state.preview.aod, labelFor, systemIs24h });
@@ -276,12 +278,12 @@ export function start() {
     const v = previewValues();
     if (!v.secondscreen) return;
     state.preview.screen = state.preview.screen === 1 ? 2 : 1;
-    document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.screen === String(state.preview.screen)));
+    document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('active', b.dataset.screen === String(state.preview.screen)));
     renderPreview();
   });
-  document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => {
     state.preview.screen = Number(b.dataset.screen);
-    document.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+    document.querySelectorAll('[data-screen]').forEach((x) => x.classList.toggle('active', x === b));
     renderPreview();
   }));
   $('#preview-aod').addEventListener('change', () => { state.preview.aod = $('#preview-aod').checked; renderPreview(); });

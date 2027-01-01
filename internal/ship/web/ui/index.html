@@ -29,6 +29,7 @@
       <button class="nav-item" data-tab="installed"><span class="nav-ico">▦</span>Apps &amp; glances</button>
       <button class="nav-item" data-tab="health"><span class="nav-ico">♥</span>Health &amp; activities</button>
       <button class="nav-item" data-tab="training"><span class="nav-ico">⏱</span>Workouts</button>
+      <button class="nav-item" data-tab="navigation"><span class="nav-ico">➤</span>Navigation</button>
       <button class="nav-item" data-tab="music"><span class="nav-ico">♪</span>Music</button>
       <button class="nav-item" data-tab="store"><span class="nav-ico">◈</span>Store</button>
       <button class="nav-item" data-tab="updates"><span class="nav-ico">⇡</span>Updates<span class="nav-badge" id="badge-updates" hidden></span></button>
@@ -48,7 +49,7 @@
       </details>
     </nav>
     <div class="side-foot">
-      <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Not connected</span></div>
+      <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Not connected</span><button class="linkish" id="btn-disconnect" type="button" hidden>Disconnect</button></div>
       <div class="side-actions">
         <button id="btn-connect" class="btn primary">Connect watch</button>
         <button id="btn-refresh" class="btn" title="Reload watch data">Reload</button>
@@ -67,7 +68,7 @@
       </div>
       <div id="overview" hidden>
         <div class="hero">
-          <div class="hero-watch" id="hero-watch" title="Open the watch face settings"><div class="face" id="hero-face"></div></div>
+          <button type="button" class="hero-watch" id="hero-watch" aria-label="Watch face settings"><span class="face" id="hero-face"></span></button>
           <div>
             <div class="hero-title" id="hero-model">Garmin watch</div>
             <div class="hero-sub" id="hero-sub"></div>
@@ -79,11 +80,11 @@
           <div class="panel">
             <h2>Waiting to be applied</h2>
             <p class="hint">Unplug the watch to apply pending changes.</p>
-            <ul class="pending" id="newfiles"><li class="muted">Loading…</li></ul>
+            <ul class="pending" id="newfiles"><li class="muted">Connect the watch to see what waits for the unplug.</li></ul>
           </div>
           <div class="panel">
             <h2>Latest activities</h2>
-            <ul class="acts-mini" id="recent-acts"><li class="muted">Loading…</li></ul>
+            <ul class="acts-mini" id="recent-acts"><li class="muted">Connect the watch to see its activities.</li></ul>
           </div>
         </div>
       </div>
@@ -101,6 +102,8 @@
       </div>
       <div class="chips jump" id="settings-jump" hidden></div>
       <details class="screens" id="settings-screens"><summary>Data screens of each activity</summary><div id="settings-screens-list" aria-live="polite"></div></details>
+      <details class="screens" id="settings-verify"><summary>Saved changes: did the watch take them?</summary><div id="settings-verify-list"></div></details>
+      <details class="screens" id="settings-snapshots"><summary>Snapshots and comparison</summary><div id="settings-snapshots-list"></div></details>
       <div id="settings-groups"><p class="muted">Connect the watch to load settings.</p></div>
     </section>
 
@@ -166,12 +169,12 @@
     <section id="tab-health" class="tab">
       <header class="page-head">
         <h1>Health &amp; activities</h1>
-        <p class="lede">Daily health from Garmin Connect and activities from your watch.</p>
+        <p class="lede">Daily health from Garmin Connect, and activities from your watch or from Garmin Connect.</p>
       </header>
       <div class="panel">
         <div class="toolbar tight">
-          <h2 style="margin:0">Last <select id="health-days"><option value="7">7</option><option value="14" selected>14</option><option value="30">30</option><option value="90">90</option><option value="180">180</option><option value="365">365</option></select> days</h2>
-          <span class="spacer"></span><span class="hint" id="health-status"></span>
+          <h2 style="margin:0">Last <select id="health-days" aria-label="Days shown"><option value="7">7</option><option value="14" selected>14</option><option value="30">30</option><option value="90">90</option><option value="180">180</option><option value="365">365</option></select> days</h2>
+          <label class="check">Day <input type="date" id="health-day" min="2000-01-01"></label><span class="spacer"></span><span class="hint" id="health-status"></span>
         </div>
         <div class="charts" id="health-charts"><p class="muted">Loading…</p></div>
         <div id="day-detail" hidden></div>
@@ -182,23 +185,40 @@
         <div class="grid-2">
           <div><h3 class="muted" style="margin-bottom:8px">Personal records</h3><div class="table-wrap"><table class="files" id="records-table"><thead><tr><th>Record</th><th class="num">Best</th><th>When</th></tr></thead><tbody></tbody></table></div></div>
           <div>
-            <h3 class="muted" style="margin-bottom:8px">Weight</h3>
-            <form class="toolbar tight" id="weight-form"><input type="number" id="weight-kg" step="0.1" min="20" max="400" placeholder="kg" style="width:110px" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
+            <h3 class="muted" style="margin-bottom:8px">Water today</h3>
+            <form class="toolbar tight" id="water-form"><input type="number" id="water-ml" aria-label="Water in ml" step="1" min="-5000" max="5000" placeholder="ml" style="width:110px" required><button class="btn small" id="water-add" type="submit">Add water</button><span class="hint" id="water-status" role="status">A negative number takes water away.</span></form>
+            <h3 class="muted" style="margin:14px 0 8px">Weight</h3>
+            <form class="toolbar tight" id="weight-form"><input type="number" id="weight-kg" aria-label="Weight in kg" step="0.1" min="20" max="400" placeholder="kg" style="width:110px" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
             <ul class="pending" id="weight-list"></ul>
             <h3 class="muted" style="margin:14px 0 8px">Badges</h3>
             <ul class="pending" id="badges-list"></ul>
           </div>
         </div>
+        <details class="screens" id="goals"><summary>Goals</summary>
+          <div class="chips"><button class="chip active" type="button" data-goals="active">Active</button><button class="chip" type="button" data-goals="future">Future</button><button class="chip" type="button" data-goals="past">Past</button></div>
+          <div id="goals-list"></div></details>
+        <details class="screens" id="challenges"><summary>Challenges</summary>
+          <div class="chips"><button class="chip active" type="button" data-challenges="in progress">In progress</button><button class="chip" type="button" data-challenges="available">Available</button><button class="chip" type="button" data-challenges="completed">Completed</button><button class="chip" type="button" data-challenges="past">Past</button></div>
+          <div id="challenges-list"></div></details>
+        <details class="screens" id="gear"><summary>Gear</summary><div id="gear-list"></div></details>
       </div>
       <div class="panel panel-gap">
-        <div class="toolbar tight"><h2 style="margin:0">Activities on the watch</h2><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
-        <div class="toolbar filters">
+        <div class="toolbar tight"><h2 style="margin:0">Activities</h2><div class="seg" role="group" aria-label="Where the activities are"><button class="seg-btn active" type="button" data-source="watch">On the watch</button><button class="seg-btn" type="button" data-source="connect">In Garmin Connect</button></div><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
+        <div class="toolbar filters" id="acts-filters">
           <div class="chips" id="acts-sports"></div>
           <label class="check">Order <select id="acts-sort"><option value="date">newest first</option><option value="date-asc">oldest first</option><option value="distance">longest distance</option><option value="time">longest time</option><option value="hr">highest heart rate</option><option value="kcal">most calories</option></select></label>
         </div>
+        <div class="toolbar filters" id="connect-filters" hidden>
+          <input id="connect-q" type="search" placeholder="Find by name" aria-label="Find an activity by name">
+          <label class="check">Sport <select id="connect-type"><option value="">any</option></select></label>
+          <label class="check">Up to <input type="date" id="connect-to" min="2000-01-01"></label>
+          <span class="spacer"></span>
+          <label class="btn small file-btn">Import a file<input type="file" id="connect-file" accept=".fit,.gpx,.tcx"></label>
+        </div>
         <div class="acts-layout">
-          <div class="table-wrap tall"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
-          <div id="act-detail" class="act-detail" hidden></div>
+          <div class="table-wrap tall" id="acts-connect" hidden><table class="files acts" id="connect-table"><thead><tr><th>Date</th><th>Name</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap tall" id="acts-watch"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+          <div id="act-detail" class="act-detail" tabindex="-1" hidden></div>
         </div>
       </div>
     </section>
@@ -212,7 +232,7 @@
         <div class="panel">
           <h2>New workout</h2>
           <p class="hint">End each step by <b>duration</b> ("10:00", "90s"), <b>distance</b> ("400m", "2km"), <b>calories</b>, <b>reps</b> or the lap button. Targets: "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250". Repeat steps with {"repeat": 4, "steps": [...]}. In strength, cardio, HIIT, yoga, Pilates and mobility workouts a step can name a Garmin exercise, which titles it on the watch: "exercise": "POSE/DOWNWARD_FACING_DOG"; <code>garminctl workouts exercises</code> lists the ids.</p>
-          <textarea id="wk-spec" spellcheck="false" rows="16">{
+          <textarea id="wk-spec" aria-label="Workout as JSON" spellcheck="false" rows="16">{
   "name": "4x400 intervals",
   "sport": "running",
   "steps": [
@@ -238,13 +258,33 @@
       </div>
     </section>
 
+    <section id="tab-navigation" class="tab">
+      <header class="page-head">
+        <h1>Navigation</h1>
+        <p class="lede">Send a GPX file to your watch and manage its courses and saved places.</p>
+      </header>
+      <div class="toolbar">
+        <label class="btn primary file-btn">Send a GPX file<input type="file" id="nav-file" accept=".gpx"></label>
+        <label class="check">as <select id="nav-as"><option value="course">a course: its track or route</option><option value="places">saved places: its waypoints</option><option value="gpx">a GPX file, unchanged</option></select></label>
+      </div>
+      <p class="notice" id="nav-warning" hidden></p>
+      <p class="hint" id="nav-status" role="status"></p>
+      <div class="grid-2">
+        <div class="panel"><h2>Courses</h2><ul class="pending" id="nav-courses"></ul></div>
+        <div class="stack">
+          <div class="panel"><h2>Saved places</h2><ul class="pending" id="nav-places"></ul></div>
+          <div class="panel"><h2>GPX files waiting for the unplug</h2><ul class="pending" id="nav-waiting"></ul></div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-music" class="tab">
       <header class="page-head">
         <h1>Music</h1>
         <p class="lede">Add audio files and create playlists. Manage streaming downloads in their apps.</p>
       </header>
       <div class="toolbar">
-        <label class="btn primary file-btn">Add audio files<input type="file" id="music-files" accept=".mp3,.m4a,.aac,.adts,.wav,.flac,audio/*" multiple hidden></label>
+        <label class="btn primary file-btn">Add audio files<input type="file" id="music-files" accept=".mp3,.m4a,.aac,.adts,.wav,.flac,audio/*" multiple></label>
         <select id="music-folder" aria-label="Folder for added files"><option>Music</option><option>Podcasts</option><option>Audiobooks</option></select>
         <button class="btn" id="music-playlist" disabled>Create playlist</button>
         <button class="btn danger" id="music-delete" disabled>Delete selected</button>
@@ -252,9 +292,9 @@
         <span class="spacer"></span><span class="hint" id="music-status"></span>
       </div>
       <div class="grid-2">
-        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Artist</th><th>Album</th><th>Title</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Artist</th><th>Album</th><th>Title</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="5" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
         <div class="stack">
-          <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Loading…</li></ul></div>
+          <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Connect the watch to list its playlists.</li></ul></div>
           <div class="panel" id="music-providers" hidden></div>
         </div>
       </div>
@@ -273,8 +313,8 @@
       <div class="toolbar filters" id="store-filters">
         <label class="check">Rating ≥ <select id="sf-rating"><option value="0">any</option><option value="4">4.0</option><option value="4.5">4.5</option><option value="4.8">4.8</option></select></label>
         <label class="check">Reviews ≥ <select id="sf-reviews"><option value="0">any</option><option value="10">10</option><option value="100">100</option><option value="1000">1000</option></select></label>
-        <label class="check"><select id="sf-price"><option value="any">Free and paid</option><option value="free">Free only</option><option value="paid">Paid only</option></select></label>
-        <label class="check"><select id="sf-state"><option value="any">Installed or not</option><option value="installed">Installed</option><option value="update">Update available</option><option value="new">Not installed</option></select></label>
+        <label class="check"><select id="sf-price" aria-label="Price"><option value="any">Free and paid</option><option value="free">Free only</option><option value="paid">Paid only</option></select></label>
+        <label class="check"><select id="sf-state" aria-label="Installed"><option value="any">Installed or not</option><option value="installed">Installed</option><option value="update">Update available</option><option value="new">Not installed</option></select></label>
         <label class="check"><input type="checkbox" id="sf-fits"> Fits in free space</label>
         <label class="check"><input type="checkbox" id="sf-settings"> Has settings</label>
         <span class="spacer"></span><span class="hint" id="store-filtered"></span>
@@ -298,16 +338,24 @@
         <span class="hint" id="updates-status">Not checked yet.</span>
       </div>
       <div class="grid-2">
-        <div class="panel">
-          <h2>Watch software</h2>
-          <p class="hint">Unplug the watch to install downloaded updates.</p>
-          <ul class="pending updates" id="sw-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+        <div class="stack">
+          <div class="panel">
+            <h2>Watch software</h2>
+            <p class="hint">Unplug the watch to install downloaded updates.</p>
+            <ul class="pending updates" id="sw-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+          </div>
+          <div class="panel">
+            <h2>Satellite data</h2>
+            <p class="hint" id="satellite-note">Helps the watch find its position faster.</p>
+            <ul class="pending" id="satellite-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+            <button class="btn" id="satellite-update" type="button" hidden>Update satellite data</button>
+          </div>
         </div>
         <div class="panel">
           <h2>Connect IQ apps</h2>
           <p class="hint">Queue updates in the Connect IQ phone app, then sync here. You can also install a <code>.PRG</code> file. <span id="apps-free"></span></p>
           <ul class="pending updates" id="app-updates"><li class="muted">Press <b>Check for updates</b>.</li></ul>
-          <label class="btn file-btn self-start">Install a .PRG file<input type="file" id="prg-file" accept=".prg,.PRG" hidden></label>
+          <label class="btn file-btn self-start">Install a .PRG file<input type="file" id="prg-file" accept=".prg,.PRG"></label>
         </div>
       </div>
       <div class="panel panel-gap">
@@ -387,15 +435,17 @@
         <h1>Files</h1>
         <p class="lede">Browse watch storage or decode a FIT file.</p>
       </header>
+      <details class="screens" id="files-storage"><summary>What takes the space</summary><div id="files-storage-list"></div></details>
+      <details class="screens" id="files-crashes"><summary>Crashes the watch recorded</summary><div id="files-crashes-list"></div></details>
       <div class="toolbar">
         <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
         <span class="spacer"></span>
-        <label class="btn file-btn">Upload to this folder<input type="file" id="upload-file" hidden></label>
+        <label class="btn file-btn">Upload to this folder<input type="file" id="upload-file"></label>
       </div>
       <div class="table-wrap tall">
         <table class="files" id="files-table">
-          <thead><tr><th class="sortable" data-sort="name">Name</th><th class="num sortable" data-sort="size">Size</th><th class="sortable" data-sort="modified">Modified</th><th></th></tr></thead>
-          <tbody><tr><td colspan="4" class="muted">Connect the watch to browse.</td></tr></tbody>
+          <thead><tr><th data-sort="name"><button type="button">Name</button></th><th class="num" data-sort="size"><button type="button">Size</button></th><th data-sort="modified"><button type="button">Modified</button></th><th></th></tr></thead>
+          <tbody><tr><td colspan="4" class="muted">Connect the watch to see its files.</td></tr></tbody>
         </table>
       </div>
       <section class="panel panel-gap decode-panel" id="decode-panel" aria-labelledby="decode-title" hidden>

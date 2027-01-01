@@ -42,15 +42,15 @@ func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Sessio
 		return nil, err
 	}
 
-	return &PendingChanges{profile: a.profile, plans: plans, view: view, queued: map[place]any{}}, nil
+	return &PendingChanges{names: names{a.profile, view.Knowledge}, plans: plans, view: view, queued: map[place]any{}}, nil
 }
 
 // PendingChanges takes the waiting files one after another.
 type PendingChanges struct {
-	profile *fit.Profile
-	plans   []AppliedPlan
-	view    *View
-	queued  map[place]any // what the files before leave there
+	names  names
+	plans  []AppliedPlan
+	view   *View
+	queued map[place]any // what the files before leave there
 }
 
 // place is where a change goes. A field that is no list has the element 0.
@@ -120,7 +120,7 @@ func (p *PendingChanges) change(m *fit.Message, own bool) (line string, compared
 		return "", false
 	}
 
-	after, ok := slotValue(targetBase(p.view, rc, p.field(rc)), bits)
+	after, ok := slotValue(targetBase(p.view, rc, p.names.documented(rc.MesgNum, rc.FieldNum)), bits)
 	if !ok {
 		return "", false
 	}
@@ -141,7 +141,7 @@ func (p *PendingChanges) change(m *fit.Message, own bool) (line string, compared
 		return "", true
 	}
 
-	return fmt.Sprintf("%s: %v → %v", p.name(at, f), p.shown(rc, before), p.shown(rc, after)), true
+	return fmt.Sprintf("%s: %v → %v", p.name(at, f), p.text(at, before), p.text(at, after)), true
 }
 
 // read returns where one change goes, and the 32 bits of its value.
@@ -196,57 +196,26 @@ func slotValue(base string, bits uint32) (value any, ok bool) {
 	return f.Value(true), true
 }
 
-// field is nil when the profile does not have it.
-func (p *PendingChanges) field(rc ResolvedChange) *fit.FieldProfile {
-	if m := p.profile.Messages[rc.MesgNum]; m != nil {
-		return m.Fields[rc.FieldNum]
-	}
-
-	return nil
-}
-
 // name is that of the settings list; f is nil when the watch does not have the field yet.
 func (p *PendingChanges) name(at place, f *fit.NamedField) string {
-	row := Row{MesgNum: at.mesg, FieldNum: at.field}
-	name := p.view.Knowledge.messageName(at.mesg)
-
-	if m := p.profile.Messages[at.mesg]; m != nil {
-		name = m.Name
-		if field := m.Fields[at.field]; field != nil {
-			row.Field = field.Name
-		}
-	}
-
-	p.view.Knowledge.annotate(&row)
-
+	mesg, field := p.names.of(at.mesg, at.field)
 	if at.index > 0 {
-		name += fmt.Sprintf("[%d]", at.index)
+		mesg += fmt.Sprintf("[%d]", at.index)
 	}
-
-	name += "." + row.Field
 
 	if f != nil {
 		if _, list := f.Raw.([]any); list {
-			name += fmt.Sprintf("[%d]", at.element)
+			field += fmt.Sprintf("[%d]", at.element)
 		}
 	}
 
-	return name
+	return mesg + "." + field
 }
 
-// shown is a raw value of the field of rc as the settings list shows it.
-func (p *PendingChanges) shown(rc ResolvedChange, raw any) any {
+func (p *PendingChanges) text(at place, raw any) any {
 	if raw == nil {
 		return "none"
 	}
 
-	if meaning := p.view.Knowledge.field(rc.MesgNum, rc.FieldNum).meaning(raw); meaning != "" {
-		return meaning
-	}
-
-	if f := p.field(rc); f != nil {
-		return p.profile.Apply(f, raw)
-	}
-
-	return raw
+	return p.names.shown(at.mesg, at.field, raw)
 }

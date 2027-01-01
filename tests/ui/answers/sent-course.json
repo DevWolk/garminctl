@@ -1,0 +1,9 @@
+{
+ "name": "Fixture track",
+ "points": 3,
+ "distanceM": 3119,
+ "coursePoints": 1,
+ "path": "Garmin/Courses/Park_loop.fit",
+ "bytes": 328,
+ "note": "Unplug the watch and look for the course in its course list. A watch may ignore the file; delete it then."
+}

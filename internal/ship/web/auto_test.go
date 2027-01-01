@@ -92,6 +92,17 @@ func TestPluggedWatchIsTheOneThatWasSeen(t *testing.T) {
 	}
 }
 
+func TestAutomaticSyncTakesAWatchThatWasLetGo(t *testing.T) {
+	t.Parallel()
+
+	s, _ := probeService(t, func(context.Context) error { return nil })
+	s.manager.LetGo()
+
+	if _, _, ok := s.tryOpen(t.Context(), 0); !ok || s.manager.CurrentEpoch() == 0 {
+		t.Fatal("the watch was not opened")
+	}
+}
+
 func TestProbeRetainsSessionOnNonDisconnectErrors(t *testing.T) {
 	t.Parallel()
 

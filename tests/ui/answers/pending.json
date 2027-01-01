@@ -1,0 +1,13 @@
+[
+ {
+  "path": "GARMIN/NewFiles/00000000-0000-4000-8000-000000000000.FIT",
+  "size": 141,
+  "modified": "2027-01-01T12:00:00Z",
+  "what": "Settings changes",
+  "from": "garminctl",
+  "changes": [
+   "deviceSettings.backlightMode: autoBrightness → off",
+   "alarm[1].enabled: off → on"
+  ]
+ }
+]

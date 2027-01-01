@@ -3,16 +3,24 @@ import { esc, fmtSize } from './format.js';
 import { confirmDialog, promptDialog } from './dialog.js';
 
 const music = { lib: null, sel: new Set() };
+export function forgetMusic() {
+  music.lib = null; music.sel.clear(); updateMusicButtons();
+  $('#music-table tbody').innerHTML = '<tr><td colspan="5" class="muted">Connect the watch to list its music.</td></tr>';
+  $('#music-playlists').innerHTML = '<li class="muted">Connect the watch to list its playlists.</li>';
+  $('#music-providers').hidden = true;
+  $('#music-status').textContent = '';
+}
 export async function loadMusic() {
   if (!state.connected) return;
-  try { music.lib = await api('GET', '/api/music'); renderMusic(); }
-  catch (e) { $('#music-table tbody').innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`; }
+  const epoch = state.epoch;
+  try { const lib = await api('GET', '/api/music'); if (epoch === state.epoch) { music.lib = lib; renderMusic(); } }
+  catch (e) { if (epoch === state.epoch) $('#music-table tbody').innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`; }
 }
 function renderMusic() {
   const lib = music.lib, tb = $('#music-table tbody'); tb.replaceChildren();
   const mq = ($('#music-q').value || '').trim().toLowerCase();
   for (const t of lib.tracks.filter((t) => !mq || `${t.artist || ''} ${t.album || ''} ${t.title}`.toLowerCase().includes(mq))) {
-    const tr = el(`<tr><td class="chk"><input type="checkbox" data-path="${esc(t.path)}"${music.sel.has(t.path) ? ' checked' : ''}></td><td>${esc(t.artist || '')}</td><td>${esc(t.album || '')}</td><td title="${esc(t.path)}">${esc(t.title)}${t.folder !== 'Music' ? ` <span class="tag">${esc(t.folder)}</span>` : ''}</td><td class="num">${fmtSize(t.size)}</td></tr>`);
+    const tr = el(`<tr><td class="chk"><input type="checkbox" aria-label="Select ${esc(t.title)}" data-path="${esc(t.path)}"${music.sel.has(t.path) ? ' checked' : ''}></td><td>${esc(t.artist || '')}</td><td>${esc(t.album || '')}</td><td title="${esc(t.path)}">${esc(t.title)}${t.folder !== 'Music' ? ` <span class="tag">${esc(t.folder)}</span>` : ''}</td><td class="num">${fmtSize(t.size)}</td></tr>`);
     tr.querySelector('input').onchange = (ev) => { if (ev.target.checked) music.sel.add(t.path); else music.sel.delete(t.path); updateMusicButtons(); };
     tb.appendChild(tr);
   }

@@ -2,6 +2,7 @@ import { $, api, el, state, toast } from './page.js';
 import { esc, fmtSize, humanize, kindLabel } from './format.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
+import { loadSatellite } from './upkeep.js';
 
 export async function loadUpdates() {
   if (state.updates.busy) return;
@@ -12,6 +13,7 @@ export async function loadUpdates() {
   $('#updates-status').textContent = 'Checking for updates…';
   $('#sw-list').innerHTML = '<li class="muted">Checking Garmin\'s update service…</li>';
   $('#app-updates').innerHTML = '<li class="muted">Checking the Connect IQ store…</li>';
+  loadSatellite();
   const [sw, apps, inv] = await Promise.allSettled([api('GET', '/api/updates/software'), api('GET', '/api/updates/apps'), api('GET', '/api/software')]);
   const u = state.updates;
   u.busy = false;
@@ -47,6 +49,11 @@ function renderUpdates() {
     const b = el(`<button class="btn small${x.isProductInstalled || x.onWatch ? '' : ' primary'}">${x.onWatch ? 'Write again' : x.isProductInstalled ? 'Reinstall' : 'Install'}</button>`);
     b.onclick = () => installUpdate(x);
     li.querySelector('.side-btns').appendChild(b);
+    if (x.onWatch) {
+      const remove = el('<button class="btn small danger">Remove file</button>');
+      remove.onclick = () => removeUpdateFile(x);
+      li.querySelector('.side-btns').appendChild(remove);
+    }
     sw.appendChild(li);
   }
 
@@ -54,9 +61,9 @@ function renderUpdates() {
   if (u.appsError) al.innerHTML = `<li class="muted">${esc(u.appsError)}</li>`;
   else if (!(u.apps || []).length) al.innerHTML = '<li class="muted">No store apps installed.</li>';
   for (const a of u.apps || []) {
-    const tag = a.error ? `<span class="tag">${esc(a.error)}</span>` : a.updateAvailable ? '<span class="tag new">Update available</span>' : '<span class="tag ok">Up to date</span>';
+    const tag = a.error ? '' : a.updateAvailable ? '<span class="tag new">Update available</span>' : '<span class="tag ok">Up to date</span>';
     const ver = a.updateAvailable ? `v${a.installedVersion} → v${a.latestVersion}${a.latestName ? ' (' + esc(a.latestName) + ')' : ''}` : `v${a.installedVersion}`;
-    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc(kindLabel[a.app.typeName] || humanize(a.app.typeName))}</div></div>
+    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc(kindLabel[a.app.typeName] || humanize(a.app.typeName))}${a.error ? ` · ${esc(a.error)}` : ''}</div></div>
       <div class="side-btns"><a class="btn small" href="${esc(a.storeUrl)}" target="_blank" rel="noopener">Store ↗</a></div></li>`));
   }
 
@@ -76,6 +83,16 @@ export function markAppUpdates() {
     const old = b.querySelector('.tag'); if (old) old.remove();
     if (a && a.updateAvailable) b.querySelector('.app-sub').appendChild(el(`<span class="tag new">v${a.latestVersion} in store</span>`));
   });
+}
+async function removeUpdateFile(x) {
+  if (!await confirmDialog({ title: `Remove the file of ${x.productName} ${x.version}?`, body: `<p>${esc(x.fileName)} is deleted from the watch. A file that is still there after an unplug was not installed. You can write it again.</p>`, ok: 'Remove file' })) return;
+  try {
+    const res = await api('DELETE', '/api/updates/software?part=' + encodeURIComponent(x.partNumber));
+    toast('Removed ' + res.path);
+    for (const offer of state.updates.software || []) if (offer.partNumber === x.partNumber) offer.onWatch = false;
+    if (state.updates.checkedAt) renderUpdates();
+    loadNewFiles();
+  } catch (e) { toast(e.message, 'bad'); }
 }
 export async function installUpdate(x) {
   const notes = (x.releaseNotes || []).filter(Boolean).slice(0, 15);

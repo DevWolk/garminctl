@@ -138,7 +138,7 @@ routes use Garmin Connect: they need sign-in, but no watch.
 | `GET /api/health/goals?status=active\|future\|past` | Connect goals; `active` is the default. |
 | `GET /api/health/challenges` | Badge, ad hoc and virtual challenges. |
 | `GET /api/connect/activities` | Activities stored in Connect. Query: `start`, `limit` (default 20, at most 100), `from`, `to`, `type`, `search`. |
-| `GET /api/connect/activities/{id}` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. |
+| `GET /api/connect/activities/{id}` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather, strength sets and gear. |
 | `PUT /api/connect/activities/{id}` | Change `name`, `description`, `type`, `rpe` (1-10) or `feel`; fields left out stay. |
 | `PUT /api/connect/activities/{id}/sets` | Replace the strength sets. Body: `{"sets": [{"category", "exercise", "reps", "weightKg", "type", "durationSec"}]}`. |
 | `DELETE /api/connect/activities/{id}` | Delete an activity from Connect. The watch's file is not touched. |
@@ -156,6 +156,7 @@ became of the delivery, and `pulled` lists each file that was tried.
 | Route | Purpose |
 | --- | --- |
 | `GET /api/workouts` | List Garmin Connect workouts. |
+| `GET /api/workouts/exercises` | List every exercise that Garmin Connect knows, with its `id`, title and muscles. |
 | `POST /api/workouts/preview` | Check a workout for Garmin Connect without creating it. Body: `{"spec": {...}}`; the answer is the specification with the times and distances as garminctl reads them, and with `estimatedSec` and the `exercises` the watch shows. |
 | `POST /api/workouts` | Create a workout. Body: `{"spec": {...}, "send": false, "local": false}`. `send` also delivers it to the watch; `local` writes it to the watch without Connect. |
 | `POST /api/workouts/{id}/send` | Deliver a Connect workout to the watch. |

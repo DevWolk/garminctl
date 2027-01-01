@@ -633,7 +633,7 @@ func TestSatelliteHonoursRetryAfter(t *testing.T) {
 	requests := 0
 	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
 
-	if _, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context()); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
+	if _, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context()); err == nil || !strings.HasSuffix(err.Error(), " until "+now.Add(2*time.Minute).Local().Format("2006-01-02 15:04")) {
 		t.Fatalf("limited: %v", err)
 	}
 

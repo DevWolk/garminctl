@@ -153,7 +153,7 @@ description says otherwise.
 | `health_goals` | Connect goals that are active, future or past. Works without a watch. | | Yes |
 | `health_challenges` | Badge, ad hoc and virtual challenges. Works without a watch. | | Yes |
 | `connect_activities` | Activities stored in Connect, including ones the watch has deleted; filter by days, type or name. Works without a watch. | | Yes |
-| `connect_activity` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather and strength sets. Works without a watch. | | Yes |
+| `connect_activity` | One Connect activity with training effect, load, effort, feel, laps, heart rate zones, weather, strength sets and gear. Works without a watch. | | Yes |
 | `connect_activity_update` | Change an activity's name, description, type, effort (1-10) or feel. Works without a watch. | Yes | Yes |
 | `connect_activity_sets` | Replace the strength sets of an activity. Works without a watch. | Yes | Yes |
 | `connect_activity_delete` | Delete an activity from Connect. Without `confirm` it only names the activity. The watch's file is not touched. Works without a watch. | Yes | Yes |

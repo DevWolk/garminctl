@@ -134,7 +134,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 	}
 
 	if dryRun {
-		note := "Dry run: nothing was written to the watch." + managedWarning(resolved)
+		note := "Dry run: nothing was written to the watch." + a.managedWarning(resolved)
 		return &ApplyResult{DryRun: true, Bytes: len(data), Changes: resolved, Note: note}, nil
 	}
 
@@ -143,7 +143,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return nil, device.Named("write", name, err)
 	}
 
-	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
+	note := "Unplug the watch to apply the settings." + a.managedWarning(resolved)
 
 	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
 		note += " The change could not be recorded for a later check: " + err.Error()
@@ -154,12 +154,15 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 
 // managedWarning names the changed fields that a Garmin Connect sync may
 // overwrite, as a sentence to append to a note, or "" when there are none.
-func managedWarning(resolved []ResolvedChange) string {
+func (a ApplyAction) managedWarning(resolved []ResolvedChange) string {
+	known := names{a.profile, defaultKnowledge()}
+
 	var managed []string
 
 	for _, rc := range resolved {
-		if defaultKnowledge().ManagedByConnect(rc.MesgNum, rc.FieldNum) {
-			managed = append(managed, rc.Mesg+"."+rc.Field)
+		if known.notes.ManagedByConnect(rc.MesgNum, rc.FieldNum) {
+			mesg, field := known.of(rc.MesgNum, rc.FieldNum)
+			managed = append(managed, mesg+"."+field)
 		}
 	}
 

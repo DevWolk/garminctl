@@ -140,7 +140,7 @@ func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name s
 		return nil, err
 	}
 
-	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch. A watch may ignore the file; if gpx ls still lists it after the unplug, it was not taken in."}, nil
+	return &SentGPX{GPXSummary: *sum, Path: target, Bytes: len(data), Note: "Unplug the watch. A watch may ignore the file; one that is still listed after the unplug was not taken in."}, nil
 }
 
 // SentCourse is a course file written to the watch.
@@ -199,7 +199,7 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 
 	return &SentCourse{
 		Name: c.name, Points: len(c.points), DistanceM: int(math.Round(c.length())), CoursePoints: len(c.stops), LeftOut: c.leftOut,
-		Path: target, Bytes: len(file), Note: "Unplug the watch and look for the course in its course list. A watch may ignore the file; gpx rm deletes it then.",
+		Path: target, Bytes: len(file), Note: "Unplug the watch and look for the course in its course list. A watch may ignore the file; delete it then.",
 	}, nil
 }
 

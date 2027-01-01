@@ -1,6 +1,7 @@
 package activities
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -26,6 +27,41 @@ type Gear struct {
 	StatsMissing bool    `json:"statsMissing,omitempty"`
 }
 
+// UsedGear is the gear that a Connect activity was recorded with.
+type UsedGear struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+const gearPath = "/gear-service/gear/filterGear?"
+
+type rawGear struct {
+	UUID         string  `json:"uuid"`
+	Name         string  `json:"displayName"`
+	CustomModel  string  `json:"customMakeModel"`
+	Make         string  `json:"gearMakeName"`
+	Model        string  `json:"gearModelName"`
+	Type         string  `json:"gearTypeName"`
+	Status       string  `json:"gearStatusName"`
+	DateBegin    string  `json:"dateBegin"`
+	MaximumMeter float64 `json:"maximumMeters"`
+}
+
+func (g rawGear) name() string { return cmp.Or(g.Name, g.CustomModel) }
+
+func connectGear(ctx context.Context, account Account, id int64, d *ConnectActivityDetail) error {
+	var raw []rawGear
+	if err := account.GetJSON(ctx, gearPath+"activityId="+strconv.FormatInt(id, 10), &raw); err != nil {
+		return err
+	}
+
+	for _, g := range raw {
+		d.Gear = append(d.Gear, UsedGear{ID: g.UUID, Name: g.name()})
+	}
+
+	return nil
+}
+
 // GearAction lists the account's gear with distance and activity totals.
 type GearAction struct{ account OpenAccount }
 
@@ -38,31 +74,16 @@ func (a GearAction) Run(ctx context.Context) ([]Gear, error) {
 		return nil, err
 	}
 
-	var raw []struct {
-		UUID         string  `json:"uuid"`
-		Name         string  `json:"displayName"`
-		CustomModel  string  `json:"customMakeModel"`
-		Make         string  `json:"gearMakeName"`
-		Model        string  `json:"gearModelName"`
-		Type         string  `json:"gearTypeName"`
-		Status       string  `json:"gearStatusName"`
-		DateBegin    string  `json:"dateBegin"`
-		MaximumMeter float64 `json:"maximumMeters"`
-	}
+	var raw []rawGear
 
-	if err := account.GetJSON(ctx, "/gear-service/gear/filterGear?userProfilePk="+strconv.FormatInt(pid, 10), &raw); err != nil {
+	if err := account.GetJSON(ctx, gearPath+"userProfilePk="+strconv.FormatInt(pid, 10), &raw); err != nil {
 		return nil, err
 	}
 
 	out := make([]Gear, 0, len(raw))
 
 	for _, g := range raw {
-		name := g.Name
-		if name == "" {
-			name = g.CustomModel
-		}
-
-		item := Gear{ID: g.UUID, Name: name, Type: g.Type, Status: g.Status, Make: g.Make, Model: g.Model, Since: gc.Day(g.DateBegin), MaxKm: g.MaximumMeter / 1000}
+		item := Gear{ID: g.UUID, Name: g.name(), Type: g.Type, Status: g.Status, Make: g.Make, Model: g.Model, Since: gc.Day(g.DateBegin), MaxKm: g.MaximumMeter / 1000}
 
 		var st struct {
 			TotalDistance   float64 `json:"totalDistance"`

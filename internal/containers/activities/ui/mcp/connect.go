@@ -82,7 +82,7 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity",
-		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather (°C, km/h) and strength sets (weight in kg). Sign-in required.",
+		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather (°C, km/h), strength sets (weight in kg) and gear (its id is for gear_link). Sign-in required.",
 		Annotations: mcpx.ReadOnly("Connect activity", true),
 	}, func(ctx context.Context, in connectIDIn) (*activities.ConnectActivityDetail, error) {
 		return t.Actions.ConnectActivity.Run(ctx, in.ID)

@@ -13,7 +13,10 @@ The web UI is garminctl's interface in a browser. The
 
 2. Open `http://127.0.0.1:8787`.
 3. Connect the watch by USB. The server detects it. **Connect watch** opens it
-   by hand, and **Reload** rereads the watch.
+   by hand, and **Reload** rereads the watch. **Disconnect** lets go of it, so
+   another program can use it: until you choose **Connect watch** again, this
+   server does not open it, for an assistant either. While automatic sync is on,
+   the server opens the watch by itself and the button is not shown.
 
 To read a directory copy instead of a watch, or to change the address, see the
 [server options](cli.md#servers).
@@ -30,31 +33,36 @@ To read a directory copy instead of a watch, or to change the address, see the
 
 Edits that you have not saved with **Review and apply** are kept only in the
 page. **Reload** asks before it drops them, and keeps them if the watch cannot
-be reread. Unplugging the watch or stopping the server drops the edits of watch
-and app settings.
+be reread. **Disconnect** asks too. Unplugging the watch or stopping the server
+drops the edits of watch and app settings.
+
+Settings that Garmin does not document are shown as they are. One whose value has
+a name has a **Change** button, which offers all named values.
 
 ## Tabs
 
 | Tab | What you can do |
 | --- | --- |
 | Overview | See the connected watch, storage, what waits for the unplug with [what it changes](cli.md#files-and-watch-information), today's health data, recent activities, and a watch-face preview when one is available. |
-| Watch settings | Filter the grouped fields, edit values, and review the changes before applying them. |
+| Watch settings | Filter the grouped fields, edit values, and review the changes before applying them. See whether the watch took the saved changes, and compare two snapshots of its settings files. |
 | App settings | Edit Connect IQ app settings with the labels from the store. The Easy+ watch face has a live preview. |
 | Apps & glances | Browse what is installed, hide, show and reorder entries, mark favourites, remove Connect IQ apps, open their settings or store pages, and see pending changes. |
-| Health & activities | View recorded activities with GPS maps and charts, download them as GPX, TCX or CSV, view daily and intraday health, records, badges and weight history, and log a weigh-in. |
+| Health & activities | View the activities on the watch with GPS maps and charts, and download them as GPX, TCX or CSV. Find the activities kept in Garmin Connect, change their name, type, effort, strength sets and gear, delete them, and import a file as a new one. View daily and intraday health, records, badges, goals, challenges, gear and weight history, log or delete a weigh-in, and add water. |
+| Navigation | Send a GPX file to the watch as a course, as saved places or unchanged. See, download and delete its courses, its saved places and the GPX files that wait for the unplug. |
 | Workouts | Preview a workout written as JSON, save it and send it through Garmin Connect, write it straight to the watch, or send and delete Connect workouts. |
 | Music | Upload and delete audio, create playlists, and see how much streaming apps have cached. |
 | Store | Browse Connect IQ listings, details, permissions and reviews, filtered for the connected watch. |
-| Updates | Check for and install watch software and data, compare app versions, sideload `.PRG` files, and list installed components. |
+| Updates | Check for and install watch software and data, compare app versions, sideload `.PRG` files, update the satellite data, and list installed components. |
 | Application | See the version of the server, in the desktop app also of the window, and a link to GitHub Releases. See [updating garminctl](updating.md). |
 | Garmin Connect | Sign in, sync, see queued files, and edit the settings that Connect manages. |
-| Files | Browse, upload, download and delete files; decode FIT files and download the result as JSON. |
+| Files | Browse, upload, download and delete files; decode FIT files and download the result as JSON. See what takes the space, delete old memory dumps, and see the crashes the watch recorded. |
 | AI & MCP | Copy the connection instructions for an assistant and see its sessions and tool calls. |
 
 Below the tabs, **Garmin online** links to Garmin's own websites.
 
-- Activities come from files on the watch. Daily health, records, badges and
-  weight need [Garmin Connect sign-in](cloud-sync.md), but no watch.
+- The activities on the watch come from its files. Those in Garmin Connect, daily
+  health, records, badges, goals, challenges, gear and weight need
+  [Garmin Connect sign-in](cloud-sync.md), but no watch.
 - **Workouts**, **Store** and **Garmin Connect** also work while the watch is
   unplugged. A workout is then saved in Garmin Connect; send it to the watch later.
 - Lists can be filtered and sorted. A decoded FIT file is grouped by message

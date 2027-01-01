@@ -1,0 +1,37 @@
+{
+ "gpxInput": "Garmin/NewFiles",
+ "waiting": [
+  {
+   "path": "Garmin/NewFiles/waiting.gpx",
+   "size": 378
+  }
+ ],
+ "courses": [
+  {
+   "path": "Garmin/Courses/Park_loop.fit",
+   "size": 328,
+   "name": "Fixture track",
+   "origin": "other"
+  }
+ ],
+ "locations": [
+  {
+   "path": "Garmin/Location/Lctns.fit",
+   "size": 125,
+   "origin": "watch",
+   "names": [
+    "Fixture home",
+    "Fixture trailhead"
+   ]
+  },
+  {
+   "path": "Garmin/NewFiles/Park_loop.fit",
+   "size": 129,
+   "origin": "connect",
+   "names": [
+    "Fixture point"
+   ],
+   "waiting": true
+  }
+ ]
+}

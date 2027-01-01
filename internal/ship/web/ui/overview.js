@@ -1,7 +1,7 @@
 import { $, api, el, prefs, state } from './page.js';
 import { esc, fmtDur, fmtHM, fmtSize, humanize, pad2 } from './format.js';
 import { lacks } from './charts.js';
-import { appAddress, navigate } from './routes.js';
+import { appAddress, navigate, routePath } from './routes.js';
 import { fetchApps, settingValues } from './apps.js';
 import { EasyFace } from './face.js';
 
@@ -77,21 +77,22 @@ export async function loadToday() {
   }
 }
 let recentTimer = null;
+export function forgetRecentActs() { $('#recent-acts').innerHTML = '<li class="muted">Connect the watch to see its activities.</li>'; }
 export async function loadRecentActs() {
-  const ul = $('#recent-acts');
+  if (!state.connected) return;
+  const ul = $('#recent-acts'), epoch = state.epoch;
   clearTimeout(recentTimer);
   try {
     const list = await api('GET', '/api/health/activities');
+    if (epoch !== state.epoch) return;
     const acts = list.activities.slice(0, 5);
     ul.innerHTML = acts.length ? '' : `<li class="muted">${list.pending ? 'Decoding activities from the watch…' : 'No activities on the watch.'}</li>`;
     for (const a of acts) {
-      const li = el(`<li><span><span class="sport">${esc(humanize(a.sport))}</span> <span class="when">${a.start ? esc(new Date(a.start).toLocaleDateString([], { month: 'short', day: 'numeric' })) : ''}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</span></li>`);
-      li.style.cursor = 'pointer';
-      li.onclick = () => navigate('health', a.file);
-      ul.appendChild(li);
+      ul.appendChild(el(`<li><span><a class="sport" href="${esc(routePath('health', a.file))}">${esc(humanize(a.sport))}</a> <span class="when">${a.start ? esc(new Date(a.start).toLocaleDateString([], { month: 'short', day: 'numeric' })) : ''}</span></span><span class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</span><span class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</span></li>`));
     }
     if (list.pending) recentTimer = setTimeout(loadRecentActs, 3000);
   } catch (e) {
+    if (epoch !== state.epoch) return;
     ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`;
     if (!e.status) recentTimer = setTimeout(loadRecentActs, 3000); // only the request was lost
   }

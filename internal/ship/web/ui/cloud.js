@@ -2,7 +2,7 @@ import { $, api, el, state, toast } from './page.js';
 import { delivered, esc, fmt, humanize, writtenCount } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
-import { healthChanged } from './health.js';
+import { accountChanged, healthChanged } from './health.js';
 import { showAccount } from './overview.js';
 import { confirmDialog } from './dialog.js';
 
@@ -24,6 +24,7 @@ export async function loadCloud() {
   pollSync();
 }
 async function loadCloudMessages() {
+  if (!state.connected) return;
   const ul = $('#cloud-messages');
   try {
     const msgs = await api('GET', '/api/cloud/messages');
@@ -34,6 +35,7 @@ async function loadCloudMessages() {
   } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 async function loadCloudSettings() {
+  if (!state.connected) return;
   const root = $('#cloud-settings');
   try { accountSettings = await api('GET', '/api/cloud/settings'); renderCloudSettings(); }
   catch (e) { root.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
@@ -58,6 +60,7 @@ export function renderCloudSettings() {
       ctl = el(`<input type="text" value="${esc(cur)}">`);
     }
     const row = el(`<div class="row cloud-row${pending !== undefined ? ' changed' : ''}"><div><div class="label">${esc(humanize(it.key))}</div><div class="key">${esc(it.key)}</div>${it.hint ? `<div class="meta">${esc(it.hint)}</div>` : ''}</div><div class="control"></div></div>`);
+    ctl.setAttribute('aria-label', humanize(it.key));
     row.querySelector('.control').appendChild(ctl);
     ctl.addEventListener('change', () => {
       let v;
@@ -118,7 +121,7 @@ export async function pollSync() {
 }
 
 // What the page read belongs to the account that was signed in before.
-function accountChanged() { healthChanged(); showAccount(); loadCloud(); }
+function signedInOrOut() { accountChanged(); showAccount(); loadCloud(); }
 
 export function start() {
   $('#login-form').addEventListener('submit', async (ev) => {
@@ -128,18 +131,19 @@ export function start() {
       const res = await api('POST', '/api/cloud/login', { email: $('#login-email').value.trim(), password: $('#login-password').value });
       $('#login-password').value = '';
       if (res.needsMfa) { $('#login-form').hidden = true; $('#mfa-form').hidden = false; $('#mfa-hint').textContent = `Garmin sent a verification code by ${res.mfaMethod}.`; $('#mfa-code').focus(); }
-      else { toast('Signed in'); accountChanged(); }
+      else { toast('Signed in'); signedInOrOut(); }
     } catch (e) { toast(e.message, 'bad'); }
     finally { $('#btn-login').disabled = false; }
   });
   $('#mfa-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    try { await api('POST', '/api/cloud/mfa', { code: $('#mfa-code').value.trim() }); $('#mfa-code').value = ''; toast('Signed in'); accountChanged(); }
+    try { await api('POST', '/api/cloud/mfa', { code: $('#mfa-code').value.trim() }); $('#mfa-code').value = ''; toast('Signed in'); signedInOrOut(); }
     catch (e) { toast(e.message, 'bad'); }
   });
   $('#btn-logout').onclick = async () => {
-    if (!await confirmDialog({ title: 'Sign out of Garmin Connect?', body: '<p>The saved session token is deleted. Nothing on the watch changes.</p>', ok: 'Sign out' })) return;
-    try { await api('POST', '/api/cloud/logout'); state.cloudPending.clear(); updateActionBar(); accountChanged(); } catch (e) { toast(e.message, 'bad'); }
+    const lost = state.cloudPending.size || state.health.edited ? ' Changes for Garmin Connect that you have not saved are lost.' : '';
+    if (!await confirmDialog({ title: 'Sign out of Garmin Connect?', body: `<p>The saved session token is deleted. Nothing on the watch changes.${lost}</p>`, ok: 'Sign out' })) return;
+    try { await api('POST', '/api/cloud/logout'); state.cloudPending.clear(); updateActionBar(); signedInOrOut(); } catch (e) { toast(e.message, 'bad'); }
   };
   $('#btn-sync').onclick = async () => {
     try {

@@ -1,0 +1,10 @@
+{
+ "goals": [
+  {
+   "endDate": "2000-01-31",
+   "goalType": "STEPS",
+   "goalValue": 10000,
+   "startDate": "2000-01-01"
+  }
+ ]
+}

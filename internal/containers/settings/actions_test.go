@@ -145,6 +145,25 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 	}
 }
 
+// The page sends the numbers of a field; people know it by its name.
+func TestTheWarningAboutGarminConnectNamesTheFields(t *testing.T) {
+	t.Parallel()
+
+	sess, _ := actionFixture(t)
+
+	result, err := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}, nil).Apply.Preview(t.Context(), sess, []Change{
+		{Mesg: "2", Field: "4", Value: "hour24"}, {Mesg: "deviceSettings", Field: "backlightMode", Value: "off"}, {Mesg: "2", Field: "87", Value: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "Dry run: nothing was written to the watch. Warning: Garmin Connect may overwrite deviceSettings.timeMode, deviceSettings.sleepDoNotDisturb during sync. Set the same values in Garmin Connect to keep them."
+	if result.Note != want {
+		t.Fatalf("note = %q", result.Note)
+	}
+}
+
 // scalarField is an undocumented deviceSettings field with an integer value,
 // which a change addresses by number and sends unscaled.
 type scalarField struct {

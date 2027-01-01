@@ -99,7 +99,7 @@ func TestSettingsHTTPApplyContract(t *testing.T) {
 	}
 
 	data = testdump.NormalizePendingPath(t, data)
-	testdump.CheckDigest(t, data, "afae0508b7947308164da7f5c7881277a79434bc50897f0f1a4821ecf0a5a7b8")
+	testdump.CheckDigest(t, data, "5cd8bf6dcbbcb1ece28e90f974ddbfb36c534c89086a1eb0ded3f6054d9f36fc")
 }
 
 func TestSettingsHTTPSnapshotDiffVerifyAndFind(t *testing.T) {

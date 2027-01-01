@@ -1,0 +1,27 @@
+{
+ "activities": [
+  {
+   "id": 1001,
+   "name": "Fixture Strength",
+   "type": "strength_training",
+   "start": "2000-01-02 12:00:00",
+   "durationSec": 1800,
+   "calories": 210,
+   "avgHr": 110,
+   "maxHr": 150,
+   "steps": 40
+  },
+  {
+   "id": 1000,
+   "name": "Fixture Run",
+   "type": "running",
+   "start": "2000-01-01 08:00:00",
+   "durationSec": 1500,
+   "distanceM": 5000,
+   "ascentM": 42.6,
+   "calories": 350,
+   "avgHr": 150,
+   "maxHr": 172
+  }
+ ]
+}
