@@ -135,8 +135,11 @@ test('a finished sync lets health be read again, also when it failed in the end'
   const pulled = [{path: 'GARMIN/NewFiles/1.FIT'}, {path: 'GARMIN/NewFiles/2.FIT', error: 'HTTP 503'}, {error: 'too large'}, {skipped: 'unknown type'}];
   assert.match((await sync({endedAt: '2026-12-01T10:15:00Z', result: {pulled}}))[0], /: 1 item written to the watch$/);
 
-  const seen = {connected: false, auto: {events: [{at: '2999-12-01T10:00:00Z', kind: 'synced', text: 'Synced'}]}};
-  assert.deepEqual(await poll(pollStatus, '/api/status', seen), ['', true, ['GET ' + newFiles]]);
+  // The same after a plug-in, whose events the page sees in the status. Each is newer than the last.
+  const after = (kind, at) => poll(pollStatus, '/api/status', {connected: false, auto: {events: [{at, kind, text: kind}]}});
+  assert.deepEqual(await after('synced', '2999-12-01T10:00:00Z'), ['', true, ['GET ' + newFiles]]);
+  assert.deepEqual(await after('error', '2999-12-01T10:05:00Z'), ['', true, ['GET ' + newFiles]]);
+  assert.deepEqual(await after('plugged', '2999-12-01T10:10:00Z'), ['', false, []]);
 });
 
 test('a day can be chosen while the range is being read again', () => {

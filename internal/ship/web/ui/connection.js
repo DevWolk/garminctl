@@ -59,7 +59,8 @@ export async function pollStatus() {
     if (t <= autoSeen) continue;
     autoSeen = t;
     toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
-    if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+    // What came of a plug-in. A part of it that failed does not take back the files of the rest.
+    if (['synced', 'error'].includes(ev.kind)) { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
   }
   if (st.connected && (!state.connected || st.connection !== state.connection || serverGone())) {
     watchConnected(st);
