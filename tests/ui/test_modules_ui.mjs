@@ -35,7 +35,7 @@ test('a module imports what it uses of another one', async () => {
       const used = new RegExp(`(?<![\\w$.'/-])${word}(?=[([.,;)\\]])`), own = new RegExp(`(function|const|let|class) ${word}(?![\\w$])`);
       return !imported.has(name) && used.test(code) && !own.test(code);
     });
-    assert.deepEqual(missing, [], module);
+    assert.deepEqual(missing, [], `${module} uses these names of other modules without an import, or has a local one with the same name`);
   }
 });
 

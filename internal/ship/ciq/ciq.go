@@ -474,16 +474,26 @@ func Coerce(existing, newValue any) (any, error) {
 
 		return b, nil
 	case string:
-		if s, ok := newValue.(string); ok {
-			return s, nil
-		}
-
-		return fmt.Sprint(newValue), nil
+		return Text(newValue), nil
 	case nil:
 		return newValue, nil
 	}
 
 	return nil, fmt.Errorf("cannot convert %T to %T", newValue, existing)
+}
+
+// Text writes a setting value as text, numbers in plain digits.
+func Text(v any) string {
+	switch x := v.(type) {
+	case float32:
+		return strconv.FormatFloat(float64(x), 'f', -1, 32)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case nil:
+		return ""
+	}
+
+	return fmt.Sprint(v)
 }
 
 func coerceInt(existing, newValue any) (any, error) {
@@ -509,7 +519,17 @@ func coerceFloat(existing, newValue any) (any, error) {
 		return nil, fmt.Errorf("number expected, got %v", newValue)
 	}
 
-	if _, is32 := existing.(float32); is32 {
+	_, is32 := existing.(float32)
+	if is32 {
+		f = float64(float32(f))
+	}
+
+	// An infinite number can be written, but no answer can show it again.
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil, fmt.Errorf("%v does not fit the setting", newValue)
+	}
+
+	if is32 {
 		return float32(f), nil
 	}
 
@@ -526,7 +546,8 @@ func toInt64(v any) (int64, bool) {
 	case int64:
 		return x, true
 	case float64:
-		if x != math.Trunc(x) || x < -0x1p63 || x >= 0x1p63 {
+		// A whole number of JSON arrives as float64, which rounds from 2^53 on.
+		if x != math.Trunc(x) || math.Abs(x) >= 1<<53 {
 			return 0, false
 		}
 

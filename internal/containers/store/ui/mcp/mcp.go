@@ -33,7 +33,7 @@ type storeAppIn struct {
 	ID string `json:"id" jsonschema:"store app id (UUID) from store_search or from watch_apps"`
 }
 
-// RegisterTools preserves catalog tool schemas, annotations and watch selection.
+// RegisterTools adds the tools of the store.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",

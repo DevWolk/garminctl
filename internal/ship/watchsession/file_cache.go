@@ -26,8 +26,8 @@ func (s *Session) Refresh() {
 	s.files = map[string][]byte{}
 }
 
-// ReadCached returns the bytes of a file as this session last read them, and reads
-// them from the watch when it has not.
+// ReadCached returns the bytes of a file as it or ReadFresh last read them in this
+// session, and reads them from the watch when they have not.
 func (s *Session) ReadCached(ctx context.Context, p string) ([]byte, error) {
 	return s.readThrough(ctx, p, true)
 }

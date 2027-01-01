@@ -87,7 +87,7 @@ func (as *AppSettings) describe(sc *ciqstore.Schema, err error) {
 		if st, ok := schemaSetting(sc, k); ok {
 			item.Label, item.Type, item.ReadOnly, item.Options = st.Label, st.Type, st.ReadOnly, len(st.Options)
 			if st.Type == "select" {
-				item.ValueLabel = st.OptionLabel(valueString(v))
+				item.ValueLabel = st.OptionLabel(ciq.Text(v))
 			}
 		}
 
@@ -110,21 +110,6 @@ func goTypeName(v any) string {
 	return "int"
 }
 
-func valueString(v any) string {
-	switch x := v.(type) {
-	case float32:
-		return strconv.FormatFloat(float64(x), 'f', -1, 32)
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
-	case bool:
-		return strconv.FormatBool(x)
-	case nil:
-		return ""
-	}
-
-	return fmt.Sprint(v)
-}
-
 // convertWithSchema turns a user supplied value into the stored type using
 // the schema: option labels become values, toggles accept on/off words,
 // numbers are range-checked, read-only fields are rejected.
@@ -133,7 +118,7 @@ func convertWithSchema(st *ciqstore.Setting, existing, input any) (any, error) {
 		return nil, errors.New("read-only (informational)")
 	}
 
-	in := valueString(input)
+	in := ciq.Text(input)
 
 	switch st.Type {
 	case "select":
