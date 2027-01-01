@@ -11,7 +11,7 @@ import (
 // A course and places that are accepted give files that can be read.
 func FuzzGPX(f *testing.F) {
 	f.Add([]byte(testdump.NavigationGPX))
-	f.Add([]byte(`<gpx><wpt lat="1" lon="2"><name>a</name><ele>3</ele></wpt><rte><name>r</name><rtept lat="1" lon="2"/><rtept lat="1.001" lon="2"><name>b</name></rtept></rte></gpx>`))
+	f.Add([]byte(`<gpx><wpt lat="90" lon="180"><name>a</name><ele>3</ele></wpt><rte><name>r</name><rtept lat="1" lon="180"/><rtept lat="1.001" lon="-180"><name>b</name></rtept></rte></gpx>`))
 
 	now := time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
 
