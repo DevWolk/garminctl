@@ -2,9 +2,11 @@ package ciq
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -119,6 +121,51 @@ func TestEncodeWireLayout(t *testing.T) {
 	back, err := Decode(want)
 	if err != nil || !reflect.DeepEqual(back, value) {
 		t.Fatalf("Decode = %#v, %v; want %#v", back, err, value)
+	}
+}
+
+// decodeMemory decodes a file whose data block holds data and returns how many bytes
+// of memory that took in all.
+func decodeMemory(data []byte) (uint64, error) {
+	file := binary.BigEndian.AppendUint32(nil, dataSentinel)
+	file = binary.BigEndian.AppendUint32(file, uint32(len(data)))
+	file = append(file, data...)
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+
+	_, err := Decode(file)
+
+	runtime.ReadMemStats(&after)
+
+	return after.TotalAlloc - before.TotalAlloc, err
+}
+
+// Every level of the damaged files claims more values than the file has bytes. A file
+// of the same length can hold no more than one value for each byte.
+func TestDecodeTakesNoMemoryForClaimedValues(t *testing.T) { //nolint:paralleltest // counts what the whole process allocates
+	for name, level := range map[string][]byte{
+		"arrays":       {TypeArray, 0xFF, 0xFF, 0xFF, 0xFF},
+		"dictionaries": {TypeDict, 0xFF, 0xFF, 0xFF, 0xFF, TypeNull},
+	} {
+		damaged := slices.Repeat(level, 1000)
+
+		refused, err := decodeMemory(damaged)
+		if err == nil {
+			t.Errorf("%s: a file that ends too early was read", name)
+		}
+
+		nulls := make([]byte, len(damaged)-5)
+
+		full, err := decodeMemory(append(binary.BigEndian.AppendUint32([]byte{TypeArray}, uint32(len(nulls))), nulls...))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if refused > full {
+			t.Errorf("%s: a damaged file of %d bytes took %d bytes of memory, one full of values %d", name, len(damaged), refused, full)
+		}
 	}
 }
 

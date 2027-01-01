@@ -211,19 +211,16 @@ func (d *decoder) value() (any, error) {
 	return nil, fmt.Errorf("ciq: unsupported type 0x%02X at %d", t, d.pos-1)
 }
 
-// remaining bounds a count read from the file: every element takes at least
-// one byte, so a larger count is corrupt and must not drive an allocation.
-func (d *decoder) remaining(n uint32) int {
-	return min(int(n), len(d.data)-d.pos)
-}
-
+// array reads a count and that many values. A damaged file can count far more
+// than it holds, on every level of nesting, so the count reserves no memory: the
+// array grows with the values that are there.
 func (d *decoder) array() ([]any, error) {
 	n, err := d.u32()
 	if err != nil {
 		return nil, err
 	}
 
-	arr := make([]any, 0, d.remaining(n))
+	arr := []any{}
 
 	for range n {
 		v, err := d.value()
@@ -237,13 +234,14 @@ func (d *decoder) array() ([]any, error) {
 	return arr, nil
 }
 
+// dict reads a count and that many pairs, growing like array.
 func (d *decoder) dict() (Dict, error) {
 	n, err := d.u32()
 	if err != nil {
 		return nil, err
 	}
 
-	dict := make(Dict, 0, d.remaining(n))
+	dict := Dict{}
 
 	for range n {
 		k, err := d.value()
