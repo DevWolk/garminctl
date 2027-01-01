@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
@@ -14,15 +17,16 @@ import (
 const connectLanguageChangeJSON = `{"changes":{"language":2}}`
 
 const (
-	connectStatusTool = "cloud_status"
-	connectSetTool    = "cloud_set_settings"
-	connectSyncTool   = "cloud_sync"
+	connectStatusTool     = "cloud_status"
+	connectSetTool        = "cloud_set_settings"
+	connectSyncTool       = "cloud_sync"
+	connectSyncStatusTool = "cloud_sync_status"
 )
 
 func TestConnectMCPToolContracts(t *testing.T) {
 	t.Parallel()
 
-	checkToolContracts(t, map[string]string{connectStatusTool: "7eabc2f39bd12b1e3eba3d3604eab2cd226f3e1ae79f412560065b1f404ad5fd", connectSyncTool: "453230edef9d0e0714479d86ee9b611a2eceb1584f01de30e68cf8bffe10dd2c", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "0120308b0e0393dc5f7b5a821b7a1064c22baf5bd993fd653f5882eb1e45dcdb", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", "cloud_sync_status": "e2d0c379019cd4751b8f9ee5852f8ef6b1f2eebc473bf6e795d8c47ac4cff28f"})
+	checkToolContracts(t, map[string]string{connectStatusTool: "7eabc2f39bd12b1e3eba3d3604eab2cd226f3e1ae79f412560065b1f404ad5fd", connectSyncTool: "453230edef9d0e0714479d86ee9b611a2eceb1584f01de30e68cf8bffe10dd2c", "cloud_settings": "b53ad63201e0a7fd7e349b51421e2f38228f984aac0ab5ccc7b8b5f8d03714ce", connectSetTool: "0120308b0e0393dc5f7b5a821b7a1064c22baf5bd993fd653f5882eb1e45dcdb", "cloud_messages": "3cb115bf3eebfd8bd33c1d086b721964a35203bf53f4e6019a9cf98b7ad26317", connectSyncStatusTool: "e2d0c379019cd4751b8f9ee5852f8ef6b1f2eebc473bf6e795d8c47ac4cff28f"})
 }
 
 func TestConnectMCPContracts(t *testing.T) {
@@ -128,5 +132,80 @@ func TestConnectStatusNeedsNoWatch(t *testing.T) {
 				t.Fatalf("the watch was opened %d times", opens)
 			}
 		})
+	}
+}
+
+// A sync goes on after the call that started it, so an assistant asks what became of it.
+func TestTheQueueAndTheLastSyncAreToldOverMCP(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.ConnectRoot(t)
+	client := newMCPContractClientWithOpener(t, signedInHost(t, testdump.ConnectClient(t, "")), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+
+	ask := func(tool string) map[string]any {
+		t.Helper()
+
+		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(`{}`)})
+		if err != nil || result.IsError {
+			t.Fatalf("%s: %+v, %v", tool, result, err)
+		}
+
+		answer, _ := result.StructuredContent.(map[string]any)
+
+		return answer
+	}
+
+	queue, err := json.Marshal(ask("cloud_messages"))
+	if want := `{"messages":[{"fileType":"FIT","messageId":42,"messageStatus":"new","messageType":"settings-change","name":"Fixture settings"}]}`; err != nil || string(queue) != want {
+		t.Errorf("queue = %s, want %s (%v)", queue, want, err)
+	}
+
+	if got, want := ask(connectSyncStatusTool), map[string]any{"running": false, "log": []any{}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("before a sync = %v, want %v", got, want)
+	}
+
+	before := time.Now().Truncate(time.Second)
+	synced := ask(connectSyncTool)
+	after := ask(connectSyncStatusTool)
+
+	pulled, _ := synced["pulled"].([]any)[0].(map[string]any)
+	want := map[string]any{
+		"running": false, "result": synced, "startedAt": after["startedAt"], "endedAt": after["endedAt"],
+		"log": []any{"GARMIN/Activity/fixture.fit: uploaded (Synthetic activity accepted)", fmt.Sprintf("Fixture settings (settings-change) -> %s", pulled["path"])},
+	}
+	if !reflect.DeepEqual(after, want) {
+		t.Errorf("after a sync = %v\nwant %v", after, want)
+	}
+
+	started, startErr := time.Parse(time.RFC3339, fmt.Sprint(after["startedAt"]))
+	ended, endErr := time.Parse(time.RFC3339, fmt.Sprint(after["endedAt"]))
+
+	if startErr != nil || endErr != nil || started.Before(before) || ended.Before(started) || ended.After(time.Now()) {
+		t.Errorf("the sync ran from %v to %v", after["startedAt"], after["endedAt"])
+	}
+}
+
+func TestTheErrorOfTheLastSyncIsToldOverMCP(t *testing.T) {
+	t.Parallel()
+
+	root := testdump.ConnectRoot(t)
+	client := newMCPContractClientWithOpener(t, signedInHost(t, testdump.ConnectClient(t, "")), func(context.Context) (device.Device, error) {
+		dev, err := device.NewDirFS(root)
+		return lostWatch{dev}, err
+	})
+
+	synced, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: connectSyncTool, Arguments: json.RawMessage(`{}`)})
+	if err != nil || !synced.IsError {
+		t.Fatalf("a sync that loses the watch: %+v, %v", synced, err)
+	}
+
+	after, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: connectSyncStatusTool, Arguments: json.RawMessage(`{}`)})
+	if err != nil || after.IsError {
+		t.Fatalf("status: %+v, %v", after, err)
+	}
+
+	failed, _ := synced.Content[0].(*mcp.TextContent)
+	if status, _ := after.StructuredContent.(map[string]any); status["error"] != failed.Text {
+		t.Errorf("status = %v, want the error %q", status, failed.Text)
 	}
 }
