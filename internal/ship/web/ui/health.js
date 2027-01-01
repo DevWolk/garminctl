@@ -1,0 +1,134 @@
+import { $, api, el, prefs, state, toast } from './page.js';
+import { esc, fmtDur, fmtHM, humanize } from './format.js';
+import { barChart, lacks, lineChart, seriesChart } from './charts.js';
+import { loadActivities } from './activities.js';
+import { confirmDialog } from './dialog.js';
+
+const healthDays = () => Number($('#health-days').value) || 14;
+// The requests that failed for some of the days, each named once.
+const failures = (rows) => [...new Set(rows.flatMap((r) => (r.error || '').split('; ')).filter(Boolean))].join('; ');
+// The activities come from the watch and everything else from Garmin Connect.
+export async function loadHealth() {
+  if (!state.health.acts) $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${state.connected ? 'Loading…' : 'Connect the watch to see its activities.'}</td></tr>`;
+  if (state.connected) loadActivities();
+  const days = healthDays(), today = new Date().toDateString();
+  if (state.health.readOn !== today) { state.health.readOn = today; state.health.daily = state.health.extras = null; } // their last day was today
+  if (state.health.asked?.days === days) return; // the answer is on its way
+  if (!state.health.daily || state.health.loadedDays !== days) {
+    $('#health-status').textContent = 'Loading from Garmin Connect…';
+    const asked = state.health.asked = { days };
+    const outdated = () => state.health.asked !== asked; // by another range or a sync
+    try {
+      const daily = await api('GET', '/api/health/daily?days=' + days);
+      if (outdated()) return;
+      state.health.daily = daily; state.health.loadedDays = days;
+      const failed = failures(daily);
+      $('#health-status').textContent = [days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '', failed ? `Some values are missing: ${failed}` : ''].filter(Boolean).join(' ');
+      loadExtras();
+    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    finally { if (!outdated()) state.health.asked = null; }
+  }
+  if (state.health.daily) renderDaily();
+}
+// A sync brings what the watch has recorded, so what the tab read or asked for before is old.
+export function healthChanged() {
+  state.health.daily = state.health.extras = state.health.asked = state.health.askedExtras = null;
+  if (state.tab === 'health') loadHealth();
+}
+export function renderDaily() {
+  const rows = state.health.daily;
+  if (!rows.some((r) => Object.keys(r).some((k) => k !== 'date' && k !== 'error'))) { $('#health-charts').innerHTML = `<p class="muted">${failures(rows) ? 'Could not be read from Garmin Connect.' : 'No health data available for these days.'}</p>`; return; }
+  const last = rows[rows.length - 1];
+  const goal = rows.findLast((r) => r.stepGoal)?.stepGoal;
+  // Each title shows the newest day Connect reported for that chart, named by its date
+  // unless it is the last day of the range.
+  const latest = (keys, text) => {
+    const r = rows.findLast((x) => !keys.some((k) => lacks(x, k)));
+    if (!r) return 'no data';
+    const when = r === last ? '' : `${new Date(r.date + 'T00:00').toLocaleDateString([], { month: 'short', day: 'numeric' })}: `;
+    return when + text(r, r === last);
+  };
+  $('#health-charts').innerHTML = `
+    <div class="chart"><h3>Steps · ${latest(['steps'], (r, today) => `${today ? 'today ' : ''}${r.steps.toLocaleString()}${r.stepGoal ? ` of ${r.stepGoal.toLocaleString()}` : ''}`)}</h3>${barChart(rows, 'steps', { goal, max: goal })}</div>
+    <div class="chart"><h3>Resting heart rate · ${latest(['restingHr'], (r) => `${r.restingHr} bpm`)}</h3>${lineChart(rows, ['restingHr'], { unit: '' })}</div>
+    <div class="chart"><h3>Sleep · ${latest(['sleepSec'], (r, today) => `${fmtHM(r.sleepSec)}${today ? ' last night' : ''}`)}</h3>${barChart(rows.map((r) => ({ date: r.date, h: lacks(r, 'sleepSec') ? undefined : Math.round(r.sleepSec / 360) / 10 })), 'h', { unit: 'h', max: 9 })}</div>
+    <div class="chart"><h3>Stress (avg) · ${latest(['avgStress'], (r) => r.avgStress)}</h3>${barChart(rows, 'avgStress', { max: 100 })}</div>
+    <div class="chart"><h3>Body battery · ${latest(['bodyBatteryLow', 'bodyBatteryHigh'], (r) => `${r.bodyBatteryLow}–${r.bodyBatteryHigh}`)}</h3>${lineChart(rows, ['bodyBatteryHigh', 'bodyBatteryLow'], { zero: true })}</div>
+    ${rows.some((r) => r.calories) ? `<div class="chart"><h3>Calories · ${latest(['calories'], (r) => `${r.calories.toLocaleString()} kcal`)}</h3>${barChart(rows, 'calories', {})}</div>` : ''}`;
+  document.querySelectorAll('#health-charts .bar').forEach((b) => { b.onclick = () => showDay(b.dataset.date); });
+}
+async function loadExtras() {
+  if (state.health.extras) return;
+  $('#extras-status').textContent = 'Loading from Garmin Connect…';
+  const asked = state.health.askedExtras = {};
+  const outdated = () => state.health.askedExtras !== asked; // by a sync or a logged weight
+  try {
+    const extras = await api('GET', '/api/health/extras');
+    if (outdated()) return;
+    state.health.extras = extras; $('#extras-status').textContent = ''; renderExtras();
+  } catch (e) { if (outdated()) return; $('#extras-status').textContent = e.message; $('#extras-tiles').replaceChildren(); }
+}
+export function renderExtras() {
+  const x = state.health.extras;
+  const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  $('#extras-tiles').innerHTML = (x.vo2max ? tile('VO2 max', x.vo2max.toFixed(1), `as of ${esc(x.vo2maxDate)}`) : '')
+    + (x.fitnessAge ? tile('Fitness age', Math.round(x.fitnessAge), x.chronologicalAge ? `you are ${x.chronologicalAge}` : '') : '')
+    + (x.hrv ? tile('HRV last night', x.hrv.lastNight ? `${x.hrv.lastNight}<small>ms</small>` : '–', [x.hrv.weeklyAvg ? `weekly ${x.hrv.weeklyAvg} ms` : '', x.hrv.status ? esc(humanize(x.hrv.status.toLowerCase())) : ''].filter(Boolean).join(' · ')) : '')
+    + (x.badges?.length ? tile('Badges', x.badges.length, `${x.badges.reduce((a, b) => a + b.points, 0)} points`) : '');
+  const notRead = 'Could not be read from Garmin Connect.'; // the list is missing then
+  const tb = $('#records-table tbody'); tb.replaceChildren();
+  for (const r of x.records || []) {
+    const tr = el(`<tr${r.activityId ? ' class="act"' : ''}><td>${esc(r.label)}</td><td class="num"><b>${esc(r.display)}</b></td><td>${esc(r.date)}</td></tr>`);
+    if (r.activityId) tr.onclick = () => window.open(`https://connect.garmin.com/modern/activity/${r.activityId}`, 'garmin-connect');
+    tb.appendChild(tr);
+  }
+  if (!x.records?.length) tb.innerHTML = `<tr><td colspan="3" class="muted">${x.records ? 'No personal records yet.' : notRead}</td></tr>`;
+  const wl = $('#weight-list'); wl.innerHTML = x.weight?.length ? '' : `<li class="muted">${x.weight ? 'No weigh-ins in the last year. Log your weight above.' : notRead}</li>`;
+  for (const w of (x.weight || []).slice(-8).reverse()) wl.appendChild(el(`<li><span><span class="what">${w.kg.toFixed(1)} kg</span>${w.bmi ? ` <span class="meta">BMI ${w.bmi.toFixed(1)}</span>` : ''}</span><span class="meta">${esc(w.date)}</span></li>`));
+  const bl = $('#badges-list'); bl.innerHTML = x.badges?.length ? '' : `<li class="muted">${x.badges ? 'No badges yet.' : notRead}</li>`;
+  for (const b of (x.badges || []).slice(0, 8)) bl.appendChild(el(`<li><span><span class="what">${esc(b.name)}</span>${b.count > 1 ? ` <span class="tag">×${b.count}</span>` : ''}</span><span class="meta">${esc(b.date)} · ${b.points} pt</span></li>`));
+  for (const e of x.errors || []) toast(e, 'warn');
+}
+export async function showDay(date) {
+  state.health.selDay = date;
+  if (state.health.daily) renderDaily(); // else it is being read again
+  const box = $('#day-detail'); box.hidden = false; box.innerHTML = `<p class="muted">Loading ${date}…</p>`;
+  try {
+    const d = await api('GET', '/api/health/day?date=' + date);
+    if (state.health.selDay !== date) return; // another day was chosen meanwhile
+    const samples = d.samples || {};
+    const sl = d.sleep ? nightChart(d.sleep, samples.sleep || []) : '';
+    box.innerHTML = `<h2>${date}</h2><div class="charts">
+      <div class="chart"><h3>Heart rate</h3>${seriesChart(samples.heartRate, { zero: false })}</div>
+      <div class="chart"><h3>Stress</h3>${seriesChart(samples.stress, { max: 100, zero: true, area: true, teal: true })}</div>
+      <div class="chart"><h3>Body battery</h3>${seriesChart(samples.bodyBattery, { max: 100, zero: true, teal: true })}</div>${sl}</div>${d.errors && d.errors.length ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
+  } catch (e) { if (state.health.selDay === date) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+
+// The stages of a night, each drawn from its time on, and how long they lasted.
+function nightChart(night, levels) {
+  const start = levels[0]?.[0], end = night.endMs, x = (t) => (t - start) / (end - start) * 800;
+  const bars = end ? levels.map(([from, level], i) => {
+    const stage = Math.min(3, Math.round(level)), y = [10, 6, 2, 0][stage];
+    return `<rect class="${['sleep-deep', 'sleep-light', 'sleep-rem', 'sleep-awake'][stage]}" x="${x(from).toFixed(1)}" y="${y}" width="${(x(levels[i + 1]?.[0] ?? end) - x(from)).toFixed(1)}" height="${40 - y}"/>`;
+  }).join('') : '';
+  const stages = [['deep', night.deepSec], ['light', night.lightSec], ['REM', night.remSec], ['awake', night.awakeSec]].filter(([, sec]) => sec !== undefined).map(([name, sec]) => `${name} ${fmtDur(sec)}`);
+  return `<div class="chart"><h3>Sleep · ${fmtDur(night.totalSec)}${lacks(night, 'score') ? '' : ` · score ${night.score}`} ${esc(night.quality || '')}</h3>
+    ${bars ? `<svg viewBox="0 0 800 40" preserveAspectRatio="none">${bars}</svg>` : '<p class="muted">No data.</p>'}<div class="hint">${stages.join(' · ')}</div></div>`;
+}
+
+export function start() {
+  $('#weight-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const kg = Number($('#weight-kg').value);
+    const ok = await confirmDialog({ title: `Log ${kg.toFixed(1)} kg in Garmin Connect?`, body: '<p>Adds a manual weigh-in with the current date and time.</p>', ok: 'Log weight' });
+    if (!ok) return;
+    try {
+      await api('POST', '/api/health/weight', { kg });
+      toast(`Logged ${kg.toFixed(1)} kg`);
+      $('#weight-kg').value = ''; state.health.extras = null; loadExtras();
+    } catch (e) { toast(e.message, 'bad'); }
+  });
+  $('#health-days').value = prefs.get('healthDays', '14');
+  $('#health-days').addEventListener('change', () => { prefs.set('healthDays', $('#health-days').value); state.health.daily = null; loadHealth(); });
+}

@@ -1,0 +1,111 @@
+import { $, api, setConn, state, toast } from './page.js';
+import { reloadTab } from './routes.js';
+import { updateActionBar } from './actionbar.js';
+import { loadNewFiles } from './pending.js';
+import { renderOverview } from './overview.js';
+import { forgetScreens } from './settings.js';
+import { healthChanged } from './health.js';
+import { storeConnectionChanged } from './store.js';
+import { loadCloud } from './cloud.js';
+import { confirmDialog } from './dialog.js';
+
+// watchConnected shows the watch of an answer and fills the open tab.
+function watchConnected({ connection, summary }) {
+  followConnection(connection);
+  state.connected = true; state.summary = summary;
+  storeConnectionChanged();
+  setConn('ok', 'Connected');
+  $('#devname').textContent = summary.model;
+  $('#btn-connect').textContent = 'Reconnect';
+  renderOverview(summary);
+  loadNewFiles();
+  reloadTab();
+}
+export async function connect() {
+  setConn('busy', 'Connecting…');
+  $('#btn-connect').disabled = true;
+  try {
+    watchConnected(await api('POST', '/api/connect'));
+  } catch (e) {
+    const wasConnected = state.connected;
+    state.connected = false;
+    if (wasConnected) storeConnectionChanged();
+    setConn('bad', 'Not connected');
+    toast('Could not connect: ' + e.message, 'bad');
+  } finally { $('#btn-connect').disabled = false; }
+}
+// Follow connection and sync events from the USB watcher.
+let autoSeen = Date.now();
+export async function pollStatus() {
+  try {
+    const st = await api('GET', '/api/status');
+    for (const ev of (st.auto && st.auto.events) || []) {
+      const t = new Date(ev.at).getTime();
+      if (t <= autoSeen) continue;
+      autoSeen = t;
+      toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
+      if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+    }
+    if (st.connected && (!state.connected || st.connection !== state.connection)) {
+      watchConnected(st);
+    } else if (!st.connected && state.connected) {
+      state.connected = false; setConn('bad', 'Unplugged');
+      storeConnectionChanged();
+      dropWatchData();
+    }
+  } catch (e) {}
+}
+// Forget the watch's settings and apps with their unsaved edits and empty both
+// panels, so the next visit reads them again instead of editing a stale copy.
+export function resetWatchData() {
+  state.epoch++;
+  state.rows = []; state.apps = []; state.pending.clear(); state.appPending.clear(); state.app = null;
+  Object.assign(state.updates, { software: null, apps: null, inventory: null, checkedAt: null });
+  $('#badge-updates').hidden = true;
+  $('#updates-status').textContent = '';
+  for (const id of ['#sw-list', '#app-updates']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
+  $('#sw-inventory').innerHTML = '<span class="muted">Connect the watch to list its software.</span>';
+  $('#sw-inventory-more').hidden = true;
+  $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
+  forgetScreens();
+  $('#settings-screens').open = false;
+  $('#settings-screens-list').replaceChildren();
+  $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
+  $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
+  $('#inst-status').textContent = '';
+  $('#app-title').textContent = 'Select an app';
+  $('#app-hint').textContent = 'Choose an installed app to edit its settings.';
+  for (const id of ['#app-store', '#app-filter', '#app-remove', '#app-notice', '#face-preview']) $(id).hidden = true;
+  $('#app-groups').replaceChildren();
+  if (state.preview.timer) { clearInterval(state.preview.timer); state.preview.timer = null; }
+  updateActionBar();
+}
+// Drop them because the watch went away, and say so when edits are lost.
+function dropWatchData() {
+  const lost = state.pending.size + state.appPending.size;
+  resetWatchData();
+  if (lost) toast('Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn');
+}
+// A new connection can be another watch, or this one after it applied changes.
+function followConnection(connection) {
+  if (state.connection && state.connection !== connection) dropWatchData();
+  state.connection = connection;
+}
+// Reload rereads the watch. It asks before dropping unsaved watch and app edits
+// and keeps them when the watch cannot be reread.
+export async function refreshFromWatch() {
+  if (!state.connected) return connect();
+  if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Reload rereads the watch. Unsaved watch and app settings changes will be lost.</p>', ok: 'Discard and reload' })) return;
+  try { await api('POST', '/api/refresh'); } catch (e) { toast('Could not reload from the watch: ' + e.message, 'bad'); return; }
+  resetWatchData();
+  try { const st = await api('GET', '/api/status?connect=1'); if (st.summary) { state.connection = st.connection; state.summary = st.summary; renderOverview(st.summary); } } catch (e) {}
+  loadNewFiles();
+  reloadTab();
+  toast('Reloaded from the watch');
+}
+
+export function start() {
+  setInterval(pollStatus, 7000);
+  $('#btn-connect').onclick = connect;
+  $('#btn-refresh').onclick = refreshFromWatch;
+}

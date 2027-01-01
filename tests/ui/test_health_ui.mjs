@@ -1,49 +1,22 @@
-'use strict';
-const {test} = require('node:test');
-const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
-
-const source = readFileSync(path.join(__dirname, '../../internal/ship/web/ui/app.js'), 'utf8');
-const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {renderActivities, showActivity} from '../../internal/ship/web/ui/activities.js';
+import {fmtHM, pace} from '../../internal/ship/web/ui/format.js';
+import {loadHealth, renderDaily, renderExtras, showDay} from '../../internal/ship/web/ui/health.js';
+import {loadRecentActs, loadToday} from '../../internal/ship/web/ui/overview.js';
+import {state} from '../../internal/ship/web/ui/page.js';
+import {openAnswers} from './page.mjs';
 
 // What the server really answers; tests/contracts compares these files with it.
-const answer = name => JSON.parse(readFileSync(path.join(__dirname, 'answers', `${name}.json`), 'utf8'));
-
-// The page's own time formats, charts and lists, and the details of a day and an
-// activity. The answers to its requests are given by address, in any order.
-function healthPage() {
-  const elements = new Map();
-  const element = id => {
-    if (!elements.has(id)) elements.set(id, {innerHTML: '', hidden: true, replaceChildren() { this.innerHTML = ''; }, appendChild(child) { this.innerHTML += child.html; }});
-    return elements.get(id);
-  };
-  const answers = new Map();
-  const context = {
-    $: element, el: html => ({html, style: {}}), esc: String, humanize: String, setRoute() {}, loadExtras() {}, loadActivities() {}, drawMap() {},
-    toast() {}, document: {querySelectorAll: () => []},
-    api: (method, url) => new Promise((resolve, reject) => answers.set(url.split(/[/=]/).pop(), {resolve, reject})),
-    state: {health: {selDay: null, selAct: null, sport: 'all', actsSort: 'date', actsShown: 40}},
-  };
-  vm.runInNewContext([
-    between('function fmtDur(sec)', "$('#health-days').value = "),
-    between('function pace(spd)', 'state.health.actsShown'),
-    between('async function showActivity(file)', 'function drawMap('),
-    between('function svgChart(', 'async function loadExtras()'),
-    between('function renderExtras()', "$('#music-q').addEventListener"),
-    between('function renderActivities()', "$('#acts-sort').addEventListener"),
-    between('async function loadToday()', "$('#nav-online').open"),
-    'Object.assign(this, {fmtDur, fmtHM, pace, showDay, showActivity, loadHealth, renderDaily, renderExtras, renderActivities, loadToday, loadRecentActs});',
-  ].join('\n'), context);
-  const settle = async (key, how, value) => { answers.get(key)[how](value); await new Promise(setImmediate); };
-  return {...context, element, answer: (key, value) => settle(key, 'resolve', value), fail: (key, text) => settle(key, 'reject', new Error(text))};
-}
+const recorded = name => JSON.parse(readFileSync(new URL(`answers/${name}.json`, import.meta.url), 'utf8'));
+const day = date => '/api/health/day?date=' + date;
+const range = days => '/api/health/daily?days=' + days;
+const file = name => '/api/health/activities/' + name;
 
 const activity = sport => ({sport, start: '2026-12-01T10:00:00Z', points: [], laps: []});
 
 test('the seconds of a pace and the minutes of a night never read 60', () => {
-  const {fmtHM, pace} = healthPage();
   assert.equal(pace(1000 / 299.7), '5:00 /km');
   assert.equal(pace(1000 / 299.4), '4:59 /km');
   assert.equal(pace(0), '');
@@ -54,62 +27,62 @@ test('the seconds of a pace and the minutes of a night never read 60', () => {
 });
 
 test('the activity chosen last is shown, whatever order the answers come in', async () => {
-  const page = healthPage();
-  page.showActivity('first.fit');
-  page.showActivity('second.fit');
-  await page.answer('second.fit', activity('swimming'));
+  const page = openAnswers();
+  showActivity('first.fit');
+  showActivity('second.fit');
+  await page.answer(file('second.fit'), activity('swimming'));
   const shown = page.element('#act-detail').innerHTML;
-  assert.match(shown, /swimming/);
-  await page.answer('first.fit', activity('running'));
+  assert.match(shown, /Swimming/);
+  await page.answer(file('first.fit'), activity('running'));
   assert.equal(page.element('#act-detail').innerHTML, shown);
 
-  page.showActivity('third.fit');
-  page.showActivity('fourth.fit');
-  await page.answer('fourth.fit', activity('rowing'));
-  await page.fail('third.fit', 'cannot be read');
-  assert.match(page.element('#act-detail').innerHTML, /rowing/);
+  showActivity('third.fit');
+  showActivity('fourth.fit');
+  await page.answer(file('fourth.fit'), activity('rowing'));
+  await page.fail(file('third.fit'), 'cannot be read');
+  assert.match(page.element('#act-detail').innerHTML, /Rowing/);
 });
 
 test('the day chosen last is shown, whatever order the answers come in', async () => {
-  const page = healthPage();
-  page.showDay('2026-12-01');
-  page.showDay('2026-12-02');
-  await page.answer('2026-12-02', {});
-  await page.answer('2026-12-01', {});
+  const page = openAnswers();
+  showDay('2026-12-01');
+  showDay('2026-12-02');
+  await page.answer(day('2026-12-02'), {});
+  await page.answer(day('2026-12-01'), {});
   assert.match(page.element('#day-detail').innerHTML, /<h2>2026-12-02<\/h2>/);
 
-  page.showDay('2026-12-03');
-  page.showDay('2026-12-04');
-  await page.answer('2026-12-04', {});
-  await page.fail('2026-12-03', 'cannot be read');
+  showDay('2026-12-03');
+  showDay('2026-12-04');
+  await page.answer(day('2026-12-04'), {});
+  await page.fail(day('2026-12-03'), 'cannot be read');
   assert.match(page.element('#day-detail').innerHTML, /<h2>2026-12-04<\/h2>/);
 });
 
 test('the chosen day and activity show why they cannot be read', async () => {
-  const page = healthPage();
-  page.showDay('2026-12-01');
-  page.showActivity('first.fit');
-  await page.fail('2026-12-01', 'no such day');
-  await page.fail('first.fit', 'no such file');
+  const page = openAnswers();
+  showDay('2026-12-01');
+  showActivity('first.fit');
+  await page.fail(day('2026-12-01'), 'no such day');
+  await page.fail(file('first.fit'), 'no such file');
   assert.match(page.element('#day-detail').innerHTML, /no such day/);
   assert.match(page.element('#act-detail').innerHTML, /no such file/);
 });
 
 test('the range chosen last is shown, whatever order the answers come in', async () => {
-  const page = healthPage();
-  page.state.connected = true;
-  const choose = days => { page.element('#health-days').value = days; page.state.health.daily = null; page.loadHealth(); };
+  const page = openAnswers();
+  state.connected = true;
+  const choose = days => { page.element('#health-days').value = days; state.health.daily = null; loadHealth(); };
   choose('90');
   choose('7');
-  await page.answer('7', [{date: '2026-12-07'}]);
-  await page.answer('90', [{date: '2026-12-09'}]);
-  assert.deepEqual([page.state.health.loadedDays, page.state.health.daily], [7, [{date: '2026-12-07'}]]);
+  await page.answer(range(7), [{date: '2026-12-07'}]);
+  await page.answer(range(90), [{date: '2026-12-09'}]);
+  assert.deepEqual([state.health.loadedDays, state.health.daily], [7, [{date: '2026-12-07'}]]);
 
   choose('30');
   choose('14');
-  await page.answer('14', [{date: '2026-12-14'}]);
-  await page.fail('30', 'cannot be read');
-  assert.deepEqual(page.state.health.daily, [{date: '2026-12-14'}]);
+  await page.answer(range(14), [{date: '2026-12-14'}]);
+  await page.fail(range(30), 'cannot be read');
+  assert.deepEqual(state.health.daily, [{date: '2026-12-14'}]);
   assert.doesNotMatch(page.element('#health-charts').innerHTML, /cannot be read/);
 });
 
@@ -118,9 +91,9 @@ const count = (html, what) => html.split(what).length - 1;
 const nothingMadeUp = html => assert.doesNotMatch(html, /undefined|NaN|Infinity|null/);
 
 test('a day shows the curves, the night and the score that the server sends', async () => {
-  const page = healthPage();
-  page.showDay('2000-01-02');
-  await page.answer('2000-01-02', answer('day'));
+  const page = openAnswers();
+  showDay('2000-01-02');
+  await page.answer(day('2000-01-02'), recorded('day'));
   const html = page.element('#day-detail').innerHTML;
   assert.equal(count(html, '<polyline'), 3);
   assert.equal(count(html, '<rect class="sleep-'), 3);
@@ -130,9 +103,9 @@ test('a day shows the curves, the night and the score that the server sends', as
 });
 
 test('a day without samples and a night without a score say so', async () => {
-  const page = healthPage();
-  page.showDay('2000-01-02');
-  await page.answer('2000-01-02', {date: '2000-01-02', sleep: {endMs: 946789200000, totalSec: 25200, lightSec: 25000, awakeSec: 0}});
+  const page = openAnswers();
+  showDay('2000-01-02');
+  await page.answer(day('2000-01-02'), {date: '2000-01-02', sleep: {endMs: 946789200000, totalSec: 25200, lightSec: 25000, awakeSec: 0}});
   const html = page.element('#day-detail').innerHTML;
   assert.equal(count(html, 'No data.'), 4);
   assert.match(html, /Sleep · 7:00:00 </);
@@ -141,25 +114,25 @@ test('a day without samples and a night without a score say so', async () => {
 });
 
 test('the stages of a night whose end is missing are not drawn', async () => {
-  const page = healthPage();
-  page.showDay('2000-01-02');
-  await page.answer('2000-01-02', {date: '2000-01-02', sleep: {totalSec: 25200}, samples: {sleep: [[946771200000, 1], [946774800000, 0]]}});
+  const page = openAnswers();
+  showDay('2000-01-02');
+  await page.answer(day('2000-01-02'), {date: '2000-01-02', sleep: {totalSec: 25200}, samples: {sleep: [[946771200000, 1], [946774800000, 0]]}});
   const html = page.element('#day-detail').innerHTML;
   assert.equal(count(html, '<rect class="sleep-'), 0);
   nothingMadeUp(html);
 });
 
 test('an activity shows what its file has', async () => {
-  const page = healthPage();
+  const page = openAnswers();
   const facts = async detail => {
-    page.showActivity('a.fit');
-    await page.answer('a.fit', detail);
+    showActivity('a.fit');
+    await page.answer(file('a.fit'), detail);
     const html = page.element('#act-detail').innerHTML;
     nothingMadeUp(html);
     return [...html.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value]) => `${name}: ${value}`);
   };
-  const recorded = answer('activity');
-  assert.deepEqual(await facts(recorded), ['Distance: 0.18 km', 'Time: 0:55 (1:00 elapsed)', 'Heart rate: 110 avg · 120 max', 'Calories: 42', 'Ascent: 12 m']);
+  const run = recorded('activity');
+  assert.deepEqual(await facts(run), ['Distance: 0.18 km', 'Time: 0:55 (1:00 elapsed)', 'Heart rate: 110 avg · 120 max', 'Calories: 42', 'Ascent: 12 m']);
   assert.equal(count(page.element('#act-detail').innerHTML, '<polyline'), 4);
 
   const bare = {...activity('training'), elapsedSec: 60, timerSec: 55, laps: [{startSec: 0}, {startSec: 30, elapsedSec: 30, distanceM: 1000, avgHr: 90}]};
@@ -168,18 +141,18 @@ test('an activity shows what its file has', async () => {
   assert.deepEqual((await facts({...bare, avgHr: 100})).slice(1), ['Heart rate: 100 avg']);
   assert.deepEqual((await facts({...bare, maxHr: 150})).slice(1), ['Heart rate: 150 max']);
   assert.deepEqual(await facts({sport: 'training', timerSec: 55, points: [], laps: []}), ['Time: 0:55']);
-  assert.match(page.element('#act-detail').innerHTML, /<h2>training<\/h2>/);
+  assert.match(page.element('#act-detail').innerHTML, /<h2>Training<\/h2>/);
 });
 
 test('the charts of a range keep the place of a day without a value', () => {
-  const page = healthPage();
-  page.state.health.daily = [
+  const page = openAnswers();
+  state.health.daily = [
     {date: '2026-12-01', steps: 100, bodyBatteryLow: 0, bodyBatteryHigh: 80, sleepSec: 3600},
     {date: '2026-12-02', steps: 200, bodyBatteryLow: 20, bodyBatteryHigh: 90, error: 'sleep: no answer'},
     {date: '2026-12-03', error: 'steps: no answer'},
     {date: '2026-12-04', steps: 0, bodyBatteryLow: 10, bodyBatteryHigh: 70},
   ];
-  page.renderDaily();
+  renderDaily();
   const charts = Object.fromEntries(page.element('#health-charts').innerHTML.split('<div class="chart">').slice(1).map(c => [c.match(/<h3>(\w+)/)[1], c]));
   assert.deepEqual(Object.keys(charts), ['Steps', 'Resting', 'Sleep', 'Stress', 'Body']);
   assert.deepEqual([count(charts.Steps, '<rect'), count(charts.Sleep, '<rect'), count(charts.Stress, '<rect')], [3, 1, 0]);
@@ -189,9 +162,9 @@ test('the charts of a range keep the place of a day without a value', () => {
 });
 
 test('a range that ends with a day without values does not call an earlier day today', () => {
-  const page = healthPage();
-  page.state.health.daily = [{date: '2026-12-01', steps: 100, stepGoal: 7000}, {date: '2026-12-02'}];
-  page.renderDaily();
+  const page = openAnswers();
+  state.health.daily = [{date: '2026-12-01', steps: 100, stepGoal: 7000}, {date: '2026-12-02'}];
+  renderDaily();
   const html = page.element('#health-charts').innerHTML;
   assert.match(html, /Steps · [^:<]+: 100 of/);
   assert.match(html, /<line class="goal"/);
@@ -199,73 +172,73 @@ test('a range that ends with a day without values does not call an earlier day t
 });
 
 test('a range without any value says whether it could be read', () => {
-  const page = healthPage();
-  const shown = rows => { page.state.health.daily = rows; page.renderDaily(); return page.element('#health-charts').innerHTML; };
+  const page = openAnswers();
+  const shown = rows => { state.health.daily = rows; renderDaily(); return page.element('#health-charts').innerHTML; };
   assert.match(shown([{date: '2026-12-01'}, {date: '2026-12-02'}]), /No health data available for these days\./);
   assert.match(shown([{date: '2026-12-01', error: 'HTTP 503'}, {date: '2026-12-02', error: 'HTTP 503'}]), /Could not be read from Garmin Connect\./);
 });
 
 test('a single measured day is a dot in the chart', () => {
-  const page = healthPage();
-  page.state.health.daily = [{date: '2026-12-01'}, {date: '2026-12-02', restingHr: 50}, {date: '2026-12-03'}];
-  page.renderDaily();
+  const page = openAnswers();
+  state.health.daily = [{date: '2026-12-01'}, {date: '2026-12-02', restingHr: 50}, {date: '2026-12-03'}];
+  renderDaily();
   assert.match(page.element('#health-charts').innerHTML, /points="209\.0,102\.0 209\.0,102\.0"/);
 });
 
 test('the range is read again on another day', async () => {
-  const page = healthPage();
+  const page = openAnswers();
   page.element('#health-days').value = '7';
-  const asked = () => page.state.health.asked?.days;
-  page.loadHealth();
-  await page.answer('7', [{date: '2026-12-01', steps: 100}]);
-  page.loadHealth();
+  const asked = () => state.health.asked?.days;
+  loadHealth();
+  await page.answer(range(7), [{date: '2026-12-01', steps: 100}]);
+  loadHealth();
   assert.equal(asked(), undefined);
-  page.state.health.readOn = 'yesterday';
-  page.state.health.extras = {};
-  page.loadHealth();
-  assert.deepEqual([asked(), page.state.health.extras], [7, null]);
+  state.health.readOn = 'yesterday';
+  state.health.extras = {};
+  loadHealth();
+  assert.deepEqual([asked(), state.health.extras], [7, null]);
 });
 
 test('a range names every request that failed once', async () => {
-  const page = healthPage();
+  const page = openAnswers();
   page.element('#health-days').value = '30';
-  page.loadHealth();
-  await page.answer('30', [{date: '2026-11-01', error: 'sleep: HTTP 503'}, {date: '2026-12-01', steps: 100, error: 'sleep: HTTP 503; stress: HTTP 500'}, {date: '2026-12-02', steps: 100}]);
+  loadHealth();
+  await page.answer(range(30), [{date: '2026-11-01', error: 'sleep: HTTP 503'}, {date: '2026-12-01', steps: 100, error: 'sleep: HTTP 503; stress: HTTP 500'}, {date: '2026-12-02', steps: 100}]);
   assert.equal(page.element('#health-status').textContent, 'Calories are unavailable for ranges over 14 days. Some values are missing: sleep: HTTP 503; stress: HTTP 500');
 });
 
 test('the start page says that the day before could not be read', async () => {
-  const page = healthPage();
+  const page = openAnswers();
   const today = {date: '2026-12-02', steps: 100, restingHr: 51, sleepSec: 25200};
   for (const [before, shown] of [[{error: 'HTTP 503'}, ['the day before could not be read', 'the day before could not be read']], [{restingHr: 50, sleepSec: 3600}, ['yesterday 50', 'night before 1h 00m']], [{}, ['', '']]]) {
-    page.loadToday();
-    await page.answer('2', [{date: '2026-12-01', ...before}, today]);
+    loadToday();
+    await page.answer(range(2), [{date: '2026-12-01', ...before}, today]);
     assert.deepEqual([...page.element('#today').innerHTML.matchAll(/<div class="s">(.*?)<\/div>/g)].map(m => m[1]).slice(1, 3), shown);
   }
 });
 
 test('what could not be read from Garmin Connect is not called empty', () => {
-  const page = healthPage();
+  const page = openAnswers();
   const lists = () => ['#records-table tbody', '#weight-list', '#badges-list'].map(id => page.element(id).innerHTML);
-  page.state.health.extras = {fitnessAge: 35, errors: ['records: HTTP 503', 'badges: HTTP 503', 'weight: HTTP 503']};
-  page.renderExtras();
+  state.health.extras = {fitnessAge: 35, errors: ['records: HTTP 503', 'badges: HTTP 503', 'weight: HTTP 503']};
+  renderExtras();
   for (const html of lists()) assert.match(html, /Could not be read from Garmin Connect\./);
   nothingMadeUp(page.element('#extras-tiles').innerHTML);
-  page.state.health.extras = {fitnessAge: 35, chronologicalAge: 40, records: [], badges: [], weight: []};
-  page.renderExtras();
+  state.health.extras = {fitnessAge: 35, chronologicalAge: 40, records: [], badges: [], weight: []};
+  renderExtras();
   assert.deepEqual(lists().map(html => html.match(/>(No [^.]*\.)/)[1]), ['No personal records yet.', 'No weigh-ins in the last year.', 'No badges yet.']);
   assert.match(page.element('#extras-tiles').innerHTML, /you are 40/);
 });
 
 test('a file that cannot be read has no date and no time, and comes last', async () => {
-  const page = healthPage();
+  const page = openAnswers();
   const activities = [{file: 'broken.fit', sport: 'unreadable'}, {file: 'a.fit', sport: 'running', start: '2026-12-01T10:00:00Z', timerSec: 55}];
-  page.state.health.acts = {activities: [...activities]};
-  page.renderActivities();
+  state.health.acts = {activities: [...activities]};
+  renderActivities();
   const table = page.element('#acts-table tbody').innerHTML;
-  assert.ok(table.indexOf('running') < table.indexOf('unreadable'));
-  page.loadRecentActs();
-  await page.answer('activities', {activities, pending: 0});
+  assert.ok(table.indexOf('Running') < table.indexOf('Unreadable'));
+  loadRecentActs();
+  await page.answer('/api/health/activities', {activities, pending: 0});
   for (const html of [table, page.element('#recent-acts').innerHTML]) {
     assert.doesNotMatch(html, /Invalid Date|>0:00</);
     assert.match(html, /0:55/);

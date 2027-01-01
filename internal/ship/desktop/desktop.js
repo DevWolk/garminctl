@@ -1,4 +1,9 @@
 import { Call, Clipboard, Events } from '/wails/runtime.js';
+import { showVersion } from '/application.js';
+import { confirmDialog } from '/dialog.js';
+import { navigate } from '/routes.js';
+import { applyRoute } from '/tabs.js';
+import { state, toast } from '/page.js';
 
 window.runtime ??= {};
 window.runtime.ClipboardSetText = Clipboard.SetText;
@@ -53,6 +58,6 @@ window.runtime.ClipboardSetText = Clipboard.SetText;
       native.Download(url.pathname + url.search, name).catch(error => toast(String(error), 'bad'));
     }
   }, true);
-  native.Version().then(window.applicationPage.desktop);
+  native.Version().then((version) => showVersion('Desktop app', version));
   native.Ready();
 })();

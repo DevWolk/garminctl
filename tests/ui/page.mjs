@@ -1,0 +1,119 @@
+// The page without a browser. An element is made when the page asks for it and
+// remembers what was put into it; the test stands for the server and the user.
+import {readFileSync} from 'node:fs';
+import {start as startDialogs} from '../../internal/ship/web/ui/dialog.js';
+import {state} from '../../internal/ship/web/ui/page.js';
+
+const fresh = structuredClone(state);
+const index = readFileSync(new URL('../../internal/ship/web/ui/index.html', import.meta.url), 'utf8');
+
+// The page's own timers, such as the one that takes a message away, must not keep
+// the test process waiting.
+for (const name of ['setTimeout', 'setInterval']) {
+  const begin = globalThis[name];
+  globalThis[name] = (...timer) => begin(...timer).unref();
+}
+
+Object.assign(globalThis, {window: globalThis, PopStateEvent: Event});
+
+export class Element {
+  constructor(html = '') { this.html = html; }
+  textContent = ''; value = ''; hidden = false; checked = false; disabled = false;
+  children = []; parts = new Map(); listeners = {}; attributes = []; style = {}; dataset = {};
+  classList = {add() {}, remove() {}, toggle() {}};
+  #written = '';
+  get innerHTML() { return this.#written + this.children.map(child => child.html).join(''); }
+  set innerHTML(html) { this.#written = html; this.children = []; }
+  get content() { return {firstElementChild: new Element(this.innerHTML)}; } // of a <template>
+  querySelector(selector) {
+    if (!this.parts.has(selector)) this.parts.set(selector, new Element());
+    return this.parts.get(selector);
+  }
+  // As many as the element was made with; only for the name of a tag.
+  querySelectorAll(tag) {
+    const found = /^\w+$/.test(tag) ? this.html.match(new RegExp(`<${tag}[ >]`, 'g')) || [] : [];
+    return found.map((_, i) => this.querySelector(`${tag} ${i}`));
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  appendChild(node) { this.children.push(node); }
+  replaceChildren(...nodes) { this.innerHTML = ''; this.children = nodes; }
+  addEventListener(name, listener) { this.listeners[name] = listener; }
+  dispatch(name, event) { return this.listeners[name]({target: this, ...event}); }
+  setAttribute(name, value) { this.attributes.push(`${name}=${value}`); }
+  removeAttribute(name) { this.attributes.push(`no ${name}`); }
+  contains() { return false; }
+  select() { this.selected = true; }
+  remove() {}
+}
+
+// A <dialog>. The event of its closing comes later, as in a browser, so the page can
+// open it again before. decide answers a question at once; without it the question
+// stays open.
+class Dialog extends Element {
+  open = false; returnValue = ''; asked = [];
+  constructor(title) { super(); this.title = title; }
+  showModal() {
+    if (this.open) throw new Error('InvalidStateError: already open');
+    this.open = true;
+    this.asked.push(this.title.textContent);
+    if (this.decide) this.close(this.decide());
+  }
+  close(value) {
+    if (!this.open) return;
+    if (value !== undefined) this.returnValue = value;
+    this.open = false;
+    setImmediate(() => this.dispatch('close'));
+  }
+}
+
+// settled waits until the page has done what it can do without another answer.
+export async function settled() { for (let i = 0; i < 3; i++) await new Promise(setImmediate); }
+
+// openPage shows an empty page. answer(method, url, body) returns what the server
+// sends; an error it throws is a refusal, with its status or 500.
+export function openPage(answer = () => ({})) {
+  for (const key of Object.keys(state)) delete state[key];
+  Object.assign(state, structuredClone(fresh));
+
+  const root = new Element(), events = new EventTarget(), requests = [];
+  const element = selector => root.querySelector(selector);
+  const dialog = new Dialog(element('#dlg-title'));
+  root.parts.set('#dlg', dialog);
+  const tabs = Array.from(index.matchAll(/data-tab="([a-z]+)"/g), ([, tab]) => Object.assign(new Element(), {dataset: {tab}}));
+  const goTo = address => { const {origin, pathname, search} = new URL(address, 'http://page'); globalThis.location = {origin, pathname, search}; };
+  goTo('/');
+  for (const name of ['addEventListener', 'dispatchEvent']) globalThis[name] = events[name].bind(events);
+  globalThis.history = {pushState: (data, title, address) => goTo(address), replaceState: (data, title, address) => goTo(address)};
+  globalThis.document = {
+    querySelector: element, getElementById: id => element('#' + id), createElement: () => new Element(),
+    querySelectorAll: selector => selector === '.nav-item[data-tab]' ? tabs : [],
+  };
+  globalThis.fetch = async (url, {method, body}) => {
+    const request = {method, url, body: body && JSON.parse(body)};
+    requests.push(request);
+    try {
+      const value = await answer(method, url, request.body);
+      return {ok: true, status: 200, json: async () => structuredClone(value)};
+    } catch (error) { return {ok: false, status: error.status ?? 500, json: async () => ({error: error.message})}; }
+  };
+  startDialogs();
+  return {
+    element, dialog, goTo, requests,
+    asked: () => requests.map(({method, url}) => `${method} ${url}`),
+    // Every message as [text, kind].
+    toasts: () => element('#toasts').children.map(({html}) => html.match(/^<div class="toast (.*?)" role="status">(.*)<\/div>$/).slice(1).reverse()),
+  };
+}
+
+// openAnswers leaves every request open until the test answers it, in any order.
+export function openAnswers() {
+  const waiting = [];
+  const page = openPage((method, url, body) => new Promise((resolve, reject) => waiting.push({method, url, body, resolve, reject})));
+  const settle = how => async (url, value) => {
+    const at = waiting.findIndex(request => request.url === url);
+    if (at < 0) throw new Error(`${url} is not among ${waiting.map(request => request.url)}`);
+    waiting.splice(at, 1)[0][how](value);
+    await settled();
+  };
+  return {...page, waiting, open: () => waiting.map(({method, url}) => `${method} ${url}`), answer: settle('resolve'), fail: (url, text, status) => settle('reject')(url, Object.assign(new Error(text), {status}))};
+}

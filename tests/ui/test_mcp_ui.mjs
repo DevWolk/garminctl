@@ -1,14 +1,10 @@
-'use strict';
-const {test} = require('node:test');
-const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mcpSetup, start} from '../../internal/ship/web/ui/mcp.js';
+import {openPage} from './page.mjs';
 
-const window = {};
-vm.runInContext(readFileSync(path.join(__dirname, '../../internal/ship/web/ui/mcp-setup.js'), 'utf8'), vm.createContext({window}));
 const endpoint = 'http://127.0.0.1:8787/mcp';
-const setup = client => window.mcpSetup(client, endpoint);
+const setup = client => mcpSetup(client, endpoint);
 
 test('each terminal client gets its own one-line command for the shown endpoint', () => {
   assert.equal(setup('claude').text, `claude mcp add --transport http --scope user garminctl ${endpoint}`);
@@ -29,6 +25,8 @@ test('Antigravity gets a configuration block with its own URL key and file', () 
 });
 
 test('the selector lists every client once and an unknown choice falls back to the first', () => {
-  assert.equal(window.mcpClients.map(client => client.id).join(' '), 'claude codex gemini antigravity');
+  const page = openPage();
+  start();
+  assert.deepEqual([...page.element('#mcp-client').innerHTML.matchAll(/value="(\w+)"/g)].map(([, id]) => id), ['claude', 'codex', 'gemini', 'antigravity']);
   assert.deepEqual(setup('unknown'), setup('claude'));
 });
