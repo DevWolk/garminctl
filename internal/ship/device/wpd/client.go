@@ -210,8 +210,9 @@ const (
 	busyLimit = 20 * time.Second
 )
 
-// call sends one request and waits for its response. Windows refuses a request to a busy
-// watch at its first step, before the watch sees it, so call asks again until it is free.
+// call sends one request and waits for its response. Windows refuses a busy watch's next
+// step before the watch sees it, so call asks again until the watch is free. A request of
+// several steps, such as a write, then starts again from the first.
 func (b *Bridge) call(ctx context.Context, req map[string]any) (*response, error) {
 	for limit := time.Now().Add(busyLimit); ; {
 		resp, err := b.ask(ctx, req)
@@ -313,6 +314,8 @@ func (b *Bridge) exchange(ctx context.Context, data []byte, settle func()) (*res
 	}
 
 	if err != nil {
+		_ = b.awaitExit(bridgeGracePeriod) // a process that takes no more is about to end, and says why
+
 		return nil, b.fail(cmp.Or(ctx.Err(), fmt.Errorf("bridge write: %w", err)))
 	}
 
@@ -334,32 +337,30 @@ func (b *Bridge) exchange(ctx context.Context, data []byte, settle func()) (*res
 
 // remoteError classifies a failed bridge reply and names the request, because Windows
 // does not. Absence comes only from the bridge's flag: other failures can mention "not
-// found" in their text. The text is then what is absent, the file or a folder before it.
+// found" in their text. The text then is the path that is absent, the one asked for or a
+// folder on the way to it, or what Windows says.
 func remoteError(req map[string]any, resp *response) error {
-	message, operation := resp.Error, fmt.Sprint(req["op"])
+	message := resp.Error
+	path, _ := req["path"].(string)
 
 	err := errors.New(message)
-	if strings.Contains(message, "0x800700AA") || strings.Contains(message, "0x80070964") {
+
+	switch {
+	case strings.Contains(message, "0x800700AA"), strings.Contains(message, "0x80070964"):
 		return fmt.Errorf("%w: %w", device.ErrBusy, err)
-	}
-
-	if staleHRESULT(message) {
+	case staleHRESULT(message):
 		return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
+	case resp.NotFound && message == path:
+		err = device.ErrNotFound
+	case resp.NotFound:
+		err = fmt.Errorf("%w: %w", device.ErrNotFound, err)
 	}
 
-	if resp.NotFound {
-		return device.Named(operation, message, device.ErrNotFound)
+	if path == "" {
+		return err
 	}
 
-	if isStale(err) {
-		return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
-	}
-
-	if path, _ := req["path"].(string); path != "" {
-		return device.Named(operation, path, err)
-	}
-
-	return err
+	return device.Named(fmt.Sprint(req["op"]), path, err)
 }
 
 func validateRequestPath(req map[string]any) error {
@@ -466,24 +467,9 @@ func describe(d device.Info) string {
 // Info implements device.Device.
 func (d *Device) Info() device.Info { return d.info }
 
-// isStale reports errors that mean the device object is gone: the watch was
-// unplugged (Windows shuts the object down) or the bridge process died.
-func isStale(err error) bool {
-	if err == nil || errors.Is(err, device.ErrNotFound) || errors.Is(err, device.ErrBusy) {
-		return false
-	}
-
-	if errors.Is(err, device.ErrDisconnected) {
-		return true
-	}
-
-	m := err.Error()
-
-	return staleHRESULT(m) || strings.Contains(m, "Shutdown was already called") || strings.Contains(m, "is not connected")
-}
-
-// staleHRESULT knows what Windows answers once the watch is gone. In the middle of a
-// write that is also "no such device" (0x800701B1) or "aborted" (0x800703E3).
+// staleHRESULT knows what Windows answers once the watch is gone: "shutdown was already
+// called" (0x802A0002), and in the middle of a write also "no such device" (0x800701B1) or
+// "aborted" (0x800703E3). Its texts always hold the code.
 func staleHRESULT(message string) bool {
 	message = strings.ToUpper(message)
 	for _, code := range []string{"0X802A0002", "0X8007048F", "0X800706BA", "0X8007001F", "0X800701B1", "0X800703E3"} {
@@ -550,8 +536,8 @@ func (d *Device) Read(ctx context.Context, path string) ([]byte, error) {
 // Write implements device.Device. The bridge deletes an existing file before
 // it creates the new one inside this single request, so once admitted the
 // request runs without the caller's cancellation, bounded by its own timeout.
-// Abort still interrupts it. That holds for the wait for a busy watch, too: Windows may
-// have refused the second half of the request, with the old file gone.
+// Abort still interrupts it. That holds for the wait for a busy watch, too: the step that
+// Windows refused may come after the one that deleted the old file.
 func (d *Device) Write(ctx context.Context, path string, data []byte) error {
 	ctx, cancel, err := device.Detached(ctx, len(data))
 	if err != nil {

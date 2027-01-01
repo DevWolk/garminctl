@@ -104,7 +104,7 @@ func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folde
 	case err == nil:
 		return nil, refusal.Conflictf("%s is already on the watch; remove it first to replace it", target)
 	case !errors.Is(err, device.ErrNotFound):
-		return nil, fmt.Errorf("check %s: %w", target, err)
+		return nil, device.Named("stat", target, err)
 	}
 
 	if err := sess.EnsureDir(ctx, path.Dir(target)); err != nil {

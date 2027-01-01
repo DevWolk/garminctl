@@ -20,8 +20,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
-// stillborn is the mode of a bridge that ends before it is ready.
-const stillborn = "stillborn"
+const (
+	stillborn = "stillborn"  // the mode of a bridge that ends before it is ready
+	choking   = "takes part" // the mode of one that ends in the middle of a request
+)
 
 func TestBridgeProcessHelper(t *testing.T) {
 	t.Parallel()
@@ -39,9 +41,15 @@ func TestBridgeProcessHelper(t *testing.T) {
 
 	_, _ = fmt.Fprintln(os.Stdout, `{"ok":true,"ready":true}`)
 
-	if mode == "no-read" {
+	switch mode {
+	case "no-read":
 		time.Sleep(24 * time.Hour)
 		os.Exit(0)
+	case choking:
+		_, _ = io.CopyN(io.Discard, os.Stdin, 100_000)
+		_, _ = fmt.Fprintln(os.Stderr, "OutOfMemoryException")
+
+		os.Exit(7)
 	}
 
 	scanner := bufio.NewScanner(os.Stdin)
@@ -324,6 +332,17 @@ func TestBridgeStaysOpenWhenACallerLeavesBeforeTheAnswer(t *testing.T) {
 
 	if _, err := b.call(t.Context(), map[string]any{"op": "list"}); err != nil {
 		t.Fatalf("the next caller's request: %v", err)
+	}
+}
+
+func TestABridgeThatEndsDuringARequestSaysWhy(t *testing.T) {
+	t.Parallel()
+
+	d := &Device{bridge: testProcessBridge(t, choking)}
+
+	err := d.Write(t.Context(), "Music/a.mp3", make([]byte, 4<<20))
+	if !errors.Is(err, device.ErrDisconnected) || !strings.HasSuffix(err.Error(), ", exit status 7 (bridge stderr: OutOfMemoryException)") {
+		t.Fatalf("write = %v", err)
 	}
 }
 

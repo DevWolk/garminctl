@@ -243,7 +243,9 @@ func TestAFailureNamesWhatWasAskedFor(t *testing.T) {
 		"a file the watch refuses":  {req: pathReq("write", "Music/notes.txt"), resp: response{Error: refusal}, want: "write Music/notes.txt: " + refusal},
 		"a raw operation":           {req: map[string]any{"op": "mtpread"}, resp: response{Error: refusal}, want: refusal},
 		"the root of the storage":   {req: pathReq("list", ""), resp: response{Error: refusal}, want: refusal},
-		"a folder that is missing":  {req: pathReq("read", "GARMIN/Text/a.txt"), resp: response{Error: "GARMIN/Text", NotFound: true}, want: "read GARMIN/Text: not found"},
+		"a file that is missing":    {req: pathReq("stat", "GARMIN/a.txt"), resp: response{Error: "GARMIN/a.txt", NotFound: true}, want: "stat GARMIN/a.txt: not found"},
+		"a folder that is missing":  {req: pathReq("read", "GARMIN/Text/a.txt"), resp: response{Error: "GARMIN/Text", NotFound: true}, want: "read GARMIN/Text/a.txt: not found: GARMIN/Text"},
+		"a device that is missing":  {req: map[string]any{"op": "open"}, resp: response{Error: "The system cannot find the file specified. (Exception from HRESULT: 0x80070002)", NotFound: true}, want: "not found: The system cannot find the file specified. (Exception from HRESULT: 0x80070002)"},
 		"a watch that is no longer": {req: pathReq("read", "GARMIN/a.txt"), resp: response{Error: "0x802A0002"}, want: "watch disconnected: 0x802A0002"},
 	} {
 		if err := remoteError(tt.req, &tt.resp); err.Error() != tt.want {
