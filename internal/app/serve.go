@@ -134,8 +134,19 @@ func ThisComputer() container.Host {
 	return container.Host{
 		Account:   func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
 		Cache:     paths.Cache(),
-		Transport: http.DefaultTransport,
+		Transport: named{http.DefaultTransport},
 	}
+}
+
+// named says in every request that garminctl sends it.
+type named struct{ http.RoundTripper }
+
+// RoundTrip leaves the request of the caller as it is, as a transport has to.
+func (n named) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", "garminctl")
+
+	return n.RoundTripper.RoundTrip(req)
 }
 
 // closeUnserved ends a runtime that no shell took over.

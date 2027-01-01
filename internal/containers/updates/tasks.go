@@ -85,7 +85,6 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "garminctl/0.1")
 
 	resp, err := client.Do(req)
 	if err != nil {

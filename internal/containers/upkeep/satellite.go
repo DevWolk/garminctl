@@ -505,7 +505,6 @@ func (a SatelliteUpdateAction) download(ctx context.Context, src satelliteSource
 	}
 
 	req.Header.Set("Accept", "application/octet-stream")
-	req.Header.Set("User-Agent", "garminctl")
 
 	resp, err := a.service.client.Do(req)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -97,7 +98,7 @@ func TestThisComputerUsesTheFoldersOfTheUser(t *testing.T) { //nolint:parallelte
 	}
 
 	host := ThisComputer()
-	if want := filepath.Join(cache, "garminctl"); host.Cache != want || host.Transport != http.DefaultTransport {
+	if want := filepath.Join(cache, "garminctl"); host.Cache != want || host.Transport != (named{http.DefaultTransport}) {
 		t.Fatalf("host=%+v, want the cache %s", host, want)
 	}
 
@@ -138,5 +139,28 @@ func testHost(t *testing.T) container.Host {
 		Account:   func() *gc.Client { return gc.New(filepath.Join(t.TempDir(), "account.json")) },
 		Cache:     t.TempDir(),
 		Transport: testdump.Offline{},
+	}
+}
+
+func TestEveryRequestNamesTheProgram(t *testing.T) {
+	t.Parallel()
+
+	var agent string
+
+	service := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { agent = r.UserAgent() }))
+	t.Cleanup(service.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, service.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := ThisComputer().Transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := resp.Body.Close(); err != nil || agent != "garminctl" || len(req.Header) != 0 {
+		t.Fatalf("the service heard from %q, the request has %v, %v", agent, req.Header, err)
 	}
 }

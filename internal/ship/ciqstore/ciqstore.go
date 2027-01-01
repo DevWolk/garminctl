@@ -207,8 +207,6 @@ func (c *Client) fetch(ctx context.Context, appID string, version int, partNumbe
 		return nil, err
 	}
 
-	req.Header.Set("User-Agent", "garminctl/0.1 (+https://github.com)")
-
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err

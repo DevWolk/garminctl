@@ -110,7 +110,7 @@ func assertStoreRequest(t *testing.T, req *http.Request, path, query string) {
 
 	if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "apps.garmin.com" ||
 		req.URL.Path != "/api/appsLibraryExternalServices/api/asw"+path || req.URL.RawQuery != query ||
-		req.Header.Get("User-Agent") != "Mozilla/5.0 garminctl" || req.Header.Get("Accept") != "application/json" {
+		req.Header.Get("Accept") != "application/json" {
 		t.Fatalf("unexpected store request: %s %s, headers %v", req.Method, req.URL, req.Header)
 	}
 }

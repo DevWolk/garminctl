@@ -213,7 +213,6 @@ func (c *Client) get(ctx context.Context, p string, q url.Values, out any) error
 		return err
 	}
 
-	req.Header.Set("User-Agent", "Mozilla/5.0 garminctl")
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(req)
