@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func testSyncCoordinator(parent context.Context, t *testing.T) (*SyncCoordinator, *lifecycle.Gate) {
@@ -17,7 +18,7 @@ func testSyncCoordinator(parent context.Context, t *testing.T) (*SyncCoordinator
 	c := NewSyncCoordinator(parent, gate)
 
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
 		defer cancel()
 
 		if err := c.Close(ctx); err != nil {

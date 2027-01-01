@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/apps"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
@@ -111,7 +110,7 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) {
 
 			store := new(testdump.StoreRequests)
 			catalog := ciqstore.New(roundTrip(func(req *http.Request) (*http.Response, error) {
-				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 				defer cancel()
 
 				if _, err := watch.UseCurrent(ctx, func(context.Context, *watchsession.Session) (any, error) { return nil, nil }); err != nil {

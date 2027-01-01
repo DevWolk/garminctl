@@ -17,6 +17,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 type noSyncNetwork struct{ calls atomic.Int32 }
@@ -136,7 +137,7 @@ func checkMCPWaiterCancellation(t *testing.T, s *Server, url string) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("MCP waiter cancellation: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("MCP waiter did not cancel")
 	}
 
@@ -146,7 +147,7 @@ func checkMCPWaiterCancellation(t *testing.T, s *Server, url string) {
 func waitMCPActivity(t *testing.T, s *Server, running bool) {
 	t.Helper()
 
-	deadline := time.NewTimer(5 * time.Second)
+	deadline := time.NewTimer(testdump.Patience)
 	defer deadline.Stop()
 
 	tick := time.NewTicker(time.Millisecond)

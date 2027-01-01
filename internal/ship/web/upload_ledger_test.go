@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -62,7 +61,7 @@ func TestLedgerSaveFailureVisibleThroughMCPAndHTTPState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "ledger-test", Version: "1"}, nil)

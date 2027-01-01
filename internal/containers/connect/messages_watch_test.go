@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -184,7 +183,7 @@ func TestSettingsAndQueueHoldNoWatchWhileGarminAnswers(t *testing.T) {
 				return NewCloud(manager, epoch, client, config)
 			}, nil)
 
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 			defer cancel()
 
 			if err := tt.run(ctx, actions); err != nil || !slices.Equal(requests, tt.want) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
@@ -47,7 +48,7 @@ func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
 
 		select {
 		case <-done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testdump.Patience):
 			t.Error("HTTP server did not join")
 		}
 	})
@@ -64,7 +65,7 @@ func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
 	// reading that connection so cancellation cannot race listener acceptance.
 	select {
 	case <-reading:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("server did not begin reading the connection")
 	}
 
@@ -75,7 +76,7 @@ func TestServeRuntimeClosesUnreadConnections(t *testing.T) {
 		if serveErr != nil {
 			t.Fatalf("unread connection prevented clean shutdown: %v", serveErr)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("unread connection delayed shutdown")
 	}
 }

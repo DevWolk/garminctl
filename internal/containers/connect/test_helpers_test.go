@@ -3,10 +3,10 @@ package connect
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -65,7 +65,7 @@ func languageChange() map[string]any { return map[string]any{"language": 2} }
 func closeOwner(t *testing.T, manager *watchsession.Manager) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
 	defer cancel()
 
 	if err := manager.Close(ctx); err != nil {

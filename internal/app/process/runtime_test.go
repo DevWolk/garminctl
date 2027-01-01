@@ -12,6 +12,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -40,7 +41,7 @@ func waitBarrier(t *testing.T, reached <-chan struct{}) {
 
 	select {
 	case <-reached:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("barrier was not reached")
 	}
 }

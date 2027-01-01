@@ -6,18 +6,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/ship/mcpserver"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestServer_MCP(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-assistant", Version: "1.0"}, nil)

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestServerConnectionsShutdown(t *testing.T) {
@@ -29,7 +31,7 @@ func TestServerConnectionsShutdown(t *testing.T) {
 			conn, peer := net.Pipe()
 			defer func() { _ = conn.Close(); _ = peer.Close() }()
 
-			if err := peer.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			if err := peer.SetReadDeadline(time.Now().Add(testdump.Patience)); err != nil {
 				t.Fatal(err)
 			}
 
@@ -66,7 +68,7 @@ func TestServerConnectionsShutdown(t *testing.T) {
 				if (err == nil) != test.active {
 					t.Fatalf("active=%v connection write=%v", test.active, err)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(testdump.Patience):
 				t.Fatal("socket writer did not join")
 			}
 		})
@@ -122,7 +124,7 @@ func TestRequestOnConnectionClosedByShutdownDoesNotRun(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
+			client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: testdump.Patience}
 
 			response, err := client.Do(request)
 			if err == nil {
@@ -133,7 +135,7 @@ func TestRequestOnConnectionClosedByShutdownDoesNotRun(t *testing.T) {
 				t.Fatalf("response error = %v, closed by shutdown = %t", err, test.closedByShutdown)
 			}
 
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 			defer cancel()
 
 			// Shutdown joins the handler, so the flag is final afterwards.

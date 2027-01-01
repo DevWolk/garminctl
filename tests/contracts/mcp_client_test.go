@@ -73,7 +73,7 @@ func newMCPContractClientWithOpener(t *testing.T, host container.Host, open watc
 // feature registration and shutdown all use the production composition.
 func newMCPPolicyClient(t *testing.T, host container.Host, open watchsession.Opener, policy mcpx.Policy) *mcp.ClientSession {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), contractLimit)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 	ct, st := mcp.NewInMemoryTransports()
 	done := make(chan struct{})
 
@@ -101,7 +101,7 @@ func newMCPPolicyClient(t *testing.T, host container.Host, open watchsession.Ope
 			if serveErr != nil {
 				t.Errorf("production MCP backend shutdown: %v", serveErr)
 			}
-		case <-time.After(contractLimit):
+		case <-time.After(testdump.Patience):
 			cancel()
 			t.Error("production MCP backend did not join")
 		}

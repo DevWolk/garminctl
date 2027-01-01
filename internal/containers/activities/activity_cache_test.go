@@ -116,7 +116,7 @@ func waitActivityBarrier(t *testing.T, entered <-chan struct{}) {
 
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("activity barrier was not reached")
 	}
 }
@@ -129,7 +129,7 @@ func awaitActivityResult(t *testing.T, done <-chan error) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("activity job did not finish")
 	}
 }

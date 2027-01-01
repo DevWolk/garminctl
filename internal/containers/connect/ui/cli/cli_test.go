@@ -70,7 +70,7 @@ func TestVerificationPromptCancellationDoesNotWaitForInput(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled prompt = %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("cancelled prompt waited for a line of input")
 	}
 }

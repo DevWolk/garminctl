@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
@@ -103,7 +102,7 @@ func TestWorkoutDeliveryUsesTheOpenWatchAndTheSharedAccount(t *testing.T) {
 	}, testHost(t))
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	epoch, err := runtime.Manager().Connect(ctx)

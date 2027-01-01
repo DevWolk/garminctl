@@ -4,11 +4,11 @@ import (
 	"context"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -66,7 +66,7 @@ func TestHTTPServerEndsWithItsRuntime(t *testing.T) {
 	runtime.watch.Gate().Stop()
 	cancelParent()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	if err := runtime.watch.Gate().Wait(ctx); err != nil {

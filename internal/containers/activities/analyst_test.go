@@ -268,13 +268,13 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 
 	var asked atomic.Int32
 
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
+	defer cancel()
+
 	client := testdump.HealthClient(t, "")
 	garmin := client.HTTP.Transport
 	client.HTTP.Transport = testdump.Transport(func(req *http.Request) (*http.Response, error) {
 		asked.Add(1)
-
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		defer cancel()
 
 		if _, err := jobs.watch.Connect(ctx); err != nil {
 			t.Errorf("%s: the watch is not free: %v", req.URL.Path, err)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -18,7 +19,7 @@ func managedActivityTest(t *testing.T, count int) (*ActivityCoordinator, *activi
 	watch := watchsession.NewManager(func(context.Context) (device.Device, error) { return dev, nil })
 	decoder := NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir())
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 		defer cancel()
 
 		if err := decoder.Close(ctx); err != nil {
@@ -66,7 +67,7 @@ func activityJobError(t *testing.T, job *activityDecodeJob) error {
 	select {
 	case <-job.done:
 		return job.err
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("decoder did not stop")
 	}
 
@@ -116,7 +117,7 @@ func TestManagedActivitiesYieldBetweenFiles(t *testing.T) {
 func waitActivityOperations(t *testing.T, watch *watchsession.Manager, want int) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	tick := time.NewTicker(time.Millisecond)

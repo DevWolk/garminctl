@@ -118,7 +118,7 @@ func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 	}
 
 	// A guard against a hang; 10 seconds were not always enough on a CI machine.
-	ctx, cancel := context.WithTimeout(t.Context(), contractLimit)
+	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
 
 	var network net.ListenConfig
@@ -147,7 +147,7 @@ func TestServeKeepsOneLazyWatchAcrossHTTPAndMCP(t *testing.T) {
 			if serveErr != nil {
 				t.Errorf("root shutdown: %v", serveErr)
 			}
-		case <-time.After(contractLimit):
+		case <-time.After(testdump.Patience):
 			t.Error("root did not join server shutdown")
 		}
 	})

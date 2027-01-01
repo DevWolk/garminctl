@@ -45,10 +45,13 @@ func acquireManagerLease(t *testing.T, manager *Manager) testLease {
 	return lease
 }
 
+// patience is testdump.Patience; testdump imports this package.
+const patience = time.Minute
+
 func closeManager(t *testing.T, manager *Manager) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 
 	if err := manager.Close(ctx); err != nil {

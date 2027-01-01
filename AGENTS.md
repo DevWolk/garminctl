@@ -25,6 +25,8 @@ the code nor a guide says.
   account does not use that transport: a test that signs in replaces its own, and
   `testdump.Run` in `TestMain` stops one that does not. Only a test about the folders of
   the user sets environment variables; the others run side by side.
+- A test that waits gives up after `testdump.Patience`, not after seconds of its own: a
+  busy disk holds one write for many seconds. A test about time runs in `synctest`.
 
 ## Easy to get wrong
 

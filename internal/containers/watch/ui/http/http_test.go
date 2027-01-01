@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
@@ -19,7 +19,7 @@ func testFileHandler(t *testing.T) (*watchsession.Manager, *http.ServeMux) {
 	manager := watchsession.NewManager(func(context.Context) (device.Device, error) { return nil, errors.New("synthetic missing watch") })
 
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
 		defer cancel()
 
 		if err := manager.Close(ctx); err != nil {

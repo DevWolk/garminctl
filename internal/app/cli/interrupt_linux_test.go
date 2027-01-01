@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 func TestSecondInterruptEndsTheProgram(t *testing.T) {
@@ -43,7 +45,7 @@ func interruptMyself() int {
 
 	select {
 	case <-ctx.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		return 3
 	}
 

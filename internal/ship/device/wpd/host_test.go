@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/testdump"
 )
 
 // bridgeStarts gives a Host test processes instead of PowerShell and remembers them.
@@ -66,7 +68,7 @@ func TestHostReplacesAnIdleBridgeWhoseProcessEnded(t *testing.T) {
 
 	select {
 	case <-starts.bridges[0].processDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testdump.Patience):
 		t.Fatal("the killed process did not end")
 	}
 
