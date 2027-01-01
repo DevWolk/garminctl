@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"testing"
 )
 
@@ -23,9 +24,10 @@ import (
 type Release struct {
 	Key     string            // the public key, as a build gets it
 	Offered map[string][]byte // by URL
-	Asked   []string          // URLs, in their order
+	Asked   []string          // URLs, in their order; read them when nobody asks any more
 
 	tb     testing.TB
+	mu     sync.Mutex // Asked
 	signer *rsa.PrivateKey
 }
 
@@ -61,7 +63,9 @@ func NewRelease(tb testing.TB, program string) *Release {
 
 // RoundTrip answers with what is offered under the URL.
 func (r *Release) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
 	r.Asked = append(r.Asked, req.URL.String())
+	r.mu.Unlock()
 
 	status := http.StatusOK
 
