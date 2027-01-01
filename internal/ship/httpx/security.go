@@ -34,9 +34,10 @@ func LocalOnly(addr string, next http.Handler) http.Handler {
 			return
 		}
 
-		// Another site must not frame the UI and click its buttons.
+		// Another site must not frame the UI and click its buttons. A name from the
+		// store, Garmin Connect or the watch must not bring a script into it.
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "script-src 'self'; frame-ancestors 'none'")
 
 		next.ServeHTTP(w, r)
 	})
