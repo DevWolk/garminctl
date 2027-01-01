@@ -23,6 +23,8 @@ export function renderOverview(s) {
   loadToday();
   loadRecentActs();
 }
+// What Overview shows of the account. Without a watch nothing of it is on the page.
+export function showAccount() { if (state.connected) { renderHeroState(); loadToday(); } }
 // Show the connected watch's Easy+ settings with the editor's sample metrics.
 export async function loadHeroFace() {
   try {
@@ -74,8 +76,10 @@ export async function loadToday() {
     box.innerHTML = `<div class="tile prompt"><div class="k">${e.status === 401 ? 'Sign in to Garmin Connect to view daily health.' : esc(e.message)}</div></div>`;
   }
 }
+let recentTimer = null;
 export async function loadRecentActs() {
   const ul = $('#recent-acts');
+  clearTimeout(recentTimer);
   try {
     const list = await api('GET', '/api/health/activities');
     const acts = list.activities.slice(0, 5);
@@ -86,8 +90,11 @@ export async function loadRecentActs() {
       li.onclick = () => navigate('health', a.file);
       ul.appendChild(li);
     }
-    if (list.pending) setTimeout(loadRecentActs, 3000);
-  } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+    if (list.pending) recentTimer = setTimeout(loadRecentActs, 3000);
+  } catch (e) {
+    ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`;
+    if (!e.status) recentTimer = setTimeout(loadRecentActs, 3000); // only the request was lost
+  }
 }
 
 export function start() {

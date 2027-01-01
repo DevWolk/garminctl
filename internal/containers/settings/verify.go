@@ -73,7 +73,7 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 
 	seen := map[changeKey]bool{}
 
-	for i, plan := range slices.Backward(plans) {
+	for _, plan := range slices.Backward(plans) {
 		vp := VerifiedPlan{Path: plan.Path, Applied: plan.Applied.UTC().Format("2006-01-02T15:04:05Z"), Changes: []VerifiedChange{}}
 
 		_, err := sess.Stat(ctx, plan.Path)
@@ -87,16 +87,15 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 		for _, rc := range plan.Changes {
 			vc := VerifiedChange{ResolvedChange: rc, Current: previousValue(view, rc)}
 			key := keyOf(rc)
-			raw := previousRaw(view, rc)
 
 			switch {
 			case vp.Pending:
 				vc.Status = StatusPending
 			case seen[key]:
 				vc.Status = StatusReplaced
-			case sameRaw(raw, rc.Raw):
+			case sameRaw(previousRaw(view, rc), rc.Raw):
 				vc.Status = StatusApplied
-			case sameValue(rc.Previous, vc.Current), sentEarlier(plans[:i], key, raw):
+			case sameValue(rc.Previous, vc.Current):
 				vc.Status = StatusNotApplied
 			default:
 				vc.Status = StatusChanged
@@ -124,20 +123,6 @@ func sameValue(recorded, current any) bool {
 	now, nowErr := json.Marshal(current)
 
 	return err == nil && nowErr == nil && bytes.Equal(before, now)
-}
-
-// sentEarlier tells whether an earlier plan set the value that the watch has. It waited for
-// the same unplug as the later one then, and the watch kept the earlier value.
-func sentEarlier(earlier []AppliedPlan, key changeKey, current any) bool {
-	for _, plan := range earlier {
-		for _, rc := range plan.Changes {
-			if keyOf(rc) == key && sameRaw(current, rc.Raw) {
-				return true
-			}
-		}
-	}
-
-	return false
 }
 
 // verifyNote says what to do about the changes that the watch does not have.

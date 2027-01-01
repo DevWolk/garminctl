@@ -13,7 +13,10 @@ export async function loadActivities() {
     if (state.health.selAct && $('#act-detail').hidden) showActivity(state.health.selAct);
     if (list.pending > 0) { $('#acts-status').textContent = `Decoding ${list.pending} of ${list.total} files from the watch…`; actsTimer = setTimeout(loadActivities, 3000); }
     else $('#acts-status').textContent = `${list.total} activities`;
-  } catch (e) { $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`; }
+  } catch (e) {
+    $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`;
+    if (!e.status) actsTimer = setTimeout(loadActivities, 3000); // only the request was lost
+  }
 }
 export function renderActivities() {
   const tb = $('#acts-table tbody'); tb.replaceChildren();
