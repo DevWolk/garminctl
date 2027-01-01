@@ -56,6 +56,7 @@ there; CI runs the steps of `make check` that way, side by side.
 | `make check` | Module consistency, pinned linters including govet and reachable-vulnerability checks for Linux and Windows code, checks of the workflows and shell scripts, race tests, package-runner tests and UI tests. |
 | `make test`, `make race` | Go tests, with race detection and shuffled order for `race`. |
 | `make cover` | How much of the code all tests together run; CI measures it weekly. |
+| `make fuzz` | Damaged and random input for every parser, 20 seconds each or `FUZZTIME=5m`; CI does it weekly. Keep an input that broke something as a case of an ordinary test. |
 | `make lint-fix`, `make fmt` | Available linter fixes, or Go formatting. |
 | `make test-windows` | Compile tests in Docker and execute them on a Windows host through PowerShell, using checkout fixtures. |
 | `make install`, `make update` | Rebuild the binaries, restart a server that runs as `./bin/garminctl serve` from the checkout, and refresh the CLI copy of `garminctl autostart on` when autostart is on; `update` first pulls the current branch with `--ff-only`. |
@@ -142,6 +143,10 @@ Both need the Actions secret `EXPRESS_WATCH_TOKEN`: a fine-grained personal
 access token for this repository with read and write access to **Contents** and
 **Pull requests**. When GitHub does not accept the token, the run fails.
 Replace the secret; the next run opens the pull request that is missing.
+
+When a scheduled run fails,
+[Report a failed schedule](.github/workflows/schedule-failed.yml) opens an issue, or
+comments on the one that is still open.
 
 ## Copilot usage
 

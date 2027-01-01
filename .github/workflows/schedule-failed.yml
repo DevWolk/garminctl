@@ -1,0 +1,32 @@
+# GitHub tells of a failed scheduled run only by e-mail, and only the person who changed
+# the schedule last. This puts it among the issues.
+name: Report a failed schedule
+
+on:
+  workflow_run:
+    workflows: [Garmin Express watch, Update pinned tools, Weekly]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or comment on the one that is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Scheduled run failed: ${{ github.event.workflow_run.name }}"
+          RUN: ${{ github.event.workflow_run.html_url }}
+        run: |
+          open="$(gh issue list --state open --limit 200 --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Another run failed: $RUN"
+          else
+            gh issue create --title "$TITLE" --body "$RUN"
+          fi
