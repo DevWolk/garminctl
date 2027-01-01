@@ -16,6 +16,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// The largest bodies that a request may have.
 const (
 	MaxJSONBody    = 1 << 20
 	MaxUploadBytes = 64 << 20  // a file for the watch
