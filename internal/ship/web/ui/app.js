@@ -12,10 +12,11 @@ import * as activities from './activities.js';
 import * as workouts from './workouts.js';
 import * as installed from './installed.js';
 import * as music from './music.js';
+import * as navigation from './navigation.js';
 import * as store from './store.js';
 import * as cloud from './cloud.js';
 import * as mcp from './mcp.js';
 
-for (const part of [dialog, tabs, overview, connection, settings, apps, files, updates, health, activities, workouts, installed, music, store, cloud, mcp]) part.start();
+for (const part of [dialog, tabs, overview, connection, settings, apps, files, updates, health, activities, workouts, installed, music, navigation, store, cloud, mcp]) part.start();
 tabs.applyRoute();
 connection.pollStatus();

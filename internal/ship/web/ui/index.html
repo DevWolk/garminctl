@@ -29,6 +29,7 @@
       <button class="nav-item" data-tab="installed"><span class="nav-ico">▦</span>Apps &amp; glances</button>
       <button class="nav-item" data-tab="health"><span class="nav-ico">♥</span>Health &amp; activities</button>
       <button class="nav-item" data-tab="training"><span class="nav-ico">⏱</span>Workouts</button>
+      <button class="nav-item" data-tab="navigation"><span class="nav-ico">➤</span>Navigation</button>
       <button class="nav-item" data-tab="music"><span class="nav-ico">♪</span>Music</button>
       <button class="nav-item" data-tab="store"><span class="nav-ico">◈</span>Store</button>
       <button class="nav-item" data-tab="updates"><span class="nav-ico">⇡</span>Updates<span class="nav-badge" id="badge-updates" hidden></span></button>
@@ -234,6 +235,26 @@
         <div class="panel">
           <h2>In Garmin Connect</h2>
           <ul class="pending" id="wk-list"><li class="muted">Loading…</li></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-navigation" class="tab">
+      <header class="page-head">
+        <h1>Navigation</h1>
+        <p class="lede">Send a GPX file to your watch and manage its courses and saved places.</p>
+      </header>
+      <div class="toolbar">
+        <label class="btn primary file-btn">Send a GPX file<input type="file" id="nav-file" accept=".gpx"></label>
+        <label class="check">as <select id="nav-as"><option value="course">a course: its track or route</option><option value="places">saved places: its waypoints</option><option value="gpx">a GPX file, unchanged</option></select></label>
+      </div>
+      <p class="notice" id="nav-warning" hidden></p>
+      <p class="hint" id="nav-status" role="status"></p>
+      <div class="grid-2">
+        <div class="panel"><h2>Courses</h2><ul class="pending" id="nav-courses"></ul></div>
+        <div class="stack">
+          <div class="panel"><h2>Saved places</h2><ul class="pending" id="nav-places"></ul></div>
+          <div class="panel"><h2>GPX files waiting for the unplug</h2><ul class="pending" id="nav-waiting"></ul></div>
         </div>
       </div>
     </section>

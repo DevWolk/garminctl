@@ -4,6 +4,7 @@ import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { renderOverview } from './overview.js';
 import { forgetScreens } from './settings.js';
+import { forgetNavigation } from './navigation.js';
 import { healthChanged } from './health.js';
 import { storeConnectionChanged } from './store.js';
 import { loadCloud } from './cloud.js';
@@ -88,6 +89,7 @@ export function resetWatchData() {
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
   $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
   $('#inst-status').textContent = '';
+  forgetNavigation();
   $('#app-title').textContent = 'Select an app';
   $('#app-hint').textContent = 'Choose an installed app to edit its settings.';
   for (const id of ['#app-store', '#app-filter', '#app-remove', '#app-notice', '#face-preview']) $(id).hidden = true;

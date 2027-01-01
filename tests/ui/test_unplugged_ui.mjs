@@ -24,6 +24,7 @@ test('without the watch the tabs that do not need it fill themselves, the others
   for (const [tab, without, connected] of [
     ['settings', [], ['GET /api/settings']], ['apps', [], ['GET /api/apps']], ['installed', [], ['GET /api/apps']], ['files', [], ['GET /api/files?path=']],
     ['updates', [], ['GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
+    ['navigation', [], ['GET /api/navigation']],
     ['cloud', cloud, cloud], ['store', store, store], ['training', workouts, workouts],
     ['health', ['GET ' + daily], ['GET /api/health/activities', 'GET ' + daily]],
   ]) assert.deepEqual([asks(tab, false), asks(tab, true)], [without, connected], tab);

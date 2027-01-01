@@ -42,6 +42,7 @@ and app settings.
 | App settings | Edit Connect IQ app settings with the labels from the store. The Easy+ watch face has a live preview. |
 | Apps & glances | Browse what is installed, hide, show and reorder entries, mark favourites, remove Connect IQ apps, open their settings or store pages, and see pending changes. |
 | Health & activities | View recorded activities with GPS maps and charts, download them as GPX, TCX or CSV, view daily and intraday health, records, badges and weight history, and log a weigh-in. |
+| Navigation | Send a GPX file to the watch as a course, as saved places or unchanged. See, download and delete its courses, its saved places and the GPX files that wait for the unplug. |
 | Workouts | Preview a workout written as JSON, save it and send it through Garmin Connect, write it straight to the watch, or send and delete Connect workouts. |
 | Music | Upload and delete audio, create playlists, and see how much streaming apps have cached. |
 | Store | Browse Connect IQ listings, details, permissions and reviews, filtered for the connected watch. |

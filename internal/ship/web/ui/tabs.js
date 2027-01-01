@@ -10,6 +10,7 @@ import { loadHealth } from './health.js';
 import { renderActivities, showActivity } from './activities.js';
 import { loadWorkouts } from './workouts.js';
 import { loadMusic } from './music.js';
+import { loadNavigation } from './navigation.js';
 import { loadStore, showStoreApp } from './store.js';
 import { applyCloudChanges, loadCloud, renderCloudSettings } from './cloud.js';
 import { showServerVersion } from './application.js';
@@ -38,6 +39,7 @@ function loadTab(tab) {
   if (tab === 'health') loadHealth();
   if (tab === 'training') loadWorkouts();
   if (tab === 'music') loadMusic();
+  if (tab === 'navigation') loadNavigation();
 }
 
 function tabRoute(tab) {

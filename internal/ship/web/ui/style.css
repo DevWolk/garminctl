@@ -134,6 +134,7 @@ input.changed, select.changed { border-color: var(--accent); box-shadow: 0 0 0 3
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); }
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .toolbar.tight { margin-bottom: 4px; }
+.tab > .hint:not(:empty) { margin: -8px 0 14px; }
 .jump { margin: -8px 0 18px; }
 .toolbar.filters { margin: -8px 0 14px; gap: 10px 16px; }
 .toolbar.filters .check select { padding: 4px 8px; }
