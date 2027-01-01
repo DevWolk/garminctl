@@ -86,8 +86,9 @@ func keptSummaries(t *testing.T, root string) (cache string) {
 // newestKept names the summaries of testdump.HealthRoot.
 var newestKept = "summaries kept on this computer, the newest of " + time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
 
-func opener(d device.Device, err error) watchsession.Opener {
-	return func(context.Context) (device.Device, error) { return d, err }
+// noWatch opens nothing because of reason.
+func noWatch(reason error) watchsession.Opener {
+	return func(context.Context) (device.Device, error) { return nil, reason }
 }
 
 func TestTheHistoryGoesOnWithoutTheWatch(t *testing.T) {
@@ -107,11 +108,11 @@ func TestTheHistoryGoesOnWithoutTheWatch(t *testing.T) {
 		account *gc.Client
 		want    Coverage
 	}{
-		"no watch":           {opener(nil, errUnplugged), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
-		"busy":               {opener(nil, device.ErrBusy), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch is busy"}}},
+		"no watch":           {noWatch(errUnplugged), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
+		"busy":               {noWatch(device.ErrBusy), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch is busy"}}},
 		"lost while listing": {losing(root, "GARMIN/Activity"), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch disconnected"}}},
-		"signed out":         {opener(nil, errUnplugged), cache, signedOut, Coverage{BasedOn: []string{newestKept}, Errors: []string{"the watch was not read: " + errUnplugged.Error(), "Garmin Connect: not signed in to Garmin Connect"}}},
-		"nothing kept":       {opener(nil, errUnplugged), t.TempDir(), signedIn, Coverage{BasedOn: []string{"Garmin Connect"}, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
+		"signed out":         {noWatch(errUnplugged), cache, signedOut, Coverage{BasedOn: []string{newestKept}, Errors: []string{"the watch was not read: " + errUnplugged.Error(), "Garmin Connect: not signed in to Garmin Connect"}}},
+		"nothing kept":       {noWatch(errUnplugged), t.TempDir(), signedIn, Coverage{BasedOn: []string{"Garmin Connect"}, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -142,7 +143,7 @@ func TestTheHistoryEndsWithTheWatchWhenNothingElseIsThere(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			s := historyTask{jobs: keptCoordinator(t, tt.cache, opener(nil, tt.reason)), wait: true, account: func() Account { return signedOut }}
+			s := historyTask{jobs: keptCoordinator(t, tt.cache, noWatch(tt.reason)), wait: true, account: func() Account { return signedOut }}
 
 			_, err := s.run(t.Context(), false, time.Time{}, time.Time{})
 			if _, lent := errors.AsType[*watchsession.OpenError](err); !lent || err.Error() != tt.want {
@@ -234,7 +235,7 @@ func TestACallerWhoLeavesWhileGarminConnectIsAskedGetsNoHistory(t *testing.T) {
 
 	for name, open := range map[string]watchsession.Opener{
 		"with the watch":    func(context.Context) (device.Device, error) { return device.NewDirFS(root) },
-		"without the watch": opener(nil, errUnplugged),
+		"without the watch": noWatch(errUnplugged),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -267,7 +268,7 @@ func TestTheKeptSummariesDoNotWaitForGarminConnectForMinutes(t *testing.T) {
 	cache := keptSummaries(t, testdump.HealthRoot(t))
 
 	synctest.Test(t, func(t *testing.T) {
-		s := historyTask{jobs: keptCoordinator(t, cache, opener(nil, errUnplugged)), account: func() Account { return silentAccount{} }}
+		s := historyTask{jobs: keptCoordinator(t, cache, noWatch(errUnplugged)), account: func() Account { return silentAccount{} }}
 		began := time.Now()
 
 		h, err := s.run(t.Context(), false, time.Time{}, time.Time{})
@@ -281,7 +282,7 @@ func TestWithoutTheWatchGarminConnectIsAskedForThePeriod(t *testing.T) {
 	t.Parallel()
 
 	account, sent := testdump.RecordedClient(t, "", nil)
-	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), opener(nil, errUnplugged)), account: func() Account { return account }}
+	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), noWatch(errUnplugged)), account: func() Account { return account }}
 
 	if _, err := s.run(t.Context(), false, time.Date(2026, 11, 1, 0, 0, 0, 0, time.Local), time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)); err != nil {
 		t.Fatal(err)
@@ -301,7 +302,7 @@ func TestAPartOfGarminConnectIsNamedAsASource(t *testing.T) {
 	account, _ := testdump.RecordedClient(t, "", func(*http.Request) *http.Response {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(full))}
 	})
-	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), opener(nil, errUnplugged)), wait: true, account: func() Account { return account }}
+	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), noWatch(errUnplugged)), wait: true, account: func() Account { return account }}
 
 	h, err := s.run(t.Context(), false, time.Time{}, time.Time{})
 
