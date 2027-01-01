@@ -29,7 +29,7 @@ func TestConnectHTTPContracts(t *testing.T) {
 		{name: "connect settings", method: http.MethodGet, path: connectSettingsPath, status: 200, hash: "879872dc433ffc2031e01cb0314103b9d0bb83e7d1a5c960ce6bbdb4d4e8937b"},
 		{name: "settings unavailable", method: http.MethodGet, path: connectSettingsPath, mode: "settings read failure", status: 500, hash: "11c459d0fa398911bff488de88186c93c38e70a96ba6ccf1c584886679998848"},
 		{name: "settings apply", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"timeFormat":"time_twelve_hr","language":2}}`, normalize: true, status: 200, hash: "8667ed81962f1d32c08c1ede7891d34b900c929d0b16252e2a3670a32dcc70cd"},
-		{name: "settings partial pull", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: "download failure", status: 200, hash: "d90022cba720b32ec833568e2707ea917af8b03d7cdbff65e22408c6d1e422d8"},
+		{name: "settings partial pull", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: "download failure", status: 200, hash: "95239b0b00242e9e4997c74d13c0c15af7a1c12a9d5f62c88c6694a40ab45467"},
 		{name: "settings rejected", method: http.MethodPut, path: connectSettingsPath, body: connectLanguageChangeJSON, mode: "settings put failure", status: 500, hash: "11c459d0fa398911bff488de88186c93c38e70a96ba6ccf1c584886679998848"},
 		{name: "empty changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{}}`, status: 400, hash: "dc6d9d2ab481fe6e8dbaca9d6933762be4b28316e3cc4bda4c316433ae32c58f"},
 		{name: "forbidden changes", method: http.MethodPut, path: connectSettingsPath, body: `{"changes":{"deviceId":9}}`, status: 400, hash: "d7a73d3bdd243abbcf12951f8b18fe161f57a112b308574f6ac4afcc49f77ef0"},

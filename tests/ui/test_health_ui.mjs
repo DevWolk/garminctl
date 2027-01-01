@@ -9,7 +9,7 @@ import {openAnswers, openPage, recorded, settled} from './page.mjs';
 
 const day = date => '/api/health/day?date=' + date;
 const range = days => '/api/health/daily?days=' + days;
-const file = name => '/api/health/activities/' + name;
+const file = name => '/api/activities/' + name;
 
 const activity = sport => ({sport, start: '2026-12-01T10:00:00Z', points: [], laps: []});
 
@@ -250,7 +250,7 @@ test('a file that cannot be read has no date and no time, and comes last', async
   const table = page.element('#acts-table tbody').innerHTML;
   assert.ok(table.indexOf('Running') < table.indexOf('Unreadable'));
   loadRecentActs();
-  await page.answer('/api/health/activities', {activities, pending: 0});
+  await page.answer('/api/activities', {activities, pending: 0});
   for (const html of [table, page.element('#recent-acts').innerHTML]) {
     assert.doesNotMatch(html, /Invalid Date|>0:00</);
     assert.match(html, /0:55/);

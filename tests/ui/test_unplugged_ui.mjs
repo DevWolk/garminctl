@@ -28,7 +28,7 @@ test('without the watch the tabs that do not need it fill themselves, the others
     ['updates', [], ['GET /api/upkeep/satellite', 'GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
     ['navigation', [], ['GET /api/navigation']],
     ['cloud', cloud, cloud], ['store', store, store], ['training', workouts, workouts],
-    ['health', ['GET ' + daily], ['GET /api/health/activities', 'GET ' + daily]],
+    ['health', ['GET ' + daily], ['GET /api/activities', 'GET ' + daily]],
   ]) assert.deepEqual([asks(tab, false), asks(tab, true)], [without, connected], tab);
 });
 
@@ -80,10 +80,10 @@ test('health comes without the watch, its activities with it, and nothing is ask
   // The watch is found while Garmin Connect still answers.
   state.connected = true;
   loadHealth();
-  assert.deepEqual(page.open(), ['GET ' + daily, 'GET /api/health/activities']);
+  assert.deepEqual(page.open(), ['GET ' + daily, 'GET /api/activities']);
   assert.match(table.innerHTML, /Loading…/);
   await page.answer(daily, [{date: '2026-12-01', steps: 100}]);
-  assert.deepEqual(page.open(), ['GET /api/health/activities', 'GET ' + extras]);
+  assert.deepEqual(page.open(), ['GET /api/activities', 'GET ' + extras]);
   assert.match(page.element('#health-charts').innerHTML, /today 100/);
 
   // Unplugged, the tab keeps the list it has.
@@ -234,7 +234,7 @@ test('a sign-in and a sign-out forget the health of the account before', async (
 
 test('a lost request does not end the reading of the activities, a refusal does', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
-  const activities = '/api/health/activities';
+  const activities = '/api/activities';
   for (const load of [loadActivities, loadRecentActs]) {
     const page = openAnswers();
     state.connected = true;

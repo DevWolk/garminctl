@@ -546,14 +546,14 @@ func checkRootHealth(ctx context.Context, t *testing.T, base string) {
 	t.Helper()
 
 	var list activities.ActivityList
-	rootGetJSON(ctx, t, base, "/api/health/activities?wait=1", &list)
+	rootGetJSON(ctx, t, base, "/api/activities?wait=1", &list)
 
 	if list.Total != 2 || list.Pending != 0 || len(list.Activities) != 2 || list.Activities[0].Sport == "unreadable" {
 		t.Fatalf("root activity list=%+v", list)
 	}
 
 	var detail activities.ActivityDetail
-	rootGetJSON(ctx, t, base, "/api/health/activities/"+testdump.HealthActivity, &detail)
+	rootGetJSON(ctx, t, base, "/api/activities/"+testdump.HealthActivity, &detail)
 
 	if len(detail.Points) != 6 || len(detail.Laps) != 1 {
 		t.Fatalf("root activity detail=%+v", detail)

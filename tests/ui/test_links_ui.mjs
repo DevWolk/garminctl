@@ -36,7 +36,7 @@ function click(href, {target = '', ...keys} = {}) {
 }
 
 test('a folder, a file and an activity are links that open here', async () => {
-  const page = openPage((method, url) => url.startsWith('/api/health') ? {total: 1, pending: 0, activities: [{file: 'a b.fit', sport: 'running'}]}
+  const page = openPage((method, url) => url.startsWith('/api/activities') ? {total: 1, pending: 0, activities: [{file: 'a b.fit', sport: 'running'}]}
     : [{name: 'Activity', dir: true}, {name: 'Device.fit', size: 1}]);
   state.connected = true;
   await loadFiles('GARMIN');

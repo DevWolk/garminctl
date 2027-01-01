@@ -194,7 +194,7 @@ func exportURL(base *url.URL, relative string) (*url.URL, error) {
 
 // savesFile reports whether a path of the server answers with a file to save.
 func savesFile(p string) bool {
-	activity, _ := path.Match("/api/health/activities/*/export", p) // the pattern is well formed
+	activity, _ := path.Match("/api/activities/*/export", p) // the pattern is well formed
 
 	return activity || p == "/api/file" || p == "/api/decode"
 }

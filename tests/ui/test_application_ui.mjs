@@ -80,7 +80,7 @@ test('a link to a file of the server opens the Save dialog with its name, a link
     seen.listeners.click({target: {closest: () => ({getAttribute: () => href, download})}, preventDefault() { stopped = true; }});
     return stopped;
   };
-  const file = '/api/file?path=GARMIN%2FActivity%2Frun.fit', decoded = '/api/decode?path=GARMIN%2FActivity%2Frun.fit', exported = '/api/health/activities/run.fit/export?format=gpx';
+  const file = '/api/file?path=GARMIN%2FActivity%2Frun.fit', decoded = '/api/decode?path=GARMIN%2FActivity%2Frun.fit', exported = '/api/activities/run.fit/export?format=gpx';
   assert.deepEqual([click(file), click(decoded, 'run.fit.json'), click(exported, 'run.gpx'), click('/health/run.fit')], [true, true, true, false]);
   assert.deepEqual(seen.calls.slice(2), [['Download', file, 'run.fit'], ['Download', decoded, 'run.fit.json'], ['Download', exported, 'run.gpx']]);
 });

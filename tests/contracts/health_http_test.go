@@ -16,7 +16,7 @@ import (
 
 const (
 	healthFixtureDayURL      = "/api/health/day?date=2000-01-02"
-	healthFixtureActivityURL = "/api/health/activities/fixture.fit"
+	healthFixtureActivityURL = "/api/activities/fixture.fit"
 	emptyFixtureMode         = "empty"
 )
 
@@ -29,14 +29,14 @@ func TestActivityHTTPContracts(t *testing.T) {
 		status     int
 		hash       string
 	}{
-		{name: "decoded activities", path: "/api/health/activities?wait=1", status: 200, hash: "107c5fedc9d7e5746b79718e05d74ee016cb19197c5eedc443c7681afa87fdab"},
-		{name: "empty activities", path: "/api/health/activities?wait=1", empty: true, status: 200, hash: "9416baec667151b533c3a7717a079108fc40c2c656762cb3fda2b3628427b1f6"},
+		{name: "decoded activities", path: "/api/activities?wait=1", status: 200, hash: "107c5fedc9d7e5746b79718e05d74ee016cb19197c5eedc443c7681afa87fdab"},
+		{name: "empty activities", path: "/api/activities?wait=1", empty: true, status: 200, hash: "9416baec667151b533c3a7717a079108fc40c2c656762cb3fda2b3628427b1f6"},
 		{name: "activity detail", path: healthFixtureActivityURL, status: 200, hash: "a815ab2e71c6fd744ddc37eb5995bc1fae4cb4be8e4bec7e857c92b6a7617b9f"},
-		{name: "export gpx", path: "/api/health/activities/fixture.fit/export", status: 200, hash: "2a0ffbaf802f05e96e45ee471e0524a80205d787d826ec4ad3cfb585ddc9c260"},
-		{name: "export csv", path: "/api/health/activities/fixture.fit/export?format=csv", status: 200, hash: "80715e1ccf72e28cb1595346e2427e7b93211354af6d0289d72d32b4cfc93e41"},
-		{name: "export unknown format", path: "/api/health/activities/fixture.fit/export?format=kml", status: 400, hash: "017370a100818f3ebe36ad2ba7afde95d846600442caf9439b7fda3a3a451fc7"},
-		{name: "invalid activity name", path: "/api/health/activities/bad..fit", status: 400, hash: "f1140f0490e18b802a0d75490f9a0154e1bcac81bbaad0331c5898436b3c8d74"},
-		{name: "no FIT file", path: "/api/health/activities/invalid.FIT", status: 422, hash: "d0b6e975f8eda57d61465f8a6a2879c91b9d1b99015c76cf39fc095356b44d9e"},
+		{name: "export gpx", path: "/api/activities/fixture.fit/export", status: 200, hash: "2a0ffbaf802f05e96e45ee471e0524a80205d787d826ec4ad3cfb585ddc9c260"},
+		{name: "export csv", path: "/api/activities/fixture.fit/export?format=csv", status: 200, hash: "80715e1ccf72e28cb1595346e2427e7b93211354af6d0289d72d32b4cfc93e41"},
+		{name: "export unknown format", path: "/api/activities/fixture.fit/export?format=kml", status: 400, hash: "017370a100818f3ebe36ad2ba7afde95d846600442caf9439b7fda3a3a451fc7"},
+		{name: "invalid activity name", path: "/api/activities/bad..fit", status: 400, hash: "f1140f0490e18b802a0d75490f9a0154e1bcac81bbaad0331c5898436b3c8d74"},
+		{name: "no FIT file", path: "/api/activities/invalid.FIT", status: 422, hash: "d0b6e975f8eda57d61465f8a6a2879c91b9d1b99015c76cf39fc095356b44d9e"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -154,7 +154,7 @@ func TestHealthHTTPRefusesGPXWithoutPositions(t *testing.T) {
 
 	ts := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/health/activities/indoor.fit/export", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/activities/indoor.fit/export", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

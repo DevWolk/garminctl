@@ -17,7 +17,7 @@ func TestWhatIsKeptLiesInTheCacheOfTheHost(t *testing.T) {
 	_, apps := testdump.Apps(t)
 
 	for name, tt := range map[string]struct{ root, method, path, body, file string }{
-		"activities":       {testdump.HealthRoot(t), http.MethodGet, "/api/health/activities?wait=1", "", "activities-*.json"},
+		"activities":       {testdump.HealthRoot(t), http.MethodGet, "/api/activities?wait=1", "", "activities-*.json"},
 		"satellite data":   {testdump.UpkeepRoot(t), http.MethodPost, satellitePath, "", "satellite/CPE.BIN"},
 		"copy of the apps": {apps, http.MethodPut, "/api/apps/glance:Calendar/hidden", `{"hidden":true}`, "OUT.BIN-*/OUT.BIN"},
 		"snapshot":         {testdump.Root(t), http.MethodPost, snapshotsPath, "", "settings/snapshots/*/snapshot.json"},
