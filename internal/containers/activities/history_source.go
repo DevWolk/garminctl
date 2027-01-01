@@ -3,9 +3,6 @@ package activities
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,18 +63,15 @@ func (c *ActivityCoordinator) history(ctx context.Context, wait bool) (*Activity
 		return nil, err
 	}
 
-	activityCacheMu.Lock()
-	cache := loadActivityCache(list.cachePath)
-	activityCacheMu.Unlock()
-
+	kept := c.cache.read(list.unitID)
 	out := &ActivityHistory{BasedOn: []string{"the watch"}, Pending: list.Pending, Activities: []HistoryEntry{}, OnWatch: len(list.Activities)}
 
 	for _, a := range list.Activities {
-		delete(cache.Entries, a.File)
+		delete(kept.Entries, a.File)
 		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: sourceWatch})
 	}
 
-	out.addKept(cache)
+	out.addKept(kept)
 
 	if out.Journal > 0 {
 		out.BasedOn = append(out.BasedOn, keptHere)
@@ -94,14 +88,9 @@ const keptHere = "summaries kept on this computer"
 func (c *ActivityCoordinator) kept() *ActivityHistory {
 	out := &ActivityHistory{Activities: []HistoryEntry{}}
 
-	files, _ := fs.Glob(os.DirFS(c.cache), fmt.Sprintf(cacheName, "*")) // the pattern is right
-	for _, file := range files {
-		activityCacheMu.Lock()
-		cache := loadActivityCache(filepath.Join(c.cache, file))
-		activityCacheMu.Unlock()
-
-		h := &ActivityHistory{BasedOn: []string{keptHere}, Pending: cache.Pending}
-		h.addKept(cache)
+	for _, kept := range c.cache.readAll() {
+		h := &ActivityHistory{BasedOn: []string{keptHere}, Pending: kept.Pending}
+		h.addKept(kept)
 
 		if h.Journal > 0 && (out.Journal == 0 || h.Activities[0].Start.After(out.Activities[0].Start)) {
 			out = h
@@ -116,12 +105,12 @@ func (c *ActivityCoordinator) kept() *ActivityHistory {
 }
 
 // addKept adds what the cache holds beside the files read from the watch.
-func (h *ActivityHistory) addKept(cache activityCache) {
-	for _, a := range cache.Entries {
+func (h *ActivityHistory) addKept(kept watchSummaries) {
+	for _, a := range kept.Entries {
 		h.Activities = append(h.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: sourceJournal})
 	}
 
-	h.Journal = len(cache.Entries)
+	h.Journal = len(kept.Entries)
 	sortHistory(h.Activities)
 }
 

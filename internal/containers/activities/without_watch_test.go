@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -316,20 +317,20 @@ func TestAPartOfGarminConnectIsNamedAsASource(t *testing.T) {
 func TestTheSummariesOfTheWatchThatRecordedLastAreKept(t *testing.T) {
 	t.Parallel()
 
-	cache := t.TempDir()
+	summaries := &summaryCache{folder: t.TempDir()}
 	newest := time.Date(2026, time.December, 11, 8, 0, 0, 0, time.Local)
 
-	for unit, start := range map[string]time.Time{"1": newest.AddDate(0, 0, -1), "42": newest, "9": {}} {
-		if err := saveActivityCache(filepath.Join(cache, "activities-"+unit+".json"), activityCache{Entries: map[string]cachedActivity{unit: {ActivitySummary: ActivitySummary{File: unit, Start: start}}}}); err != nil {
+	for unitID, start := range map[uint64]time.Time{1: newest.AddDate(0, 0, -1), 42: newest, 9: {}} {
+		if err := summaries.add(unitID, keptSummary{File: strconv.FormatUint(unitID, 10), Start: start}); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := os.WriteFile(filepath.Join(cache, "activities-50.json"), []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(summaries.path(50), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got := (&ActivityCoordinator{cache: cache}).kept()
+	got := (&ActivityCoordinator{cache: summaries}).kept()
 	if want := []string{"summaries kept on this computer, the newest of 2026-12-11 08:00"}; got.Journal != 1 || got.Activities[0].File != "42" || !slices.Equal(got.BasedOn, want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -339,13 +340,13 @@ func TestTheSummariesOfTheWatchThatRecordedLastAreKept(t *testing.T) {
 func TestSummariesWithoutATimeAreKept(t *testing.T) {
 	t.Parallel()
 
-	cache := t.TempDir()
-	if err := saveActivityCache(filepath.Join(cache, "activities-1.json"), activityCache{Entries: map[string]cachedActivity{"untimed.fit": {ActivitySummary: ActivitySummary{File: "untimed.fit"}}}}); err != nil {
+	summaries := &summaryCache{folder: t.TempDir()}
+	if err := summaries.add(1, keptSummary{File: "untimed.fit"}); err != nil {
 		t.Fatal(err)
 	}
 
 	want := &ActivityHistory{BasedOn: []string{"summaries kept on this computer"}, Activities: []HistoryEntry{{File: "untimed.fit", Source: sourceJournal}}, Journal: 1}
-	if got := (&ActivityCoordinator{cache: cache}).kept(); !reflect.DeepEqual(got, want) {
+	if got := (&ActivityCoordinator{cache: summaries}).kept(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -361,7 +362,7 @@ func TestTheReportThatLosesTheWatchStartsAgainWithoutIt(t *testing.T) {
 	}
 	// The activity 1001 of the account starts at the same time.
 	gym := ActivitySummary{File: "GYM.FIT", Sport: sportTraining, SubSport: subStrength, Start: time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC)}
-	if err := saveActivityCache(filepath.Join(cache, "activities-1234567890.json"), activityCache{Entries: map[string]cachedActivity{"GYM.FIT": {ActivitySummary: gym, Size: int64(len(data))}}}); err != nil {
+	if err := (&summaryCache{folder: cache}).add(1234567890, keptSummary{ActivitySummary: gym, Size: int64(len(data))}); err != nil {
 		t.Fatal(err)
 	}
 
