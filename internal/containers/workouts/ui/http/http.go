@@ -21,16 +21,28 @@ type Handler struct {
 	Actions workouts.Actions
 }
 
-// RegisterRoutes preserves all five workout routes and mutating admission.
+// RegisterRoutes preserves the workout routes and mutating admission.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workouts", h.workoutsList)
 	mux.HandleFunc("POST /api/workouts", httpx.Admit(h.Manager.Gate(), h.workoutsCreate))
 	mux.HandleFunc("POST /api/workouts/{id}/send", httpx.Admit(h.Manager.Gate(), h.workoutsSend))
 	mux.HandleFunc("DELETE /api/workouts/{id}", httpx.Admit(h.Manager.Gate(), h.workoutsDelete))
 	mux.HandleFunc("POST /api/workouts/preview", httpx.Admit(h.Manager.Gate(), h.workoutsPreview))
+	mux.HandleFunc("GET /api/workouts/exercises", h.exercises)
 }
 
 // ---------- workouts ----------
+
+// exercises lists every exercise Garmin Connect knows; it needs neither the watch nor the account.
+func (h *Handler) exercises(w http.ResponseWriter, _ *http.Request) {
+	list, err := h.Actions.FindExercises.Run(workouts.ExerciseQuery{})
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"exercises": list})
+}
 
 func (h *Handler) workoutsList(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {

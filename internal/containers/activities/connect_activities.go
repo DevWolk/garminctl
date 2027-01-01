@@ -113,6 +113,7 @@ type ConnectActivityDetail struct {
 	HRZones         []HRZone      `json:"hrZones"`
 	Weather         *Weather      `json:"weather,omitempty"`
 	Sets            []ExerciseSet `json:"sets,omitempty"`
+	Gear            []UsedGear    `json:"gear,omitempty"`
 	Errors          []string      `json:"errors,omitempty"`
 }
 
@@ -289,6 +290,7 @@ func connectActivity(ctx context.Context, account Account, id int64) (*ConnectAc
 		{"heart rate zones", func() error { return connectZones(ctx, account, base, d) }},
 		{"weather", func() error { return connectWeather(ctx, account, base, d) }},
 		{"exercise sets", func() error { return connectSets(ctx, account, base, d) }},
+		{"gear", func() error { return connectGear(ctx, account, id, d) }},
 	}
 
 	for _, p := range parts {

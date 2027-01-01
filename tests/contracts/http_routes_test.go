@@ -71,6 +71,7 @@ var httpRoutes = []string{
 	"GET /api/upkeep/satellite",
 	"GET /api/upkeep/storage",
 	"GET /api/workouts",
+	"GET /api/workouts/exercises",
 	"GET /mcp",
 	"GET /{tab}",
 	"GET /{tab}/{rest...}",

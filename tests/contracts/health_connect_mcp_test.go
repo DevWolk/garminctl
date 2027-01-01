@@ -17,9 +17,9 @@ func TestHealthConnectMCPToolContracts(t *testing.T) {
 
 	checkToolContracts(t, map[string]string{
 		"connect_activities":      "8785f451ac834fb47bd2e21347061cde5a3e15177444a8c6b8f00d58cbe0e1c7",
-		"connect_activity":        "79dcd3009938123d57e2df16a0d1c3c00ad009d038295a651f2d0b17e724a867",
-		"connect_activity_update": "426c3d8c2dec54ca1558622bf64c3bff5bd4e6a419efe7408dc9cc0e65862c07",
-		"connect_activity_sets":   "fdc05e15d97da20b51a488b6975a436928717a791717c023eea0f1cd9fee0c37",
+		"connect_activity":        "3e80db2624cbe00fc9e55b57ec4b237f44b5cceef0a336fea41e3cd1a547dc39",
+		"connect_activity_update": "d62edbfa7bc5fc50a09b77dd5aa584478b86560444e3279bf8b4a8b5bb8a05bd",
+		"connect_activity_sets":   "5ed46d12f1a74a54d5795129334a3957556e098220502881db64ec0122e38aa4",
 		"connect_activity_delete": "55ce7a95e3a69b5a6dfd80fc8fa87fb6f34c6274b7ebaa2866cb10bac737c636",
 		"connect_import":          "af1ca8d9fda1f9b78b4d686a2a2cc2415424ada5c648f72c278fc6edfa9703f3",
 		"health_log_hydration":    "890c35b8357e8aef364eb62326932ca6b3cba8386a4cbf508f7f5202fbcefcf2",
@@ -42,11 +42,11 @@ func TestHealthConnectMCPContracts(t *testing.T) {
 	}{
 		{name: "list", tool: "connect_activities", args: `{"limit":1,"type":"strength_training"}`, hash: "506f9f4f1c0389e3ced9e947f64f72c07ce07fbdc77733d79d683eb7afa609f2"},
 		{name: "list bad day", tool: "connect_activities", args: `{"from":"yesterday"}`, hash: "c413409b31ff6d7050c5d3dc7864f08ea6f7b462477c743cea0599d7a831bdd8"},
-		{name: "detail", tool: "connect_activity", args: connectActivityArgs, hash: "dd373140d5ec0c7f68e557cb81dada19ffb0cbdb1299ce90e8b15a499f1f291f"},
+		{name: "detail", tool: "connect_activity", args: connectActivityArgs, hash: "65edf72fde3438f3643534b3a588250e9d2e29de54e33878262a2f440adb084c"},
 		{name: "detail empty", tool: "connect_activity", args: connectActivityArgs, mode: "empty", hash: "c955769edc3b9156ea8f9e416d063f7adb7341e5a829c619ac11536deced9660"},
-		{name: "update", tool: "connect_activity_update", args: `{"id":1001,"name":"Renamed","rpe":6,"feel":"normal"}`, hash: "dd373140d5ec0c7f68e557cb81dada19ffb0cbdb1299ce90e8b15a499f1f291f"},
+		{name: "update", tool: "connect_activity_update", args: `{"id":1001,"name":"Renamed","rpe":6,"feel":"normal"}`, hash: "65edf72fde3438f3643534b3a588250e9d2e29de54e33878262a2f440adb084c"},
 		{name: "update nothing", tool: "connect_activity_update", args: connectActivityArgs, hash: "62ec37d22d4458a444dafdb30c53274cd20821a6a52ab79050b9b01ce399d439"},
-		{name: "sets", tool: "connect_activity_sets", args: `{"id":1001,"sets":[{"category":"SQUAT","exercise":"BARBELL_BACK_SQUAT","reps":5,"weightKg":80},{"type":"REST","durationSec":120}]}`, hash: "dd373140d5ec0c7f68e557cb81dada19ffb0cbdb1299ce90e8b15a499f1f291f"},
+		{name: "sets", tool: "connect_activity_sets", args: `{"id":1001,"sets":[{"category":"SQUAT","exercise":"BARBELL_BACK_SQUAT","reps":5,"weightKg":80},{"type":"REST","durationSec":120}]}`, hash: "65edf72fde3438f3643534b3a588250e9d2e29de54e33878262a2f440adb084c"},
 		{name: "delete preview", tool: "connect_activity_delete", args: connectActivityArgs, hash: "62b1d37b4d8db80c08e1a5202d13cc11fd4b13ed808d76ee7cf47637050d17b0"},
 		{name: "delete", tool: "connect_activity_delete", args: `{"id":1001,"confirm":true}`, hash: "6f17b73abd159e6c17f5e36875c893896422a32364750c018f71fffbd6a40c2f"},
 		{name: "import", tool: "connect_import", args: `{"name":"ride.gpx","data":"` + gpx + `"}`, hash: "9a1d9fab642a284156906ddcd6e1bcfa94a551f637335693d6021c2ce7ec3168"},

@@ -16,7 +16,7 @@ export const state = {
   epoch: 0,
   preview: { screen: 1, aod: false, timer: null },
   updates: { software: null, apps: null, inventory: null, checkedAt: null, busy: false },
-  health: { daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null, actsShown: 40, sport: 'all', actsSort: prefs.get('actsSort', 'date') },
+  health: { daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null, actsShown: 40, sport: 'all', actsSort: prefs.get('actsSort', 'date'), source: prefs.get('actsSource', 'watch') },
   store: { loaded: false, q: '', type: prefs.get('storeType', 'watchface'), sort: prefs.get('storeSort', 'mostPopular'), page: 0, apps: [], total: -1, selected: null, turn: 0, generation: 0 },
   cloudPending: new Map(),
 };

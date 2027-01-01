@@ -169,7 +169,7 @@
     <section id="tab-health" class="tab">
       <header class="page-head">
         <h1>Health &amp; activities</h1>
-        <p class="lede">Daily health from Garmin Connect and activities from your watch.</p>
+        <p class="lede">Daily health from Garmin Connect, and activities from your watch or from Garmin Connect.</p>
       </header>
       <div class="panel">
         <div class="toolbar tight">
@@ -192,15 +192,24 @@
             <ul class="pending" id="badges-list"></ul>
           </div>
         </div>
+        <details class="screens" id="gear"><summary>Gear</summary><div id="gear-list"></div></details>
       </div>
       <div class="panel panel-gap">
-        <div class="toolbar tight"><h2 style="margin:0">Activities on the watch</h2><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
-        <div class="toolbar filters">
+        <div class="toolbar tight"><h2 style="margin:0">Activities</h2><div class="seg" role="group" aria-label="Where the activities are"><button class="seg-btn active" type="button" data-source="watch">On the watch</button><button class="seg-btn" type="button" data-source="connect">In Garmin Connect</button></div><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
+        <div class="toolbar filters" id="acts-filters">
           <div class="chips" id="acts-sports"></div>
           <label class="check">Order <select id="acts-sort"><option value="date">newest first</option><option value="date-asc">oldest first</option><option value="distance">longest distance</option><option value="time">longest time</option><option value="hr">highest heart rate</option><option value="kcal">most calories</option></select></label>
         </div>
+        <div class="toolbar filters" id="connect-filters" hidden>
+          <input id="connect-q" type="search" placeholder="Find by name" aria-label="Find an activity by name">
+          <label class="check">Sport <select id="connect-type"><option value="">any</option></select></label>
+          <label class="check">Up to <input type="date" id="connect-to"></label>
+          <span class="spacer"></span>
+          <label class="btn small file-btn">Import a file<input type="file" id="connect-file" accept=".fit,.gpx,.tcx"></label>
+        </div>
         <div class="acts-layout">
-          <div class="table-wrap tall"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+          <div class="table-wrap tall" id="acts-connect" hidden><table class="files acts" id="connect-table"><thead><tr><th>Date</th><th>Name</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap tall" id="acts-watch"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
           <div id="act-detail" class="act-detail" hidden></div>
         </div>
       </div>

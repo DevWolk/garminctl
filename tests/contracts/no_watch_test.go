@@ -41,6 +41,7 @@ var answersWithoutWatch = map[string]bool{
 	"GET /api/store":                              true,
 	"GET /api/store/apps/{id}":                    true,
 	"GET /api/workouts":                           true,
+	"GET /api/workouts/exercises":                 true,
 	"POST /api/cloud/login":                       true,
 	"POST /api/cloud/logout":                      true,
 	"POST /api/cloud/sync":                        true,

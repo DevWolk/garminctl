@@ -11,7 +11,7 @@ export async function loadActivities() {
     const list = await api('GET', '/api/health/activities');
     state.health.acts = list;
     renderActivities();
-    if (state.health.selAct && $('#act-detail').hidden) showActivity(state.health.selAct);
+    if (state.health.selAct && state.health.source === 'watch' && $('#act-detail').hidden) showActivity(state.health.selAct);
     if (list.pending > 0) { $('#acts-status').textContent = `Decoding ${list.pending} of ${list.total} files from the watch…`; actsTimer = setTimeout(loadActivities, 3000); }
     else $('#acts-status').textContent = `${list.total} activities`;
   } catch (e) { $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`; }

@@ -2,6 +2,8 @@ import { $, api, el, prefs, state, toast } from './page.js';
 import { accountError, esc, fmtDur, fmtHM, humanize } from './format.js';
 import { barChart, lacks, lineChart, seriesChart } from './charts.js';
 import { loadActivities } from './activities.js';
+import { connectActivitiesChanged } from './connectactivities.js';
+import { routePath } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
 const healthDays = () => Number($('#health-days').value) || 14;
@@ -33,6 +35,7 @@ export async function loadHealth() {
 // A sync brings what the watch has recorded, so what the tab read or asked for before is old.
 export function healthChanged() {
   state.health.daily = state.health.extras = state.health.asked = state.health.askedExtras = null;
+  connectActivitiesChanged();
   if (state.tab === 'health') loadHealth();
 }
 export function renderDaily() {
@@ -78,7 +81,7 @@ export function renderExtras() {
   const notRead = 'Could not be read from Garmin Connect.'; // the list is missing then
   const tb = $('#records-table tbody'); tb.replaceChildren();
   for (const r of x.records || []) {
-    const label = r.activityId ? `<a href="https://connect.garmin.com/modern/activity/${r.activityId}" target="garmin-connect" rel="noopener">${esc(r.label)}</a>` : esc(r.label);
+    const label = r.activityId ? `<a href="${routePath('health', 'connect:' + r.activityId)}">${esc(r.label)}</a>` : esc(r.label);
     tb.appendChild(el(`<tr${r.activityId ? ' class="act"' : ''}><td>${label}</td><td class="num"><b>${esc(r.display)}</b></td><td>${esc(r.date)}</td></tr>`));
   }
   if (!x.records?.length) tb.innerHTML = `<tr><td colspan="3" class="muted">${x.records ? 'No personal records yet.' : notRead}</td></tr>`;

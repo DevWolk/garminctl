@@ -8,6 +8,7 @@ import { loadFiles } from './files.js';
 import { loadUpdates } from './updates.js';
 import { loadHealth } from './health.js';
 import { renderActivities, showActivity } from './activities.js';
+import { showConnectActivity, showSource } from './connectactivities.js';
 import { loadWorkouts } from './workouts.js';
 import { loadMusic } from './music.js';
 import { loadNavigation } from './navigation.js';
@@ -36,7 +37,7 @@ function loadTab(tab) {
   if (tab === 'updates' && !state.updates.checkedAt) loadUpdates();
   if (tab === 'cloud') loadCloud();
   if (tab === 'store' && !state.store.loaded) loadStore();
-  if (tab === 'health') loadHealth();
+  if (tab === 'health') { loadHealth(); showSource(state.health.source); }
   if (tab === 'training') loadWorkouts();
   if (tab === 'music') loadMusic();
   if (tab === 'navigation') loadNavigation();
@@ -61,7 +62,9 @@ export async function applyRoute() {
   }
   if (r.tab === 'health') {
     state.health.selAct = r.item || null;
-    if (!r.item) { $('#act-detail').hidden = true; if (state.health.acts) renderActivities(); } else if (state.connected) showActivity(r.item);
+    const connect = r.item.startsWith('connect:');
+    if (r.item) state.health.source = connect ? 'connect' : 'watch';
+    if (!r.item) { $('#act-detail').hidden = true; if (state.health.acts) renderActivities(); } else if (connect) showConnectActivity(r.item.slice(8)); else if (state.connected) showActivity(r.item);
   }
   if (r.tab === 'files') {
     state.decodePath = r.params.get('view') === 'decode' ? r.item : '';
