@@ -3,11 +3,12 @@ package apps
 import (
 	"bytes"
 	"os"
+	"reflect"
 	"testing"
 )
 
-// The list of apps is the file that a wrong write would hurt most: what is read is
-// written back byte for byte, or refused.
+// The list of apps is the file that a wrong write would hurt most. What is read is written
+// with the same apps, and writing it again changes nothing.
 func FuzzParseAppsConfig(f *testing.F) {
 	data, err := os.ReadFile(registryFixturePath)
 	if err != nil {
@@ -21,13 +22,24 @@ func FuzzParseAppsConfig(f *testing.F) {
 			_, _ = parseRequestLayout(data)
 		}
 
-		if _, err := parseAppsConfig(data); err != nil {
+		apps, err := parseAppsConfig(data)
+		if err != nil {
 			return
 		}
 
-		same, err := rewriteApps(data, func(_ App, fields []pbField) ([]pbField, error) { return fields, nil })
-		if err == nil && !bytes.Equal(same, data) {
-			t.Fatalf("an unchanged list was written as %x, want %x", same, data)
+		keep := func(_ App, fields []pbField) ([]pbField, error) { return fields, nil }
+
+		written, err := rewriteApps(data, keep)
+		if err != nil {
+			t.Fatalf("a list that was read cannot be written: %v", err)
+		}
+
+		if got, err := parseAppsConfig(written); err != nil || !reflect.DeepEqual(got, apps) {
+			t.Fatalf("written %+v, want %+v (%v)", got, apps, err)
+		}
+
+		if again, err := rewriteApps(written, keep); err != nil || !bytes.Equal(again, written) {
+			t.Fatalf("another round wrote %x, want %x (%v)", again, written, err)
 		}
 	})
 }

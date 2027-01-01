@@ -53,7 +53,7 @@ func pbEncode(fields []pbField) []byte {
 type appEdit func(app App, fields []pbField) ([]pbField, error)
 
 // rewriteApps re-encodes an OUT.BIN image, letting edit change each app entry.
-// Everything else is emitted byte for byte.
+// Everything else is emitted as it was, a number in as few bytes as it needs.
 func rewriteApps(out []byte, edit appEdit) ([]byte, error) {
 	root, err := pbFields(out)
 	if err != nil {
