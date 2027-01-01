@@ -3,11 +3,17 @@ import { esc, kindPlural } from './format.js';
 import { navigate } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
+export function forgetNewFiles() {
+  $('#newfiles').innerHTML = '<li class="muted">Connect the watch to see what waits for the unplug.</li>';
+  $('#badge-pending').hidden = true;
+}
 export async function loadNewFiles() {
-  const ul = $('#newfiles');
+  if (!state.connected) return;
+  const ul = $('#newfiles'), epoch = state.epoch;
   try {
     const files = await api('GET', '/api/files/pending');
     const queued = await readAppChanges(), changes = appChangeTexts(queued);
+    if (epoch !== state.epoch) return;
     const total = files.length + (changes.length ? 1 : 0);
     $('#badge-pending').hidden = total === 0;
     $('#badge-pending').textContent = total;
@@ -30,7 +36,7 @@ export async function loadNewFiles() {
       };
       ul.appendChild(li);
     }
-  } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+  } catch (e) { if (epoch === state.epoch) ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 export const noAppChanges = { entries: [], order: [] };
 // What waits in IN.BIN. A failed read says so: it is not an empty queue.

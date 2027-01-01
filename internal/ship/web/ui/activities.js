@@ -4,17 +4,36 @@ import { seriesChartT } from './charts.js';
 import { routePath, setRoute } from './routes.js';
 
 let actsTimer = null;
+export function forgetActivities() {
+  state.health.acts = null;
+  $('#acts-sports').replaceChildren();
+  $('#acts-status').textContent = '';
+  $('#acts-table tbody').innerHTML = '<tr><td colspan="7" class="muted">Connect the watch to see its activities.</td></tr>';
+  if (state.health.source === 'watch') hideActivity(); // the address keeps its name, and the next connection shows it
+}
+export function hideActivity() { $('#act-detail').hidden = true; state.health.shown = null; state.health.edited = false; }
+// Both lists keep their rows when an activity is opened: drawing them again would take the
+// keyboard off the row it is on. When a list is drawn again, focusRow puts it back.
+export const focusRow = (tb, i) => tb.children[i]?.querySelector('a')?.focus();
+export function markActivity() {
+  for (const table of ['#acts-table', '#connect-table']) {
+    for (const tr of $(table + ' tbody').children) tr.classList.toggle('sel', tr.dataset.item === state.health.selAct);
+  }
+}
 export async function loadActivities() {
   clearTimeout(actsTimer);
   if (!state.connected) return;
+  const epoch = state.epoch;
   try {
     const list = await api('GET', '/api/health/activities');
+    if (epoch !== state.epoch) return;
     state.health.acts = list;
     renderActivities();
-    if (state.health.selAct && state.health.source === 'watch' && $('#act-detail').hidden) showActivity(state.health.selAct);
+    if (state.health.selAct && $('#act-detail').hidden) showActivity(state.health.selAct);
     if (list.pending > 0) { $('#acts-status').textContent = `Decoding ${list.pending} of ${list.total} files from the watch…`; actsTimer = setTimeout(loadActivities, 3000); }
     else $('#acts-status').textContent = `${list.total} activities`;
   } catch (e) {
+    if (epoch !== state.epoch) return;
     $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`;
     if (!e.status) actsTimer = setTimeout(loadActivities, 3000); // only the request was lost
   }
@@ -27,7 +46,7 @@ export function renderActivities() {
   const chips = $('#acts-sports'); chips.replaceChildren();
   if (!counts[state.health.sport] && state.health.sport !== 'all') state.health.sport = 'all';
   for (const sp of ['all', ...Object.keys(counts).sort((a, b) => counts[b] - counts[a])]) {
-    const c = el(`<button class="chip${state.health.sport === sp ? ' active' : ''}" type="button">${sp === 'all' ? 'All' : esc(humanize(sp))} <span class="muted">${sp === 'all' ? everything.length : counts[sp]}</span></button>`);
+    const c = el(`<button class="chip${state.health.sport === sp ? ' active' : ''}" type="button" aria-pressed="${state.health.sport === sp}">${sp === 'all' ? 'All' : esc(humanize(sp))} <span class="muted">${sp === 'all' ? everything.length : counts[sp]}</span></button>`);
     c.onclick = () => { state.health.sport = sp; state.health.actsShown = 40; renderActivities(); };
     chips.appendChild(c);
   }
@@ -37,23 +56,26 @@ export function renderActivities() {
   const time = (a) => a.start ? new Date(a.start).getTime() : 0; // a file that cannot be read has none
   all.sort((a, b) => key === 'date-asc' ? time(a) - time(b) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : time(b) - time(a));
   for (const a of all.slice(0, state.health.actsShown)) {
-    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}"><td><a href="${esc(routePath('health', a.file))}">${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : esc(a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
+    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}" data-item="${esc(a.file)}"><td><a href="${esc(routePath('health', a.file))}">${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : esc(a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
     tb.appendChild(tr);
   }
   if (!all.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No activities available in this view.</td></tr>';
   if (all.length > state.health.actsShown) {
-    const tr = el(`<tr><td colspan="7"><button class="btn small">Show ${Math.min(60, all.length - state.health.actsShown)} more of ${all.length}</button></td></tr>`);
-    tr.querySelector('button').onclick = () => { state.health.actsShown += 60; renderActivities(); };
+    const shown = state.health.actsShown, tr = el(`<tr><td colspan="7"><button class="btn small">Show ${Math.min(60, all.length - shown)} more of ${all.length}</button></td></tr>`);
+    tr.querySelector('button').onclick = () => { state.health.actsShown += 60; renderActivities(); focusRow(tb, shown); };
     tb.appendChild(tr);
   }
 }
 export async function showActivity(file) {
-  state.health.selAct = file; if (state.health.acts) renderActivities();
+  state.health.selAct = file; markActivity();
   setRoute('health', file);
-  const box = $('#act-detail'); box.hidden = false; box.innerHTML = '<p class="muted">Reading the activity from the watch…</p>';
+  const box = $('#act-detail'), epoch = state.epoch; box.hidden = false; box.innerHTML = '<p class="muted">Reading the activity from the watch…</p>';
+  state.health.shown = null;
+  const late = () => state.health.selAct !== file || epoch !== state.epoch; // another activity was chosen meanwhile, or the watch left
   try {
     const d = await api('GET', '/api/health/activities/' + encodeURIComponent(file));
-    if (state.health.selAct !== file) return; // another activity was chosen meanwhile
+    if (late()) return;
+    state.health.shown = file;
     const gps = d.points.filter((p) => p.lat && p.lon);
     const hr = d.points.filter((p) => p.hr).map((p) => [p.t * 1000, p.hr]);
     const alt = d.points.filter((p) => p.alt !== undefined).map((p) => [p.t * 1000, Math.round(p.alt)]);
@@ -73,7 +95,7 @@ export async function showActivity(file) {
       ${cad.length > 5 ? `<div class="chart"><h3>Cadence</h3>${seriesChartT(cad)}</div>` : ''}
       ${d.laps && d.laps.length > 1 ? `<table class="files"><thead><tr><th>Lap</th><th class="num">Time</th><th class="num">Distance</th><th class="num">HR</th></tr></thead><tbody>${d.laps.map((l, i) => `<tr><td>${i + 1}</td><td class="num">${l.elapsedSec ? fmtDur(l.elapsedSec) : ''}</td><td class="num">${l.distanceM ? (l.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${l.avgHr || ''}</td></tr>`).join('')}</tbody></table>` : ''}`;
     if (gps.length) drawMap(gps);
-  } catch (e) { if (state.health.selAct === file) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  } catch (e) { if (!late()) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 function drawMap(gps) {
   const box = $('#act-map');

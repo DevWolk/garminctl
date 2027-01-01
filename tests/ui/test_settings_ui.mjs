@@ -26,6 +26,7 @@ const walk = {profiles: [{file: 'Walk.fit', name: 'Walk', screens: []}]};
 
 test('the screens are read when the section is opened, once until the watch data is dropped', async () => {
   const page = openPage(() => walk), screens = screensSection(page);
+  state.connected = true;
   await screens.toggle(false);
   assert.equal(page.requests.length, 0);
   await screens.toggle(true); await screens.toggle(false); await screens.toggle(true);
@@ -38,17 +39,19 @@ test('the screens are read when the section is opened, once until the watch data
 });
 
 test('a failed read is shown and tried again the next time', async () => {
-  let connected = false;
-  const screens = screensSection(openPage(() => { if (!connected) throw new Error('No <watch>'); return walk; }));
+  let busy = true;
+  const screens = screensSection(openPage(() => { if (busy) throw new Error('The <watch> is busy'); return walk; }));
+  state.connected = true;
   await screens.toggle(true);
-  assert.equal(screens.shown(), '<p class="muted">No &lt;watch&gt;</p>');
-  connected = true;
+  assert.equal(screens.shown(), '<p class="muted">The &lt;watch&gt; is busy</p>');
+  busy = false;
   await screens.toggle(false); await screens.toggle(true);
   assert.match(screens.shown(), /Walk/);
 });
 
 test('screens of a watch that was replaced meanwhile are not shown', async () => {
   const page = openAnswers(), screens = screensSection(page);
+  state.connected = true;
   await screens.toggle(true);
   resetWatchData();
   await page.answer('/api/settings/screens', walk);
@@ -69,6 +72,19 @@ test('settings show the meaning and the numbers of an undocumented field and lea
   page.element('#settings-unknown').checked = true;
   assert.equal(groups()[1].rows.length, 2);
   assert.match(groups()[1].html, /2 entries/);
+});
+
+test('a connect that fails keeps the edits, and a watch with another connection drops them', async () => {
+  let answer = {connected: true, connection: 1, summary: {model: 'Watch'}};
+  const page = openPage(() => { if (answer instanceof Error) throw answer; return answer; });
+  await connect();
+  state.pending.set('backlight', 1);
+  const again = async next => { answer = next; await connect(); return [state.connected, state.pending.size]; };
+  assert.deepEqual(await again(new Error('The watch is busy')), [false, 1]);
+  assert.deepEqual(await again({connected: true, connection: 1, summary: {model: 'Watch'}}), [true, 1]);
+  assert.deepEqual(await again(new Error('The watch is busy')), [false, 1]);
+  assert.deepEqual(await again({connected: true, connection: 2, summary: {model: 'Watch'}}), [true, 0]);
+  assert.equal(page.toasts().length, 3);
 });
 
 for (const ask of [connect, pollStatus]) {

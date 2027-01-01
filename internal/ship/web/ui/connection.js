@@ -1,10 +1,14 @@
 import { $, api, setConn, state, toast } from './page.js';
 import { reloadTab } from './routes.js';
 import { updateActionBar } from './actionbar.js';
-import { loadNewFiles } from './pending.js';
-import { renderOverview } from './overview.js';
-import { forgetWatchSections } from './sections.js';
+import { forgetNewFiles, loadNewFiles } from './pending.js';
+import { forgetRecentActs, renderOverview } from './overview.js';
+import { forgetWatchSections, readOpenWatchSections } from './sections.js';
 import { forgetNavigation } from './navigation.js';
+import { forgetActivities } from './activities.js';
+import { forgetFiles } from './files.js';
+import { forgetMusic } from './music.js';
+import { forgetSatellite } from './upkeep.js';
 import { healthChanged } from './health.js';
 import { storeConnectionChanged } from './store.js';
 import { loadCloud } from './cloud.js';
@@ -21,6 +25,7 @@ function watchConnected({ connection, summary }) {
   renderOverview(summary);
   loadNewFiles();
   reloadTab();
+  readOpenWatchSections();
 }
 export async function connect() {
   setConn('busy', 'Connecting…');
@@ -80,11 +85,12 @@ function serverAnswered() {
   unanswered = 0;
 }
 function watchGone(text) {
-  state.connected = false; setConn('bad', text);
+  state.connected = false; state.connection = null; setConn('bad', text);
   storeConnectionChanged();
   dropWatchData();
 }
-// Disconnect lets go of the watch, so another program can use it, until it is connected here again.
+// Disconnect lets go of the watch, so another program can use it. What the page reads by
+// itself leaves the watch alone then; something that the user starts opens it again.
 async function disconnect() {
   if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Unsaved watch and app settings changes are lost when the watch is disconnected.</p>', ok: 'Discard and disconnect' })) return;
   try { await api('POST', '/api/disconnect'); } catch (e) { toast('Could not disconnect: ' + e.message, 'bad'); return; }
@@ -99,15 +105,14 @@ export function resetWatchData() {
   Object.assign(state.updates, { software: null, apps: null, inventory: null, checkedAt: null });
   $('#badge-updates').hidden = true;
   $('#updates-status').textContent = '';
-  for (const id of ['#sw-list', '#app-updates', '#satellite-list']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
+  for (const id of ['#sw-list', '#app-updates']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
   $('#sw-inventory').innerHTML = '<span class="muted">Connect the watch to list its software.</span>';
-  $('#sw-inventory-more').hidden = $('#satellite-update').hidden = true;
+  $('#sw-inventory-more').hidden = true;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
-  forgetWatchSections();
+  for (const forget of [forgetWatchSections, forgetNewFiles, forgetRecentActs, forgetNavigation, forgetActivities, forgetFiles, forgetMusic, forgetSatellite]) forget();
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
   $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
   $('#inst-status').textContent = '';
-  forgetNavigation();
   $('#app-title').textContent = 'Select an app';
   $('#app-hint').textContent = 'Choose an installed app to edit its settings.';
   for (const id of ['#app-store', '#app-filter', '#app-remove', '#app-notice', '#face-preview']) $(id).hidden = true;
@@ -122,7 +127,8 @@ function dropWatchData() {
   if (lost) toast('Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn');
 }
 // A new connection can be another watch, or this one after it applied changes. A server
-// that was started again counts its connections from 1 again.
+// that was started again counts its connections from 1 again. After watchGone there is
+// nothing to drop, and what was done on the page since then stays.
 function followConnection(connection) {
   if (state.connection && (state.connection !== connection || serverGone())) dropWatchData();
   state.connection = connection;

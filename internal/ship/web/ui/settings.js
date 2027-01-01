@@ -3,7 +3,7 @@ import { esc, fmt, humanize, humanizeEnum } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
-import { readWhenOpened } from './sections.js';
+import { readAgain, readWhenOpened } from './sections.js';
 
 const groupTitles = {
   deviceSettings: 'Watch', userProfile: 'User profile', zonesTarget: 'Zone targets', hrZone: 'Heart rate zones',
@@ -137,7 +137,7 @@ export async function applySettings() {
     const res = await api('POST', '/api/settings/apply', { changes: list.map(({ mesg, index, field, value }) => ({ mesg, index, field, value })) });
     state.pending.clear(); updateActionBar();
     toast(res.note, list.some((c) => c.managed) ? 'warn' : '');
-    loadNewFiles();
+    loadNewFiles(); readAgain('#settings-verify');
   } catch (e) { toast(e.message, 'bad'); }
 }
 

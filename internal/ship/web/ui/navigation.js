@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmtSize } from './format.js';
+import { esc, fmtSize, plural } from './format.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
 
@@ -11,6 +11,7 @@ export function forgetNavigation() {
   $('#nav-status').textContent = '';
 }
 export async function loadNavigation() {
+  if (!state.connected) return;
   if (!shown) say('Loading…');
   const epoch = state.epoch;
   try { const lib = await api('GET', '/api/navigation'); if (epoch === state.epoch) renderNavigation(lib); }
@@ -30,14 +31,14 @@ function renderNavigation(lib) {
   }));
   fill('#nav-places', lib.locations, 'No saved places on the watch.', (l, file) => (l.waiting
     ? { what: l.names.join(', ') || file, tag: 'Waiting for unplug', title: 'Delete the places that wait for the unplug?', body: 'The watch will not add them. Its saved places stay.' }
-    : { what: l.names.join(', ') || file, title: 'Delete the saved places of the watch?', body: `The watch loses the ${l.names.length} places of ${l.path} that it keeps nowhere else.` }));
+    : { what: l.names.join(', ') || file, title: 'Delete the saved places of the watch?', body: `The watch loses the ${plural(l.names.length, 'place')} of ${l.path}, kept nowhere else.` }));
   fill('#nav-waiting', lib.waiting, 'None.', (f, file) => ({ what: file, title: `Delete ${file}?`, body: 'The watch will not get it.' }));
 }
 function fill(id, files, empty, describe) {
   const ul = $(id); ul.innerHTML = files.length ? '' : `<li class="muted">${empty}</li>`;
   for (const f of files) {
     const file = f.path.split('/').pop(), d = describe(f, file);
-    const li = el(`<li><div><div class="what">${esc(d.what)}${d.tag ? `<span class="tag new">${d.tag}</span>` : ''}</div><div class="meta">${d.from ? d.from + ' · ' : ''}${fmtSize(f.size)} · <a class="mono" href="/api/file?path=${encodeURIComponent(f.path)}">${esc(f.path)}</a></div></div><button class="btn small danger" aria-label="Delete ${esc(file)}">Delete</button></li>`);
+    const li = el(`<li><div><div class="what">${esc(d.what)}${d.tag ? `<span class="tag new">${d.tag}</span>` : ''}</div><div class="meta">${d.from ? d.from + ' · ' : ''}${fmtSize(f.size)} · <a class="mono" href="/api/file?path=${encodeURIComponent(f.path)}">${esc(f.path)}</a></div></div><button class="btn small danger" aria-label="Delete ${esc(f.path)}">Delete</button></li>`);
     li.querySelector('button').onclick = async () => {
       if (!await confirmDialog({ title: d.title, body: `<p>${esc(d.body)}</p>`, ok: 'Delete' })) return;
       try { await api('DELETE', `/api/navigation?path=${encodeURIComponent(f.path)}&size=${f.size}`); toast('Deleted ' + file); } catch (e) { toast(e.message, 'bad'); }

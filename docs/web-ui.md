@@ -14,8 +14,9 @@ The web UI is garminctl's interface in a browser. The
 2. Open `http://127.0.0.1:8787`.
 3. Connect the watch by USB. The server detects it. **Connect watch** opens it
    by hand, and **Reload** rereads the watch. **Disconnect** lets go of it, so
-   another program can use it; while automatic sync is on, the server opens the
-   watch by itself and the button is not shown.
+   another program can use it, until you do something here that needs the watch.
+   While automatic sync is on, the server opens the watch by itself and the
+   button is not shown.
 
 To read a directory copy instead of a watch, or to change the address, see the
 [server options](cli.md#servers).
@@ -35,8 +36,8 @@ page. **Reload** asks before it drops them, and keeps them if the watch cannot
 be reread. **Disconnect** asks too. Unplugging the watch or stopping the server
 drops the edits of watch and app settings.
 
-Settings that Garmin does not document are shown as they are. Those whose values
-have names have a **Change** button, which offers these values.
+Settings that Garmin does not document are shown as they are. One whose value has
+a name has a **Change** button, which offers all named values.
 
 ## Tabs
 

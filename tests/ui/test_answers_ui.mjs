@@ -26,10 +26,8 @@ const unfold = async (page, start, id) => {
 
 // Each test draws an answer that the server really gave, so a name that only the page uses shows here.
 for (const [name, draw, want] of [
-  ['verify', page => {
-    state.rows = [{mesg: 'deviceSettings', mesgNum: 2, field: 'backlightMode', fieldNum: 12}, {mesg: 'alarm', mesgNum: 222, field: 'enabled', fieldNum: 2, type: 'bool'}];
-    return unfold(page, startSnapshots, '#settings-verify');
-  }, '|Some changes are still waiting in GARMIN/NewFiles. Unplug the watch to apply them, then check again.|Saved Jan 1, 2027, 12:00 PM|Watch · Backlight mode|Off|Pending|Alarms · 2. Enabled|On|Pending|'],
+  ['verify', page => unfold(page, startSnapshots, '#settings-verify'),
+    '|Some changes are still waiting in GARMIN/NewFiles. Unplug the watch to apply them, then check again.|Saved Jan 1, 2027, 12:00 PM|Watch · Backlight mode|Off|Pending|Alarms · 2. Enabled|On|Pending|'],
   ['snapshots', page => unfold(page, startSnapshots, '#settings-snapshots'),
     '|A snapshot keeps the settings files of the watch on this computer, to see later what a sync, an update or the watch itself changed.|Save a snapshot|Compare|Jan 1, 2027, 12:00 PM · 2 files|with|the watch now|Jan 1, 2027, 12:00 PM · 2 files|Compare|'],
   ['storage', page => unfold(page, startUpkeep, '#files-storage'),
@@ -56,12 +54,14 @@ for (const [name, draw, want] of [
 ]) {
   test(`the page draws the whole answer: ${name}`, async () => {
     const page = openPage((method, url) => url === '/api/apps/pending' ? {entries: [], order: []} : recorded(name));
+    state.connected = true;
     assert.equal(await draw(page), want);
   });
 }
 
 test('the page draws the whole answer: diff', async () => {
   const page = openPage((method, url) => recorded(url.includes('/diff') ? 'diff' : 'snapshots'));
+  state.connected = true;
   await unfold(page, startSnapshots, '#settings-snapshots');
   await page.element('#diff-run').onclick();
   assert.equal(text(page, '#diff'), '|GARMIN/Sports/Walk.fit|27 → 27 B|Setting|Before|After|File|Sport · Sport|Running|Cycling|Walk.fit|');
@@ -92,6 +92,7 @@ test('the page opens the activity that an import made', async () => {
   const page = changed('import', {activities: []});
   page.dialog.decide = () => 'ok';
   startConnect();
+  Object.assign(state, {tab: 'health'}).health.source = 'connect';
   page.element('#connect-file').files = [{name: 'ride.tcx', size: 9, arrayBuffer: async () => '{}'}];
   await page.element('#connect-file').dispatch('change');
   assert.deepEqual([page.toasts().at(-1), location.pathname], [['Imported ride.tcx', ''], '/health/connect:1002']);

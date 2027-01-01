@@ -17,19 +17,29 @@ for (const name of ['setTimeout', 'setInterval']) {
 Object.assign(globalThis, {window: globalThis, PopStateEvent: Event});
 
 export class Element {
-  constructor(html = '') { this.html = html; this.type = html.match(/^<input type="(\w+)"/)?.[1]; }
-  textContent = ''; value = ''; hidden = false; checked = false; disabled = false;
-  children = []; parts = new Map(); listeners = {}; attributes = []; style = {}; dataset = {};
-  classList = {add() {}, remove() {}, toggle() {}};
+  // Of its own tag it knows the type and the value of an <input> and what data-… holds.
+  constructor(html = '') {
+    this.html = html;
+    const tag = html.match(/^<[^>]*>/)?.[0] || '';
+    this.type = tag.match(/^<input type="(\w+)"/)?.[1];
+    if (tag.startsWith('<input')) this.value = this.defaultValue = tag.match(/ value="([^"]*)"/)?.[1] || '';
+    for (const [, name, value] of tag.matchAll(/ data-(\w+)="([^"]*)"/g)) this.dataset[name] = value;
+  }
+  textContent = ''; value = ''; hidden = false; checked = false; disabled = false; classes = new Set();
+  children = []; parts = new Map(); listeners = {}; attributes = []; style = {}; dataset = {}; validity = {valid: true};
+  classList = {
+    add: name => this.classes.add(name), remove: name => this.classes.delete(name),
+    toggle: (name, on = !this.classes.has(name)) => (on ? this.classes.add(name) : this.classes.delete(name)),
+  };
   #written = '';
   get innerHTML() { return this.#written + this.children.map(child => child.html).join(''); }
   set innerHTML(html) { this.#written = html; this.children = []; }
   get content() { return {firstElementChild: new Element(this.innerHTML)}; } // of a <template>
-  // A control that is asked for by an attribute, such as [data-key], has the type of its tag.
+  // A control that is asked for by an attribute, such as [data-key] or [name=reps], is made of its tag.
   querySelector(selector) {
     if (!this.parts.has(selector)) {
-      const attribute = selector.match(/^\[([\w-]+)\]$/)?.[1];
-      const tag = attribute && this.html.match(new RegExp(`<[^<>]* ${attribute}=[^<>]*>`));
+      const [, attribute, value] = selector.match(/^\[([\w-]+)(?:=(\w+))?\]$/) || [];
+      const tag = attribute && this.html.match(new RegExp(`<[^<>]* ${attribute}=${value ? `"${value}"` : ''}[^<>]*>`));
       this.parts.set(selector, new Element(tag ? tag[0] : ''));
     }
     return this.parts.get(selector);
@@ -49,6 +59,9 @@ export class Element {
   contains() { return false; }
   select() { this.selected = true; }
   focus() { Element.focused = this; }
+  scrollIntoView() { Element.scrolled = this; }
+  setCustomValidity(text) { this.problem = text; this.validity = {valid: !text}; }
+  reportValidity() { Element.reported = this; return this.validity.valid; }
   closest() { return this.parent ??= new Element(); }
   prepend(...nodes) { this.children.unshift(...nodes); }
   replaceWith(node) { this.replaced = node; }
@@ -78,6 +91,16 @@ class Dialog extends Element {
 
 // What the server really answers; tests/contracts compares these files with it.
 export const recorded = name => JSON.parse(readFileSync(new URL(`answers/${name}.json`, import.meta.url), 'utf8'));
+
+// clickLink is a click on a link of the page, inside list when the link is in one. It returns
+// whether the page leaves the click to the browser.
+export function clickLink(href, {list = null, ...keys} = {}) {
+  let left = true;
+  const {pathname, search} = new URL(href, 'http://page'), link = {pathname, search, closest: () => list};
+  const event = Object.assign(new Event('click'), {...keys, preventDefault() { left = false; }});
+  window.dispatchEvent(Object.defineProperty(event, 'target', {value: {closest: () => link}}));
+  return left;
+}
 
 // settled waits until the page has done what it can do without another answer.
 export async function settled() { for (let i = 0; i < 3; i++) await new Promise(setImmediate); }

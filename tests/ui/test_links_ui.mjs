@@ -2,12 +2,15 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {loadActivities} from '../../internal/ship/web/ui/activities.js';
+import {loadAppSettings} from '../../internal/ship/web/ui/apps.js';
+import {loadCloud} from '../../internal/ship/web/ui/cloud.js';
 import {loadFiles, start as startFiles} from '../../internal/ship/web/ui/files.js';
 import {showDay, start as startHealth} from '../../internal/ship/web/ui/health.js';
+import {loadMusic} from '../../internal/ship/web/ui/music.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {settingRow} from '../../internal/ship/web/ui/settings.js';
 import {start} from '../../internal/ship/web/ui/tabs.js';
-import {openPage, settled} from './page.mjs';
+import {clickLink, openPage, settled} from './page.mjs';
 
 const index = readFileSync(new URL('../../internal/ship/web/ui/index.html', import.meta.url), 'utf8');
 
@@ -26,14 +29,20 @@ test('a number, a list and a switch of the watch settings say what they set', ()
   for (const html of [row({}), row({options: ['off', 'on'], value: 'on'}), row({type: 'bool'})]) assert.match(html, /<(input|select)[^>]* aria-label="1\. UTC offset"/);
 });
 
-// click is a click on a link of the page; the browser does what the page leaves to it.
-function click(href, {target = '', ...keys} = {}) {
-  let left = true;
-  const {pathname, search} = new URL(href, 'http://page'), link = {href: pathname + search, pathname, target};
-  const event = Object.assign(new Event('click'), {...keys, preventDefault() { left = false; }});
-  window.dispatchEvent(Object.defineProperty(event, 'target', {value: {closest: () => link}}));
-  return left;
-}
+test('the controls that are made for a list say what they set', async () => {
+  const names = html => Array.from(html.matchAll(/<(?:input|select|textarea)[^>]*>/g), ([tag]) => tag.match(/aria-label="(.*?)"/)?.[1]);
+  const page = openPage((method, url) => (url.endsWith('/settings') && url.startsWith('/api/apps') ? {items: [{key: 'RefreshMinutes', value: 30}, {key: 'ShowSteps', value: true}, {key: 'City', value: 'Kyiv'}]}
+    : url.endsWith('/schema') ? null : url === '/api/cloud/settings' ? [{key: 'autoSyncSteps', value: 2000, type: 'number'}]
+      : url === '/api/cloud/status' ? {loggedIn: true} : url === '/api/music' ? {tracks: [{title: '<Song>', path: 'a.mp3', folder: 'Music', size: 1}], playlists: [], bytes: 1} : []));
+  state.connected = true;
+  await loadAppSettings({name: 'Face', fileName: 'FACE', typeName: 'watchface'});
+  await loadCloud(); await loadMusic(); await settled();
+  const rows = page.element('#app-groups').children.flatMap(group => group.querySelector('.rows').children);
+  assert.deepEqual(rows.map(row => row.querySelector('[data-key]').attributes), [['aria-label=Refresh minutes'], ['aria-label=Show steps'], ['aria-label=City']]);
+  const [control] = page.element('#cloud-settings').children[0].querySelector('.control').children;
+  assert.deepEqual(control.attributes, ['aria-label=Auto sync steps']);
+  assert.deepEqual(names(page.element('#music-table tbody').children[0].html), ['Select &lt;Song&gt;']);
+});
 
 test('a folder, a file and an activity are links that open here', async () => {
   const page = openPage((method, url) => url.startsWith('/api/health') ? {total: 1, pending: 0, activities: [{file: 'a b.fit', sport: 'running'}]}
@@ -48,10 +57,23 @@ test('a folder, a file and an activity are links that open here', async () => {
   assert.match(page.element('#acts-table tbody').innerHTML, /<a href="\/health\/a%20b\.fit">a b\.fit<\/a>/);
 
   start();
-  assert.equal(click('/files/GARMIN/Activity'), false);
+  assert.equal(clickLink('/files/GARMIN/Activity'), false);
   assert.deepEqual([state.tab, state.path], ['files', 'GARMIN/Activity']);
-  for (const [href, more] of [['/files/Music', {ctrlKey: true}], ['/api/file?path=a', {}], ['/files/Music', {target: '_blank'}]]) assert.equal(click(href, more), true, href);
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) assert.equal(clickLink('/files/Music', {[key]: true}), true, key);
+  assert.equal(clickLink('/api/file?path=a'), true);
   assert.equal(state.path, 'GARMIN/Activity');
+});
+
+test('the decoded file leads back to its folder, and a deleted one is not read again', async () => {
+  const page = openPage((method, url) => (url.startsWith('/api/files') ? [{name: 'a.fit', size: 1}] : []));
+  state.connected = true;
+  page.dialog.decide = () => 'ok';
+  await loadFiles('GARMIN/Activity', 'GARMIN/Activity/a.fit');
+  assert.deepEqual([page.element('#decode-close').href, page.element('#decode-panel').hidden], ['/files/GARMIN/Activity', false]);
+  await page.element('#files-table tbody').children[0].querySelector('button').onclick();
+  await settled();
+  assert.deepEqual(page.asked().slice(2), ['DELETE /api/file?path=GARMIN%2FActivity%2Fa.fit', 'GET /api/files?path=GARMIN%2FActivity']);
+  assert.deepEqual([page.element('#decode-panel').hidden, location.pathname], [true, '/files/GARMIN/Activity']);
 });
 
 test('the order of a folder is changed with a button and told', async () => {
@@ -72,6 +94,8 @@ test('a day can be chosen without the charts', async () => {
   day.dispatch('change');
   day.value = '';
   day.dispatch('change'); // emptied
+  Object.assign(day, {value: '0002-12-01', validity: {valid: false}}).dispatch('change'); // the year is still being typed
+  day.validity = {valid: true};
   await settled();
   assert.deepEqual(page.asked(), ['GET /api/health/day?date=2026-12-01']);
   showDay('2026-12-02');
