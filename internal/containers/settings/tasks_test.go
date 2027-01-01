@@ -97,7 +97,7 @@ func TestReadNamesLeadBackToTheirNumbers(t *testing.T) {
 
 	sess, _ := actionFixture(t)
 
-	view, err := loadSettingsTask(t.Context(), sess, fit.MustProfile())
+	view, err := loadSettings(t.Context(), sess, fit.MustProfile())
 	if err != nil {
 		t.Fatal(err)
 	}

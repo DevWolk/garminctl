@@ -151,7 +151,7 @@ func TestConnectActivityKeepsItsAscent(t *testing.T) {
 	t.Parallel()
 
 	listed := listedActivity{Elevation: 42.6}
-	if e := connectSummary(listed.short()); e.AscentM != 42 {
+	if e := connectSummary(listed.summary()); e.AscentM != 42 {
 		t.Fatalf("ascent = %d m, want 42", e.AscentM)
 	}
 }

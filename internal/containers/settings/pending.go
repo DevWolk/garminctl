@@ -32,7 +32,7 @@ func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Sessio
 		return nil, err
 	}
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Sessio
 	out := &PendingChanges{Own: slices.ContainsFunc(plans, func(p AppliedPlan) bool { return p.Path == path })}
 	same, unknown := 0, 0
 
-	for _, m := range file.MessagesByNum(MesgSettingsChange) {
+	for _, m := range file.MessagesByNum(fit.MesgSettingsChange) {
 		rc := changeIn(m)
 
 		f := viewField(view, rc)

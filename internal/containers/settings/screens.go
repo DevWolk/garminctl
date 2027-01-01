@@ -119,7 +119,7 @@ func (a ScreensAction) decode(profile *ActivityProfile, data []byte) {
 
 	for _, m := range a.profile.Describe(f) {
 		if m.Name == "sport" {
-			profile.Name, profile.Sport, profile.SubSport = text(m, "name"), text(m, "sport"), text(m, "subSport")
+			profile.Name, profile.Sport, profile.SubSport = m.Text("name"), m.Text("sport"), m.Text("subSport")
 		}
 
 		if m.Num != mesgDataScreen {
@@ -136,16 +136,6 @@ func (a ScreensAction) decode(profile *ActivityProfile, data []byte) {
 	for _, s := range screens {
 		profile.Screens = append(profile.Screens, s.DataScreen)
 	}
-}
-
-// text returns a named field as text, "" when the message leaves it out.
-func text(m fit.NamedMessage, name string) string {
-	f, ok := m.FieldByName(name)
-	if !ok || f.Value == nil {
-		return ""
-	}
-
-	return fmt.Sprint(f.Value)
 }
 
 // dataScreen reads one screen and its position; a screen without one comes

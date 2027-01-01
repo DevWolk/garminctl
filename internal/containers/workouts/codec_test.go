@@ -125,7 +125,7 @@ func TestWorkoutFITRoundTrip(t *testing.T) {
 	p := fit.MustProfile()
 
 	wk := p.DescribeMessage(f.MessagesByNum(26)[0])
-	if fieldStr(&wk, "wktName") != "4x400 test" || int(fieldNum(&wk, "numValidSteps")) != 5 {
+	if wk.Text("wktName") != "4x400 test" || int(fieldNum(&wk, "numValidSteps")) != 5 {
 		t.Fatalf("workout header wrong: %+v", wk.Fields)
 	}
 
@@ -481,7 +481,7 @@ func TestWorkoutFITNamesExercises(t *testing.T) {
 	} {
 		m := p.DescribeMessage(steps[i])
 
-		got := fieldStr(&m, "exerciseCategory")
+		got := m.Text("exerciseCategory")
 		if got != want.category {
 			t.Errorf("step %d exerciseCategory = %q, want %q", i, got, want.category)
 		}
@@ -501,7 +501,7 @@ func TestWorkoutFITNamesExercises(t *testing.T) {
 		{category: "hipRaise", title: "Clams"},
 	} {
 		m := p.DescribeMessage(titles[i])
-		if fieldStr(&m, "exerciseCategory") != want.category || fieldStr(&m, "wktStepName") != want.title || fieldNum(&m, "messageIndex") != float64(i) {
+		if m.Text("exerciseCategory") != want.category || m.Text("wktStepName") != want.title || fieldNum(&m, "messageIndex") != float64(i) {
 			t.Errorf("exercise title %d = %+v, want %s %q", i, m.Fields, want.category, want.title)
 		}
 	}
@@ -530,12 +530,12 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 
 	for i, want := range []string{long, "", restNote, ""} { // named, unnamed, named rest, repeat
 		m := p.DescribeMessage(f.MessagesByNum(27)[i])
-		if got := fieldStr(&m, "notes"); got != want {
+		if got := m.Text("notes"); got != want {
 			t.Errorf("step %d notes = %q, want %q", i, got, want)
 		}
 	}
 
-	if m := p.DescribeMessage(f.MessagesByNum(27)[0]); fieldStr(&m, "wktStepName") != "A step name lon" || fieldStr(&m, "exerciseCategory") != fitPose {
+	if m := p.DescribeMessage(f.MessagesByNum(27)[0]); m.Text("wktStepName") != "A step name lon" || m.Text("exerciseCategory") != fitPose {
 		t.Errorf("step 0 = %+v", m.Fields)
 	}
 
@@ -550,7 +550,7 @@ func TestWorkoutFITStoresStepNamesAsNotes(t *testing.T) {
 	}{{parent: 0, text: long}, {parent: 2, text: restNote}} {
 		m := p.DescribeMessage(memos[i])
 
-		if memoText(t, &m) != want.text || fieldNum(&m, "parentIndex") != want.parent || fieldStr(&m, "mesgNum") != "workoutStep" || fieldNum(&m, "fieldNum") != 8 {
+		if memoText(t, &m) != want.text || fieldNum(&m, "parentIndex") != want.parent || m.Text("mesgNum") != "workoutStep" || fieldNum(&m, "fieldNum") != 8 {
 			t.Errorf("memo %d = %+v, want %q for step %v", i, m.Fields, want.text, want.parent)
 		}
 	}
@@ -719,20 +719,11 @@ func TestWorkoutFITSport(t *testing.T) {
 			}
 
 			m := fit.MustProfile().DescribeMessage(f.MessagesByNum(26)[0])
-			if got, gotSub := fieldStr(&m, "sport"), fieldStr(&m, "subSport"); got != tt.fitSport || gotSub != tt.fitSubSport {
+			if got, gotSub := m.Text("sport"), m.Text("subSport"); got != tt.fitSport || gotSub != tt.fitSubSport {
 				t.Fatalf("sport = %s/%s, want %s/%s", got, gotSub, tt.fitSport, tt.fitSubSport)
 			}
 		})
 	}
-}
-
-func fieldStr(m *fit.NamedMessage, name string) string {
-	f, ok := m.FieldByName(name)
-	if !ok || f.Value == nil {
-		return ""
-	}
-
-	return fmt.Sprint(f.Value)
 }
 
 func fieldNum(m *fit.NamedMessage, name string) float64 {

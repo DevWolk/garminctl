@@ -64,7 +64,7 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 
 // onWatch says how the watch lists an entry.
 func onWatch(a apps.App) string {
-	state := onOff(a.Hidden, "hidden", "shown")
+	state := clix.Either(a.Hidden, "hidden", "shown")
 	if a.Favourite {
 		state += ", favourite"
 	}
@@ -205,11 +205,11 @@ func (c *Commands) printPending(ch *apps.PendingChanges) {
 	for _, x := range ch.Entries {
 		var will []string
 		if x.Hidden != nil {
-			will = append(will, onOff(*x.Hidden, "hidden", "shown"))
+			will = append(will, clix.Either(*x.Hidden, "hidden", "shown"))
 		}
 
 		if x.Favourite != nil {
-			will = append(will, onOff(*x.Favourite, "favourite", "not a favourite"))
+			will = append(will, clix.Either(*x.Favourite, "favourite", "not a favourite"))
 		}
 
 		c.Out.Printf("%-10s %-28s -> %s\n", x.TypeName, x.Name, strings.Join(will, ", "))
@@ -359,12 +359,4 @@ func (c *Commands) printSchema(sc *ciqstore.Schema, app string, short bool) {
 			c.Out.Printf("    %s = %s\n", o.Value, o.Label)
 		}
 	}
-}
-
-func onOff(b bool, yes, no string) string {
-	if b {
-		return yes
-	}
-
-	return no
 }

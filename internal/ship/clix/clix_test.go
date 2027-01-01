@@ -169,3 +169,13 @@ func TestPrintChoosesTheForm(t *testing.T) {
 		}
 	}
 }
+
+func TestCutKeepsWhatFits(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ text, want string }{{"", ""}, {"Йога", "Йога"}, {"Йога 2", "Йог…"}} {
+		if got := Cut(tt.text, 4); got != tt.want {
+			t.Errorf("Cut(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}

@@ -137,7 +137,7 @@ type listedActivity struct {
 	} `json:"activityType"`
 }
 
-func (a listedActivity) short() ConnectActivity {
+func (a listedActivity) summary() ConnectActivity {
 	return ConnectActivity{
 		ID: a.ActivityID, Name: a.ActivityName, Type: a.ActivityType.TypeKey, Start: connectTime(a.Start), StartGMT: connectTime(a.StartGMT), DurationSec: a.Duration,
 		DistanceM: a.Distance, AscentM: a.Elevation, Calories: a.Calories, AvgHR: a.AverageHR, MaxHR: a.MaxHR, Steps: a.Steps,
@@ -202,7 +202,7 @@ func connectActivities(ctx context.Context, account Account, q ConnectQuery) ([]
 
 	out := make([]ConnectActivity, 0, len(raw))
 	for _, r := range raw {
-		out = append(out, r.short())
+		out = append(out, r.summary())
 	}
 
 	return out, nil

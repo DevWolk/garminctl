@@ -15,8 +15,8 @@ type (
 	Tools struct {
 		Actions music.Actions
 	}
-	empty struct{}
-	plIn  struct {
+	empty      struct{}
+	playlistIn struct {
 		Name   string   `json:"name" jsonschema:"playlist name"`
 		Tracks []string `json:"tracks" jsonschema:"watch paths from music_list, in order"`
 	}
@@ -51,7 +51,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "music_playlist",
 		Description: "Write a playlist (Music/<name>.m3u) from tracks already on the watch; an existing playlist of that name is replaced.",
 		Annotations: mcpx.Writes("Write playlist", false, false),
-	}, func(ctx context.Context, sess *watchsession.Session, in plIn) (*music.Playlist, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in playlistIn) (*music.Playlist, error) {
 		return t.Actions.WritePlaylist.Run(ctx, sess, in.Name, in.Tracks)
 	})
 

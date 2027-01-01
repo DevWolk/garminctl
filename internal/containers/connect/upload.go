@@ -110,7 +110,7 @@ func (UploadTask) Run(ctx context.Context, c *Cloud, progress Progress) (*Upload
 				continue
 			}
 
-			if err := run.folder(ctx, dt.Name, t, f); err != nil {
+			if err := run.uploadFolder(ctx, dt.Name, t, f); err != nil {
 				// Remember what Garmin accepted before the session ended, so
 				// the next run does not send it again.
 				if saveErr := c.saveLedger(dx.UnitID, run.led); saveErr != nil {
@@ -129,10 +129,10 @@ func (UploadTask) Run(ctx context.Context, c *Cloud, progress Progress) (*Upload
 	return run.res, nil
 }
 
-// folder uploads the new files of one data-type location. It returns an error
+// uploadFolder uploads the new files of one data-type location. It returns an error
 // only when nothing more can be uploaded, because the Connect session, the watch
 // or the job is gone; other failures are recorded.
-func (r *uploadRun) folder(ctx context.Context, dtName string, t uploadTarget, f deviceinfo.DataTypeFile) error {
+func (r *uploadRun) uploadFolder(ctx context.Context, dtName string, t uploadTarget, f deviceinfo.DataTypeFile) error {
 	dir := strings.TrimRight(f.Path, "/")
 
 	entries, err := r.c.list(ctx, dir)
@@ -159,7 +159,7 @@ func (r *uploadRun) folder(ctx context.Context, dtName string, t uploadTarget, f
 			continue
 		}
 
-		if err := r.file(ctx, dtName, t, p, e.Name, stamp); err != nil {
+		if err := r.uploadFile(ctx, dtName, t, p, e.Name, stamp); err != nil {
 			return err
 		}
 	}
@@ -167,9 +167,9 @@ func (r *uploadRun) folder(ctx context.Context, dtName string, t uploadTarget, f
 	return nil
 }
 
-// file uploads one file and records the outcome. It returns an error only when
+// uploadFile uploads one uploadFile and records the outcome. It returns an error only when
 // nothing more can be uploaded.
-func (r *uploadRun) file(ctx context.Context, dtName string, t uploadTarget, p, name, stamp string) error {
+func (r *uploadRun) uploadFile(ctx context.Context, dtName string, t uploadTarget, p, name, stamp string) error {
 	uf := UploadedFile{Path: p, Kind: t.What}
 	if r.consentDenied[dtName] {
 		uf.Status, uf.Detail = uploadStatusSkipped, "needs a privacy consent in Garmin Connect"
@@ -218,7 +218,13 @@ func (r *uploadRun) file(ctx context.Context, dtName string, t uploadTarget, p, 
 
 func (r *uploadRun) record(uf UploadedFile) {
 	r.res.Files = append(r.res.Files, uf)
-	r.progress(fmt.Sprintf("%s: %s%s", uf.Path, uf.Status, ifs(uf.Detail != "", " ("+uf.Detail+")", "")))
+
+	line := uf.Path + ": " + uf.Status
+	if uf.Detail != "" {
+		line += " (" + uf.Detail + ")"
+	}
+
+	r.progress(line)
 }
 
 // fail records a file that could not be uploaded. When the failure means that no
@@ -233,14 +239,6 @@ func (r *uploadRun) fail(ctx context.Context, uf UploadedFile, cause error) erro
 	r.record(uf)
 
 	return nil
-}
-
-func ifs(cond bool, a, b string) string {
-	if cond {
-		return a
-	}
-
-	return b
 }
 
 // importMessage digs the human line out of an upload-service answer.

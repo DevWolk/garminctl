@@ -14,7 +14,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
+func loadSettings(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
 	b, err := sess.ReadCached(ctx, PathSettings)
 	if err != nil {
 		return nil, err

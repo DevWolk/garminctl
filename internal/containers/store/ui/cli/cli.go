@@ -50,7 +50,7 @@ func (c *Commands) printDetail(d *store.Detail) {
 	}
 
 	if d.Installed {
-		c.Out.Printf("installed on the watch: v%d%s\n", d.InstalledVersion, onOff(d.UpdateAvailable, " (update available)", ""))
+		c.Out.Printf("installed on the watch: v%d%s\n", d.InstalledVersion, clix.Either(d.UpdateAvailable, " (update available)", ""))
 	}
 
 	c.Out.Println(d.StoreURL)
@@ -108,7 +108,7 @@ func (c *Commands) printView(view *store.View, page int) {
 			state = "  [installed]"
 		}
 
-		c.Out.Printf("%-36s %-24s %-10s %3.1f★(%d) %7d dl  %-10s %s%s\n", a.ID, trunc(a.Name, 24), a.Type, a.Rating, a.ReviewCount, a.Downloads, cmp.Or(a.Price, "free"), a.Developer, state)
+		c.Out.Printf("%-36s %-24s %-10s %3.1f★(%d) %7d dl  %-10s %s%s\n", a.ID, clix.Cut(a.Name, 24), a.Type, a.Rating, a.ReviewCount, a.Downloads, cmp.Or(a.Price, "free"), a.Developer, state)
 	}
 
 	if view.Total >= 0 {
@@ -118,21 +118,4 @@ func (c *Commands) printView(view *store.View, page int) {
 	if view.More {
 		c.Out.Printf("-page %d shows more\n", page+1)
 	}
-}
-
-func trunc(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-
-	return string(r[:n-1]) + "…"
-}
-
-func onOff(b bool, yes, no string) string {
-	if b {
-		return yes
-	}
-
-	return no
 }

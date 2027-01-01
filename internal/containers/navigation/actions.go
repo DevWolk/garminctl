@@ -26,22 +26,11 @@ const (
 	fitExt           = "fit"
 )
 
-// FIT messages and fields read here.
 const (
-	fileIDMesg      = 0
-	courseMesg      = 31
-	locationMesg    = 29
-	fieldFileType   = 0
-	fieldMfr        = 1
-	fieldProduct    = 2
-	fieldCourseName = 5
-	fieldLocName    = 0
-	garminMfr       = 1
-	connectProduct  = 65534
-	gpxProduct      = 20119
+	fieldCourseName = 5     // of a course message
+	fieldLocName    = 0     // of a location message
+	gpxProduct      = 20119 // the importer of GPX files in Garmin's programs
 	maxCopies       = 99
-	courseFileType  = 6
-	locationsType   = 8
 )
 
 // Origins of a course or locations file.
@@ -353,7 +342,7 @@ func decodeAt(ctx context.Context, sess *watchsession.Session, p string) (*fit.F
 // otherType reports a file_id that names a file type other than want. Input
 // folders such as NewFiles also hold settings and Connect files.
 func otherType(m *fit.Message, want uint64) bool {
-	v := m.Value(fieldFileType)
+	v := m.Value(fit.FileType)
 
 	return v != nil && asUint(v) != want
 }
@@ -369,13 +358,13 @@ func readCourse(file File, f *fit.File) (Course, bool) {
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
-		case fileIDMesg:
-			if otherType(m, courseFileType) {
+		case fit.MesgFileID:
+			if otherType(m, fit.TypeCourse) {
 				return c, false
 			}
 
 			c.Origin = origin(m)
-		case courseMesg:
+		case fit.MesgCourse:
 			if s, ok := m.Value(fieldCourseName).(string); ok {
 				c.Name = s
 			}
@@ -396,13 +385,13 @@ func readLocations(file File, f *fit.File) (Locations, bool) {
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
-		case fileIDMesg:
-			if otherType(m, locationsType) {
+		case fit.MesgFileID:
+			if otherType(m, fit.TypeLocations) {
 				return l, false
 			}
 
 			l.Origin = origin(m)
-		case locationMesg:
+		case fit.MesgLocation:
 			name, _ := m.Value(fieldLocName).(string)
 			l.Names = append(l.Names, name)
 		}
@@ -413,12 +402,12 @@ func readLocations(file File, f *fit.File) (Locations, bool) {
 
 // origin names who made a file from its file_id manufacturer and product.
 func origin(m *fit.Message) string {
-	if asUint(m.Value(fieldMfr)) != garminMfr {
+	if asUint(m.Value(fit.FileManufacturer)) != fit.ManufacturerGarmin {
 		return OriginOther
 	}
 
-	switch asUint(m.Value(fieldProduct)) {
-	case connectProduct:
+	switch asUint(m.Value(fit.FileProduct)) {
+	case fit.ProductConnect:
 		return OriginConnect
 	case gpxProduct:
 		return OriginGPX

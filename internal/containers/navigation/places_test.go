@@ -56,7 +56,7 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	}
 
 	// The fixture watch has software 17.05.
-	if f, err := fit.Decode(written); err != nil || f.MessagesByNum(fileCreatorMesg)[0].Value(0) != uint64(1705) {
+	if f, err := fit.Decode(written); err != nil || f.MessagesByNum(fit.MesgFileCreator)[0].Value(0) != uint64(1705) {
 		t.Fatalf("software version of the file: %v", err)
 	}
 

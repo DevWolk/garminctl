@@ -128,7 +128,7 @@ func (c *Cloud) cachedProfile(ctx context.Context) (*CloudProfile, error) {
 	return sp, nil
 }
 
-func (c *Cloud) deviceID(ctx context.Context) (uint64, error) {
+func (c *Cloud) unitID(ctx context.Context) (uint64, error) {
 	dx, err := c.deviceXML(ctx)
 	if err != nil {
 		return 0, err

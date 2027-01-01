@@ -43,19 +43,19 @@ type MessagesAction struct{ cloudFor CloudFor }
 func (a MessagesAction) Run(ctx context.Context) ([]DeviceMessage, error) {
 	cloud := a.cloudFor(0)
 
-	id, err := cloud.deviceID(ctx)
+	unitID, err := cloud.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return queuedMessages(ctx, cloud, id)
+	return queuedMessages(ctx, cloud, unitID)
 }
 
-func queuedMessages(ctx context.Context, c *Cloud, id uint64) ([]DeviceMessage, error) {
+func queuedMessages(ctx context.Context, c *Cloud, unitID uint64) ([]DeviceMessage, error) {
 	var r struct {
 		Messages []DeviceMessage `json:"messages"`
 	}
-	if err := c.gc.GetJSON(ctx, fmt.Sprintf("/device-service/devicemessage/messages?device_id=%d", id), &r); err != nil {
+	if err := c.gc.GetJSON(ctx, fmt.Sprintf("/device-service/devicemessage/messages?device_id=%d", unitID), &r); err != nil {
 		return nil, err
 	}
 
@@ -71,12 +71,12 @@ type PullTask struct{}
 // Connect it was received; progress gets a line for each one. It takes a turn for each
 // message, so a delivery that comes meanwhile waits for one file, not for all of them.
 func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledFile, error) {
-	id, err := c.deviceID(ctx)
+	unitID, err := c.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	messages, err := waiting(ctx, c, id, func(DeviceMessage) bool { return true })
+	messages, err := waiting(ctx, c, unitID, func(DeviceMessage) bool { return true })
 	if err != nil {
 		return nil, err
 	}
@@ -113,14 +113,14 @@ func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, reque
 	}
 	defer end()
 
-	device, err := c.deviceID(ctx)
+	unitID, err := c.unitID(ctx)
 	if err != nil {
 		return nil, false, err
 	}
 
 	// Connect may do what request asks although it cannot list its queue now. What it
 	// lists first after that may have waited, too, so that does not end the search.
-	d := &delivery{cloud: c, device: device, messageType: messageType, seen: map[int64]bool{}}
+	d := &delivery{cloud: c, unitID: unitID, messageType: messageType, seen: map[int64]bool{}}
 	earlier, err := d.look(ctx)
 	known := err == nil
 
@@ -143,7 +143,7 @@ func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, reque
 // delivery brings the files that Connect queues under one message type to the watch.
 type delivery struct {
 	cloud       *Cloud
-	device      uint64
+	unitID      uint64
 	messageType string
 	seen        map[int64]bool // the messages that were listed
 	pulled      []PulledFile
@@ -188,7 +188,7 @@ func (d *delivery) look(ctx context.Context) ([]DeviceMessage, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, lookLimit, errors.New("reading the queue took too long"))
 	defer cancel()
 
-	messages, err := waiting(ctx, d.cloud, d.device, func(m DeviceMessage) bool {
+	messages, err := waiting(ctx, d.cloud, d.unitID, func(m DeviceMessage) bool {
 		return m.MessageType == d.messageType && !d.seen[m.MessageID]
 	})
 	for _, m := range messages {
@@ -213,8 +213,8 @@ func (d *delivery) markWaited() {
 }
 
 // waiting lists the messages that Connect has for the watch device and keep takes.
-func waiting(ctx context.Context, c *Cloud, device uint64, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
-	messages, err := queuedMessages(ctx, c, device)
+func waiting(ctx context.Context, c *Cloud, unitID uint64, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
+	messages, err := queuedMessages(ctx, c, unitID)
 	if err != nil {
 		return nil, cmp.Or(c.ended(ctx), err)
 	}
@@ -276,46 +276,46 @@ func pull(ctx context.Context, c *Cloud, m DeviceMessage) []PulledFile {
 
 // pullMessage downloads one queued message, writes it and acknowledges it.
 func pullMessage(ctx context.Context, c *Cloud, m DeviceMessage) PulledFile {
-	pf := PulledFile{MessageID: m.MessageID, Type: m.MessageType, Name: m.MetaData.MessageName}
+	pulled := PulledFile{MessageID: m.MessageID, Type: m.MessageType, Name: m.MetaData.MessageName}
 
 	data, err := c.gc.Download(ctx, m.MetaData.MessageURL)
 	if err != nil {
-		pf.Error = err.Error()
-		return pf
+		pulled.Error = err.Error()
+		return pulled
 	}
 
 	if isCheckBack(data) {
-		pf.Skipped = "a TrueUp check_back file for aligning several devices; not written"
+		pulled.Skipped = "a TrueUp check_back file for aligning several devices; not written"
 		if err := acknowledge(ctx, c, m.MessageID); err != nil {
-			pf.Error = "not written, and Connect was not told: " + err.Error()
+			pulled.Error = "not written, and Connect was not told: " + err.Error()
 		}
 
-		return pf
+		return pulled
 	}
 
 	dx, err := c.deviceXML(ctx)
 	if err != nil {
-		pf.Error = err.Error()
-		return pf
+		pulled.Error = err.Error()
+		return pulled
 	}
 
 	target := targetFor(dx, m)
 	if target == "" {
-		pf.Error = fmt.Sprintf("no place on the watch for %s files (%s); left in Connect's queue", m.MetaData.FileType, m.DeviceXMLDataType)
-		return pf
+		pulled.Error = fmt.Sprintf("no place on the watch for %s files (%s); left in Connect's queue", m.MetaData.FileType, m.DeviceXMLDataType)
+		return pulled
 	}
 
 	if err := deliver(ctx, c, target, data); err != nil {
-		pf.Error = err.Error()
-		return pf
+		pulled.Error = err.Error()
+		return pulled
 	}
 
-	pf.Path, pf.Bytes = target, len(data)
+	pulled.Path, pulled.Bytes = target, len(data)
 	if err := acknowledge(ctx, c, m.MessageID); err != nil {
-		pf.Error = "written, but Connect was not told: " + err.Error()
+		pulled.Error = "written, but Connect was not told: " + err.Error()
 	}
 
-	return pf
+	return pulled
 }
 
 // deliver writes a pulled file where the watch expects it; app binaries go

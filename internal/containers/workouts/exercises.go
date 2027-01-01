@@ -282,7 +282,7 @@ func exerciseKey(ref string) string {
 	parts := strings.Split(strings.ToUpper(apostrophes.Replace(ref)), "/")
 	for i, p := range parts {
 		p = strings.Join(strings.Fields(strings.ReplaceAll(p, "-", " ")), "_")
-		if p != "" && isDigitByte(p[0]) && (i > 0 || len(parts) == 1) {
+		if p != "" && unicode.IsDigit(rune(p[0])) && (i > 0 || len(parts) == 1) {
 			p = "_" + p // Garmin's spelling of a name that starts with a digit
 		}
 
@@ -291,8 +291,6 @@ func exerciseKey(ref string) string {
 
 	return strings.Join(parts, "/")
 }
-
-func isDigitByte(c byte) bool { return c >= '0' && c <= '9' }
 
 // maxSimilar bounds the ids an error message offers.
 const maxSimilar = 5

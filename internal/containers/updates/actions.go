@@ -242,7 +242,7 @@ func (InventoryAction) Run(ctx context.Context, sess *watchsession.Session) ([]S
 
 	var out []SoftwarePart
 
-	for _, m := range f.MessagesByNum(35) { // software
+	for _, m := range f.MessagesByNum(fit.MesgSoftware) {
 		pn, _ := m.Value(5).(string)
 
 		ver := m.Value(3)
@@ -308,7 +308,7 @@ func (a CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 
-			out[i].ask(ctx, a.store)
+			out[i].fillFrom(ctx, a.store)
 		})
 	}
 
@@ -317,8 +317,8 @@ func (a CheckAppsAction) Run(ctx context.Context) ([]AppUpdate, error) {
 	return out, nil
 }
 
-// ask fills in what the store has.
-func (u *AppUpdate) ask(ctx context.Context, store *ciqstore.Client) {
+// fillFrom fills in what the store has.
+func (u *AppUpdate) fillFrom(ctx context.Context, store *ciqstore.Client) {
 	latest, err := store.Latest(ctx, u.App.ID)
 	if err != nil {
 		u.Error = err.Error()

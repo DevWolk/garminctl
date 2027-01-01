@@ -3,6 +3,7 @@ package fit
 import (
 	"math"
 	"strings"
+	"unicode"
 )
 
 // Exercise returns the workout_step exercise_category and exercise_name values
@@ -39,7 +40,7 @@ func camelName(key string) string {
 
 		switch {
 		case w == "" || i == 0 || prev == "":
-		case isDigit(prev[len(prev)-1]) && isDigit(w[0]):
+		case unicode.IsDigit(rune(prev[len(prev)-1])) && unicode.IsDigit(rune(w[0])):
 			b.WriteByte('_')
 		default:
 			w = strings.ToUpper(w[:1]) + w[1:]
@@ -54,5 +55,3 @@ func camelName(key string) string {
 
 	return b.String()
 }
-
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }

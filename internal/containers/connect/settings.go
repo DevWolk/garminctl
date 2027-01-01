@@ -59,13 +59,13 @@ type SettingsAction struct{ cloudFor CloudFor }
 func (a SettingsAction) Run(ctx context.Context) ([]CloudSetting, error) {
 	cloud := a.cloudFor(0)
 
-	id, err := cloud.deviceID(ctx)
+	unitID, err := cloud.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var raw map[string]any
-	if err := cloud.gc.GetJSON(ctx, fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", id), &raw); err != nil {
+	if err := cloud.gc.GetJSON(ctx, fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID), &raw); err != nil {
 		return nil, err
 	}
 
@@ -189,12 +189,12 @@ func (a ApplySettingsAction) Run(ctx context.Context, changes map[string]any) (*
 }
 
 func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes map[string]any) (*CloudApplyResult, error) {
-	id, err := cloud.deviceID(ctx)
+	unitID, err := cloud.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	body := map[string]any{"deviceId": id}
+	body := map[string]any{"deviceId": unitID}
 
 	var keys []string
 
@@ -209,7 +209,7 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 
 	sort.Strings(keys)
 
-	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", id)
+	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID)
 
 	pulled, saved, err := a.pull.Deliver(ctx, cloud, "settings-change", func() error {
 		return cloud.gc.SendJSON(ctx, http.MethodPut, p, body, nil)

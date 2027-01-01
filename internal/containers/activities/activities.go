@@ -105,27 +105,18 @@ func fieldNum(m *fit.NamedMessage, name string) float64 {
 	return num(f.Value)
 }
 
-func fieldStr(m *fit.NamedMessage, name string) string {
-	f, ok := m.FieldByName(name)
-	if !ok || f.Value == nil {
-		return ""
-	}
-
-	return fmt.Sprint(f.Value)
-}
-
 func degrees(v float64) float64 { return v * 180 / 2147483648 }
 
 // summarize reads the session of one activity file.
 func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
-	sess := f.MessagesByNum(18)
+	sess := f.MessagesByNum(fit.MesgSession)
 	if len(sess) == 0 {
 		return ActivitySummary{}, errors.New("no session message")
 	}
 
 	m := s.profile.DescribeMessage(sess[len(sess)-1])
 
-	a := ActivitySummary{File: name, Sport: fieldStr(&m, "sport"), SubSport: fieldStr(&m, "subSport")}
+	a := ActivitySummary{File: name, Sport: m.Text("sport"), SubSport: m.Text("subSport")}
 	if a.SubSport == "generic" {
 		a.SubSport = ""
 	}
@@ -373,7 +364,7 @@ func (s *activityReader) activity(ctx context.Context, name string, maxPoints in
 	d := &ActivityDetail{ActivitySummary: sum}
 	start := float64(fit.Timestamp(sum.Start))
 
-	if recs := f.MessagesByNum(20); maxPoints > 0 {
+	if recs := f.MessagesByNum(fit.MesgRecord); maxPoints > 0 {
 		d.Points = []TrackPoint{}
 
 		step := 1 + (len(recs)-1)/maxPoints // rounded up
@@ -383,7 +374,7 @@ func (s *activityReader) activity(ctx context.Context, name string, maxPoints in
 		}
 	}
 
-	for _, lm := range f.MessagesByNum(19) {
+	for _, lm := range f.MessagesByNum(fit.MesgLap) {
 		m := s.profile.DescribeMessage(lm)
 		d.Laps = append(d.Laps, lapSummary(&m, start))
 	}

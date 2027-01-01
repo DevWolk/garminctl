@@ -21,10 +21,10 @@ type Tools struct {
 }
 type empty struct{}
 
-// workoutIn mirrors workouts.WorkoutSpec, whose steps hold steps. No schema can
+// specIn mirrors workouts.WorkoutSpec, whose steps hold steps. No schema can
 // be inferred for that, and not every client follows a reference, so only the
 // first level has one; spec refuses unknown fields and wrong types below it.
-type workoutIn struct {
+type specIn struct {
 	Name        string   `json:"name" jsonschema:"workout name as it will appear on the watch"`
 	Sport       string   `json:"sport" jsonschema:"running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, mobility or other; walking and hiking only with workout_create local=true"`
 	Description string   `json:"description,omitempty"`
@@ -72,7 +72,7 @@ type exercisesResult struct {
 }
 
 // spec converts the input to the core's recursive form.
-func (w workoutIn) spec() (workouts.WorkoutSpec, error) {
+func (w specIn) spec() (workouts.WorkoutSpec, error) {
 	return converted[workouts.WorkoutSpec](w)
 }
 
@@ -93,16 +93,12 @@ func converted[T any](from any) (T, error) {
 	return out, err
 }
 
-type wkIn struct {
-	Spec  workoutIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
-	Local bool      `json:"local,omitempty" jsonschema:"skip Garmin Connect: write the workout FIT straight into GARMIN/NewFiles (works without sign-in; the workout will not appear in Connect)"`
+type createIn struct {
+	Spec  specIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
+	Local bool   `json:"local,omitempty" jsonschema:"skip Garmin Connect: write the workout FIT straight into GARMIN/NewFiles (works without sign-in; the workout will not appear in Connect)"`
 }
 
-type wkSendIn struct {
-	ID int64 `json:"id" jsonschema:"workout id from workouts_list"`
-}
-
-type wkDeleteIn struct {
+type deleteIn struct {
 	ID      int64 `json:"id" jsonschema:"workout id from workouts_list"`
 	Confirm bool  `json:"confirm,omitempty" jsonschema:"true deletes the workout from Garmin Connect; without it the tool only names the workout"`
 }
@@ -114,7 +110,7 @@ type deleteResult struct {
 }
 
 type previewIn struct {
-	Spec workoutIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
+	Spec specIn `json:"spec" jsonschema:"the workout: name, sport and steps"`
 }
 
 type workoutsResult struct {
@@ -150,7 +146,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workout_create",
 		Description: "Create a workout in Garmin Connect and deliver it to a connected watch. sendError says why the delivery failed; the workout stays in Connect. When it is queued, cloud_sync delivers it later, otherwise workout_send. With local=true, save only to the watch. Unplug after delivery to load the workout. A step with an exercise id from workout_exercises is titled with that exercise on the watch.",
 		Annotations: mcpx.Writes("Create workout", false, true),
-	}, func(ctx context.Context, in wkIn) (workoutResult, error) {
+	}, func(ctx context.Context, in createIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
 			return workoutResult{}, err
@@ -210,7 +206,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "workout_send",
 		Description: "Queue a Garmin Connect workout and attempt USB delivery. Unplug after delivery to load it; sync later if only files marked as waited are returned, or none.",
 		Annotations: mcpx.Writes("Send workout to watch", false, true),
-	}, func(ctx context.Context, in wkSendIn) (pulledResult, error) {
+	}, func(ctx context.Context, in idIn) (pulledResult, error) {
 		pulled, err := t.Actions.Send.Run(ctx, in.ID, "")
 		out := pulledResult{Pulled: pulled}
 
@@ -251,7 +247,7 @@ func (t *Tools) registerReview(srv *mcpx.Server) {
 		Name:        "workout_delete",
 		Description: "Delete a workout from Garmin Connect. Without confirm it only names the workout; with confirm=true it is deleted. A copy already on the watch stays until the watch syncs.",
 		Annotations: mcpx.Writes("Delete workout", true, true),
-	}, func(ctx context.Context, in wkDeleteIn) (deleteResult, error) {
+	}, func(ctx context.Context, in deleteIn) (deleteResult, error) {
 		wk, err := t.Actions.Delete.Preview(ctx, in.ID)
 		if err != nil {
 			return deleteResult{}, err

@@ -8,33 +8,22 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
-// FileTypeSettingsChange is the file_id.type of the settings-change files
-// Garmin Connect drops into GARMIN/NewFiles.
-const FileTypeSettingsChange = 41
-
-// MesgSettingsChange is the undocumented message that carries one field
-// change: 0 = mesg_num, 1 = message_index, 2 = field_num, 3 = array index,
-// 4 = value, 253 = timestamp.
-const MesgSettingsChange = 217
-
 // buildChangeFile produces a settings-change FIT file the watch applies
-// from GARMIN/NewFiles. unitID and swVersion come from the device.
+// from GARMIN/NewFiles. unitID and swVersion come from the device. Each change is an
+// undocumented message: 0 = mesg_num, 1 = message_index, 2 = field_num, 3 = array index,
+// 4 = value, 253 = timestamp.
 func buildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, now time.Time) ([]byte, error) {
-	b := fit.NewBuilder(21217, true)
+	b := fit.NewBuilder(fit.ProfileVersion, true)
 
 	ts := fit.Timestamp(now)
-	if err := b.Write(0, []fit.FieldDef{
-		{Num: 0, Size: 1, BaseType: fit.BaseEnum},
-		{Num: 1, Size: 2, BaseType: fit.BaseUint16},
-		{Num: 2, Size: 2, BaseType: fit.BaseUint16},
-		{Num: 4, Size: 4, BaseType: fit.BaseUint32},
-		{Num: 3, Size: 4, BaseType: fit.BaseUint32z},
-		{Num: 5, Size: 2, BaseType: fit.BaseUint16},
-	}, map[uint8]any{0: FileTypeSettingsChange, 1: 1, 2: 65534, 4: ts, 3: fitSerial(unitID), 5: 1}); err != nil {
+	if err := b.Write(fit.MesgFileID, fit.FileIDDefs(fit.FileType, fit.FileManufacturer, fit.FileProduct, fit.FileCreated, fit.FileSerial, fit.FileNumber), map[uint8]any{
+		fit.FileType: fit.TypeSettingsChange, fit.FileManufacturer: fit.ManufacturerGarmin, fit.FileProduct: fit.ProductConnect,
+		fit.FileCreated: ts, fit.FileSerial: fit.Serial(unitID), fit.FileNumber: 1,
+	}); err != nil {
 		return nil, err
 	}
 
-	if err := b.Write(49, []fit.FieldDef{
+	if err := b.Write(fit.MesgFileCreator, []fit.FieldDef{
 		{Num: 1, Size: 1, BaseType: fit.BaseUint8},
 		{Num: 0, Size: 2, BaseType: fit.BaseUint16},
 	}, map[uint8]any{1: 0, 0: swVersion}); err != nil {
@@ -79,11 +68,11 @@ func buildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, 
 			}
 
 			vals[3] = ai
-			if err := b.Write(MesgSettingsChange, indexed, vals); err != nil {
+			if err := b.Write(fit.MesgSettingsChange, indexed, vals); err != nil {
 				return nil, err
 			}
 		} else {
-			if err := b.Write(MesgSettingsChange, simple, vals); err != nil {
+			if err := b.Write(fit.MesgSettingsChange, simple, vals); err != nil {
 				return nil, err
 			}
 		}
@@ -91,8 +80,3 @@ func buildChangeFile(changes []ResolvedChange, unitID uint64, swVersion uint16, 
 
 	return b.Bytes(), nil
 }
-
-// fitSerial preserves the existing file_id serial-number boundary: FIT stores
-// the low 32 bits of a device's uint64 UnitID. This truncation is deliberate at
-// the protocol boundary, not implicit narrowing inside the scalar codec.
-func fitSerial(unitID uint64) uint32 { return uint32(unitID & math.MaxUint32) }

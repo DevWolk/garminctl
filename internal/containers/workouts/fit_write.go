@@ -44,7 +44,6 @@ func appendFlat(steps []flatStep, in []step) []flatStep {
 func fitName(s string) string { return fit.CutString(s, 15) }
 
 var (
-	fitFileIDDefs  = []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseUint32z}}
 	fitWorkoutDefs = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 4, Size: 1, BaseType: fit.BaseEnum}, {Num: 11, Size: 1, BaseType: fit.BaseEnum}, {Num: 6, Size: 2, BaseType: fit.BaseUint16}, {Num: 8, Size: 16, BaseType: fit.BaseString}}
 	fitStepDefs    = []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 16, BaseType: fit.BaseString}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 1, BaseType: fit.BaseEnum}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 6, Size: 4, BaseType: fit.BaseUint32}, {Num: 7, Size: 1, BaseType: fit.BaseEnum}}
 )
@@ -94,7 +93,7 @@ func writeStepNote(b *fit.Builder, index int, f flatStep) error {
 
 	defs := []fit.FieldDef{{Num: 250, Size: 4, BaseType: fit.BaseUint32}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}, {Num: 3, Size: 1, BaseType: fit.BaseUint8}, {Num: 4, Size: noteSize(note), BaseType: fit.BaseUint8z}}
 
-	return b.Write(145, defs, map[uint8]any{250: 0, 1: 27, 2: index, 3: 8, 4: data})
+	return b.Write(fit.MesgMemoGlob, defs, map[uint8]any{250: 0, 1: fit.MesgWorkoutStep, 2: index, 3: 8, 4: data})
 }
 
 // fit renders the spec as a workout file the watch reads from NewFiles.
@@ -104,8 +103,11 @@ func (w *WorkoutSpec) fit(unitID uint64, now time.Time) ([]byte, error) {
 		return nil, refusal.Invalidf("%w", err)
 	}
 
-	b := fit.NewBuilder(21217, true)
-	if err := b.Write(0, fitFileIDDefs, map[uint8]any{0: 5, 1: 1, 2: 65534, 4: fit.Timestamp(now), 3: fitSerial(unitID)}); err != nil {
+	b := fit.NewBuilder(fit.ProfileVersion, true)
+	if err := b.Write(fit.MesgFileID, fit.FileIDDefs(fit.FileType, fit.FileManufacturer, fit.FileProduct, fit.FileCreated, fit.FileSerial), map[uint8]any{
+		fit.FileType: fit.TypeWorkout, fit.FileManufacturer: fit.ManufacturerGarmin, fit.FileProduct: fit.ProductConnect,
+		fit.FileCreated: fit.Timestamp(now), fit.FileSerial: fit.Serial(unitID),
+	}); err != nil {
 		return nil, err
 	}
 
@@ -123,7 +125,7 @@ func (w *WorkoutSpec) fit(unitID uint64, now time.Time) ([]byte, error) {
 		values[11], values[14], values[15], values[5] = fitLapSwimming, uint16(math.Round(p.meters*100)), p.fitUnit, uint32(fitCapabilitiesTCX)
 	}
 
-	if err := b.Write(26, defs, values); err != nil {
+	if err := b.Write(fit.MesgWorkout, defs, values); err != nil {
 		return nil, err
 	}
 
@@ -145,7 +147,7 @@ func (w *WorkoutSpec) fit(unitID uint64, now time.Time) ([]byte, error) {
 			swimStep(v, f)
 		}
 
-		if err := b.Write(27, layout, v); err != nil {
+		if err := b.Write(fit.MesgWorkoutStep, layout, v); err != nil {
 			return nil, err
 		}
 
@@ -182,7 +184,7 @@ func writeExerciseTitles(b *fit.Builder, steps []flatStep) error {
 	defs := []fit.FieldDef{{Num: 254, Size: 2, BaseType: fit.BaseUint16}, {Num: 0, Size: 2, BaseType: fit.BaseUint16}, {Num: 1, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: uint8(size), BaseType: fit.BaseString}}
 
 	for i, ex := range titled {
-		if err := b.Write(264, defs, map[uint8]any{254: i, 0: ex.fitCategory, 1: ex.fitName, 2: fit.CutString(ex.Title, fit.MaxString)}); err != nil {
+		if err := b.Write(fit.MesgExerciseTitle, defs, map[uint8]any{254: i, 0: ex.fitCategory, 1: ex.fitName, 2: fit.CutString(ex.Title, fit.MaxString)}); err != nil {
 			return err
 		}
 	}

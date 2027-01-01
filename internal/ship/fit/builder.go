@@ -51,7 +51,7 @@ type Builder struct {
 	lastDef   *Definition
 }
 
-// NewBuilder returns a builder with big-endian record definitions.
+// NewBuilder starts a file of a profile version, ProfileVersion for one of garminctl.
 func NewBuilder(profileVersion uint16, bigEndian bool) *Builder {
 	return &Builder{
 		file:      &File{ProtocolVersion: 0x10, ProfileVersion: profileVersion},

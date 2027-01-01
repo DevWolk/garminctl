@@ -154,7 +154,7 @@ func (h *ActivityHistory) mergeConnect(acts []ConnectActivity) {
 			continue
 		}
 
-		if i := h.same(e.Start); i >= 0 {
+		if i := h.indexAt(e.Start); i >= 0 {
 			if h.Activities[i].ConnectID == 0 {
 				h.Activities[i].ConnectID = e.ConnectID
 			}
@@ -171,9 +171,9 @@ func (h *ActivityHistory) mergeConnect(acts []ConnectActivity) {
 
 const sameActivity = 2 * time.Minute
 
-// same returns the index of the activity that started closest to t, less than 2
+// indexAt returns the index of the activity that started closest to t, less than 2
 // minutes from it, or -1.
-func (h *ActivityHistory) same(t time.Time) int {
+func (h *ActivityHistory) indexAt(t time.Time) int {
 	closest, at := sameActivity, -1
 
 	for i, a := range h.Activities {

@@ -126,7 +126,7 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 
 	out := make([]CloudWorkout, 0, len(raw))
 	for _, w := range raw {
-		out = append(out, *w.short())
+		out = append(out, *w.summary())
 	}
 
 	return out, nil
@@ -236,7 +236,7 @@ func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, err
 		return nil, err
 	}
 
-	return raw.short(), nil
+	return raw.summary(), nil
 }
 
 // Run deletes the workout. A copy on the watch stays until the watch syncs.

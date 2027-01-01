@@ -43,8 +43,8 @@ type (
 		Exercises []workouts.Exercise `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
 	}
 	updateIn struct {
-		ID   int64     `json:"id" jsonschema:"workout id from workouts_list"`
-		Spec workoutIn `json:"spec" jsonschema:"the whole new workout: name, sport and steps; it replaces the old one"`
+		ID   int64  `json:"id" jsonschema:"workout id from workouts_list"`
+		Spec specIn `json:"spec" jsonschema:"the whole new workout: name, sport and steps; it replaces the old one"`
 	}
 	calendarIn struct {
 		Month string `json:"month,omitempty" jsonschema:"YYYY-MM; default the current month"`

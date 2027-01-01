@@ -21,14 +21,14 @@ type Tools struct {
 
 type (
 	empty  struct{}
-	actsIn struct {
+	listIn struct {
 		Limit int    `json:"limit,omitempty" jsonschema:"how many of the newest matching activities to return (default 30)"`
 		From  string `json:"from,omitempty" jsonschema:"first day to include, YYYY-MM-DD in the computer's time zone"`
 		To    string `json:"to,omitempty" jsonschema:"last day to include, YYYY-MM-DD in the computer's time zone"`
 	}
 )
 
-type actIn struct {
+type detailIn struct {
 	File   string `json:"file" jsonschema:"activity file name from activities_list"`
 	Points int    `json:"points,omitempty" jsonschema:"also return at most this many points of the track, e.g. 200"`
 }
@@ -47,7 +47,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "activity_detail",
 		Description: "One activity with its laps and strength sets; points adds the track (seconds, lat/lon, heart rate, speed, altitude).",
 		Annotations: mcpx.ReadOnly("Activity detail", false),
-	}, func(ctx context.Context, sess *watchsession.Session, in actIn) (*activities.ActivityDetail, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in detailIn) (*activities.ActivityDetail, error) {
 		return t.Actions.ReadActivity.Run(ctx, sess, in.File, in.Points)
 	})
 
@@ -56,7 +56,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	t.registerAnalysis(srv)
 }
 
-func (t *Tools) activities(ctx context.Context, in actsIn) (*activities.ActivityList, error) {
+func (t *Tools) activities(ctx context.Context, in listIn) (*activities.ActivityList, error) {
 	from, to, err := activities.DayRange(in.From, in.To)
 	if err != nil {
 		return nil, err

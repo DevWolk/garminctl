@@ -243,7 +243,7 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 	profile := fit.MustProfile()
 	store := &SnapshotStore{Dir: t.TempDir()}
 
-	view, err := loadSettingsTask(t.Context(), sess, profile)
+	view, err := loadSettings(t.Context(), sess, profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestVerifyTellsARefusalFromALaterChange(t *testing.T) {
 			sess, d := actionFixture(t)
 			profile := fit.MustProfile()
 
-			view, err := loadSettingsTask(t.Context(), sess, profile)
+			view, err := loadSettings(t.Context(), sess, profile)
 			if err != nil {
 				t.Fatal(err)
 			}

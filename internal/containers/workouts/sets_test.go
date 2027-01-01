@@ -55,7 +55,7 @@ func TestWorkoutFITFlattensNestedRepeats(t *testing.T) {
 
 	for _, want := range []struct{ index, from, times int }{{index: 3, from: 1, times: 3}, {index: 4, from: 0, times: 2}} {
 		m := p.DescribeMessage(steps[want.index])
-		if fieldStr(&m, "durationType") != "repeatUntilStepsCmplt" || int(fieldNum(&m, "durationValue")) != want.from || int(fieldNum(&m, "targetValue")) != want.times {
+		if m.Text("durationType") != "repeatUntilStepsCmplt" || int(fieldNum(&m, "durationValue")) != want.from || int(fieldNum(&m, "targetValue")) != want.times {
 			t.Errorf("step %d = %+v, want repeat from %d ×%d", want.index, m.Fields, want.from, want.times)
 		}
 	}
@@ -132,12 +132,12 @@ func TestWorkoutFITCountsRepsAndWeight(t *testing.T) {
 	p := fit.MustProfile()
 	set := p.DescribeMessage(f.MessagesByNum(27)[0])
 
-	if fieldStr(&set, "durationType") != "reps" || fieldNum(&set, "durationValue") != 8 {
-		t.Errorf("set duration = %s %v, want reps 8", fieldStr(&set, "durationType"), fieldNum(&set, "durationValue"))
+	if set.Text("durationType") != "reps" || fieldNum(&set, "durationValue") != 8 {
+		t.Errorf("set duration = %s %v, want reps 8", set.Text("durationType"), fieldNum(&set, "durationValue"))
 	}
 
-	if fieldNum(&set, "exerciseWeight") != 62.5 || fieldStr(&set, "weightDisplayUnit") != "kilogram" {
-		t.Errorf("set weight = %v %s, want 62.5 kilogram", fieldNum(&set, "exerciseWeight"), fieldStr(&set, "weightDisplayUnit"))
+	if fieldNum(&set, "exerciseWeight") != 62.5 || set.Text("weightDisplayUnit") != "kilogram" {
+		t.Errorf("set weight = %v %s, want 62.5 kilogram", fieldNum(&set, "exerciseWeight"), set.Text("weightDisplayUnit"))
 	}
 
 	rest := p.DescribeMessage(f.MessagesByNum(27)[1])

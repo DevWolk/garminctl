@@ -70,7 +70,7 @@ type cancelResult struct {
 	Note    string               `json:"note"`
 }
 
-type rmIn struct {
+type removeIn struct {
 	App     string `json:"app" jsonschema:"the app's name, file id or store id from watch_apps"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"true removes the app; without it the tool only names the app it would remove"`
 }
@@ -189,7 +189,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Name:        "watch_remove_app",
 		Description: "Permanently delete an app, its settings and data. Without confirm it only names the app; with confirm=true it is removed. Unplug to finish removal. Built-in apps and the Connect IQ Store app are protected.",
 		Annotations: mcpx.Writes("Remove app", true, false),
-	}, func(ctx context.Context, sess *watchsession.Session, in rmIn) (removedResult, error) {
+	}, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removedResult, error) {
 		if !in.Confirm {
 			app, err := t.Actions.Remove.Preview(ctx, sess, in.App)
 			if err != nil {

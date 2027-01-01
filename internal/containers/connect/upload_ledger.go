@@ -12,15 +12,15 @@ import (
 
 type ledger map[string]string // watch path -> "size|modified"
 
-func (c *Cloud) ledgerPath(unit uint64) string {
-	return filepath.Join(c.cacheDir, fmt.Sprintf("uploaded-%d.json", unit))
+func (c *Cloud) ledgerPath(unitID uint64) string {
+	return filepath.Join(c.cacheDir, fmt.Sprintf("uploaded-%d.json", unitID))
 }
 
-func (c *Cloud) loadLedger(unit uint64) (ledger, error) {
+func (c *Cloud) loadLedger(unitID uint64) (ledger, error) {
 	for _, item := range []struct {
 		path      string
 		directory bool
-	}{{c.cacheDir, true}, {c.ledgerPath(unit), false}} {
+	}{{c.cacheDir, true}, {c.ledgerPath(unitID), false}} {
 		if err := hostfile.Protect(item.path, item.directory); errors.Is(err, os.ErrNotExist) {
 			return ledger{}, nil
 		} else if err != nil {
@@ -28,7 +28,7 @@ func (c *Cloud) loadLedger(unit uint64) (ledger, error) {
 		}
 	}
 
-	data, err := os.ReadFile(c.ledgerPath(unit))
+	data, err := os.ReadFile(c.ledgerPath(unitID))
 	if err != nil {
 		return nil, err
 	}
@@ -45,11 +45,11 @@ func (c *Cloud) loadLedger(unit uint64) (ledger, error) {
 	return l, nil
 }
 
-func (c *Cloud) saveLedger(unit uint64, l ledger) error {
+func (c *Cloud) saveLedger(unitID uint64, l ledger) error {
 	data, err := json.MarshalIndent(l, "", " ")
 	if err != nil {
 		return err
 	}
 
-	return hostfile.WriteFile(c.ledgerPath(unit), data)
+	return hostfile.WriteFile(c.ledgerPath(unitID), data)
 }

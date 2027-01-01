@@ -72,7 +72,7 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 		return nil, err
 	}
 
-	sc, schemaErr := loadSchema(ctx, a.store, sess, &as.App)
+	schema, schemaErr := loadSchema(ctx, a.store, sess, &as.App)
 	for k, v := range updates {
 		cur, ok := as.values.Get(k)
 		if !ok {
@@ -80,20 +80,20 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 		}
 
 		var (
-			nv  any
-			err error
+			converted any
+			err       error
 		)
-		if st, found := schemaSetting(sc, k); found {
-			nv, err = convertWithSchema(st, cur, v)
+		if st, found := schemaSetting(schema, k); found {
+			converted, err = convertWithSchema(st, cur, v)
 		} else {
-			nv, err = ciq.Coerce(cur, v)
+			converted, err = ciq.Coerce(cur, v)
 		}
 
 		if err != nil {
 			return nil, refusal.Invalidf("%s: %w", k, err)
 		}
 
-		as.values.Set(k, nv)
+		as.values.Set(k, converted)
 	}
 
 	data, err := ciq.Encode(as.values)
@@ -103,7 +103,7 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 
 	// The watch replaces the file in place, so a failed transfer can leave
 	// the app without settings; the private copy is the only recovery path.
-	backup, err := a.backups.settings(path.Base(as.Path), as.raw)
+	backup, err := a.backups.saveSettings(path.Base(as.Path), as.raw)
 	if err != nil {
 		return nil, fmt.Errorf("back up %s before writing: %w", as.Path, err)
 	}
@@ -117,7 +117,7 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 		return nil, err
 	}
 
-	saved.describe(sc, schemaErr)
+	saved.describe(schema, schemaErr)
 	saved.Items = slices.DeleteFunc(saved.Items, func(i AppSettingItem) bool {
 		_, changed := updates[i.Key]
 		return !changed

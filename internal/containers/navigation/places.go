@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,13 +15,10 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// FIT messages and codes of a saved-locations file.
 const (
-	fileCreatorMesg = 49
-	// placesModeMesg is undocumented; field 0 says what the watch does with the
-	// locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
-	placesModeMesg = 189
-	placesAdd      = 0
+	// placesAdd is a value of field 0 of fit.MesgLocationsMode, which says what the watch
+	// does with the locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
+	placesAdd = 0
 	// maxPlaceName is the longest name in bytes that the files of Garmin's
 	// devices have room for.
 	maxPlaceName = 15
@@ -127,14 +123,14 @@ func parsePlaces(data []byte) ([]gpxPoint, error) {
 // messages 29 and 189; the layout follows files the watch and Garmin's own
 // programs write.
 func placesFile(places []gpxPoint, now time.Time, serial uint32, software int) ([]byte, error) {
-	b := fit.NewBuilder(21217, true)
+	b := fit.NewBuilder(fit.ProfileVersion, true)
 
 	if err := errors.Join(
-		b.Write(fileIDMesg, append(slices.Clone(courseFileIDDefs), fit.FieldDef{Num: 5, Size: 2, BaseType: fit.BaseUint16}), map[uint8]any{
-			fieldFileType: locationsType, fieldMfr: garminMfr, fieldProduct: connectProduct, 3: serial, 4: fit.Timestamp(now), 5: 1,
+		b.Write(fit.MesgFileID, fit.FileIDDefs(fit.FileType, fit.FileManufacturer, fit.FileProduct, fit.FileSerial, fit.FileCreated, fit.FileNumber), map[uint8]any{
+			fit.FileType: fit.TypeLocations, fit.FileManufacturer: fit.ManufacturerGarmin, fit.FileProduct: fit.ProductConnect, fit.FileSerial: serial, fit.FileCreated: fit.Timestamp(now), fit.FileNumber: 1,
 		}),
-		b.Write(fileCreatorMesg, []fit.FieldDef{{Num: 0, Size: 2, BaseType: fit.BaseUint16}}, map[uint8]any{0: software}),
-		b.Write(placesModeMesg, []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}}, map[uint8]any{0: placesAdd}),
+		b.Write(fit.MesgFileCreator, []fit.FieldDef{{Num: 0, Size: 2, BaseType: fit.BaseUint16}}, map[uint8]any{0: software}),
+		b.Write(fit.MesgLocationsMode, []fit.FieldDef{{Num: 0, Size: 1, BaseType: fit.BaseEnum}}, map[uint8]any{0: placesAdd}),
 	); err != nil {
 		return nil, err
 	}
@@ -153,7 +149,7 @@ func placesFile(places []gpxPoint, now time.Time, serial uint32, software int) (
 			values[4] = a
 		}
 
-		if err := b.Write(locationMesg, defs, values); err != nil {
+		if err := b.Write(fit.MesgLocation, defs, values); err != nil {
 			return nil, err
 		}
 	}

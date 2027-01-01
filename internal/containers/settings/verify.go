@@ -66,7 +66,7 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 
 	sess.Invalidate(PathSettings)
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}

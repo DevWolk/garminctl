@@ -44,7 +44,7 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(list, func() {
 		for _, w := range list {
-			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, trunc(w.Name, 32), w.Sport, clix.Duration(float64(w.EstimatedSec)), w.Updated)
+			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, clix.Cut(w.Name, 32), w.Sport, clix.Duration(float64(w.EstimatedSec)), w.Updated)
 		}
 	})
 }
@@ -194,13 +194,4 @@ func (c *Commands) exercises(_ context.Context, line *clix.Line) error {
 			c.Out.Printf("%-48s %-36s %-24s %s\n", e.ID, e.Title, strings.Join(e.Catalogs, ","), strings.Join(workouts.MuscleNames(e.Muscles), ", "))
 		}
 	})
-}
-
-func trunc(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-
-	return string(r[:n-1]) + "…"
 }

@@ -460,23 +460,23 @@ type Drift struct {
 // cardiacDrift measures how much less speed each heartbeat buys in the
 // second half of an effort of at least 60 minutes.
 func cardiacDrift(points []TrackPoint) (*Drift, error) {
-	var use []TrackPoint
+	var moving []TrackPoint
 
 	for _, p := range points {
 		if p.HR > 0 && p.Speed != nil && *p.Speed > 0 {
-			use = append(use, p)
+			moving = append(moving, p)
 		}
 	}
 
-	if len(use) < 2 || use[len(use)-1].Sec-use[0].Sec < driftMinEffort {
+	if len(moving) < 2 || moving[len(moving)-1].Sec-moving[0].Sec < driftMinEffort {
 		return nil, errors.New("cardiac drift needs at least 60 minutes with heart rate and speed")
 	}
 
-	mid := use[0].Sec + (use[len(use)-1].Sec-use[0].Sec)/2
+	mid := moving[0].Sec + (moving[len(moving)-1].Sec-moving[0].Sec)/2
 	ratio := func(first bool) float64 {
 		spd, hr := 0.0, 0.0
 
-		for _, p := range use {
+		for _, p := range moving {
 			if (p.Sec < mid) == first {
 				spd += *p.Speed
 				hr += float64(p.HR)

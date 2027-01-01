@@ -35,15 +35,6 @@ const (
 // for each value, and whether garminctl queued it.
 type SettingsChanges func(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) (lines []string, own bool, err error)
 
-const (
-	typeWorkout        = 5
-	typeLocations      = 8
-	typeSettingsChange = 41
-
-	mesgFileCreator = 49
-	productConnect  = 65534 // Garmin Connect, and garminctl after its example
-)
-
 // pendingTypes names the file types a watch takes in, with the message and the field
 // that hold a name. Garmin documents only some of them.
 var pendingTypes = map[uint64]struct {
@@ -51,9 +42,9 @@ var pendingTypes = map[uint64]struct {
 	mesg  uint16
 	field uint8
 }{
-	2: {name: "Settings file"}, 3: {"Activity profile", 12, 3}, typeWorkout: {"Workout", 26, 8}, 6: {"Course", 31, 5},
-	7: {name: "Workout schedule"}, typeLocations: {"Saved places", 29, 0}, 11: {name: "Goals"}, 29: {name: "Personal records"},
-	37: {name: "Golf clubs"}, 39: {name: "Adjustments"}, typeSettingsChange: {name: "Settings changes"},
+	2: {name: "Settings file"}, 3: {"Activity profile", fit.MesgSport, 3}, fit.TypeWorkout: {"Workout", fit.MesgWorkout, 8}, fit.TypeCourse: {"Course", fit.MesgCourse, 5},
+	7: {name: "Workout schedule"}, fit.TypeLocations: {"Saved places", fit.MesgLocation, 0}, 11: {name: "Goals"}, 29: {name: "Personal records"},
+	37: {name: "Golf clubs"}, 39: {name: "Adjustments"}, fit.TypeSettingsChange: {name: "Settings changes"},
 }
 
 // maxNames bounds the names of one file: a GPX file may bring a hundred places.
@@ -130,25 +121,25 @@ func (t pendingFilesTask) describe(ctx context.Context, sess *watchsession.Sessi
 		return err
 	}
 
-	id := f.MessagesByNum(0)
+	id := f.MessagesByNum(fit.MesgFileID)
 	if len(id) == 0 {
 		return nil
 	}
 
-	kind, _ := id[0].Value(0).(uint64)
+	kind, _ := id[0].Value(fit.FileType).(uint64)
 	w.What = whatOf(kind, f, dx)
 
 	own := false
-	if kind == typeSettingsChange {
+	if kind == fit.TypeSettingsChange {
 		if w.Changes, own, err = t.settings(ctx, sess, w.Path, f); err != nil {
 			return err
 		}
 	}
 
-	if product, _ := id[0].Value(2).(uint64); product == productConnect {
+	if product, _ := id[0].Value(fit.FileProduct).(uint64); product == fit.ProductConnect {
 		w.From = fromConnect
 		// The sync names its files by UUID, and Garmin Connect's workouts name their creator.
-		if own || !syncedName.MatchString(path.Base(w.Path)) || kind == typeWorkout && len(f.MessagesByNum(mesgFileCreator)) == 0 {
+		if own || !syncedName.MatchString(path.Base(w.Path)) || kind == fit.TypeWorkout && len(f.MessagesByNum(fit.MesgFileCreator)) == 0 {
 			w.From = fromGarminctl
 		}
 	}

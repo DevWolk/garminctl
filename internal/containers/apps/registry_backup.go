@@ -32,9 +32,9 @@ func (d BackupDir) registry(out, pending []byte) (backup string, err error) {
 	return filepath.Join(dir, "OUT.BIN"), nil
 }
 
-// settings publishes a verified private snapshot of an app's .SET file
+// saveSettings publishes a verified private snapshot of an app's .SET file
 // before it is rewritten, since the watch replaces the file in place.
-func (d BackupDir) settings(name string, data []byte) (string, error) {
+func (d BackupDir) saveSettings(name string, data []byte) (string, error) {
 	dir, err := d.save(name, map[string][]byte{name: data})
 	if err != nil {
 		return "", err

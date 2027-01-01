@@ -54,7 +54,7 @@ type ReadAction struct{ profile *fit.Profile }
 // out those without a name or a value unless hidden asks for them. A message, named
 // or numbered as resolve takes it, limits the rows to its own.
 func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, message, query string, hidden bool) ([]Row, error) {
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return nil, refusal.Invalidf("no changes given")
 	}
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
