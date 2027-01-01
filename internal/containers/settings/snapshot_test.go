@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -278,6 +279,103 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 
 	if oldest.Changes[0].Status != StatusReplaced || oldest.Changes[1].Status != StatusNotApplied {
 		t.Fatalf("oldest plan statuses = %s, %s", oldest.Changes[0].Status, oldest.Changes[1].Status)
+	}
+}
+
+// The values are added to the one that the field has in the fixture, and all changes wait
+// for the same unplug.
+func TestVerifyTellsARefusalFromALaterChange(t *testing.T) {
+	t.Parallel()
+
+	const refused = "The watch did not take some changes; it may have refused the value."
+
+	for _, tt := range []struct {
+		name   string
+		sent   []int64
+		now    int64
+		want   []string // newest first
+		answer string
+	}{
+		{name: "taken", sent: []int64{1}, now: 1, want: []string{StatusApplied}, answer: "The watch has every recorded change."},
+		{name: "refused", sent: []int64{1}, now: 0, want: []string{StatusNotApplied}, answer: refused},
+		{
+			name: "changed later", sent: []int64{1}, now: 2, want: []string{StatusChanged},
+			answer: "Some settings were changed since, for example on the watch or by a Garmin Connect sync. Set them again if you want your values back.",
+		},
+		{name: "only the earlier one taken", sent: []int64{1, 2}, now: 1, want: []string{StatusNotApplied, StatusReplaced}, answer: refused},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sess, d := actionFixture(t)
+			profile := fit.MustProfile()
+
+			view, err := loadSettingsTask(t.Context(), sess, profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			f := undocumentedScalars(t, view, 1)[0]
+			actions := New(profile, &SnapshotStore{Dir: t.TempDir()}, nil)
+
+			for _, n := range tt.sent {
+				queued := applyChanges(t, actions.Apply, sess, Change{Mesg: "2", Field: f.field, Value: f.raw + n})
+				if err := d.Delete(t.Context(), queued); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			setOnWatch(t, d, f.field, f.raw+tt.now)
+
+			res, err := actions.Verify.Run(t.Context(), sess)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got []string
+			for _, plan := range res.Plans {
+				got = append(got, plan.Changes[0].Status)
+			}
+
+			if !slices.Equal(got, tt.want) || res.Note != tt.answer {
+				t.Fatalf("statuses = %q, note = %q; want %q, %q", got, res.Note, tt.want, tt.answer)
+			}
+		})
+	}
+}
+
+// setOnWatch gives a deviceSettings field another value in Settings.fit.
+func setOnWatch(t *testing.T, d device.Device, field string, raw int64) {
+	t.Helper()
+
+	data, err := d.Read(t.Context(), PathSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := fit.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	num, err := strconv.ParseUint(field, 10, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	message := file.MessagesByNum(2)[0]
+
+	value, ok := message.Field(uint8(num))
+	if !ok {
+		t.Fatalf("deviceSettings has no field %s", field)
+	}
+
+	if err := value.SetValue(raw, message.Def.BigEndian); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.Write(t.Context(), PathSettings, file.Encode()); err != nil {
+		t.Fatal(err)
 	}
 }
 

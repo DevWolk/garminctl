@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -14,6 +16,7 @@ import (
 const (
 	StatusApplied    = "applied"
 	StatusNotApplied = "not applied"
+	StatusChanged    = "changed since"
 	StatusPending    = "pending"
 	StatusReplaced   = "replaced"
 )
@@ -46,8 +49,9 @@ type VerifyAction struct {
 	store   *SnapshotStore
 }
 
-// Run reports for each recorded change whether the watch has its value. A
-// change that a newer applied plan changes again is marked replaced.
+// Run tells what became of each recorded change: the watch has its value (applied), still
+// the one from before it (not applied), or another one that was set later (changed since).
+// A change that a newer applied plan changes again is marked replaced.
 func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*VerifyResult, error) {
 	plans, err := a.store.Plans()
 	if err != nil {
@@ -68,15 +72,14 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 	}
 
 	seen := map[changeKey]bool{}
-	pending, missed := false, false
 
-	for _, plan := range slices.Backward(plans) {
+	for i, plan := range slices.Backward(plans) {
 		vp := VerifiedPlan{Path: plan.Path, Applied: plan.Applied.UTC().Format("2006-01-02T15:04:05Z"), Changes: []VerifiedChange{}}
 
 		_, err := sess.Stat(ctx, plan.Path)
 		switch {
 		case err == nil:
-			vp.Pending, pending = true, true
+			vp.Pending = true
 		case !errors.Is(err, device.ErrNotFound):
 			return nil, err
 		}
@@ -84,16 +87,19 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 		for _, rc := range plan.Changes {
 			vc := VerifiedChange{ResolvedChange: rc, Current: previousValue(view, rc)}
 			key := keyOf(rc)
+			raw := previousRaw(view, rc)
 
 			switch {
 			case vp.Pending:
 				vc.Status = StatusPending
 			case seen[key]:
 				vc.Status = StatusReplaced
-			case sameRaw(previousRaw(view, rc), rc.Raw):
+			case sameRaw(raw, rc.Raw):
 				vc.Status = StatusApplied
+			case sameValue(rc.Previous, vc.Current), sentEarlier(plans[:i], key, raw):
+				vc.Status = StatusNotApplied
 			default:
-				vc.Status, missed = StatusNotApplied, true
+				vc.Status = StatusChanged
 			}
 
 			if !vp.Pending {
@@ -106,16 +112,54 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 		res.Plans = append(res.Plans, vp)
 	}
 
-	switch {
-	case pending:
-		res.Note = "Some changes are still waiting in GARMIN/NewFiles. Unplug the watch to apply them, then check again."
-	case missed:
-		res.Note = "The watch did not take some changes; it may have refused the value."
-	default:
-		res.Note = "The watch has every recorded change."
-	}
+	res.Note = verifyNote(res.Plans)
 
 	return res, nil
+}
+
+// sameValue compares a value of the record, which was JSON in between, with one of the
+// watch.
+func sameValue(recorded, current any) bool {
+	before, err := json.Marshal(recorded)
+	now, nowErr := json.Marshal(current)
+
+	return err == nil && nowErr == nil && bytes.Equal(before, now)
+}
+
+// sentEarlier tells whether an earlier plan set the value that the watch has. It waited for
+// the same unplug as the later one then, and the watch kept the earlier value.
+func sentEarlier(earlier []AppliedPlan, key changeKey, current any) bool {
+	for _, plan := range earlier {
+		for _, rc := range plan.Changes {
+			if keyOf(rc) == key && sameRaw(current, rc.Raw) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// verifyNote says what to do about the changes that the watch does not have.
+func verifyNote(plans []VerifiedPlan) string {
+	has := map[string]bool{}
+
+	for _, p := range plans {
+		for _, c := range p.Changes {
+			has[c.Status] = true
+		}
+	}
+
+	switch {
+	case has[StatusPending]:
+		return "Some changes are still waiting in GARMIN/NewFiles. Unplug the watch to apply them, then check again."
+	case has[StatusNotApplied]:
+		return "The watch did not take some changes; it may have refused the value."
+	case has[StatusChanged]:
+		return "Some settings were changed since, for example on the watch or by a Garmin Connect sync. Set them again if you want your values back."
+	default:
+		return "The watch has every recorded change."
+	}
 }
 
 type changeKey struct {
