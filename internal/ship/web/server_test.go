@@ -402,7 +402,7 @@ func TestServer_NotFrameable(t *testing.T) {
 		t.Fatalf("X-Frame-Options = %q, want DENY", got)
 	}
 
-	if got := resp.Header.Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+	if got := resp.Header.Get("Content-Security-Policy"); got != "script-src 'self'; frame-ancestors 'none'" {
 		t.Fatalf("Content-Security-Policy = %q", got)
 	}
 }

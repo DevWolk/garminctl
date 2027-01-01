@@ -21,13 +21,14 @@ export const state = {
   cloudPending: new Map(),
 };
 
-export async function api(method, url, body, raw) {
-  const opts = { method, headers: {} };
+export async function api(method, url, body, raw, signal) {
+  const opts = { method, headers: {}, signal };
   if (body !== undefined) {
     if (raw) opts.body = body; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   }
   const res = await fetch(url, opts);
-  const data = await res.json().catch(() => ({}));
+  // An error can come without JSON. Anything else without it broke off: the server stopped.
+  const data = await res.json().catch((e) => { if (res.ok) throw e; return {}; });
   if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }
@@ -43,4 +44,5 @@ export function setConn(kind, text) {
   const c = $('#conn');
   c.className = 'conn ' + kind;
   $('#conn-text').textContent = text;
+  if (kind === 'bad') $('#hero-state .big')?.remove(); // Overview says "Connected over USB" there
 }

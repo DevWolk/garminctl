@@ -62,6 +62,7 @@ export function renderCloudSettings() {
       let v;
       if (it.options && it.options.length) v = JSON.parse(ctl.value);
       else if (it.type === 'bool') v = ctl.checked;
+      else if (it.type === 'number' && ctl.value === '') { v = it.value; toast(`${humanize(it.key)}: cannot parse ""`, 'bad'); } // Number('') is 0
       else if (it.type === 'number') v = Number(ctl.value);
       else if (it.type === 'list' || it.type === 'object') { try { v = JSON.parse(ctl.value); } catch (e) { toast('Enter valid JSON for ' + humanize(it.key), 'bad'); return; } }
       else v = ctl.value;
@@ -87,7 +88,7 @@ export async function applyCloudChanges() {
 export async function pollSync() {
   clearTimeout(cloudTimer);
   let j;
-  try { j = await api('GET', '/api/cloud/sync'); } catch (e) { return; }
+  try { j = await api('GET', '/api/cloud/sync'); } catch (e) { cloudTimer = setTimeout(pollSync, 1000); return; } // the sync goes on without this answer
   const log = $('#sync-log');
   const lines = j.log || [];
   if (String(lines.length) !== log.dataset.lines) {
