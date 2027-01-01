@@ -105,7 +105,7 @@ func TestEveryDeliveryGetsItsOwnFile(t *testing.T) {
 			pulls.Go(func() {
 				time.Sleep(time.Duration(id) * 400 * time.Millisecond)
 
-				pulled, queued, err := PullTask{}.Deliver(t.Context(), NewCloud(watch, epoch, client, config), "settings-change", func() error { return garmin.ask(id) })
+				pulled, queued, err := NewCloud(watch, epoch, client, config).Deliver(t.Context(), "settings-change", func() error { return garmin.ask(id) })
 				if err != nil || !queued || len(pulled) != 1 || pulled[0].MessageID != int64(id) || pulled[0].Path == "" {
 					t.Errorf("delivery %d: pulled=%+v queued=%t error=%v", id, pulled, queued, err)
 				}
@@ -115,7 +115,7 @@ func TestEveryDeliveryGetsItsOwnFile(t *testing.T) {
 		pulls.Go(func() {
 			time.Sleep(900 * time.Millisecond)
 
-			if pulled, err := (PullTask{}).Run(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil || len(pulled) != 0 {
+			if pulled, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil || len(pulled) != 0 {
 				t.Errorf("the sync pulled %+v: %v", pulled, err)
 			}
 		})
@@ -147,7 +147,7 @@ func TestAnEarlierMessageDoesNotEndTheWait(t *testing.T) {
 				cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, garmin.roundTrip), Config{})
 				cloud.deliveries.remember(tt.memory, false)
 
-				pulled, _, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return garmin.ask(2) })
+				pulled, _, err := cloud.Deliver(t.Context(), "settings-change", func() error { return garmin.ask(2) })
 				if err != nil || len(pulled) != 2 || !tt.want(pulled[0]) || pulled[1].MessageID != 2 || pulled[1].Path == "" {
 					t.Fatalf("pulled=%+v error=%v", pulled, err)
 				}
@@ -172,7 +172,7 @@ func TestADeliveryWaitsForOneFileOfASync(t *testing.T) {
 		pulls := sync.WaitGroup{}
 
 		pulls.Go(func() {
-			pulled, err := PullTask{}.Run(t.Context(), NewCloud(watch, epoch, client, config), quiet)
+			pulled, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet)
 			if err != nil || len(pulled) != 1 || pulled[0].MessageID != 1 {
 				t.Errorf("the sync pulled %+v: %v", pulled, err)
 			}
@@ -180,7 +180,7 @@ func TestADeliveryWaitsForOneFileOfASync(t *testing.T) {
 		pulls.Go(func() {
 			time.Sleep(500 * time.Millisecond)
 
-			pulled, _, err := PullTask{}.Deliver(t.Context(), NewCloud(watch, epoch, client, config), "settings-change", func() error {
+			pulled, _, err := NewCloud(watch, epoch, client, config).Deliver(t.Context(), "settings-change", func() error {
 				asked = time.Since(start)
 
 				return garmin.ask(4)
@@ -204,7 +204,7 @@ func TestAnUnplugWhileTheFileIsWrittenEndsTheDelivery(t *testing.T) {
 		watch := &brokenWrite{Device: &queueWatch{}, writes: 1, broken: func() error { return device.ErrDisconnected }}
 		cloud := cloudOn(t, watch, syncTestClient(t, garmin.roundTrip), Config{})
 
-		pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return garmin.ask(1) })
+		pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { return garmin.ask(1) })
 		if !errors.Is(err, watchsession.ErrSessionChanged) || !queued || len(pulled) != 1 || pulled[0].Error == "" {
 			t.Fatalf("pulled=%+v queued=%t error=%v", pulled, queued, err)
 		}
@@ -222,7 +222,7 @@ func TestAMessageThatIsNotNewIsLeftAlone(t *testing.T) {
 		return syncResponse(req, []byte("synthetic")), nil
 	})
 
-	pulled, err := PullTask{}.Run(t.Context(), cloudOn(t, &queueWatch{}, client, Config{}), quiet)
+	pulled, err := pullQueued(t.Context(), cloudOn(t, &queueWatch{}, client, Config{}), quiet)
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 2 {
 		t.Fatalf("pulled=%+v error=%v", pulled, err)
 	}
@@ -238,7 +238,7 @@ func TestNothingIsAskedForAWatchThatIsGone(t *testing.T) {
 	}), Config{})
 	cloud.watch.Drop()
 
-	pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { t.Error("Connect was asked for a file"); return nil })
+	pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { t.Error("Connect was asked for a file"); return nil })
 	if !errors.Is(err, watchsession.ErrSessionChanged) || queued || pulled != nil {
 		t.Fatalf("pulled=%+v queued=%t error=%v", pulled, queued, err)
 	}
@@ -270,12 +270,12 @@ func TestAFileThatWasNotWrittenIsTriedAgain(t *testing.T) {
 	})
 	cloud := cloudOn(t, &queueWatch{}, client, Config{})
 
-	first, err := PullTask{}.Run(t.Context(), cloud, quiet)
+	first, err := pullQueued(t.Context(), cloud, quiet)
 	if err != nil || len(first) != 1 || first[0].Path != "" || first[0].Error == "" {
 		t.Fatalf("first pull: %+v, %v", first, err)
 	}
 
-	second, err := PullTask{}.Run(t.Context(), cloud, quiet)
+	second, err := pullQueued(t.Context(), cloud, quiet)
 	if err != nil || len(second) != 1 || second[0].Path == "" || second[0].Error != "" {
 		t.Fatalf("second pull: %+v, %v", second, err)
 	}
@@ -303,7 +303,7 @@ func TestAFileThatDoesNotComeIsWaitedForBriefly(t *testing.T) {
 		cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, garmin.roundTrip), Config{})
 		start := time.Now()
 
-		pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return nil })
+		pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { return nil })
 		if err != nil || !queued || len(pulled) != 0 || time.Since(start) != 4500*time.Millisecond {
 			t.Fatalf("pulled=%+v queued=%t error=%v after %s", pulled, queued, err, time.Since(start))
 		}
@@ -315,7 +315,7 @@ func TestADeliverySaysThatConnectNeverListedItsQueue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, (&slowConnect{broken: deviceMessagesPath}).roundTrip), Config{})
 
-		pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return nil })
+		pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { return nil })
 		if err == nil || !strings.Contains(err.Error(), "connection reset") || !queued || len(pulled) != 0 {
 			t.Fatalf("pulled=%+v queued=%t error=%v", pulled, queued, err)
 		}
@@ -339,7 +339,7 @@ func TestAWrittenFileIsAcknowledgedAlthoughItsCallerLeft(t *testing.T) {
 		}}
 		cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, garmin.roundTrip), Config{})
 
-		pulled, err := PullTask{}.Run(ctx, cloud, quiet)
+		pulled, err := pullQueued(ctx, cloud, quiet)
 		if !errors.Is(err, context.Canceled) || len(pulled) != 1 || pulled[0].Path == "" || pulled[0].Error != "" || len(garmin.listed) != 0 {
 			t.Fatalf("pulled=%+v error=%v, still listed %v", pulled, err, garmin.listed)
 		}
@@ -363,7 +363,7 @@ func TestAWrittenMessageIsReportedUntilConnectIsTold(t *testing.T) {
 	var failures []string
 
 	for range 4 {
-		pulled, err := PullTask{}.Run(t.Context(), cloud, quiet)
+		pulled, err := pullQueued(t.Context(), cloud, quiet)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +386,7 @@ func TestADeliveryThatIsRefusedOrLeftAsksForNoFile(t *testing.T) {
 	cloud := cloudOn(t, &queueWatch{}, syncTestClient(t, garmin.roundTrip), Config{})
 	refused := errors.New("refused")
 
-	if pulled, queued, err := (PullTask{}).Deliver(t.Context(), cloud, "settings-change", func() error { return refused }); !errors.Is(err, refused) || queued || pulled != nil || garmin.downloads != 0 {
+	if pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { return refused }); !errors.Is(err, refused) || queued || pulled != nil || garmin.downloads != 0 {
 		t.Fatalf("refused request: pulled=%+v queued=%t error=%v after %d downloads", pulled, queued, err, garmin.downloads)
 	}
 
@@ -400,11 +400,11 @@ func TestADeliveryThatIsRefusedOrLeftAsksForNoFile(t *testing.T) {
 	leave()
 
 	request := func() error { t.Error("Connect was asked by a caller that has left"); return nil }
-	if _, queued, err := (PullTask{}).Deliver(ctx, cloud, "settings-change", request); !errors.Is(err, context.Canceled) || queued {
+	if _, queued, err := cloud.Deliver(ctx, "settings-change", request); !errors.Is(err, context.Canceled) || queued {
 		t.Fatalf("a caller that left: queued=%t error=%v", queued, err)
 	}
 
-	if _, err := (PullTask{}).Run(ctx, cloud, quiet); !errors.Is(err, context.Canceled) {
+	if _, err := pullQueued(ctx, cloud, quiet); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a sync that was left: %v", err)
 	}
 }
@@ -479,7 +479,7 @@ func TestPullWithStaleListingSkipsDeliveredMessage(t *testing.T) {
 	watch, epoch := connected(t, dev)
 
 	for i := range 2 {
-		if _, err := (PullTask{}).Run(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil {
+		if _, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -534,7 +534,7 @@ func TestPullRetriesFailedAckWithoutWritingAgain(t *testing.T) {
 	watch, epoch := connected(t, dev)
 
 	for i := range 3 {
-		if _, err := (PullTask{}).Run(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil {
+		if _, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet); err != nil {
 			t.Fatalf("pull %d: %v", i, err)
 		}
 	}
@@ -566,12 +566,12 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 	config := Config{CacheDir: t.TempDir(), Deliveries: NewDeliveries()}
 	watch, epoch := connected(t, dev)
 
-	first, err := PullTask{}.Run(t.Context(), NewCloud(watch, epoch, client, config), quiet)
+	first, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet)
 	if err != nil || len(first) != 1 || first[0].Path == "" || first[0].Error == "" {
 		t.Fatalf("first pull: %+v %v", first, err)
 	}
 
-	second, err := PullTask{}.Run(t.Context(), NewCloud(watch, epoch, client, config), quiet)
+	second, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet)
 	if err != nil || len(second) != 1 {
 		t.Fatalf("second pull: %+v %v", second, err)
 	}
@@ -580,7 +580,7 @@ func TestPullReportsEarlierWriteOnceConnectIsTold(t *testing.T) {
 		t.Fatalf("acknowledged file reported as %+v, written as %+v", second[0], first[0])
 	}
 
-	third, err := PullTask{}.Run(t.Context(), NewCloud(watch, epoch, client, config), quiet)
+	third, err := pullQueued(t.Context(), NewCloud(watch, epoch, client, config), quiet)
 	if err != nil || len(third) != 0 || downloads.Load() != 1 {
 		t.Fatalf("delivered and acknowledged message handled again: %+v %v downloads=%d", third, err, downloads.Load())
 	}
@@ -699,7 +699,7 @@ func TestADeliveryLeavesFilesOfAnotherKindInTheQueue(t *testing.T) {
 		}
 	}), Config{})
 
-	pulled, _, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { asked = true; return nil })
+	pulled, _, err := cloud.Deliver(t.Context(), "settings-change", func() error { asked = true; return nil })
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 2 {
 		t.Fatalf("pulled=%+v error=%v", pulled, err)
 	}
@@ -716,7 +716,7 @@ func TestADeliveryDoesNotWaitForAQueueThatDoesNotAnswer(t *testing.T) {
 		}), Config{})
 		start := time.Now()
 
-		pulled, queued, err := PullTask{}.Deliver(t.Context(), cloud, "settings-change", func() error { return nil })
+		pulled, queued, err := cloud.Deliver(t.Context(), "settings-change", func() error { return nil })
 		if err == nil || err.Error() != "reading the queue took too long" || !queued || len(pulled) != 0 || time.Since(start) != 5*lookLimit+3*deliveryDelay {
 			t.Fatalf("pulled=%+v queued=%t error=%v after %s", pulled, queued, err, time.Since(start))
 		}

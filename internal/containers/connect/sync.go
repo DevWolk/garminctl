@@ -24,8 +24,6 @@ type SyncSubAction struct {
 	watch    *watchsession.Manager
 	jobs     *SyncCoordinator
 	cloudFor CloudFor
-	upload   UploadTask
-	pull     PullTask
 }
 
 // ready opens the watch for a sync that names no connection. Who is not signed in
@@ -106,7 +104,7 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 	res := &SyncResult{}
 
 	if options.Upload {
-		up, err := s.upload.Run(ctx, c, progress)
+		up, err := uploadRecorded(ctx, c, progress)
 		res.Upload = up
 
 		switch {
@@ -118,7 +116,7 @@ func (s SyncSubAction) steps(ctx context.Context, c *Cloud, options SyncOptions,
 	}
 
 	if options.Download {
-		pulled, err := s.pull.Run(ctx, c, progress)
+		pulled, err := pullQueued(ctx, c, progress)
 		res.Pulled = pulled
 
 		switch {

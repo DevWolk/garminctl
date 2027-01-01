@@ -38,9 +38,18 @@ func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	actions := resolve[connect.Actions](t, services)
+
 	for i := range 2 {
-		if _, err := (connect.PullTask{}).Run(t.Context(), resolve[connect.CloudFor](t, services)(epoch), func(string) {}); err != nil {
-			t.Fatalf("pull %d: %v", i, err)
+		job, err := actions.JoinSync.Run(t.Context(), connect.SyncOptions{Download: true, Epoch: epoch})
+		if err != nil {
+			t.Fatalf("sync %d: %v", i, err)
+		}
+
+		<-job.Done()
+
+		if state := actions.SyncState.Run(); state.Error != "" {
+			t.Fatalf("sync %d: %s", i, state.Error)
 		}
 	}
 

@@ -62,15 +62,12 @@ func queuedMessages(ctx context.Context, c *Cloud, unitID uint64) ([]DeviceMessa
 	return r.Messages, nil
 }
 
-// PullTask delivers what Connect has queued to the watch. A message that this process
-// has written is skipped; one it wrote without telling Connect is acknowledged and
-// reported with the earlier write.
-type PullTask struct{}
-
-// Run downloads every queued message, writes it where the watch expects it and tells
-// Connect it was received; progress gets a line for each one. It takes a turn for each
-// message, so a delivery that comes meanwhile waits for one file, not for all of them.
-func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledFile, error) {
+// pullQueued downloads every message that Connect has queued, writes it where the watch
+// expects it and tells Connect it was received; progress gets a line for each one. A
+// message that this process has written is skipped; one it wrote without telling Connect
+// is acknowledged and reported with the earlier write. Each message takes a turn of its
+// own, so a delivery that comes meanwhile waits for one file, not for all of them.
+func pullQueued(ctx context.Context, c *Cloud, progress Progress) ([]PulledFile, error) {
 	unitID, err := c.unitID(ctx)
 	if err != nil {
 		return nil, err
@@ -106,7 +103,7 @@ func (PullTask) Run(ctx context.Context, c *Cloud, progress Progress) ([]PulledF
 // request to the end, so no other pull takes the file. queued tells that request
 // succeeded: what has not come by then is left to the next sync. What was pulled before
 // an error is returned with it.
-func (PullTask) Deliver(ctx context.Context, c *Cloud, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
+func (c *Cloud) Deliver(ctx context.Context, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
 	end, err := c.turn(ctx)
 	if err != nil {
 		return nil, false, err

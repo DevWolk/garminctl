@@ -79,14 +79,11 @@ type uploadRun struct {
 	progress      Progress
 }
 
-// UploadTask sends what the watch recorded to Connect.
-type UploadTask struct{}
-
-// Run sends every file the watch recorded that has not been sent from
+// uploadRecorded sends Connect every file the watch recorded that has not been sent from
 // this computer before. Files Garmin already has (synced by the phone) come
 // back as duplicates and are remembered too. Nothing is deleted from the
 // watch.
-func (UploadTask) Run(ctx context.Context, c *Cloud, progress Progress) (*UploadResult, error) {
+func uploadRecorded(ctx context.Context, c *Cloud, progress Progress) (*UploadResult, error) {
 	dx, err := c.deviceXML(ctx)
 	if err != nil {
 		return nil, err

@@ -52,11 +52,6 @@ func (c *Cloud) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
 	return c.deviceXML(ctx)
 }
 
-// Deliver is PullTask.Deliver for what another feature asks Connect to queue.
-func (c *Cloud) Deliver(ctx context.Context, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
-	return PullTask{}.Deliver(ctx, c, messageType, request)
-}
-
 // DisplayName is the name that Garmin Connect addresses the account by.
 func (c *Cloud) DisplayName(ctx context.Context) (string, error) {
 	profile, err := c.cachedProfile(ctx)

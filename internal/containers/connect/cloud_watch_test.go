@@ -395,7 +395,7 @@ func TestPullLeavesTheRestOfTheQueueWhenTheJobEnds(t *testing.T) {
 		return nil, req.Context().Err()
 	})
 
-	pulled, err := PullTask{}.Run(ctx, c, quiet)
+	pulled, err := pullQueued(ctx, c, quiet)
 	if !errors.Is(err, context.Canceled) || len(pulled) != 1 || len(downloads) != 1 {
 		t.Fatalf("pulled %+v after downloading %v: %v", pulled, downloads, err)
 	}

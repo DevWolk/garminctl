@@ -106,7 +106,7 @@ func TestPullAcknowledgesCheckBackWithoutWriting(t *testing.T) {
 		return syncResponse(req, nil), nil
 	})
 
-	files, err := PullTask{}.Run(t.Context(), cloudOn(t, dev, client, Config{CacheDir: t.TempDir(), Deliveries: NewDeliveries()}), quiet)
+	files, err := pullQueued(t.Context(), cloudOn(t, dev, client, Config{CacheDir: t.TempDir(), Deliveries: NewDeliveries()}), quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestCheckBackThatCannotBeAcknowledgedIsNamed(t *testing.T) {
 
 	client := checkBackClient(t, func(*http.Request) (*http.Response, error) { return nil, errors.New("connection reset") })
 
-	files, err := PullTask{}.Run(t.Context(), cloudOn(t, &queueWatch{}, client, Config{}), quiet)
+	files, err := pullQueued(t.Context(), cloudOn(t, &queueWatch{}, client, Config{}), quiet)
 	if err != nil || len(files) != 1 || !strings.HasPrefix(files[0].Error, "not written, and Connect was not told: ") {
 		t.Fatalf("pulled %+v, %v", files, err)
 	}

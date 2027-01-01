@@ -167,7 +167,6 @@ type CloudApplyResult struct {
 type ApplySettingsAction struct {
 	cloudFor CloudFor
 	watch    *watchsession.Manager
-	pull     PullTask
 }
 
 // Run sends a sparse PUT to Connect, then pulls the generated settings-change
@@ -200,7 +199,7 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 
 	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID)
 
-	pulled, saved, err := a.pull.Deliver(ctx, cloud, "settings-change", func() error {
+	pulled, saved, err := cloud.Deliver(ctx, "settings-change", func() error {
 		return cloud.gc.SendJSON(ctx, http.MethodPut, p, body, nil)
 	})
 	if !saved {
