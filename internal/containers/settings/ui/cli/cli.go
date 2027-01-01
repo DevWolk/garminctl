@@ -300,12 +300,17 @@ func (c *Commands) printVerified(res *settings.VerifyResult) {
 		c.Out.Printf("%s %s\n", p.Applied, p.Path)
 
 		for _, ch := range p.Changes {
-			field := ch.Mesg + "." + ch.Field
+			field := ch.Mesg
+			if ch.Index > 0 {
+				field += fmt.Sprintf("[%d]", ch.Index)
+			}
+
+			field += "." + ch.Field
 			if ch.ArrayIndex != nil {
 				field += fmt.Sprintf("[%d]", *ch.ArrayIndex)
 			}
 
-			c.Out.Printf("  %s: %s (wanted %v, watch has %s)\n", field, ch.Status, ch.Value, show(ch.Current))
+			c.Out.Printf("  %s: %s (wanted %s, watch has %s)\n", field, ch.Status, show(ch.Value), show(ch.Current))
 		}
 	}
 

@@ -61,7 +61,7 @@ func TestSettingsCLIApplyContract(t *testing.T) {
 	}
 
 	data := testdump.NormalizePendingPath(t, out.Bytes())
-	testdump.CheckDigest(t, data, "f51bebe61f75eeaccf26320c6a5dc38952897e300e5842433e4ac326bf50c6f6")
+	testdump.CheckDigest(t, data, "4a8c5d35369bf68cec62af5e09860740fce828f33ba4bc1531dafa4670f87747")
 }
 
 func TestSettingsCLIDryRunWritesNothing(t *testing.T) {

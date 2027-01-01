@@ -143,7 +143,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return nil, device.Named("write", name, err)
 	}
 
-	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)
+	note := "Unplug the watch to apply the settings." + managedWarning(resolved)
 
 	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
 		note += " The change could not be recorded for a later check: " + err.Error()

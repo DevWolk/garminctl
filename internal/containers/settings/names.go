@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
@@ -10,7 +11,8 @@ import (
 )
 
 // names finds messages and fields by what reading calls them: the FIT name, the
-// name in device_settings.json, or mesgN and fieldN. The number alone works too.
+// name in device_settings.json, or mesgN and fieldN. The number alone works too. It also
+// says what reading calls a number, and shows a value as reading does.
 type names struct {
 	profile *fit.Profile
 	notes   *Knowledge
@@ -61,4 +63,50 @@ func (n names) field(mesg uint16, ref string) (uint8, error) {
 	}
 
 	return 0, refusal.Invalidf("message %d has no field %q", mesg, ref)
+}
+
+// of is what reading calls a message and one of its fields.
+func (n names) of(mesg uint16, field uint8) (message, name string) {
+	message = n.notes.messageName(mesg)
+	if m := n.profile.Messages[mesg]; m != nil {
+		message = m.Name
+	}
+
+	if f := n.documented(mesg, field); f != nil {
+		return message, f.Name
+	}
+
+	return message, cmp.Or(n.notes.field(mesg, field).Name, "field"+strconv.Itoa(int(field)))
+}
+
+// shown is the raw value of a field by its meaning, as true or false, or with its scale.
+// nil stays nil: the field has no value.
+func (n names) shown(mesg uint16, field uint8, raw any) any {
+	if raw == nil {
+		return nil
+	}
+
+	if meaning := n.notes.field(mesg, field).meaning(raw); meaning != "" {
+		return meaning
+	}
+
+	f := n.documented(mesg, field)
+	if f == nil {
+		return raw
+	}
+
+	if on, err := toInt64(raw); err == nil && f.Type == "bool" {
+		return on != 0
+	}
+
+	return n.profile.Apply(f, raw)
+}
+
+// documented is nil when the FIT profile does not have the field.
+func (n names) documented(mesg uint16, field uint8) *fit.FieldProfile {
+	if m := n.profile.Messages[mesg]; m != nil {
+		return m.Fields[field]
+	}
+
+	return nil
 }

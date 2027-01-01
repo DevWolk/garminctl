@@ -109,7 +109,7 @@ func TestSettingsMCPApplyContract(t *testing.T) {
 	}
 
 	data = testdump.NormalizePendingPath(t, data)
-	testdump.CheckDigest(t, data, "2b57d744282eaaf1801f0b8951518344b58ab9cad51ab260613decc0337577e3")
+	testdump.CheckDigest(t, data, "825d7f36ccbe65a2292395d47e63562a97bb4f7dffe071a0bf7c3f1d6cc16f85")
 }
 
 func TestSettingsMCPDryRunWritesNothing(t *testing.T) {
