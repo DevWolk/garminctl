@@ -75,7 +75,8 @@ class Dialog extends Element {
 export async function settled() { for (let i = 0; i < 3; i++) await new Promise(setImmediate); }
 
 // openPage shows an empty page. answer(method, url, body) returns what the server
-// sends; an error it throws is a refusal, with its status or 500.
+// sends; an error it throws is a refusal, with its status or 500. A TypeError is what
+// fetch throws when nothing answers.
 export function openPage(answer = () => ({})) {
   for (const key of Object.keys(state)) delete state[key];
   Object.assign(state, structuredClone(fresh));
@@ -99,7 +100,10 @@ export function openPage(answer = () => ({})) {
     try {
       const value = await answer(method, url, request.body);
       return {ok: true, status: 200, json: async () => structuredClone(value)};
-    } catch (error) { return {ok: false, status: error.status ?? 500, json: async () => ({error: error.message})}; }
+    } catch (error) {
+      if (error instanceof TypeError) throw error;
+      return {ok: false, status: error.status ?? 500, json: async () => ({error: error.message})};
+    }
   };
   startDialogs();
   return {
@@ -120,5 +124,5 @@ export function openAnswers() {
     waiting.splice(at, 1)[0][how](value);
     await settled();
   };
-  return {...page, waiting, open: () => waiting.map(({method, url}) => `${method} ${url}`), answer: settle('resolve'), fail: (url, text, status) => settle('reject')(url, Object.assign(new Error(text), {status}))};
+  return {...page, waiting, open: () => waiting.map(({method, url}) => `${method} ${url}`), answer: settle('resolve'), fail: (url, text, status) => settle('reject')(url, Object.assign(new Error(text), {status})), lose: url => settle('reject')(url, new TypeError('Failed to fetch'))};
 }
