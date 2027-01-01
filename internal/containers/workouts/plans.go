@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 const plansPath = "/trainingplan-service/trainingplan"
@@ -159,6 +160,28 @@ func (a StartPlanAction) Run(ctx context.Context, planID int64, date string) (Pl
 
 // RemovePlanAction ends a started plan.
 type RemovePlanAction struct{ client Account }
+
+// Preview returns the plan Run would remove. It may start after today, so this looks
+// through the plans of the account, not the active ones: as many as Connect's own page of
+// plans asks for.
+func (a RemovePlanAction) Preview(ctx context.Context, planID int64) (*Plan, error) {
+	var raw struct {
+		Plans []rawPlan `json:"trainingPlanList"`
+	}
+
+	if err := a.client.GetJSON(ctx, plansPath+"/plans?limit=50", &raw); err != nil {
+		return nil, err
+	}
+
+	for _, r := range raw.Plans {
+		if r.ID == planID {
+			plan := r.plan()
+			return &plan, nil
+		}
+	}
+
+	return nil, refusal.Missingf("no training plan %d in the Garmin Connect calendar; a started plan has its own id, not the one of the catalogue", planID)
+}
 
 // Run takes the plan off the calendar.
 func (a RemovePlanAction) Run(ctx context.Context, planID int64) error {

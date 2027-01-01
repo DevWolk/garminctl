@@ -50,7 +50,7 @@ func TestWorkoutsCalendarMCPToolContracts(t *testing.T) {
 
 	checkToolContracts(t, map[string]string{
 		"workout_get": "1fc491cd75526b4a3dcb24564cd9f3cc51a8450a293fd89aeaa00acdf7a89d33", workoutUpdateTool: "26c788c111490701b69491ada43e958f10e2e16e9929103d2f20c6e9610f666b", workoutCalendarTool: "f537e8a9a6763d798b15bc2b8c37e7906d4f5fe35d1122bbf9e32331967dd817", workoutScheduleTool: "9e444e91fa6cf3f0bd71a3918437823ff73eb432837a7dc60bf07d61a82feb20", "workout_reschedule": "1e00360bbf4c6eaf40dd2ad2f1bb7ae38bbff626d002ce400bb3717ea9c15c95", workoutUnscheduleTool: "d64752e4cb1147b975d0f925f197b63276b519440a7c2150a1f3ee5b59f11f00", "workout_send_scheduled": "a6f8a29d6f2a0373b4f6089b66cbb7eacf0cba9290a0f7e06b1f398f0843579c",
-		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "e02bf0b5b7070fd5ecf582c663c536e5fa864b1d21673ab390f0dcfed20b604b",
+		"training_plans": "adba1a0d6086fc3f9e5843d3df00051dadfc49604876537432aa2a51901e21b1", "training_plan_tasks": "9c340560156d7ecc7de1a4b45adafea6d372dbd6437986b0131e059ac8fc9910", "training_plan_search": "04f542b98d01d9f04c5d22a31fca4b08db938e5bc8cca8fa8473292702ab6678", "training_plan_schedule": "f3e7188f3f81302f1ae2cad298a1a98b95200b45261cd40138cff6bde28495a7", trainingPlanRemoveTool: "9359c1987235ec1220b3a0b35479075d86ac374f3e2f11041b17f416275aa2bd",
 	})
 }
 
@@ -149,8 +149,9 @@ func TestWorkoutsCalendarMCPContracts(t *testing.T) {
 		{name: "plan tasks", tool: "training_plan_tasks", args: `{"planId":70}`, hash: "b82910955a5e327c9a77a66b5680e45f8036da782a98b311f6f191f7c3539601"},
 		{name: "plan search", tool: "training_plan_search", args: `{}`, hash: "ee79ac18dc61f2774d6958738a702621b123f4cdcb00c18047c52167e6706c66"},
 		{name: "plan schedule", tool: "training_plan_schedule", args: `{"planId":7,"date":"2000-01-10"}`, hash: "d8cdf268a993cb82f1cd62c63ce1590934ca829400a5045732ab0a9f9bac3f44"},
-		{name: "plan remove preview", tool: trainingPlanRemoveTool, args: `{"planId":70}`, hash: "737709fc91111cfc83c9627c694476b84277a16fcd4c3606400fec7708c6233d"},
-		{name: "plan remove", tool: trainingPlanRemoveTool, args: `{"planId":70,"confirm":true}`, hash: "c073e95a066a4eb0395bbd271870ca317f7762133fe5485648670020687ed552"},
+		{name: "plan remove preview", tool: trainingPlanRemoveTool, args: `{"planId":70}`, hash: "cad8b8201f8a722ce5a8b6e77e510229c189d25e3fe9349797250743c23e540d"},
+		{name: "plan remove", tool: trainingPlanRemoveTool, args: `{"planId":70,"confirm":true}`, hash: "5e529288337931a69a110abb337e71aee1b427ae0cb039f64ed3c64191eb802c"},
+		{name: "plan remove of a catalogue plan", tool: trainingPlanRemoveTool, args: `{"planId":7,"confirm":true}`, hash: "4ac5d31e5c11388c5bbc832c8fc3401b76bcc99e45a707f24a63fd812a651e68"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

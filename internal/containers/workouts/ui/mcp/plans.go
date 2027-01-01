@@ -40,9 +40,9 @@ type (
 		Confirm bool  `json:"confirm,omitempty" jsonschema:"true removes the plan from the calendar; without it the tool only names it"`
 	}
 	planRemoved struct {
-		Removed     int64  `json:"removed,omitempty"`
-		WouldRemove int64  `json:"wouldRemove,omitempty"`
-		Note        string `json:"note"`
+		Removed     *workouts.Plan `json:"removed,omitempty"`
+		WouldRemove *workouts.Plan `json:"wouldRemove,omitempty"`
+		Note        string         `json:"note"`
 	}
 )
 
@@ -108,14 +108,19 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 		Description: "Remove a scheduled training plan from the Garmin Connect calendar. Without confirm it only names the plan; with confirm=true it is removed.",
 		Annotations: mcpx.Writes("Remove training plan", true, true),
 	}, func(ctx context.Context, in planRemoveIn) (planRemoved, error) {
+		plan, err := t.Actions.RemovePlan.Preview(ctx, in.PlanID)
+		if err != nil {
+			return planRemoved{}, err
+		}
+
 		if !in.Confirm {
-			return planRemoved{WouldRemove: in.PlanID, Note: confirmNote}, nil
+			return planRemoved{WouldRemove: plan, Note: confirmNote}, nil
 		}
 
 		if err := t.Actions.RemovePlan.Run(ctx, in.PlanID); err != nil {
 			return planRemoved{}, err
 		}
 
-		return planRemoved{Removed: in.PlanID, Note: "Removed from the calendar."}, nil
+		return planRemoved{Removed: plan, Note: "Removed from the calendar."}, nil
 	})
 }
