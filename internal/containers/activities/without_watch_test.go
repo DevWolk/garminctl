@@ -50,7 +50,13 @@ func (d losingDevice) Read(ctx context.Context, path string) ([]byte, error) {
 	return d.Device.Read(ctx, path)
 }
 
-func (losingDevice) Close() error { return nil }
+// losing opens the watch in root, which is gone when path is read or listed.
+func losing(root, path string) watchsession.Opener {
+	return func(context.Context) (device.Device, error) {
+		dir, err := device.NewDirFS(root)
+		return losingDevice{dir, path}, err
+	}
+}
 
 func keptCoordinator(t *testing.T, cache string, open watchsession.Opener) *ActivityCoordinator {
 	t.Helper()
@@ -91,11 +97,6 @@ func TestTheHistoryGoesOnWithoutTheWatch(t *testing.T) {
 
 	root := testdump.HealthRoot(t)
 
-	dir, err := device.NewDirFS(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	cache := keptSummaries(t, root)
 	signedIn := testdump.HealthClient(t, "")
 	signedOut := gc.New(filepath.Join(t.TempDir(), "none.json"))
@@ -108,7 +109,7 @@ func TestTheHistoryGoesOnWithoutTheWatch(t *testing.T) {
 	}{
 		"no watch":           {opener(nil, errUnplugged), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
 		"busy":               {opener(nil, device.ErrBusy), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch is busy"}}},
-		"lost while listing": {opener(losingDevice{dir, "GARMIN/Activity"}, nil), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch disconnected"}}},
+		"lost while listing": {losing(root, "GARMIN/Activity"), cache, signedIn, Coverage{BasedOn: both, Errors: []string{"the watch was not read: watch disconnected"}}},
 		"signed out":         {opener(nil, errUnplugged), cache, signedOut, Coverage{BasedOn: []string{newestKept}, Errors: []string{"the watch was not read: " + errUnplugged.Error(), "Garmin Connect: not signed in to Garmin Connect"}}},
 		"nothing kept":       {opener(nil, errUnplugged), t.TempDir(), signedIn, Coverage{BasedOn: []string{"Garmin Connect"}, Errors: []string{"the watch was not read: " + errUnplugged.Error()}}},
 	} {
@@ -154,13 +155,8 @@ func TestTheHistoryEndsWithTheWatchWhenNothingElseIsThere(t *testing.T) {
 func TestAWatchLostWhileDecodingLeavesWhatWasFinished(t *testing.T) {
 	t.Parallel()
 
-	dir, err := device.NewDirFS(testdump.HealthRoot(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	signedOut := gc.New(filepath.Join(t.TempDir(), "none.json"))
-	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), opener(losingDevice{dir, "GARMIN/Activity/invalid.FIT"}, nil)), wait: true, account: func() Account { return signedOut }}
+	s := historyTask{jobs: keptCoordinator(t, t.TempDir(), losing(testdump.HealthRoot(t), "GARMIN/Activity/invalid.FIT")), wait: true, account: func() Account { return signedOut }}
 
 	h, err := s.run(t.Context(), false, time.Time{}, time.Time{})
 	if err != nil || h.Journal != 1 || h.Pending != 1 || h.Activities[0].File != testdump.HealthActivity || h.Errors[0] != "the watch was not read: watch disconnected" {
@@ -178,13 +174,8 @@ func TestTheSummariesSayHowManyFilesTheyLack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir, err := device.NewDirFS(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	signedOut := gc.New(filepath.Join(t.TempDir(), "none.json"))
-	s := historyTask{jobs: keptCoordinator(t, cache, opener(losingDevice{dir, "GARMIN/Activity/NEW.FIT"}, nil)), wait: true, account: func() Account { return signedOut }}
+	s := historyTask{jobs: keptCoordinator(t, cache, losing(root, "GARMIN/Activity/NEW.FIT")), wait: true, account: func() Account { return signedOut }}
 
 	h, err := s.run(t.Context(), false, time.Time{}, time.Time{})
 	if err != nil || h.Pending != 1 {
@@ -196,7 +187,7 @@ func TestTheSummariesSayHowManyFilesTheyLack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c := keptCoordinator(t, cache, opener(dir, nil))
+	c := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
 	if _, err := c.Activities(t.Context(), false); err != nil || c.Kept().Pending != 0 {
 		t.Fatalf("%+v %v", c.Kept(), err)
 	}
@@ -373,13 +364,8 @@ func TestTheReportThatLosesTheWatchStartsAgainWithoutIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir, err := device.NewDirFS(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	account := testdump.HealthClient(t, "")
-	jobs := keptCoordinator(t, cache, opener(losingDevice{dir, "GARMIN/Activity/GYM.FIT"}, nil))
+	jobs := keptCoordinator(t, cache, losing(root, "GARMIN/Activity/GYM.FIT"))
 	s := historyTask{jobs: jobs, watch: jobs.watch, wait: true, account: func() Account { return account }}
 
 	got, err := (StrengthAction{history: s, profile: fit.MustProfile()}).Run(t.Context(), "", false)
