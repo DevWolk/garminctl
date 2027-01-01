@@ -14,3 +14,10 @@ type Summary struct {
 	ProfileVers string          `json:"fitProfile"`
 	Storage     *device.Storage `json:"storage,omitempty"`
 }
+
+// Info is the summary with the files that wait for the unplug.
+type Info struct {
+	*Summary
+
+	Pending []PendingFile `json:"pending,omitempty"`
+}

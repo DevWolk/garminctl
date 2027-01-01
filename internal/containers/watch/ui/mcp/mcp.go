@@ -68,10 +68,10 @@ type messagesResult struct {
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_info",
-		Description: "Read the connected watch's model, unit ID, software, app count, pending files and storage.",
+		Description: "Read the connected watch's model, unit ID, software, app count and storage, and what waits in GARMIN/NewFiles for the unplug: each file, what it changes and whether garminctl or Garmin Connect made it.",
 		Annotations: mcpx.ReadOnly("Watch summary", false),
-	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*watch.Summary, error) {
-		return t.Actions.Summary.Run(ctx, sess)
+	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*watch.Info, error) {
+		return t.Actions.Info.Run(ctx, sess)
 	})
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
@@ -95,6 +95,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		return pageMessages(msgs, in)
 	})
+	srv.Narrow("watch_info", "Too many files wait in GARMIN/NewFiles: list them with watch_list_files and read one with watch_decode_fit.")
 	srv.Narrow("watch_decode_fit", "Pass message to return one kind of message, and offset and limit to read it in pages.")
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{
@@ -141,7 +142,7 @@ func (t *Tools) RegisterResources(srv *mcpx.Server) {
 		Description: "The connected watch's model, software, app count, pending files and storage, as watch_info returns them.",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context) (any, error) {
-		return t.Manager.Use(ctx, t.Actions.Summary.Run)
+		return t.Manager.Use(ctx, t.Actions.Info.Run)
 	})
 }
 

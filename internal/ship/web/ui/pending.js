@@ -3,27 +3,12 @@ import { esc, kindPlural } from './format.js';
 import { navigate } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
-const fileTypes = { 2: 'Settings file', 3: 'Sport profile', 5: 'Workout', 7: 'Schedule', 8: 'Locations', 11: 'Goals', 29: 'Personal records', 37: 'Golf clubs', 39: 'Adjustments', 41: 'Settings changes' };
-async function describeFit(path) {
-  try {
-    const msgs = await api('GET', '/api/decode?path=' + encodeURIComponent(path));
-    const fid = msgs.find((m) => m.num === 0);
-    const type = fid && fid.fields.find((f) => f.num === 0);
-    const t = type ? type.raw : null;
-    const changes = msgs.filter((m) => m.num === 217).length;
-    let what = fileTypes[t] || (t ? `FIT type ${t}` : 'FIT file');
-    if (changes) what += ` (${changes} field${changes > 1 ? 's' : ''})`;
-    const creator = fid && fid.fields.find((f) => f.name === 'product');
-    if (creator && creator.raw === 65534) what += ' from Garmin Connect';
-    return what;
-  } catch (e) { return 'FIT file'; }
-}
 export async function loadNewFiles() {
   const ul = $('#newfiles');
   try {
-    const entries = await api('GET', '/api/files?path=' + encodeURIComponent('GARMIN/NewFiles'));
+    const files = await api('GET', '/api/files/pending');
     const queued = await readAppChanges(), changes = appChangeTexts(queued);
-    const total = entries.length + (changes.length ? 1 : 0);
+    const total = files.length + (changes.length ? 1 : 0);
     $('#badge-pending').hidden = total === 0;
     $('#badge-pending').textContent = total;
     if (!total) { ul.innerHTML = '<li class="muted">No pending changes.</li>'; return; }
@@ -36,14 +21,14 @@ export async function loadNewFiles() {
       };
       ul.appendChild(li);
     }
-    for (const e of entries) {
-      const li = el(`<li><div><div class="what">Reading…</div><div class="meta">${esc((e.modified || '').replace('T', ' '))} · ${e.size.toLocaleString()} B · <span class="mono">${esc(e.name)}</span></div></div><button class="btn small danger">Remove</button></li>`);
+    for (const f of files) {
+      const name = f.path.split('/').pop(), changes = (f.changes || []).map((c) => `<div class="meta">${esc(c)}</div>`).join('');
+      const li = el(`<li><div><div class="what">${esc(f.what)}${f.from ? `, from ${esc(f.from)}` : ''}</div>${changes}<div class="meta">${esc((f.modified || '').replace('T', ' '))} · ${f.size.toLocaleString()} B · <span class="mono">${esc(name)}</span></div></div><button class="btn small danger">Remove</button></li>`);
       li.querySelector('button').onclick = async () => {
-        if (!await confirmDialog({ title: 'Remove pending file?', body: `<p>${esc(e.name)} will not be applied to the watch.</p>`, ok: 'Remove' })) return;
-        try { await api('DELETE', '/api/file?path=' + encodeURIComponent('GARMIN/NewFiles/' + e.name)); toast('Removed ' + e.name); loadNewFiles(); } catch (err) { toast(err.message, 'bad'); }
+        if (!await confirmDialog({ title: 'Remove pending file?', body: `<p>${esc(name)} will not be applied to the watch.</p>`, ok: 'Remove' })) return;
+        try { await api('DELETE', '/api/file?path=' + encodeURIComponent(f.path)); toast('Removed ' + name); loadNewFiles(); } catch (err) { toast(err.message, 'bad'); }
       };
       ul.appendChild(li);
-      describeFit('GARMIN/NewFiles/' + e.name).then((d) => { li.querySelector('.what').textContent = d; });
     }
   } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }

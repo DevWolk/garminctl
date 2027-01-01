@@ -27,6 +27,21 @@ rather than assuming that every device has the same files.
 | App binaries | `GARMIN/APPS/MEDIA/<file>.PRG` | Use hidden-object operations when needed. |
 | Activities and local audio | `GARMIN/Activity`, `Music`, `Audiobooks`, `Podcasts` | Activity FIT files and user-managed audio. |
 
+[`watch/pending.go`](../internal/containers/watch/pending.go) describes what waits in
+`NewFiles` by the type in `file_id`. A settings-change file is compared with
+`Settings.fit` and with what the files listed before it leave; in which order the watch
+takes them in is not known. Garmin Connect writes product 65534, and so does garminctl
+for settings changes, workouts and saved places. Three things tell garminctl's files
+apart:
+
+- a settings change is in its record, which keeps the last 20;
+- a workout has no `file_creator` message (49);
+- saved places have the name of the GPX file with `.fit`, while a sync names its files
+  `<uuid>.FIT`.
+
+A course has manufacturer 255, and a GPX file says nothing, so for these no maker is
+named.
+
 The [WPD bridge](../internal/ship/device/wpd/client.go) exchanges JSON lines with a
 PowerShell/C# helper on Windows, including Windows PowerShell through WSL.
 Binary payloads are base64. A failed reply marks a missing path with `notFound`;
@@ -130,7 +145,11 @@ pending file.
 | 2 | `uint8` | Target field number. |
 | 3 | `uint8` | Array element index, included with indexed changes. |
 | 4 | `uint32` | Unscaled value; negative integers use two's complement. |
+| 11 | `uint32` | Only from Garmin Connect, in place of the index of an alarm: the time the alarm was created, which the watch keeps in field 222.5. |
 | 253 | `uint32` | FIT timestamp. |
+
+Garmin Connect also writes the fields 6, 8 and 9. Their meaning is not known, and
+garminctl does not read them.
 
 Resolution applies profile scaling. It finds an undocumented message or field by the
 name in `device_settings.json` or by its number; its value is one of the meanings

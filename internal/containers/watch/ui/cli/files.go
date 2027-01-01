@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"sort"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/DevWolk/garminctl/internal/containers/watch"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -41,7 +43,7 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	sum, err := c.Manager.Use(ctx, c.Actions.Summary.Run)
+	sum, err := c.Manager.Use(ctx, c.Actions.Info.Run)
 	if err != nil {
 		return err
 	}
@@ -53,10 +55,27 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 		c.Out.Printf("Apps:       %d installed entries\n", sum.AppCount)
 		c.Out.Printf("NewFiles:   %d pending\n", sum.NewFiles)
 
+		for _, f := range sum.Pending {
+			c.Out.Printf("  %s\n", pendingLine(f))
+
+			for _, change := range f.Changes {
+				c.Out.Printf("    %s\n", change)
+			}
+		}
+
 		if sum.Storage != nil {
 			c.Out.Printf("Storage:    %.2f GB free of %.2f GB\n", float64(sum.Storage.FreeBytes)/1e9, float64(sum.Storage.CapacityBytes)/1e9)
 		}
 	})
+}
+
+func pendingLine(f watch.PendingFile) string {
+	line := f.What
+	if f.From != "" {
+		line += ", from " + f.From
+	}
+
+	return line + " (" + path.Base(f.Path) + ")"
 }
 
 func (c *Commands) list(ctx context.Context, line *clix.Line) error {

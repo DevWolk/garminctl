@@ -6,12 +6,13 @@ import {pollStatus} from '../../internal/ship/web/ui/connection.js';
 import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
+import {loadNewFiles} from '../../internal/ship/web/ui/pending.js';
 import {navigate, parseRoute, reloadTab, setRoute} from '../../internal/ship/web/ui/routes.js';
 import {showTab, start} from '../../internal/ship/web/ui/tabs.js';
 import {createWorkout, loadWorkouts} from '../../internal/ship/web/ui/workouts.js';
 import {openAnswers, openPage, settled} from './page.mjs';
 
-const daily = '/api/health/daily?days=14', extras = '/api/health/extras', newFiles = '/api/files?path=GARMIN%2FNewFiles';
+const daily = '/api/health/daily?days=14', extras = '/api/health/extras', newFiles = '/api/files/pending';
 
 test('without the watch the tabs that do not need it fill themselves, the others wait', () => {
   const asks = (tab, connected) => {
@@ -38,6 +39,26 @@ test('a link of the page changes the address and opens its tab once', () => {
   assert.deepEqual([location.pathname, state.tab, page.open()], ['/training', 'training', ['GET /api/workouts']]);
   navigate('mcp', '', null, true);
   assert.deepEqual(kinds, ['pushState', 'replaceState']);
+});
+
+test('what waits for the unplug is shown as the server describes it', async () => {
+  const waiting = [
+    {path: 'GARMIN/NewFiles/a.FIT', size: 1234, modified: '2027-01-01T17:43:57', what: 'Settings changes', from: 'garminctl', changes: ['alarm.time: 420 → 360', '<b>1</b> have the value already']},
+    {path: 'GARMIN/NewFiles/<i>.gpx', size: 9, what: 'Course: <b>Loop</b>'},
+  ];
+  const page = openPage((method, url) => url === newFiles ? waiting : {entries: [], order: []});
+  await loadNewFiles();
+  assert.deepEqual([page.asked(), page.element('#badge-pending').textContent], [['GET ' + newFiles, 'GET /api/apps/pending'], 2]);
+  const list = page.element('#newfiles').children;
+  const rows = list.map(({html}) => html.replace(/<button.*/, '').replace(/<(?!b>|i>|\/b>)[^>]+>/g, '|').replace(/\|+/g, '|'));
+  assert.deepEqual(rows, [
+    '|Settings changes, from garminctl|alarm.time: 420 → 360|&lt;b&gt;1&lt;/b&gt; have the value already|2027-01-01 17:43:57 · 1,234 B · |a.FIT|',
+    '|Course: &lt;b&gt;Loop&lt;/b&gt;| · 9 B · |&lt;i&gt;.gpx|',
+  ]);
+
+  page.dialog.decide = () => 'ok';
+  await list[1].querySelector('button').onclick();
+  assert.equal(page.asked()[2], 'DELETE /api/file?path=GARMIN%2FNewFiles%2F%3Ci%3E.gpx');
 });
 
 test('an address names its item again, whatever characters the name has', () => {

@@ -22,6 +22,7 @@ type Actions struct {
 	Schema  SchemaAction
 	Apply   ApplyAction
 	Verify  VerifyAction
+	Pending PendingChangesAction
 
 	Snapshot      SnapshotAction
 	ListSnapshots ListSnapshotsAction
@@ -37,6 +38,7 @@ func New(profile *fit.Profile, store *SnapshotStore, watch *watchsession.Manager
 		Schema:  SchemaAction{profile},
 		Apply:   ApplyAction{profile: profile, plans: store},
 		Verify:  VerifyAction{profile: profile, store: store},
+		Pending: PendingChangesAction{profile: profile, store: store},
 
 		Snapshot:      SnapshotAction{store},
 		ListSnapshots: ListSnapshotsAction{store},

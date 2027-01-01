@@ -81,7 +81,7 @@ func (p *Profile) DescribeMessage(m *Message) NamedMessage {
 				nf.Type = fp.Type
 				nf.Units = fp.Units
 				nf.Known = true
-				nf.Value = p.applyProfile(fp, raw)
+				nf.Value = p.Apply(fp, raw)
 			}
 		}
 
@@ -91,14 +91,15 @@ func (p *Profile) DescribeMessage(m *Message) NamedMessage {
 	return nm
 }
 
-func (p *Profile) applyProfile(fp *FieldProfile, raw any) any {
+// Apply names the enum value of a raw value, or takes its scale and offset off.
+func (p *Profile) Apply(fp *FieldProfile, raw any) any {
 	switch v := raw.(type) {
 	case nil, string, []byte:
 		return raw
 	case []any:
 		out := make([]any, len(v))
 		for i, e := range v {
-			out[i] = p.applyProfile(fp, e)
+			out[i] = p.Apply(fp, e)
 		}
 
 		return out
