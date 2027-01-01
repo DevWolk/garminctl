@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +24,7 @@ const (
 
 type autoEvent struct {
 	At   time.Time `json:"at"`
-	Kind string    `json:"kind"` // plugged, unplugged, synced, updates, error
+	Kind string    `json:"kind"` // plugged, unplugged, synced, error; the last two tell what came of a plug-in
 	Text string    `json:"text"`
 }
 
@@ -171,26 +172,47 @@ func (s *Server) tryOpen(ctx context.Context, expected watchsession.ConnectionEp
 	return epoch, name, err == nil && ctx.Err() == nil
 }
 
-// autoActions starts sync and an update check after connection.
+// autoActions syncs a watch that was plugged in, checks for updates and tells what came
+// of both.
 func (s *Server) autoActions(ctx context.Context, epoch watchsession.ConnectionEpoch, name string) {
-	parts, ok := s.features.AutoSync(ctx, epoch)
-	if !ok {
-		return
+	parts, failed := s.features.AutoSync(ctx, epoch)
+	updates, err := s.features.SoftwareUpdates(ctx, epoch)
+
+	if ctx.Err() != nil {
+		return // the server ends, which cut them short
 	}
 
-	parts = append(parts, s.updateNotes(ctx, epoch)...)
-	if len(parts) == 0 {
+	switch {
+	case err != nil:
+		if len(parts) == 0 {
+			parts = append(parts, "synced")
+		}
+
+		parts = append(parts, "update check failed: "+reason(err))
+	case len(updates) > 0:
+		parts = append(parts, "update available: "+strings.Join(updates, ", "))
+	case len(parts) == 0:
 		parts = append(parts, "synced, nothing new")
 	}
 
-	s.autoNote(ctx, "synced", name+": "+strings.Join(parts, "; "), true)
-}
-
-func (s *Server) updateNotes(ctx context.Context, epoch watchsession.ConnectionEpoch) []string {
-	names, err := s.features.SoftwareUpdates(ctx, epoch)
-	if err != nil || len(names) == 0 {
-		return nil
+	kind := "synced"
+	if failed {
+		kind = "error"
 	}
 
-	return []string{"update available: " + strings.Join(names, ", ")}
+	s.autoNote(ctx, kind, name+": "+strings.Join(parts, "; "), true)
+}
+
+// reason is why an update check failed, short enough for a notification: without the
+// address of the request, and of a lost watch only that.
+func reason(err error) string {
+	if errors.Is(err, device.ErrDisconnected) {
+		return device.ErrDisconnected.Error()
+	}
+
+	if request, ok := errors.AsType[*url.Error](err); ok {
+		return request.Err.Error()
+	}
+
+	return err.Error()
 }

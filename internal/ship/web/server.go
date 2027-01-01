@@ -53,10 +53,11 @@ type Features struct {
 	// SoftwareUpdates names the updates to install on the watch of a connection as
 	// "product version".
 	SoftwareUpdates func(context.Context, watchsession.ConnectionEpoch) ([]string, error)
-	// AutoSync runs or joins the sync for a newly plugged watch and describes
-	// its outcome; without a signed-in account it returns no notes and ok.
-	// ok is false when ctx ended before the sync finished.
-	AutoSync func(ctx context.Context, epoch watchsession.ConnectionEpoch) (notes []string, ok bool)
+	// AutoSync runs or joins the sync for a newly plugged watch and describes its
+	// outcome, with no notes when there was nothing to do. Without a signed-in account
+	// it says that nothing was synced, which is no failure. failed tells that the sync
+	// ended early, or brought nothing because something went wrong.
+	AutoSync func(ctx context.Context, epoch watchsession.ConnectionEpoch) (notes []string, failed bool)
 }
 
 // Runtime is the process owner this shell serves and closes. The composition

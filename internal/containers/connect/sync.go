@@ -164,12 +164,22 @@ type AutoSyncAction struct {
 	sync    SyncSubAction
 }
 
-// Run runs or joins the sync of epoch and describes its outcome. Without a
-// signed-in account it has nothing to do and starts no sync. ok is false when
-// ctx ended before the sync finished.
-func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEpoch) (notes []string, ok bool) {
-	if !a.account().LoggedIn() {
-		return nil, true
+// signedOut says that no sync ran. It is no failure: who stays signed out has turned the
+// sync off that way.
+const signedOut = "nothing synced, you are signed out of Garmin Connect"
+
+// Run runs or joins the sync of epoch and describes its outcome in a few phrases, none
+// when there was nothing to do. Without a signed-in account it starts no sync and says
+// so. failed tells that the sync ended early, or brought nothing because something went
+// wrong. When ctx ends first, there is nothing to describe.
+func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEpoch) (notes []string, failed bool) {
+	account := a.account()
+	if err := account.StoreError(); err != nil {
+		return []string{"sync failed: " + err.Error()}, true
+	}
+
+	if !account.LoggedIn() {
+		return []string{signedOut}, false
 	}
 
 	job, err := a.sync.join(ctx, SyncOptions{Upload: true, Download: true, Epoch: epoch})
@@ -179,22 +189,26 @@ func (a AutoSyncAction) Run(ctx context.Context, epoch watchsession.ConnectionEp
 
 	select {
 	case <-job.Done():
-		return syncNotes(job.Snapshot()), true
+		return syncNotes(job.Snapshot())
 	case <-ctx.Done():
 		return nil, false
 	}
 }
 
-// syncNotes describes the outcome of a finished sync in a few phrases.
-func syncNotes(state SyncSnapshot) []string {
+// syncNotes describes a finished sync in the terms of AutoSyncAction.Run.
+func syncNotes(state SyncSnapshot) (notes []string, failed bool) {
 	res := state.Result
 
-	if state.Error != "" {
-		return []string{"sync failed: " + state.Error}
+	switch state.Error {
+	case "":
+	case gc.ErrNotLoggedIn.Error(): // another process has signed out
+		return []string{signedOut}, false
+	default:
+		return []string{"sync failed: " + state.Error}, true
 	}
 
 	if res == nil {
-		return nil
+		return nil, false
 	}
 
 	var parts []string
@@ -212,13 +226,15 @@ func syncNotes(state SyncSnapshot) []string {
 		parts = append(parts, fmt.Sprintf("%d item(s) from Connect written to the watch", written))
 	}
 
-	if failed := len(res.Pulled) - written; failure != "" {
-		parts = append(parts, fmt.Sprintf("%d item(s) from Connect failed: %s", failed, failure))
+	if missing := len(res.Pulled) - written; failure != "" {
+		parts = append(parts, fmt.Sprintf("%d item(s) from Connect failed: %s", missing, failure))
 	}
 
 	if len(res.Errors) > 0 {
 		parts = append(parts, fmt.Sprintf("%d sync error(s)", len(res.Errors)))
 	}
 
-	return parts
+	moved := written > 0 || res.Upload != nil && res.Upload.Uploaded > 0
+
+	return parts, len(parts) > 0 && !moved
 }

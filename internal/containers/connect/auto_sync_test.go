@@ -4,16 +4,20 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/gc"
 	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
+
+const signedOutNote = "nothing synced, you are signed out of Garmin Connect"
 
 func testCoordinator(t *testing.T, gate *lifecycle.Gate) *SyncCoordinator {
 	t.Helper()
@@ -24,21 +28,63 @@ func testCoordinator(t *testing.T, gate *lifecycle.Gate) *SyncCoordinator {
 	return coordinator
 }
 
-func TestAutoSyncHasNothingToDoWhenSignedOut(t *testing.T) {
+func TestAutoSyncStartsNoSyncWithoutASignIn(t *testing.T) {
 	t.Parallel()
 
-	signedOut := gc.New(filepath.Join(t.TempDir(), "missing.json"))
-	action := AutoSyncAction{account: func() *gc.Client { return signedOut }, sync: SyncSubAction{
-		jobs: testCoordinator(t, new(lifecycle.Gate)),
-		cloudFor: func(watchsession.ConnectionEpoch) *Cloud {
-			t.Error("signed-out plug-in started a sync")
+	damaged := filepath.Join(t.TempDir(), "damaged.json")
+	if err := os.WriteFile(damaged, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-			return nil
-		},
-	}}
+	for _, tt := range []struct {
+		name, store string
+		note        string
+		failed      bool
+	}{
+		{name: "signed out", store: filepath.Join(t.TempDir(), "missing.json"), note: signedOutNote},
+		{name: "damaged file", store: damaged, note: "sync failed: read Garmin Connect session: unexpected end of JSON input", failed: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if notes, ok := action.Run(t.Context(), 3); !ok || notes != nil {
-		t.Fatalf("notes=%q ok=%t", notes, ok)
+			account := gc.New(tt.store)
+			action := AutoSyncAction{account: func() *gc.Client { return account }, sync: SyncSubAction{
+				jobs: testCoordinator(t, new(lifecycle.Gate)),
+				cloudFor: func(watchsession.ConnectionEpoch) *Cloud {
+					t.Error("a plug-in without a sign-in started a sync")
+
+					return nil
+				},
+			}}
+
+			if notes, failed := action.Run(t.Context(), 3); failed != tt.failed || !slices.Equal(notes, []string{tt.note}) {
+				t.Fatalf("notes=%q failed=%t", notes, failed)
+			}
+		})
+	}
+}
+
+// Somebody signed out in a terminal to turn the sync off, and the server finds it out
+// during the sync.
+func TestAutoSyncFollowsASignOutInAnotherProcess(t *testing.T) {
+	t.Parallel()
+
+	c, manager, epoch := managedTestCloud(t, testdump.ConnectRoot(t), nil)
+	store := signInFile(t, "sync@example.invalid", -time.Hour)
+	c.gc = clientOf(t, store, func(req *http.Request) (*http.Response, error) {
+		t.Errorf("request after the sign-out: %s", req.URL)
+
+		return nil, errors.New("signed out")
+	})
+
+	if err := os.Remove(store); err != nil {
+		t.Fatal(err)
+	}
+
+	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}
+
+	if notes, failed := action.Run(t.Context(), epoch); failed || !slices.Equal(notes, []string{signedOutNote}) {
+		t.Fatalf("notes=%q failed=%t", notes, failed)
 	}
 }
 
@@ -49,9 +95,22 @@ func TestAutoSyncUploadsAndDownloadsOnTheConnectionOfTheWatch(t *testing.T) {
 	c.gc = testdump.ConnectClient(t, "")
 	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}
 
-	notes, ok := action.Run(t.Context(), epoch)
-	if want := []string{"1 file(s) uploaded to Garmin Connect", "1 item(s) from Connect written to the watch"}; !ok || !slices.Equal(notes, want) {
-		t.Fatalf("notes=%q ok=%t", notes, ok)
+	notes, failed := action.Run(t.Context(), epoch)
+	if want := []string{"1 file(s) uploaded to Garmin Connect", "1 item(s) from Connect written to the watch"}; failed || !slices.Equal(notes, want) {
+		t.Fatalf("notes=%q failed=%t", notes, failed)
+	}
+}
+
+// Every file and the queue fail on their own then, and the sync ends without an error.
+func TestAutoSyncWithoutANetworkHasFailed(t *testing.T) {
+	t.Parallel()
+
+	c, manager, epoch := managedTestCloud(t, testdump.ConnectRoot(t), func(*http.Request) (*http.Response, error) { return nil, errors.New("no such host") })
+	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}
+
+	notes, failed := action.Run(t.Context(), epoch)
+	if want := []string{"1 upload(s) failed", "1 sync error(s)"}; !failed || !slices.Equal(notes, want) {
+		t.Fatalf("notes=%q failed=%t, want %q", notes, failed, want)
 	}
 }
 
@@ -59,9 +118,10 @@ func TestSyncNotesDescribeTheOutcome(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
-		name  string
-		state SyncSnapshot
-		want  []string
+		name   string
+		state  SyncSnapshot
+		want   []string
+		failed bool
 	}{
 		{
 			name: "work done", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{Uploaded: 2}, Pulled: []PulledFile{{Path: "GARMIN/NewFiles/A.FIT"}}, Errors: []string{"one"}}},
@@ -69,16 +129,21 @@ func TestSyncNotesDescribeTheOutcome(t *testing.T) {
 		},
 		{
 			name: "failed transfers", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{Failed: 1}, Pulled: []PulledFile{{Error: "watch full"}, {Error: "watch full"}}}},
-			want: []string{"1 upload(s) failed", "2 item(s) from Connect failed: watch full"},
+			want: []string{"1 upload(s) failed", "2 item(s) from Connect failed: watch full"}, failed: true,
+		},
+		{
+			name: "failed in part", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{Failed: 1}, Pulled: []PulledFile{{Path: "GARMIN/NewFiles/A.FIT"}}}},
+			want: []string{"1 upload(s) failed", "1 item(s) from Connect written to the watch"},
 		},
 		{name: "nothing new", state: SyncSnapshot{Result: &SyncResult{Upload: &UploadResult{}}}},
-		{name: "failed", state: SyncSnapshot{Error: "synthetic failure"}, want: []string{"sync failed: synthetic failure"}},
+		{name: "failed", state: SyncSnapshot{Error: "synthetic failure"}, want: []string{"sync failed: synthetic failure"}, failed: true},
+		{name: "refused sign-in", state: SyncSnapshot{Error: "not signed in to Garmin Connect: the saved session was rejected"}, want: []string{"sync failed: not signed in to Garmin Connect: the saved session was rejected"}, failed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if notes := syncNotes(tt.state); !slices.Equal(notes, tt.want) {
-				t.Fatalf("notes=%q, want %q", notes, tt.want)
+			if notes, failed := syncNotes(tt.state); !slices.Equal(notes, tt.want) || failed != tt.failed {
+				t.Fatalf("notes=%q failed=%t, want %q, %t", notes, failed, tt.want, tt.failed)
 			}
 		})
 	}
@@ -99,17 +164,17 @@ func TestAutoSyncReportsAStartFailureAndACancelledWait(t *testing.T) {
 	stopped := new(lifecycle.Gate)
 	stopped.Stop()
 
-	notes, ok := AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, stopped), c)}.Run(t.Context(), epoch)
-	if !ok || len(notes) != 1 || !strings.HasPrefix(notes[0], "sync failed: ") {
-		t.Fatalf("start failure notes=%q ok=%t", notes, ok)
+	notes, failed := AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, stopped), c)}.Run(t.Context(), epoch)
+	if !failed || len(notes) != 1 || !strings.HasPrefix(notes[0], "sync failed: ") {
+		t.Fatalf("start failure notes=%q failed=%t", notes, failed)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 
 	go func() {
-		if notes, ok := (AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}).Run(ctx, epoch); ok || notes != nil {
-			done <- errors.New("a cancelled wait was reported as finished")
+		if notes, failed := (AutoSyncAction{account: account, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}).Run(ctx, epoch); failed || notes != nil {
+			done <- errors.New("a cancelled wait has an outcome")
 		}
 
 		close(done)
