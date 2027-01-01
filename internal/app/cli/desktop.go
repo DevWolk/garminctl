@@ -3,11 +3,9 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -23,13 +21,12 @@ func (c *cli) desktop(ctx context.Context, line *clix.Line) error {
 	}
 
 	if ps := hostexec.PowerShellPath(); ps != "" {
-		appArgs, err := c.desktopArgs(ctx, windowsPath)
+		appArgs, err := c.desktopArgs(ctx, hostexec.WindowsPath)
 		if err != nil {
 			return err
 		}
 
-		cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", desktopLaunchScript(appArgs)) //nolint:gosec // fixed script with quoted arguments, PowerShell found by hostexec.
-		hostexec.HideConsole(cmd)
+		cmd := hostexec.PowerShell(ctx, ps, "-Command", desktopLaunchScript(appArgs))
 		cmd.Stdout, cmd.Stderr = c.out, c.errOut
 
 		return cmd.Run()
@@ -85,20 +82,6 @@ func (c *cli) desktopArgs(ctx context.Context, hostPath func(context.Context, st
 	}
 
 	return args, nil
-}
-
-// windowsPath converts a WSL path for the Windows app; on Windows it is one already.
-func windowsPath(ctx context.Context, path string) (string, error) {
-	if runtime.GOOS == "windows" {
-		return path, nil
-	}
-
-	out, err := exec.CommandContext(ctx, "wslpath", "-w", path).Output() //nolint:gosec // argv is fixed; path is the caller's own -root directory
-	if err != nil {
-		return "", fmt.Errorf("wslpath: %w", err)
-	}
-
-	return strings.TrimSpace(string(out)), nil
 }
 
 // desktopLaunchScript starts the installed Windows app with args. Start-Process

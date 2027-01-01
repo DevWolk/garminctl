@@ -108,13 +108,13 @@ func fieldNum(m *fit.NamedMessage, name string) float64 {
 func degrees(v float64) float64 { return v * 180 / 2147483648 }
 
 // summarize reads the session of one activity file.
-func (s *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
+func (r *activityReader) summarize(f *fit.File, name string) (ActivitySummary, error) {
 	sess := f.MessagesByNum(fit.MesgSession)
 	if len(sess) == 0 {
 		return ActivitySummary{}, errors.New("no session message")
 	}
 
-	m := s.profile.DescribeMessage(sess[len(sess)-1])
+	m := r.profile.DescribeMessage(sess[len(sess)-1])
 
 	a := ActivitySummary{File: name, Sport: m.Text("sport"), SubSport: m.Text("subSport")}
 	if a.SubSport == "generic" {
@@ -158,8 +158,8 @@ type ActivityList struct {
 	cachePath string // the watch's summary cache, which also keeps deleted files
 }
 
-// activityCacheMu serialises access to the on-disk activity caches, which
-// every Service for the same watch shares.
+// activityCacheMu serialises access to the files with the summaries: to add one means to
+// read and write the whole file.
 var activityCacheMu sync.Mutex
 
 // loadActivityCache reads a cache file; a missing or damaged file is empty.
@@ -203,7 +203,7 @@ func addToActivityCache(cp string, a cachedActivity) error {
 
 // decodeInto adds the summary of one activity file to the cache, unless a job
 // that ran since the folder was listed has done so.
-func (s *activityReader) decodeInto(ctx context.Context, cp string, entry device.Entry) error {
+func (r *activityReader) decodeInto(ctx context.Context, cp string, entry device.Entry) error {
 	activityCacheMu.Lock()
 	known, ok := loadActivityCache(cp).Entries[entry.Name]
 	activityCacheMu.Unlock()
@@ -212,7 +212,7 @@ func (s *activityReader) decodeInto(ctx context.Context, cp string, entry device
 		return nil
 	}
 
-	a, err := s.decodeActivity(ctx, entry)
+	a, err := r.decodeActivity(ctx, entry)
 	if err != nil || a == nil {
 		return err
 	}
@@ -226,21 +226,21 @@ func (s *activityReader) decodeInto(ctx context.Context, cp string, entry device
 
 // decodeActivity reads and summarises one file. A file that cannot be read is
 // skipped with a nil summary; only cancellation and a lost watch end the run.
-func (s *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*cachedActivity, error) {
-	data, err := s.session.ReadFile(ctx, "GARMIN/Activity/"+entry.Name)
+func (r *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*cachedActivity, error) {
+	data, err := r.session.ReadFile(ctx, "GARMIN/Activity/"+entry.Name)
 	if lost := device.Lost(ctx, err); lost != nil {
 		return nil, lost
 	}
 
 	if err != nil {
-		return nil, nil //nolint:nilerr,nilnil // an unreadable file stays pending for the next run; the others are still decoded
+		return nil, nil //nolint:nilerr // an unreadable file stays pending for the next run; the others are still decoded
 	}
 
 	var a ActivitySummary
 
 	f, err := fit.Decode(data)
 	if err == nil {
-		a, err = s.summarize(f, entry.Name)
+		a, err = r.summarize(f, entry.Name)
 	}
 
 	if err != nil {
@@ -256,13 +256,13 @@ type activityScan struct {
 	todo      []device.Entry
 }
 
-func (s *activityReader) scanActivities(ctx context.Context, folder string) (*activityScan, error) {
-	dx, err := s.session.DeviceXML(ctx)
+func (r *activityReader) scanActivities(ctx context.Context, folder string) (*activityScan, error) {
+	dx, err := r.session.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	entries, err := s.session.List(ctx, "GARMIN/Activity")
+	entries, err := r.session.List(ctx, "GARMIN/Activity")
 	if err != nil {
 		return nil, err
 	}
@@ -341,12 +341,12 @@ const (
 
 // activity decodes one activity with its laps, sets and at most maxPoints of its
 // track, which is thinned out evenly.
-func (s *activityReader) activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
+func (r *activityReader) activity(ctx context.Context, name string, maxPoints int) (*ActivityDetail, error) {
 	if strings.Contains(name, "/") || strings.Contains(name, "..") {
 		return nil, refusal.Invalidf("bad activity name")
 	}
 
-	data, err := s.session.ReadFile(ctx, "GARMIN/Activity/"+name)
+	data, err := r.session.ReadFile(ctx, "GARMIN/Activity/"+name)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +356,7 @@ func (s *activityReader) activity(ctx context.Context, name string, maxPoints in
 		return nil, refusal.Unsupportedf("%w", err)
 	}
 
-	sum, err := s.summarize(f, name)
+	sum, err := r.summarize(f, name)
 	if err != nil {
 		return nil, refusal.Unsupportedf("%w", err)
 	}
@@ -369,17 +369,17 @@ func (s *activityReader) activity(ctx context.Context, name string, maxPoints in
 
 		step := 1 + (len(recs)-1)/maxPoints // rounded up
 		for i := 0; i < len(recs); i += step {
-			m := s.profile.DescribeMessage(recs[i])
+			m := r.profile.DescribeMessage(recs[i])
 			d.Points = append(d.Points, trackPoint(&m, start))
 		}
 	}
 
 	for _, lm := range f.MessagesByNum(fit.MesgLap) {
-		m := s.profile.DescribeMessage(lm)
+		m := r.profile.DescribeMessage(lm)
 		d.Laps = append(d.Laps, lapSummary(&m, start))
 	}
 
-	d.Sets = strengthSets(s.profile, f)
+	d.Sets = strengthSets(r.profile, f)
 
 	return d, nil
 }

@@ -1,4 +1,4 @@
-// Package http adapts local audio Actions to guarded HTTP routes.
+// Package http offers the music actions as routes.
 package http
 
 import (
@@ -10,13 +10,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions music.Actions
 }
 
-// RegisterRoutes keeps media upload limits, mutation admission and JSON guards.
+// RegisterRoutes adds the routes for the audio files and playlists.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/music", h.list)
 	mux.HandleFunc("POST /api/music", httpx.Admit(h.Manager.Gate(), h.add))

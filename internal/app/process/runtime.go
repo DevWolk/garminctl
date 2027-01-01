@@ -51,7 +51,7 @@ func (r *Runtime) Deliveries() *connect.Deliveries { return r.deliveries }
 // Context is the runtime lifetime used by server requests and owned workers.
 func (r *Runtime) Context() context.Context { return r.ctx }
 
-// Stop rejects new work and cancels all existing owners without waiting.
+// Stop rejects new work and cancels what runs, without waiting.
 func (r *Runtime) Stop() {
 	r.manager.Gate().Stop()
 	r.cancel()

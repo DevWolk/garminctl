@@ -1,4 +1,4 @@
-// Package http adapts upkeep Actions to guarded HTTP routes.
+// Package http offers the upkeep actions as routes.
 package http
 
 import (
@@ -9,13 +9,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions upkeep.Actions
 }
 
-// RegisterRoutes adds the crash, storage, free-space and satellite routes.
+// RegisterRoutes adds the routes for the crashes, the storage and the satellite data.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/upkeep/crashes", h.crashes)
 	mux.HandleFunc("GET /api/upkeep/storage", h.storage)

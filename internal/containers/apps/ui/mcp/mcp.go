@@ -1,4 +1,4 @@
-// Package mcp adapts installed-app Actions to typed MCP tools.
+// Package mcp offers the apps actions as tools.
 package mcp
 
 import (

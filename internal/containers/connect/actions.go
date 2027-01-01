@@ -65,26 +65,26 @@ func (a AccountAction) Run() Account {
 	return Account{SignedIn: account.LoggedIn(), Email: account.Email()}
 }
 
-// LoginAction starts the account client's SSO and verification workflow.
+// LoginAction signs in with the address and the password.
 type LoginAction struct{ account OpenAccount }
 
-// Run preserves token/challenge persistence and client error policy.
+// Run saves the sign-in, or what the code is needed for when Garmin asks for one.
 func (a LoginAction) Run(ctx context.Context, email, password string) (*gc.LoginResult, error) {
 	return a.account().Login(ctx, email, password)
 }
 
-// VerifyCodeAction completes the current persisted challenge.
+// VerifyCodeAction finishes a sign-in for which Garmin sent a code.
 type VerifyCodeAction struct{ account OpenAccount }
 
-// Run leaves code validation and account locking with gc.
+// Run also finishes a sign-in that another process started.
 func (a VerifyCodeAction) Run(ctx context.Context, code string) error {
 	return a.account().ResumeMFA(ctx, code)
 }
 
-// LogoutAction clears the account client's owned state.
+// LogoutAction deletes the saved sign-in, also one that waits for its code.
 type LogoutAction struct{ account OpenAccount }
 
-// Run retains account-store protection and cleanup errors.
+// Run asks Garmin nothing.
 func (a LogoutAction) Run() error { return a.account().Logout() }
 
 // Request is one call of a Connect API that garminctl has no action for.

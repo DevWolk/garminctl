@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/containers/application"
@@ -16,28 +17,28 @@ import (
 func TestSelfUpdateSaysWhatItDid(t *testing.T) {
 	t.Parallel()
 
-	file := filepath.Join(t.TempDir(), "garminctl")
-	name := strconv.Quote(file)
-	old := strconv.Quote(file + ".previous")
 	release := testdump.NewRelease(t, "new program")
 
-	for _, tt := range []struct { //nolint:paralleltest // they replace one file
+	for _, tt := range []struct { // FILE is the program, and "FILE" its name in JSON
 		name, version string
 		json          bool
 		out, errOut   string
 	}{
 		{
 			name: "newer release", version: "v1.2.0", errOut: "downloading v1.3.0\n",
-			out: "updated " + file + " from v1.2.0 to v1.3.0\nthe old program is " + file + ".previous\na server that is running keeps the old version until you restart it\n",
+			out: "updated FILE from v1.2.0 to v1.3.0\nthe old program is FILE.previous\na server that is running keeps the old version until you restart it\n",
 		},
 		{
 			name: "newer release as JSON", version: "v1.2.0", json: true, errOut: "downloading v1.3.0\n",
-			out: "{\n  \"version\": \"v1.2.0\",\n  \"newest\": \"v1.3.0\",\n  \"file\": " + name + ",\n  \"previous\": " + old + "\n}\n",
+			out: "{\n  \"version\": \"v1.2.0\",\n  \"newest\": \"v1.3.0\",\n  \"file\": \"FILE\",\n  \"previous\": \"FILE.previous\"\n}\n",
 		},
 		{name: "nothing newer", version: "v1.3.0", out: "nothing to update: this is v1.3.0, the newest release is v1.3.0\n"},
 		{name: "nothing newer as JSON", version: "v1.3.0", json: true, out: "{\n  \"version\": \"v1.3.0\",\n  \"newest\": \"v1.3.0\"\n}\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			file := filepath.Join(t.TempDir(), "garminctl")
 			if err := os.WriteFile(file, []byte("old program"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -52,8 +53,9 @@ func TestSelfUpdateSaysWhatItDid(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if out.String() != tt.out || errOut.String() != tt.errOut {
-				t.Errorf("output %q, want %q\ndiagnostics %q, want %q", &out, tt.out, &errOut, tt.errOut)
+			name := strings.TrimSuffix(strconv.Quote(file), `"`)
+			if want := strings.NewReplacer(`"FILE`, name, "FILE", file).Replace(tt.out); out.String() != want || errOut.String() != tt.errOut {
+				t.Errorf("output %q, want %q\ndiagnostics %q, want %q", &out, want, &errOut, tt.errOut)
 			}
 		})
 	}

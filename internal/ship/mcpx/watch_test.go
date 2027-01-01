@@ -74,7 +74,7 @@ func TestACallBelongsToTheProcess(t *testing.T) {
 				defer end()
 
 				watch, tools, answer := watchsession.NewManager(nil), waitTools{started: make(chan struct{})}, make(chan string, 1)
-				client, gate := connectTo(t, process, watch, Policy{}, tools), watch.Gate()
+				client, gate := connectTo(process, t, watch, Policy{}, tools), watch.Gate()
 
 				go func() { answer <- call(t.Context(), client) }()
 

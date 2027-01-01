@@ -1,4 +1,4 @@
-// Package mcp adapts navigation Actions to typed MCP tools.
+// Package mcp offers the navigation actions as tools.
 package mcp
 
 import (

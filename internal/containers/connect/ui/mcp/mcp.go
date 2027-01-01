@@ -1,4 +1,4 @@
-// Package mcp adapts Connect Actions to typed MCP tools.
+// Package mcp offers the Garmin Connect actions as tools.
 package mcp
 
 import (

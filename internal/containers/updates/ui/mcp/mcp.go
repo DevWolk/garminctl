@@ -1,4 +1,4 @@
-// Package mcp adapts watch update Actions to typed tools.
+// Package mcp offers the update actions as tools.
 package mcp
 
 import (

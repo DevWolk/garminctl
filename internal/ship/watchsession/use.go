@@ -39,6 +39,7 @@ func (m *Manager) UseAt[T any](ctx context.Context, epoch ConnectionEpoch, body 
 // Reach says which watch may add to an answer that exists without one, too.
 type Reach int
 
+// The page asks for what is at hand; a command and an assistant may open the watch.
 const (
 	AnyWatch  Reach = iota + 1 // opens one when none is open
 	OpenWatch                  // only the one that is open already

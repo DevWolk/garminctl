@@ -1,4 +1,4 @@
-// Package http adapts installed-app Actions to the local HTTP API.
+// Package http offers the apps actions as routes.
 package http
 
 import (
@@ -12,14 +12,13 @@ import (
 
 const noteKey = "note"
 
-// Handler uses the backend's existing watch owner.
-// The HTTP shell applies origin guards/logging to the assembled mux.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions apps.Actions
 }
 
-// RegisterRoutes preserves the existing apps API paths and mutating admission.
+// RegisterRoutes adds the routes for the installed apps.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/apps", h.apps)
 	mux.HandleFunc("GET /api/apps/{ref}/settings", h.appSettings)

@@ -1,3 +1,3 @@
-// Package hostexec finds PowerShell, quotes text for its scripts and configures
-// host-specific behavior for background processes.
+// Package hostexec finds and runs PowerShell, quotes text for its scripts, translates
+// paths for Windows programs and keeps background processes without a window.
 package hostexec

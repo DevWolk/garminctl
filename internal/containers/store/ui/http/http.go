@@ -1,4 +1,4 @@
-// Package http adapts catalog Actions to the local HTTP API.
+// Package http offers the store actions as routes.
 package http
 
 import (
@@ -12,13 +12,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler decorates network results only when the shared Manager is connected.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions store.Actions
 }
 
-// RegisterRoutes mounts the two existing read-only catalog endpoints.
+// RegisterRoutes adds the routes for the store.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/store", h.browse)
 	mux.HandleFunc("GET /api/store/apps/{id}", h.detail)

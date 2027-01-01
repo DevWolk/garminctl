@@ -1,4 +1,4 @@
-// Package mcp adapts settings Actions to typed MCP tools.
+// Package mcp offers the settings actions as tools.
 package mcp
 
 import (

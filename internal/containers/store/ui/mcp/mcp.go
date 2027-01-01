@@ -1,4 +1,4 @@
-// Package mcp adapts catalog Actions to typed MCP tools.
+// Package mcp offers the store actions as tools.
 package mcp
 
 import (
@@ -13,7 +13,7 @@ import (
 
 const storePageSize = 20
 
-// Tools has the actions of the store.
+// Tools has the actions of the feature.
 type Tools struct{ Actions store.Actions }
 
 type storeSearchIn struct {

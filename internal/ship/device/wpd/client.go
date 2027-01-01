@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -100,18 +99,7 @@ func scriptPath(ctx context.Context) (string, error) {
 		}
 	}
 
-	p := filepath.Join(dir, name)
-
-	if runtime.GOOS == "windows" {
-		return p, nil
-	}
-
-	out, err := exec.CommandContext(ctx, "wslpath", "-w", p).Output() //nolint:gosec // argv is fixed; p is our script path
-	if err != nil {
-		return "", fmt.Errorf("wslpath: %w", err)
-	}
-
-	return strings.TrimSpace(string(out)), nil
+	return hostexec.WindowsPath(ctx, filepath.Join(dir, name))
 }
 
 // startLimit bounds the start of a bridge, a second attempt included.
@@ -138,11 +126,7 @@ func start(ctx context.Context) (*Bridge, error) {
 // scriptCommand runs the script at sp. The bridge outlives ctx, which only bounds its
 // start; Close stops it.
 func scriptCommand(ctx context.Context, ps, sp string) *exec.Cmd {
-	//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath, sp our script file
-	cmd := exec.CommandContext(context.WithoutCancel(ctx), ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
-	hostexec.HideConsole(cmd)
-
-	return cmd
+	return hostexec.PowerShell(context.WithoutCancel(ctx), ps, "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
 }
 
 // startTwice gives a bridge that did not start a second chance: short of memory, WSL

@@ -160,7 +160,7 @@ func TestSendGPXNeedsDeclaredInput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := (SendGPXAction{}).Run(t.Context(), session(t, root), "a.gpx", []byte(testdump.NavigationGPX)); err != ErrNoGPXInput { //nolint:errorlint // the action returns the sentinel itself
+	if _, err := (SendGPXAction{}).Run(t.Context(), session(t, root), "a.gpx", []byte(testdump.NavigationGPX)); !errors.Is(err, ErrNoGPXInput) {
 		t.Fatalf("error = %v", err)
 	}
 }

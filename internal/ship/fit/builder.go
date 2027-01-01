@@ -51,7 +51,8 @@ type Builder struct {
 	lastDef   *Definition
 }
 
-// NewBuilder starts a file of a profile version, ProfileVersion for one of garminctl.
+// NewBuilder starts a file of a profile version, ProfileVersion for one of garminctl, whose
+// numbers have the byte order bigEndian says.
 func NewBuilder(profileVersion uint16, bigEndian bool) *Builder {
 	return &Builder{
 		file:      &File{ProtocolVersion: 0x10, ProfileVersion: profileVersion},

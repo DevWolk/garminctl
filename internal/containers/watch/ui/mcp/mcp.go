@@ -1,4 +1,4 @@
-// Package mcp adapts watch Actions and file operations to typed MCP tools.
+// Package mcp offers the watch actions as tools.
 package mcp
 
 import (
@@ -18,7 +18,7 @@ import (
 
 const maxDecodedMsgs = 400
 
-// Tools registers watch tools using the backend's existing watch owner.
+// Tools has the actions of the feature.
 type Tools struct {
 	Manager *watchsession.Manager
 	Actions watch.Actions
@@ -64,7 +64,7 @@ type messagesResult struct {
 	Truncated bool               `json:"truncated,omitempty"`
 }
 
-// RegisterTools registers the watch tools.
+// RegisterTools adds the watch tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_info",

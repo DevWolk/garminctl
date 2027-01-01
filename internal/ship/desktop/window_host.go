@@ -4,8 +4,8 @@ package desktop
 
 import "context"
 
-// windowHost is the native boundary used by the frontend service. The backend
-// retains watch/job ownership; host methods only affect the window or dialogs.
+// windowHost is what the page can ask of the native window: its methods concern the
+// window and its dialogs, never the watch or a job.
 type windowHost interface {
 	Emit(string)
 	// Reveal shows the main window if it is not on screen.

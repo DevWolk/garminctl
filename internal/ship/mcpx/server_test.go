@@ -39,10 +39,11 @@ func (sizeTools) RegisterTools(s *Server) {
 func connect(t *testing.T, policy Policy) *mcp.ClientSession {
 	t.Helper()
 
-	return connectTo(t, t.Context(), watchsession.NewManager(nil), policy, sizeTools{})
+	return connectTo(t.Context(), t, watchsession.NewManager(nil), policy, sizeTools{})
 }
 
-func connectTo(t *testing.T, process context.Context, watch *watchsession.Manager, policy Policy, tools ToolRegistrar) *mcp.ClientSession { //nolint:revive // the context is the process of the server, not of this call
+// process ends the server, not the call.
+func connectTo(process context.Context, t *testing.T, watch *watchsession.Manager, policy Policy, tools ToolRegistrar) *mcp.ClientSession {
 	t.Helper()
 
 	collect := NewServer(policy, watch)

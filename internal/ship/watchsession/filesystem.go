@@ -40,7 +40,6 @@ func (s *Session) Stat(ctx context.Context, p string) (device.Entry, error) {
 }
 
 // ReadFile returns fresh bytes without looking up or populating the raw cache.
-// It preserves the policy of former direct Device.Read callers.
 func (s *Session) ReadFile(ctx context.Context, p string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -127,7 +126,7 @@ func (s *Session) StorageInfo(ctx context.Context) (*device.Storage, error) {
 	return &storage, nil
 }
 
-// ListHidden uses the existing optional hidden filesystem capability.
+// ListHidden lists a folder with the files that the watch hides; not every connection can.
 func (s *Session) ListHidden(ctx context.Context, dir string) ([]device.Entry, error) {
 	hidden, ok := s.dev.(device.HiddenFS)
 	if !ok {

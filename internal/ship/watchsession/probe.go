@@ -20,9 +20,8 @@ const (
 )
 
 // ProbeIfIdle never waits for an operation lease or opens a new connection.
-// quiet suppresses checks soon after an operation group finished. Callers retain
-// their previous observation when the outcome is ProbeSkipped, including errors
-// that do not prove transport disconnection.
+// quiet suppresses checks soon after an operation group finished. ProbeSkipped says
+// nothing about the watch, also beside an error that does not prove a lost connection.
 func (m *Manager) ProbeIfIdle(ctx context.Context, quiet time.Duration) (ProbeObservation, error) {
 	if err := ctx.Err(); err != nil {
 		return ProbeSkipped, err

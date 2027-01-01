@@ -1,4 +1,4 @@
-// Package http adapts workout Actions to the existing guarded HTTP API.
+// Package http offers the workout actions as routes.
 package http
 
 import (
@@ -15,13 +15,13 @@ const (
 	pulledKey = "pulled"
 )
 
-// Handler borrows the process Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions workouts.Actions
 }
 
-// RegisterRoutes preserves the workout routes and mutating admission.
+// RegisterRoutes adds the routes for the workouts.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workouts", h.workoutsList)
 	mux.HandleFunc("POST /api/workouts", httpx.Admit(h.Manager.Gate(), h.workoutsCreate))

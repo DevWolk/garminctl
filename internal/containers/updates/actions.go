@@ -226,7 +226,7 @@ func stage(ctx context.Context, sess *watchsession.Session, u *SoftwareUpdate, d
 // InventoryAction reads installed components from device.fit.
 type InventoryAction struct{}
 
-// Run retains software message order and deduplicates identical part/version pairs.
+// Run names a part with the same version once and keeps the order of the watch.
 func (InventoryAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwarePart, error) {
 	b, err := sess.ReadCached(ctx, watchsession.PathDeviceFIT)
 	if err != nil {

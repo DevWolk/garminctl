@@ -8,7 +8,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// InstalledApps reads registry entries within the caller's existing watch lease.
+// InstalledApps reads the installed apps of the watch that is lent.
 type InstalledApps func(context.Context, *watchsession.Session) ([]apps.App, error)
 
 // Actions are the operations of the store feature, ready to call.

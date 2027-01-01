@@ -4,7 +4,6 @@ package notify
 import (
 	"context"
 	"fmt"
-	"os/exec"
 
 	"github.com/DevWolk/garminctl/internal/ship/hostexec"
 )
@@ -23,9 +22,6 @@ func Send(ctx context.Context, title, text string) {
 		"$n.ShowBalloonTip(8000, %s, %s, [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Seconds 9; $n.Dispose()",
 		hostexec.PowerShellQuote(title), hostexec.PowerShellQuote(text))
 
-	//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath; title and text are quoted
-	cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
-	hostexec.HideConsole(cmd)
-
-	_ = cmd.Run() // notification failure does not fail an otherwise completed sync
+	// A notification that fails does not fail the finished sync.
+	_ = hostexec.PowerShell(ctx, ps, "-WindowStyle", "Hidden", "-Command", script).Run()
 }

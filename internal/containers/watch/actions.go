@@ -154,7 +154,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 // DecodeAction names FIT records through the supplied profile.
 type DecodeAction struct{ profile *fit.Profile }
 
-// Run reads fresh FIT bytes while retaining the existing cache-population policy.
+// Run reads the file from the watch again, not from the cache.
 func (a DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p string) ([]fit.NamedMessage, error) {
 	b, err := sess.ReadFresh(ctx, p)
 	if err != nil {

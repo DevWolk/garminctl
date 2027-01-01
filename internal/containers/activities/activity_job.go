@@ -24,8 +24,9 @@ type activityJobKey struct {
 	path  string
 }
 
-// ActivityCoordinator owns runtime-bounded decoding, independently of request
-// waiters. Managed callers use it without retaining an outer operation lease.
+// ActivityCoordinator decodes the activities of the watch in the background, one job for
+// each connection, which goes on when the caller who waits for it leaves. It borrows the
+// watch for one file at a time, so a caller holds no lease meanwhile.
 type ActivityCoordinator struct {
 	ctx     context.Context //nolint:containedctx // This owner derives, cancels and joins its runtime lifetime.
 	cancel  context.CancelFunc

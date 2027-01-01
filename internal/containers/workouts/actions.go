@@ -90,7 +90,7 @@ func New(account Account, watch *watchsession.Manager, deliveryFor DeliveryFor) 
 // WriteLocalAction stages a type-5 workout without using Connect.
 type WriteLocalAction struct{}
 
-// Run retains required XML metadata and one unique NewFiles path per workout.
+// Run writes the workout into a file of its own in GARMIN/NewFiles and returns its path.
 func (WriteLocalAction) Run(ctx context.Context, sess *watchsession.Session, spec *WorkoutSpec) (string, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {

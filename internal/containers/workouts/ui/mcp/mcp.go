@@ -1,4 +1,4 @@
-// Package mcp adapts workout Actions to the existing typed MCP tools.
+// Package mcp offers the workout actions as tools.
 package mcp
 
 import (
@@ -14,7 +14,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Tools receives shared owners; it creates no watch or account session.
+// Tools has the actions of the feature.
 type Tools struct {
 	Manager *watchsession.Manager
 	Actions workouts.Actions
@@ -131,7 +131,7 @@ type workoutResult struct {
 	Exercises []workouts.Exercise    `json:"exercises,omitempty" jsonschema:"the exercises the workout's steps show on the watch"`
 }
 
-// RegisterTools registers the workout tools.
+// RegisterTools adds the workout tools.
 func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workouts_list",

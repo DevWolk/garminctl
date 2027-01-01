@@ -1,4 +1,4 @@
-// Package http adapts watch update Actions to the local API.
+// Package http offers the update actions as routes.
 package http
 
 import (
@@ -10,13 +10,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions updates.Actions
 }
 
-// RegisterRoutes preserves existing paths and install admission/body protection.
+// RegisterRoutes adds the routes for the updates of the watch and its apps.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/updates/software", h.softwareUpdates)
 	mux.HandleFunc("POST /api/updates/software/install", httpx.Admit(h.Manager.Gate(), h.install))

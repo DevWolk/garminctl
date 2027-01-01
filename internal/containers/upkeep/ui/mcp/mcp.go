@@ -1,4 +1,4 @@
-// Package mcp adapts upkeep Actions to typed MCP tools.
+// Package mcp offers the upkeep actions as tools.
 package mcp
 
 import (

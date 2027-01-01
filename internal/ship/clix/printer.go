@@ -28,13 +28,13 @@ func (o Output) Print(value any, text func()) error {
 	return nil
 }
 
-// Printer retains the first output error for run to report.
+// Printer remembers the first output error, so the command can fail for it at the end.
 type Printer struct {
 	w   io.Writer
 	err error
 }
 
-// NewPrinter wraps an output writer and retains its first write error.
+// NewPrinter prints to w.
 func NewPrinter(w io.Writer) *Printer { return &Printer{w: w} }
 
 func (p *Printer) Write(b []byte) (int, error) {
@@ -71,7 +71,7 @@ func (p *Printer) note(err error) {
 // Err is the first write error, if any.
 func (p *Printer) Err() error { return p.err }
 
-// PrintJSON writes the existing indented JSON command format.
+// PrintJSON writes value as the commands print JSON: indented by two spaces.
 func PrintJSON(w io.Writer, value any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")

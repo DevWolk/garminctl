@@ -48,7 +48,7 @@ func (d *DailyHealth) rangeValues() []*int {
 	return []*int{d.Steps, d.DistanceM, d.RestingHR, d.AvgStress, d.BodyBatteryHigh, d.BodyBatteryLow, d.SleepSec}
 }
 
-// complete reports a day with a value in each of rangeValues, empty one with none.
+// empty reports a day without any of rangeValues.
 func (d *DailyHealth) empty() bool {
 	return !slices.ContainsFunc(d.rangeValues(), func(v *int) bool { return v != nil })
 }

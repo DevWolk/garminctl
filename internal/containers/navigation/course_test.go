@@ -338,7 +338,7 @@ func TestSendCourseNeedsDeclaredInput(t *testing.T) {
 	t.Parallel()
 
 	sess := session(t, testdump.NavigationRoot(t))
-	if _, err := New().SendCourse.Run(t.Context(), sess, "a.gpx", []byte("not read")); err != ErrNoCourseInput { //nolint:errorlint // the action returns the sentinel itself
+	if _, err := New().SendCourse.Run(t.Context(), sess, "a.gpx", []byte("not read")); !errors.Is(err, ErrNoCourseInput) {
 		t.Fatalf("error = %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-// Package mcp adapts local music Actions to typed MCP tools.
+// Package mcp offers the music actions as tools.
 package mcp
 
 import (

@@ -69,7 +69,7 @@ type Runtime interface {
 	Close(context.Context) error
 }
 
-// Server holds the lazily connected device service.
+// Server serves the page, the API and the assistant over one watch, and follows its plugging in.
 type Server struct {
 	options    Options
 	features   Features
