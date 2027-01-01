@@ -66,7 +66,7 @@ func TestLedgerSaveFailureVisibleThroughMCPAndHTTPState(t *testing.T) {
 
 	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "ledger-test", Version: "1"}, nil)
 
-	session, err := mcpClient.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp"}, nil)
+	session, err := mcpClient.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: ts.Client()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

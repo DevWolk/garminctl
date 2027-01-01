@@ -28,7 +28,7 @@ func TestHTTPMCPCloseDrainsProtocolSessions(t *testing.T) {
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "shutdown-test", Version: "1"}, nil)
 
-	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: ts.URL, HTTPClient: ts.Client()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

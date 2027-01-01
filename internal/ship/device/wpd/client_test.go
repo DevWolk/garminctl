@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -56,6 +57,76 @@ func TestALostWatchIsAskedOnce(t *testing.T) {
 			t.Fatalf("read = %v after %d requests", err, input.writes)
 		}
 	}
+}
+
+const busyReply = `{"id":%d,"ok":false,"error":"The requested resource is in use. (Exception from HRESULT: 0x800700AA)"}` + "\n"
+
+// alwaysBusy answers every request that way, in the order of their IDs.
+type alwaysBusy struct{ answered int }
+
+func (r *alwaysBusy) Read(p []byte) (int, error) {
+	r.answered++
+	return copy(p, fmt.Sprintf(busyReply, r.answered)), nil
+}
+
+func alwaysBusyBridge(t *testing.T) *Bridge {
+	t.Helper()
+
+	b := bridgeOver(&bridgeInput{}, &alwaysBusy{})
+
+	t.Cleanup(func() {
+		if err := b.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	return b
+}
+
+func TestABusyWatchIsAskedAgainUntilItIsFree(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		b, input := scriptedBridge(fmt.Sprintf(busyReply, 1) + fmt.Sprintf(busyReply, 2) + `{"id":3,"ok":true,"b64":"aGk="}` + "\n")
+		started := time.Now()
+
+		data, err := (&Device{bridge: b}).Read(t.Context(), "GARMIN/test.txt")
+		if err != nil || string(data) != "hi" || input.writes != 3 || time.Since(started) != 2*busyPause {
+			t.Fatalf("read %q, %v after %d requests in %v", data, err, input.writes, time.Since(started))
+		}
+	})
+}
+
+func TestABusyWatchIsReportedAfterAWhile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		b := alwaysBusyBridge(t)
+		started := time.Now()
+
+		_, err := (&Device{bridge: b}).Read(t.Context(), "GARMIN/test.txt")
+		if want := "watch is busy: The requested resource is in use. (Exception from HRESULT: 0x800700AA)"; !errors.Is(err, device.ErrBusy) || err.Error() != want || time.Since(started) != busyLimit {
+			t.Fatalf("read = %v after %v", err, time.Since(started))
+		}
+	})
+}
+
+func TestACallerWhoLeavesDoesNotWaitForABusyWatch(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		b := alwaysBusyBridge(t)
+
+		ctx, leave := context.WithTimeout(t.Context(), busyPause/2)
+		defer leave()
+
+		started := time.Now()
+
+		_, err := (&Device{bridge: b}).Read(ctx, "GARMIN/test.txt")
+		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, device.ErrBusy) || time.Since(started) != busyPause/2 || b.closed.Load() {
+			t.Fatalf("read = %v after %v, closed=%t", err, time.Since(started), b.closed.Load())
+		}
+	})
 }
 
 func TestAClosedDeviceAsksNothing(t *testing.T) {
@@ -134,9 +205,11 @@ func TestRemoteErrorClassification(t *testing.T) {
 		want     error
 		never    error
 	}{
-		{name: "bridge reports absence", message: "not found: GARMIN/test.txt", notFound: true, want: device.ErrNotFound},
-		{name: "absence is not a disconnect", message: "not found", notFound: true, never: device.ErrDisconnected},
+		{name: "bridge reports absence", message: "GARMIN/test.txt", notFound: true, want: device.ErrNotFound},
+		{name: "absence is not a disconnect", message: "GARMIN/test.txt", notFound: true, never: device.ErrDisconnected},
 		{name: "busy", message: "0x800700AA: processing another operation", want: device.ErrBusy},
+		{name: "unplug before a block of a write", message: "A device which does not exist was specified. (Exception from HRESULT: 0x800701B1)", want: device.ErrDisconnected},
+		{name: "unplug during a block of a write", message: "The I/O operation has been aborted because of either a thread exit or an application request. (Exception from HRESULT: 0x800703E3)", want: device.ErrDisconnected},
 		{name: "unplug", message: "0x8007048F: device not found", want: device.ErrDisconnected},
 		{name: "unplug is not absence", message: "0x8007048F: device not found", never: device.ErrNotFound},
 		{name: "ordinary error mentioning bridge", message: "invalid application bridge label", never: device.ErrDisconnected},
@@ -145,7 +218,7 @@ func TestRemoteErrorClassification(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := remoteError(&response{Error: tt.message, NotFound: tt.notFound})
+			err := remoteError(pathReq("read", "GARMIN/test.txt"), &response{Error: tt.message, NotFound: tt.notFound})
 			if tt.want != nil && !errors.Is(err, tt.want) {
 				t.Fatalf("classification = %v, want %v", err, tt.want)
 			}
@@ -154,6 +227,30 @@ func TestRemoteErrorClassification(t *testing.T) {
 				t.Fatalf("classification = %v, must not be %v", err, tt.never)
 			}
 		})
+	}
+}
+
+func TestAFailureNamesWhatWasAskedFor(t *testing.T) {
+	t.Parallel()
+
+	const refusal = "Error HRESULT E_FAIL has been returned from a call to a COM component."
+
+	for name, tt := range map[string]struct {
+		req  map[string]any
+		resp response
+		want string
+	}{
+		"a file the watch refuses":  {req: pathReq("write", "Music/notes.txt"), resp: response{Error: refusal}, want: "write Music/notes.txt: " + refusal},
+		"a raw operation":           {req: map[string]any{"op": "mtpread"}, resp: response{Error: refusal}, want: refusal},
+		"the root of the storage":   {req: pathReq("list", ""), resp: response{Error: refusal}, want: refusal},
+		"a file that is missing":    {req: pathReq("stat", "GARMIN/a.txt"), resp: response{Error: "GARMIN/a.txt", NotFound: true}, want: "stat GARMIN/a.txt: not found"},
+		"a folder that is missing":  {req: pathReq("read", "GARMIN/Text/a.txt"), resp: response{Error: "GARMIN/Text", NotFound: true}, want: "read GARMIN/Text/a.txt: not found: GARMIN/Text"},
+		"a device that is missing":  {req: map[string]any{"op": "open"}, resp: response{Error: "The system cannot find the file specified. (Exception from HRESULT: 0x80070002)", NotFound: true}, want: "not found: The system cannot find the file specified. (Exception from HRESULT: 0x80070002)"},
+		"a watch that is no longer": {req: pathReq("read", "GARMIN/a.txt"), resp: response{Error: "0x802A0002"}, want: "watch disconnected: 0x802A0002"},
+	} {
+		if err := remoteError(tt.req, &tt.resp); err.Error() != tt.want {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

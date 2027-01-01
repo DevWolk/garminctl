@@ -69,6 +69,16 @@ func (d trackedRootDevice) Read(ctx context.Context, path string) ([]byte, error
 	return d.Device.Read(ctx, path)
 }
 
+// ownClient shares no connections with the default client. httptest closes the idle ones of
+// that one whenever a test server ends, and a connection whose answer has no body is idle
+// before the caller has the answer, which then is an error.
+var ownClient = &http.Client{Transport: new(http.Transport)}
+
+// mcpOver reaches the MCP server of a running garminctl.
+func mcpOver(base string) *mcp.StreamableClientTransport {
+	return &mcp.StreamableClientTransport{Endpoint: base + "/mcp", HTTPClient: ownClient}
+}
+
 func rootGetJSON(ctx context.Context, t *testing.T, base, path string, output any) {
 	t.Helper()
 
@@ -77,7 +87,7 @@ func rootGetJSON(ctx context.Context, t *testing.T, base, path string, output an
 		t.Fatal(err)
 	}
 
-	response, err := http.DefaultClient.Do(req)
+	response, err := ownClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +229,7 @@ func checkRootMusic(ctx context.Context, t *testing.T, base string) {
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "root-music", Version: "1"}, nil)
 
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := client.Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +270,7 @@ func checkRootUpdates(ctx context.Context, t *testing.T, base string) {
 		t.Fatalf("root updates=%+v", expected)
 	}
 
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-updates", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-updates", Version: "1"}, nil).Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +312,7 @@ func checkRootMCPReads(ctx context.Context, t *testing.T, base string, expected 
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "root-test", Version: "1"}, nil)
 
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := client.Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +439,7 @@ func checkRootStore(ctx context.Context, t *testing.T, base string, fixture *tes
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "root-store", Version: "1"}, nil)
 
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := client.Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +484,7 @@ func checkRootWorkouts(ctx context.Context, t *testing.T, base, root string) {
 		t.Fatal(err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := ownClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -489,7 +499,7 @@ func checkRootWorkouts(ctx context.Context, t *testing.T, base, root string) {
 
 	testdump.NormalizePendingPath(t, []byte(result.Path))
 
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-workouts", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-workouts", Version: "1"}, nil).Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +559,7 @@ func checkRootHealth(ctx context.Context, t *testing.T, base string) {
 		t.Fatalf("root activity detail=%+v", detail)
 	}
 
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-health", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp"}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "root-health", Version: "1"}, nil).Connect(ctx, mcpOver(base), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

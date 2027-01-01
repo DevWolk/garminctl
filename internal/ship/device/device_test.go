@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -98,6 +99,23 @@ func TestTransferTimeoutScalesWithSize(t *testing.T) {
 
 	if got := TransferTimeout(300 << 20); got != 2*time.Minute+1200*time.Second {
 		t.Fatalf("300 MiB = %v", got)
+	}
+}
+
+func TestAFailureNamesItsFileOnce(t *testing.T) {
+	t.Parallel()
+
+	byTransport := Named("read", "GARMIN/Text", ErrNotFound)
+
+	for want, err := range map[string]error{
+		"read GARMIN/Text: not found":                                          Named("read", "GARMIN/Text/a.txt", byTransport),
+		"read GARMIN/a.txt: not found":                                         Named("read", "GARMIN/a.txt", ErrNotFound),
+		"list GARMIN: watch disconnected":                                      Named("list", "GARMIN", ErrDisconnected),
+		"read GARMIN/a.txt: watch disconnected: write |1: file already closed": Named("read", "GARMIN/a.txt", fmt.Errorf("%w: %w", ErrDisconnected, &fs.PathError{Op: "write", Path: "|1", Err: fs.ErrClosed})),
+	} {
+		if err.Error() != want || !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDisconnected) {
+			t.Errorf("%v, want %s", err, want)
+		}
 	}
 }
 

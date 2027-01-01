@@ -69,7 +69,7 @@ func (a ScreensAction) Run(ctx context.Context, sess *watchsession.Session, quer
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("list %s: %w", watchsession.PathSports, err)
+		return nil, device.Named("list", watchsession.PathSports, err)
 	}
 
 	for _, e := range entries {

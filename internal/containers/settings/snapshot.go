@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"reflect"
 	"slices"
@@ -47,7 +46,7 @@ func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[str
 
 	data, err := sess.ReadFile(ctx, PathSettings)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", PathSettings, err)
+		return nil, device.Named("read", PathSettings, err)
 	}
 
 	files[PathSettings] = data
@@ -55,7 +54,7 @@ func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[str
 	if data, err := sess.ReadFile(ctx, watchsession.PathAppsConfig); err == nil {
 		files[watchsession.PathAppsConfig] = data
 	} else if !errors.Is(err, device.ErrNotFound) {
-		return nil, fmt.Errorf("read %s: %w", watchsession.PathAppsConfig, err)
+		return nil, device.Named("read", watchsession.PathAppsConfig, err)
 	}
 
 	for _, dir := range []struct{ path, ext string }{
@@ -68,7 +67,7 @@ func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[str
 		}
 
 		if err != nil {
-			return nil, fmt.Errorf("list %s: %w", dir.path, err)
+			return nil, device.Named("list", dir.path, err)
 		}
 
 		for _, e := range entries {
@@ -83,7 +82,7 @@ func readSettingsFiles(ctx context.Context, sess *watchsession.Session) (map[str
 
 			data, err := sess.ReadFile(ctx, p)
 			if err != nil {
-				return nil, fmt.Errorf("read %s: %w", p, err)
+				return nil, device.Named("read", p, err)
 			}
 
 			files[p] = data

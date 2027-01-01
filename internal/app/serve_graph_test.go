@@ -83,6 +83,50 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 	}
 }
 
+// countedWatch counts what it is asked for.
+type countedWatch struct {
+	device.Device
+	requests int
+}
+
+func (w *countedWatch) List(ctx context.Context, path string) ([]device.Entry, error) {
+	w.requests++
+	return w.Device.List(ctx, path)
+}
+
+func (w *countedWatch) Stat(ctx context.Context, path string) (device.Entry, error) {
+	w.requests++
+	return w.Device.Stat(ctx, path)
+}
+
+func (w *countedWatch) Read(ctx context.Context, path string) ([]byte, error) {
+	w.requests++
+	return w.Device.Read(ctx, path)
+}
+
+func TestTheModelOfTheWatchTakesOneRequest(t *testing.T) {
+	t.Parallel()
+
+	files, err := device.NewDirFS(testdump.ConnectRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	watch := &countedWatch{Device: files}
+	runtime := NewRuntime(t.Context(), func(context.Context) (device.Device, error) { return watch, nil }, testHost(t))
+	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
+
+	features, err := webFeatures(runtime, testHost(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	model, err := runtime.Manager().Use(t.Context(), features.WatchModel)
+	if err != nil || model != "Fixture watch" || watch.requests != 1 {
+		t.Fatalf("model %q, %v after %d requests", model, err, watch.requests)
+	}
+}
+
 // One of the two updates that Garmin offers here is installed already.
 func TestTheShellIsToldOfUpdatesToInstall(t *testing.T) {
 	t.Parallel()

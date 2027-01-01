@@ -3,8 +3,9 @@ package watchsession
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"strings"
+
+	"github.com/DevWolk/garminctl/internal/ship/device"
 )
 
 // Invalidate removes one case-insensitive path and advances the generation so
@@ -53,7 +54,7 @@ func (s *Session) readThrough(ctx context.Context, p string, allowCached bool) (
 
 	data, err := s.dev.Read(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", p, s.notice(err))
+		return nil, device.Named("read", p, s.notice(err))
 	}
 
 	s.cacheMu.Lock()

@@ -178,12 +178,12 @@ func webShell(r *di.Registry) {
 				return summary.Run(ctx, sess)
 			},
 			WatchModel: func(ctx context.Context, sess *watchsession.Session) (string, error) {
-				current, err := summary.Run(ctx, sess)
+				dx, err := sess.DeviceXML(ctx)
 				if err != nil {
 					return "", err
 				}
 
-				return current.Model, nil
+				return dx.Description, nil
 			},
 			SoftwareUpdates: softwareUpdateNames(di.Need[updates.Actions](r)),
 			AutoSync:        di.Need[connect.Actions](r).AutoSync.Run,

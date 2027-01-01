@@ -47,7 +47,8 @@ type Features struct {
 	MCP  []mcpx.ToolRegistrar
 	// WatchSummary is the connection-state view of the leased watch.
 	WatchSummary func(context.Context, *watchsession.Session) (any, error)
-	// WatchModel names the leased watch in notifications.
+	// WatchModel names the leased watch in notifications. It makes one request, because
+	// a busy watch may let each one wait for most of probeTimeout.
 	WatchModel func(context.Context, *watchsession.Session) (string, error)
 	// SoftwareUpdates names the updates to install on the watch of a connection as
 	// "product version".
