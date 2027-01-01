@@ -26,11 +26,16 @@ func (c *Commands) hidden(ctx context.Context, line *clix.Line) error {
 
 	entries, err := c.Manager.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]device.Entry, error) {
 		if *writeTest {
-			if err := c.Actions.TestHiddenWrite.Run(ctx, sess, words[0]); err != nil {
+			intact, err := c.Actions.TestHiddenWrite.Run(ctx, sess, words[0])
+			if err != nil {
 				return nil, err
 			}
 
 			c.ErrOut.Println("a temporary file was written, read back and deleted")
+
+			if !intact {
+				c.ErrOut.Println("the watch gave back other bytes than were written")
+			}
 		}
 
 		return c.Actions.ListHidden.Run(ctx, sess, words[0])

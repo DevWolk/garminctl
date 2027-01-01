@@ -149,7 +149,8 @@ garminctl backup ./watch-backup
   and skipped, and file times are not kept.
 - `hidden` and `mtp` are diagnostic commands for a watch on USB. `mtp` needs
   Windows or WSL. `hidden -write-test` first writes, reads and deletes a
-  temporary file in the folder.
+  temporary file in the folder. The app folder gives back other bytes than were
+  written; that is no error.
 
 ## Settings and apps
 

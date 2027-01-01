@@ -238,9 +238,10 @@ changes.
 `.PRG` through `WriteAppFile`. A binary built with the Connect IQ SDK starts with
 `D0 00 D0 00`; one that the store delivered is encrypted and starts with any bytes.
 So the action refuses only a file that is recognisably of another kind, such as an
-archive or text, and does not parse a PRG. A visible app folder uses ordinary writes;
-otherwise the service requires `device.HiddenFS`. Installation does not add
-an `IN.BIN` entry.
+archive or text, and does not parse a PRG. Read back, a file in the app folder has its
+size and other bytes than were written, so an installed binary cannot be compared.
+A visible app folder uses ordinary writes; otherwise the service requires
+`device.HiddenFS`. Installation does not add an `IN.BIN` entry.
 
 ## Workout FIT
 

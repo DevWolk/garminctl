@@ -28,20 +28,21 @@ func (ListHiddenAction) Run(ctx context.Context, sess *watchsession.Session, pat
 // is installed.
 type HiddenWriteTestAction struct{}
 
-// Run writes a temporary file, reads it back and deletes it.
-func (HiddenWriteTestAction) Run(ctx context.Context, sess *watchsession.Session, path string) error {
+// Run writes a temporary file, reads it back and deletes it. intact is false when the
+// watch gives back other bytes than it took, as it does in its app folder.
+func (HiddenWriteTestAction) Run(ctx context.Context, sess *watchsession.Session, path string) (intact bool, err error) {
 	data := bytes.Repeat([]byte("garminctl write test\n"), 50)
 
 	if err := sess.WriteHidden(ctx, path, hiddenTestFile, data); err != nil {
-		return usbOnly(fmt.Errorf("write %s: %w", hiddenTestFile, err))
+		return false, usbOnly(fmt.Errorf("write %s: %w", hiddenTestFile, err))
 	}
 
 	back, err := sess.ReadHidden(ctx, path, hiddenTestFile)
-	if err == nil && !bytes.Equal(back, data) {
-		err = fmt.Errorf("%d bytes differ from the %d written", len(back), len(data))
+	if err == nil && len(back) != len(data) {
+		err = fmt.Errorf("%d bytes came back for the %d written", len(back), len(data))
 	}
 
-	return errors.Join(err, sess.DeleteHidden(ctx, path, hiddenTestFile))
+	return bytes.Equal(back, data), errors.Join(err, sess.DeleteHidden(ctx, path, hiddenTestFile))
 }
 
 // usbOnly explains the error of a folder of files, which hides nothing.

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,8 @@ import (
 type diagnosticDevice struct {
 	device.Device
 	files  map[string][]byte
-	lost   int // bytes that a read leaves out
+	lost   int  // bytes that a read leaves out
+	sealed bool // a read gives other bytes than were written, as in the app folder
 	trace  []string
 	opcode uint32
 	params []uint32
@@ -44,7 +46,13 @@ func (d *diagnosticDevice) WriteHidden(_ context.Context, dir, name string, data
 
 func (d *diagnosticDevice) ReadHidden(_ context.Context, dir, name string) ([]byte, error) {
 	d.trace = append(d.trace, "read "+dir+"/"+name)
-	return bytes.Clone(d.files[dir+"/"+name])[d.lost:], nil
+
+	data := bytes.Clone(d.files[dir+"/"+name])[d.lost:]
+	if d.sealed {
+		slices.Reverse(data)
+	}
+
+	return data, nil
 }
 
 func (d *diagnosticDevice) DeleteHidden(_ context.Context, dir, name string) error {
@@ -83,22 +91,31 @@ func TestHiddenListsAFolderAndTestsWriting(t *testing.T) {
 
 	const folder, test = "GARMIN/APPS/MEDIA", "GARMIN/APPS/MEDIA/GCTLTEST.TMP"
 
+	writeTest := []string{"hidden", "-write-test", folder}
+
 	for name, tt := range map[string]struct {
 		args   []string
+		sealed bool
 		trace  []string
 		report string // on standard error
 	}{
 		"list": {args: []string{"hidden", folder}, trace: []string{"list " + folder}},
 		"write test": {
-			args:   []string{"hidden", "-write-test", folder},
+			args:   writeTest,
 			trace:  []string{"write " + test, "read " + test, "delete " + test, "list " + folder},
 			report: "a temporary file was written, read back and deleted\n",
+		},
+		"write test in the app folder of a watch": {
+			args:   writeTest,
+			sealed: true,
+			trace:  []string{"write " + test, "read " + test, "delete " + test, "list " + folder},
+			report: "a temporary file was written, read back and deleted\nthe watch gave back other bytes than were written\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			d := &diagnosticDevice{files: map[string][]byte{folder + "/A.PRG": []byte("123456789")}}
+			d := &diagnosticDevice{files: map[string][]byte{folder + "/A.PRG": []byte("123456789")}, sealed: tt.sealed}
 			c, out := overDevice(t, d)
 
 			var report bytes.Buffer
@@ -116,13 +133,13 @@ func TestHiddenListsAFolderAndTestsWriting(t *testing.T) {
 	}
 }
 
-func TestHiddenWriteTestComparesWhatItReadsBack(t *testing.T) {
+func TestHiddenWriteTestCountsWhatItReadsBack(t *testing.T) {
 	t.Parallel()
 
 	d := &diagnosticDevice{files: map[string][]byte{}, lost: 1}
 
 	c, _ := overDevice(t, d)
-	if err := dispatch(t, c, "hidden", "-write-test", "GARMIN"); err == nil || !strings.Contains(err.Error(), "differ") || len(d.files) != 0 {
+	if err := dispatch(t, c, "hidden", "-write-test", "GARMIN"); err == nil || !strings.Contains(err.Error(), "1049 bytes came back for the 1050 written") || len(d.files) != 0 {
 		t.Fatalf("error=%v, left %v", err, d.files)
 	}
 }
