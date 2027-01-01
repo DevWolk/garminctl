@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
@@ -44,10 +44,10 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) {
 	})
 	t.Cleanup(watch.Drop)
 
-	noAccount := func() health.AccountAccess {
-		return health.AccountAccess{Client: testdump.HealthClient(t, "connect error")}
-	}
-	actions := health.New(fit.MustProfile(), health.NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir()), noAccount, true, "")
+	actions := activities.New(fit.MustProfile(), activities.NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir()), activities.Ports{
+		Account:     func() activities.Account { return testdump.HealthClient(t, "connect error") },
+		DecodeFirst: true,
+	})
 
 	for name, args := range map[string][]string{
 		"history":  nil,

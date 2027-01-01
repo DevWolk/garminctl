@@ -1,4 +1,4 @@
-package health
+package activities
 
 import (
 	"context"
@@ -416,10 +416,6 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 	if len(h.Activities) != 1 {
 		t.Fatalf("filtered = %+v", h.Activities)
 	}
-
-	if r := RestingHR([]DailyHealth{{RestingHR: new(50)}, {RestingHR: new(54)}, {}}); r != 52 {
-		t.Fatalf("resting = %v", r)
-	}
 }
 
 func TestDayRange(t *testing.T) {
@@ -478,8 +474,8 @@ func TestAnActivityIsWithinTheDaysOfARange(t *testing.T) {
 func TestStrengthReadsConnectSets(t *testing.T) {
 	t.Parallel()
 
-	access, sent := connectAccess(t, "", nil)
-	a := StrengthAction{history: historyTask{account: func() AccountAccess { return access }}}
+	account, sent := testdump.RecordedClient(t, "", nil)
+	a := StrengthAction{history: historyTask{account: func() Account { return account }}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
 		{File: "a.fit", Sport: sportTraining, SubSport: subStrength, Start: start, Source: "journal", ConnectID: 1001},

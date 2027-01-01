@@ -1,10 +1,9 @@
-package health
+package activities
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -16,7 +15,6 @@ import (
 // Analysis bounds and defaults.
 const (
 	connectPages       = 10 // of 100 activities, a request each
-	restHRDays         = 7
 	maxStrengthConnect = 20
 	loadWarmupDays     = 120
 
@@ -169,8 +167,15 @@ func (a TrainingVolumeAction) Run(ctx context.Context, period string, from, to t
 	return &VolumeReport{Coverage: h.coverage(), Periods: periods}, nil
 }
 
+// RestingHR returns the average resting heart rate of the last 7 days in Garmin
+// Connect, 0 when it has none.
+type RestingHR func(context.Context) (float64, error)
+
 // TrainingLoadAction models fitness, fatigue and form.
-type TrainingLoadAction struct{ history historyTask }
+type TrainingLoadAction struct {
+	history   historyTask
+	restingHR RestingHR
+}
 
 // Run covers the last days (default 42) and warms the model up on the 120 days
 // before.
@@ -222,18 +227,16 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 
 	in.RestSource = "Garmin Connect, last 7 days"
 
-	daily, err := dailyHealth(ctx, newAccountReader(a.history.account()), restHRDays)
-	in.RestHR = RestingHR(daily)
-	failed := slices.IndexFunc(daily, func(d DailyHealth) bool { return d.Error != "" })
+	rest, err := a.restingHR(ctx)
 
 	switch {
 	case err != nil:
 		return in, fmt.Errorf("resting heart rate from Garmin Connect: %w; pass the resting heart rate", err)
-	case in.RestHR <= 0 && failed >= 0:
-		return in, fmt.Errorf("resting heart rate from Garmin Connect: %s; pass the resting heart rate", daily[failed].Error)
-	case in.RestHR <= 0:
+	case rest == 0:
 		return in, errors.New("no resting heart rate in Garmin Connect for the last 7 days; pass the resting heart rate")
 	}
+
+	in.RestHR = rest
 
 	return in, nil
 }

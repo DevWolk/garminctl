@@ -146,8 +146,8 @@ func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
 		Title:       "Change a watch setting safely",
 		Description: "Find a setting, preview the change, apply it and check it after the watch is unplugged.",
 		Arguments:   []*mcp.PromptArgument{{Name: "request", Description: "what to change, in the user's words", Required: true}},
-	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
-		text := "Change a watch setting: " + req.Params.Arguments["request"] + `
+	}, func(arguments map[string]string) string {
+		return "Change a watch setting: " + arguments["request"] + `
 
 1. Call watch_settings with find to locate the field; note its message, field and options.
 2. Call watch_settings_snapshot so the change can be compared later.
@@ -155,11 +155,6 @@ func (t *Tools) RegisterPrompts(srv *mcpx.Server) {
 4. After the user agrees, call watch_set_settings without dryRun.
 5. Ask the user to unplug the watch and plug it back in, then call watch_settings_verify and report each change's status.
 If a field is managedByConnect, change it with cloud_set_settings instead, or Garmin Connect will restore its value.`
-
-		return &mcp.GetPromptResult{
-			Description: "Change a watch setting safely",
-			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
-		}, nil
 	}, "watch_settings", "watch_settings_snapshot", "watch_set_settings", "watch_settings_verify")
 }
 

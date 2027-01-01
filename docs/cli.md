@@ -545,7 +545,7 @@ autostart [on|off|status]       Manage the background server at Windows sign-in;
 | --- | --- | --- |
 | `-addr IP:PORT` | `127.0.0.1:8787` | Listen address. Keep it on loopback: the server has [no login](web-ui.md#security). |
 | `-autosync` | `true` | `-autosync=false` turns off USB detection and automatic sync. `-root` turns them off too. |
-| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`, `updates`, `upkeep`, `watch`, `workouts`. Also for `mcp`. |
+| `-tools LIST` | every feature | MCP tools of these features only, comma-separated: `activities`, `apps`, `connect`, `health`, `music`, `navigation`, `settings`, `store`, `updates`, `upkeep`, `watch`, `workouts`. Also for `mcp`. |
 | `-read-only` | off | Leave out the MCP tools that change the watch or Garmin Connect. The web UI and HTTP API still change them. Also for `mcp`. |
 
 `autostart on` works on Windows and from WSL; see

@@ -8,7 +8,6 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/health/ui/mcp"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
 	"github.com/DevWolk/garminctl/internal/ship/di"
-	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -16,15 +15,7 @@ import (
 
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
-	di.Provide(r, func(r *di.Resolver) (health.Actions, error) {
-		return health.New(
-			di.Need[*fit.Profile](r),
-			di.Need[*health.ActivityCoordinator](r),
-			di.Need[health.OpenAccount](r),
-			di.Need[health.DecodeFirst](r),
-			di.Need[health.ExportDir](r),
-		), nil
-	})
+	di.Provide(r, func(r *di.Resolver) (health.Actions, error) { return health.New(di.Need[health.OpenAccount](r)), nil })
 	di.Contribute(r, func(r *di.Resolver) (httpx.RouteRegistrar, error) {
 		return &http.Handler{Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[health.Actions](r)}, nil
 	})
@@ -36,6 +27,6 @@ func Feature(r *di.Registry) {
 // CLI adds the commands of the feature to a command line.
 func CLI(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (*cli.Commands, error) {
-		return &cli.Commands{Output: di.Need[clix.Output](r), Manager: di.Need[*watchsession.Manager](r), Actions: di.Need[health.Actions](r)}, nil
+		return &cli.Commands{Output: di.Need[clix.Output](r), Actions: di.Need[health.Actions](r)}, nil
 	})
 }

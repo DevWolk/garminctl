@@ -4,7 +4,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 
@@ -45,7 +44,7 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(list, func() {
 		for _, w := range list {
-			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, trunc(w.Name, 32), w.Sport, formatDuration(float64(w.Duration)), w.Updated)
+			c.Out.Printf("%-12d %-32s %-10s %8s %s\n", w.ID, trunc(w.Name, 32), w.Sport, clix.Duration(float64(w.Duration)), w.Updated)
 		}
 	})
 }
@@ -204,13 +203,4 @@ func trunc(s string, n int) string {
 	}
 
 	return string(r[:n-1]) + "…"
-}
-
-func formatDuration(sec float64) string {
-	s := int(sec + 0.5)
-	if s >= 3600 {
-		return fmt.Sprintf("%d:%02d:%02d", s/3600, s%3600/60, s%60)
-	}
-
-	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }

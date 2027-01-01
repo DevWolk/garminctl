@@ -1,4 +1,4 @@
-// Package http adapts health Actions and the shared decoder to the HTTP API.
+// Package http offers the health actions as routes.
 package http
 
 import (
@@ -12,53 +12,23 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler lends the gate of the Manager; no route here needs the watch.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions health.Actions
 }
 
-// RegisterRoutes adds the health, Connect activity and gear routes.
+// RegisterRoutes adds the health routes.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
-	h.registerConnect(mux)
-	mux.HandleFunc("GET /api/health/activities", h.healthActivities)
-	mux.HandleFunc("GET /api/health/activities/{name}", h.healthActivity)
-	mux.HandleFunc("GET /api/health/activities/{name}/export", h.healthActivityExport)
 	mux.HandleFunc("GET /api/health/daily", h.healthDaily)
 	mux.HandleFunc("GET /api/health/day", h.healthDay)
 	mux.HandleFunc("GET /api/health/extras", h.healthExtras)
 	mux.HandleFunc("POST /api/health/weight", httpx.Admit(h.Manager.Gate(), h.healthWeight))
-}
-
-// ---------- health ----------
-
-func (h *Handler) healthActivities(w http.ResponseWriter, r *http.Request) {
-	out, err := h.Actions.ListActivities.Run(r.Context(), health.ListQuery{Wait: r.URL.Query().Get("wait") == "1"})
-	if err != nil {
-		httpx.WriteErr(w, err)
-		return
-	}
-
-	httpx.WriteJSON(w, http.StatusOK, out)
-}
-
-func (h *Handler) healthActivity(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.ReadActivity.Run(ctx, sess, r.PathValue("name"), health.PagePoints)
-	})
-}
-
-// healthActivityExport downloads one activity as GPX, TCX or CSV (?format=,
-// default gpx).
-func (h *Handler) healthActivityExport(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		out, err := h.Actions.ExportActivity.Run(ctx, sess, r.PathValue("name"), r.URL.Query().Get("format"))
-		if err != nil {
-			return nil, err
-		}
-
-		return httpx.Download{Name: out.Name, MediaType: out.MediaType, Data: out.Data}, nil
-	})
+	mux.HandleFunc("POST /api/health/hydration", httpx.Admit(h.Manager.Gate(), h.hydration))
+	mux.HandleFunc("GET /api/health/weight", h.weighIns)
+	mux.HandleFunc("DELETE /api/health/weight", httpx.Admit(h.Manager.Gate(), h.deleteWeighIn))
+	mux.HandleFunc("GET /api/health/goals", h.goals)
+	mux.HandleFunc("GET /api/health/challenges", h.challenges)
 }
 
 func (h *Handler) healthDaily(w http.ResponseWriter, r *http.Request) {
@@ -100,5 +70,56 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) healthDay(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
 		return h.Actions.Day.Run(ctx, r.URL.Query().Get("date"), health.AllMeasures...)
+	})
+}
+
+func (h *Handler) hydration(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ML   float64 `json:"ml"`
+		Date string  `json:"date"`
+	}
+
+	if !httpx.DecodeBody(w, r, &in) {
+		return
+	}
+
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
+	})
+}
+
+func (h *Handler) weighIns(w http.ResponseWriter, r *http.Request) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		list, err := h.Actions.WeighIns.Run(ctx, r.URL.Query().Get("date"))
+
+		return map[string]any{"entries": list}, err
+	})
+}
+
+func (h *Handler) deleteWeighIn(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if err != nil || id <= 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "id: the entry id from GET /api/health/weight")
+		return
+	}
+
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		entry, err := h.Actions.DeleteWeighIn.Run(ctx, r.URL.Query().Get("date"), id)
+
+		return map[string]any{"deleted": entry}, err
+	})
+}
+
+func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		goals, err := h.Actions.Goals.Run(ctx, r.URL.Query().Get("status"))
+
+		return map[string]any{"goals": goals}, err
+	})
+}
+
+func (h *Handler) challenges(w http.ResponseWriter, r *http.Request) {
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.Challenges.Run(ctx)
 	})
 }

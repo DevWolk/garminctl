@@ -1,9 +1,8 @@
-package health
+package activities
 
 import (
 	"context"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -199,7 +198,7 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 // ConnectHistory lists the Connect activities from the day of from to the day
 // before to, newest first; a zero time does not narrow. With an error it returns
 // what it had read, also when there may be more than it reads.
-func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Time) ([]ConnectActivity, error) {
+func ConnectHistory(ctx context.Context, account Account, from, to time.Time) ([]ConnectActivity, error) {
 	q := ConnectQuery{Limit: maxConnectActivities}
 	if !from.IsZero() {
 		q.From = from.Format(time.DateOnly)
@@ -212,7 +211,7 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 	var out []ConnectActivity
 
 	for range connectPages {
-		list, err := connectActivities(ctx, access, q)
+		list, err := connectActivities(ctx, account, q)
 		if err != nil {
 			return out, err
 		}
@@ -230,9 +229,9 @@ func ConnectHistory(ctx context.Context, access AccountAccess, from, to time.Tim
 
 // ConnectSets reads the strength sets Connect keeps for an activity, as
 // CATEGORY/NAME exercises.
-func ConnectSets(ctx context.Context, access AccountAccess, id int64) ([]StrengthSet, error) {
+func ConnectSets(ctx context.Context, account Account, id int64) ([]StrengthSet, error) {
 	d := &ConnectActivityDetail{}
-	if err := connectSets(ctx, access, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
+	if err := connectSets(ctx, account, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
 		return nil, err
 	}
 
@@ -252,24 +251,6 @@ func ConnectSets(ctx context.Context, access AccountAccess, id int64) ([]Strengt
 	}
 
 	return out, nil
-}
-
-// RestingHR averages the resting heart rate of the days that have one.
-func RestingHR(days []DailyHealth) float64 {
-	sum, n := 0, 0
-
-	for _, d := range days {
-		if d.RestingHR != nil && *d.RestingHR > 0 {
-			sum += *d.RestingHR
-			n++
-		}
-	}
-
-	if n == 0 {
-		return 0
-	}
-
-	return math.Round(float64(sum) / float64(n))
 }
 
 // HighestHR is the highest maximum heart rate among the activities.

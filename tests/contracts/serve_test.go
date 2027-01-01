@@ -20,7 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app"
-	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/containers/music"
 	"github.com/DevWolk/garminctl/internal/containers/updates"
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -524,14 +524,14 @@ func checkRootWorkoutFile(t *testing.T, file string) {
 func checkRootHealth(ctx context.Context, t *testing.T, base string) {
 	t.Helper()
 
-	var list health.ActivityList
+	var list activities.ActivityList
 	rootGetJSON(ctx, t, base, "/api/health/activities?wait=1", &list)
 
 	if list.Total != 2 || list.Pending != 0 || len(list.Activities) != 2 || list.Activities[0].Sport == "unreadable" {
 		t.Fatalf("root activity list=%+v", list)
 	}
 
-	var detail health.ActivityDetail
+	var detail activities.ActivityDetail
 	rootGetJSON(ctx, t, base, "/api/health/activities/"+testdump.HealthActivity, &detail)
 
 	if len(detail.Points) != 6 || len(detail.Laps) != 1 {
@@ -550,7 +550,7 @@ func checkRootHealth(ctx context.Context, t *testing.T, base string) {
 	}()
 
 	checkRootHealthTool(ctx, t, session, activitiesTool, map[string]any{}, &list)
-	checkRootHealthTool(ctx, t, session, "activity_detail", map[string]any{"file": testdump.HealthActivity, "points": health.PagePoints}, &detail)
+	checkRootHealthTool(ctx, t, session, "activity_detail", map[string]any{"file": testdump.HealthActivity, "points": activities.PagePoints}, &detail)
 }
 
 func checkRootHealthTool(ctx context.Context, t *testing.T, session *mcp.ClientSession, tool string, args map[string]any, want any) {

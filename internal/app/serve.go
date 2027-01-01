@@ -30,7 +30,7 @@ import (
 )
 
 // ToolProfiles names the MCP tool profiles, one per feature.
-var ToolProfiles = []string{"apps", "connect", "health", "music", "navigation", "settings", "store", "updates", "upkeep", "watch", "workouts"}
+var ToolProfiles = []string{"activities", "apps", "connect", "health", "music", "navigation", "settings", "store", "updates", "upkeep", "watch", "workouts"}
 
 // ParseToolPolicy reads the -tools and -read-only options.
 func ParseToolPolicy(tools string, readOnly bool) (mcpx.Policy, error) {

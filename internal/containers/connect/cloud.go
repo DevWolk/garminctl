@@ -71,7 +71,7 @@ func (c *Cloud) DisplayName(ctx context.Context) (string, error) {
 	return profile.DisplayName, nil
 }
 
-// Client is the account the cloud works with; the health feature reads through it.
+// Client is the account the cloud works with; health is read through it.
 func (c *Cloud) Client() *gc.Client { return c.gc }
 
 // CloudProfile preserves the public account profile type.

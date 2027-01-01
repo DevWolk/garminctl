@@ -17,10 +17,6 @@ func TestHealthModelContracts(t *testing.T) {
 		value any
 		hash  string
 	}{
-		{name: "summary zero", value: ActivitySummary{}, hash: "41aa3da8d5ffc0943f73501becf4359d3056fb73749a4d5f5e1ac2fa18a7f540"},
-		{name: "activity list nil", value: ActivityList{}, hash: "7509498699e4b3374da9ae4b819060f3417c3bce751eaf9ac56d75c010a10092"},
-		{name: "activity list empty", value: ActivityList{Activities: []ActivitySummary{}}, hash: "3e810b7b2d9fc72234ee1be63fc61d09d3aca592b91334aa637a9806f1b0b3d7"},
-		{name: "detail nil track laps", value: ActivityDetail{}, hash: "82af0731bf85b5a7332865cbf490fd5c42c66b9e38f0eabebc5e262b19672c34"},
 		{name: "daily zero", value: DailyHealth{}, hash: "8fe307000134247b74aaae9bbe8c7cc8818e7bc898365b9f4f3e00cc81d22ddf"},
 		{name: "day nil series", value: Day{}, hash: "8fe307000134247b74aaae9bbe8c7cc8818e7bc898365b9f4f3e00cc81d22ddf"},
 		{name: "sleep zero", value: SleepSummary{}, hash: "a4c76f4d9db2aea1bb35042dabe98c45469530621e2579fbe6b7d28fcd8a0589"},
@@ -31,11 +27,6 @@ func TestHealthModelContracts(t *testing.T) {
 	}
 }
 
-// weightTransport adapts a function to http.RoundTripper.
-type weightTransport func(*http.Request) (*http.Response, error)
-
-func (f weightTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
-
 func TestHealthWeightPayloadContract(t *testing.T) {
 	t.Parallel()
 	client := testdump.HealthClient(t, "")
@@ -43,7 +34,7 @@ func TestHealthWeightPayloadContract(t *testing.T) {
 
 	var sent []byte
 
-	client.HTTP.Transport = weightTransport(func(req *http.Request) (*http.Response, error) {
+	client.HTTP.Transport = testdump.Transport(func(req *http.Request) (*http.Response, error) {
 		var err error
 
 		sent, err = io.ReadAll(req.Body)

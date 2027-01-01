@@ -488,7 +488,7 @@ var recordLabels = map[int]string{
 func formatRecord(typeID int, v float64) string {
 	switch {
 	case typeID >= 1 && typeID <= 6:
-		return FormatDuration(v)
+		return formatDuration(v)
 	case typeID == 7 || typeID == 8:
 		return fmt.Sprintf("%.2f km", v/1000)
 	case typeID >= 12 && typeID <= 14:
@@ -500,8 +500,8 @@ func formatRecord(typeID int, v float64) string {
 	return fmt.Sprintf("%g", v)
 }
 
-// FormatDuration renders seconds as m:ss or h:mm:ss, rounded to the second.
-func FormatDuration(sec float64) string {
+// formatDuration renders seconds as m:ss or h:mm:ss, rounded to the second.
+func formatDuration(sec float64) string {
 	s := int(sec + 0.5)
 	if s >= 3600 {
 		return fmt.Sprintf("%d:%02d:%02d", s/3600, s%3600/60, s%60)
@@ -641,7 +641,7 @@ func (c *accountReader) fetchRecords(ctx context.Context, x *Extras, dn string) 
 			when = p.ActStart
 		}
 
-		x.Records = append(x.Records, PersonalRecord{TypeID: p.TypeID, Label: label, Value: p.Value, Display: formatRecord(p.TypeID, p.Value), Date: datePart(when), ActivityID: p.ActivityID, ActivityType: p.ActivityType})
+		x.Records = append(x.Records, PersonalRecord{TypeID: p.TypeID, Label: label, Value: p.Value, Display: formatRecord(p.TypeID, p.Value), Date: gc.Day(when), ActivityID: p.ActivityID, ActivityType: p.ActivityType})
 	}
 
 	sort.Slice(x.Records, func(i, j int) bool { return x.Records[i].TypeID < x.Records[j].TypeID })
@@ -665,7 +665,7 @@ func (c *accountReader) fetchBadges(ctx context.Context, x *Extras) {
 	x.Badges = make([]Badge, 0, len(badges))
 
 	for _, b := range badges {
-		x.Badges = append(x.Badges, Badge{Name: b.Name, Key: b.Key, Date: datePart(b.Earned), Points: b.Points, Count: b.Number})
+		x.Badges = append(x.Badges, Badge{Name: b.Name, Key: b.Key, Date: gc.Day(b.Earned), Points: b.Points, Count: b.Number})
 	}
 
 	sort.Slice(x.Badges, func(i, j int) bool { return x.Badges[i].Date > x.Badges[j].Date })
@@ -700,15 +700,6 @@ func (c *accountReader) fetchWeight(ctx context.Context, x *Extras, today string
 	}
 
 	sort.Slice(x.Weight, func(i, j int) bool { return x.Weight[i].Date < x.Weight[j].Date })
-}
-
-// datePart keeps the YYYY-MM-DD of a Connect timestamp.
-func datePart(ts string) string {
-	if len(ts) >= len(time.DateOnly) {
-		return ts[:len(time.DateOnly)]
-	}
-
-	return ts
 }
 
 // LogWeightAction records one manual weigh-in.

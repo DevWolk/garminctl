@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DevWolk/garminctl/internal/containers/health"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/containers/settings"
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
 	"github.com/DevWolk/garminctl/internal/containers/watch"
@@ -40,7 +40,7 @@ func TestServerBindsEachPortToItsOwnValue(t *testing.T) {
 	folders := map[string]string{
 		"":         string(port[upkeep.CacheDir](t, services)),
 		"backups":  string(port[watch.BackupRoot](t, services)),
-		"exports":  string(port[health.ExportDir](t, services)),
+		"exports":  string(port[activities.ExportDir](t, services)),
 		"settings": port[*settings.SnapshotStore](t, services).Dir,
 	}
 	for name, got := range folders {
@@ -49,7 +49,7 @@ func TestServerBindsEachPortToItsOwnValue(t *testing.T) {
 		}
 	}
 
-	if port[health.DecodeFirst](t, services) {
+	if port[activities.DecodeFirst](t, services) {
 		t.Error("a server would hold an answer until every file is decoded")
 	}
 }

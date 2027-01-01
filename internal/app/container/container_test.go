@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/app/process"
+	"github.com/DevWolk/garminctl/internal/containers/activities"
 	"github.com/DevWolk/garminctl/internal/containers/application"
 	"github.com/DevWolk/garminctl/internal/containers/connect"
-	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/containers/workouts"
 	"github.com/DevWolk/garminctl/internal/ship/di"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -64,7 +64,7 @@ func TestACommandOpensTheAccountOnlyWhenItNeedsIt(t *testing.T) {
 
 	for name, build := range map[string]func() error{
 		"application": func() error { _, err := di.Get[application.Actions](services); return err },
-		"activities":  func() error { _, err := di.Get[health.Actions](services); return err },
+		"activities":  func() error { _, err := di.Get[activities.Actions](services); return err },
 		"workouts":    func() error { _, err := di.Get[workouts.Actions](services); return err },
 		"cloud":       func() error { _, err := di.Get[connect.Actions](services); return err },
 	} {

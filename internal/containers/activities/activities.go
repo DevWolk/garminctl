@@ -1,5 +1,4 @@
-// Package health owns local activities and Garmin Connect health scenarios.
-package health
+package activities
 
 import (
 	"context"
@@ -91,16 +90,6 @@ func num(v any) float64 {
 	}
 
 	return math.NaN()
-}
-
-// jsonNum is num for a value that goes into JSON: a missing or non-numeric
-// value is 0, since JSON has no NaN.
-func jsonNum(v any) float64 {
-	if n := num(v); !math.IsNaN(n) {
-		return n
-	}
-
-	return 0
 }
 
 func fieldNum(m *fit.NamedMessage, name string) float64 {

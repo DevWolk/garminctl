@@ -195,10 +195,12 @@ tests/                 architecture tests, contract tests, native acceptance, UI
 tools/                 icon generation and the Garmin Express release monitor
 ```
 
-The features are `watch`, `settings`, `apps`, `health`, `workouts`,
-`navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
-`application`. `navigation` holds GPX files, courses and saved locations;
-`upkeep` holds crash reports, storage and satellite data. `application` is
+The features are `watch`, `settings`, `apps`, `activities`, `health`,
+`workouts`, `navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
+`application`. `activities` holds what the watch and Garmin Connect recorded, its
+export, gear and training analysis; `health` holds what Garmin Connect knows of
+the body. `navigation` holds GPX files, courses and saved locations; `upkeep`
+holds crash reports, storage and satellite data. `application` is
 `garminctl self-update`; it has a CLI adapter only.
 
 ### Terms used on this page
@@ -221,7 +223,7 @@ The features are `watch`, `settings`, `apps`, `health`, `workouts`,
 
 ### One form for every feature
 
-All twelve features are built the same way:
+All thirteen features are built the same way:
 
 ```text
 adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch session, account, files
@@ -326,7 +328,7 @@ Go and the watch ask for these differences:
 
 | Porto | Here | Why |
 | --- | --- | --- |
-| Containers are grouped in sections. | One flat list. | Twelve features do not need a level above them. |
+| Containers are grouped in sections. | One flat list. | The features do not need a level above them. |
 | Every component is a class with `run()`. | Actions and sub-actions are types. A task without dependencies is a function. | A type with one method and no fields says less than a function. |
 | Containers of a section call each other's tasks directly. | Four declared edges between cores; everything else goes through a port. | Go refuses import cycles, and a port shows the exact function that is borrowed. |
 | Components extend parent classes of the ship. | No parents. The ship offers functions and small interfaces. | Go has no inheritance; embedding a parent would only hide where a method comes from. |
