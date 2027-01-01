@@ -51,7 +51,7 @@ test('each kind has its own route, and the page keeps what became of the file', 
 test('deleting names what is lost and sends the size that the list showed', async () => {
   const course = {path: 'GARMIN/Courses/loop.fit', size: 90, name: '<Loop>', origin: 'connect'};
   const page = await navigationPage(library({courses: [course], locations: [place(), place({path: 'GARMIN/NewFiles/new.fit', waiting: true})]}));
-  assert.deepEqual(page.rows('#nav-courses'), ['|&lt;Loop&gt;|from Garmin Connect · 0 kB · |GARMIN/Courses/loop.fit|Delete|']);
+  assert.deepEqual(page.rows('#nav-courses'), ['|&lt;Loop&gt;|from Garmin Connect · 90 B · |GARMIN/Courses/loop.fit|Delete|']);
   assert.match(page.rows('#nav-places')[1], /Waiting for unplug/);
   assert.match(page.element('#nav-places').children[0].html, /<a class="mono" href="\/api\/file\?path=GARMIN%2FLocation%2FLctns\.fit">/);
   const remove = async (id, at, answer) => {

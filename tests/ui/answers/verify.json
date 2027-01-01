@@ -1,0 +1,35 @@
+{
+ "plans": [
+  {
+   "path": "GARMIN/NewFiles/00000000-0000-4000-8000-000000000000.FIT",
+   "applied": "2027-01-01T12:00:00Z",
+   "pending": true,
+   "changes": [
+    {
+     "mesg": "2",
+     "field": "12",
+     "value": "off",
+     "mesgNum": 2,
+     "fieldNum": 12,
+     "raw": 0,
+     "previous": "autoBrightness",
+     "current": "autoBrightness",
+     "status": "pending"
+    },
+    {
+     "mesg": "222",
+     "index": 1,
+     "field": "2",
+     "value": 1,
+     "mesgNum": 222,
+     "fieldNum": 2,
+     "raw": 1,
+     "previous": 0,
+     "current": 0,
+     "status": "pending"
+    }
+   ]
+  }
+ ],
+ "note": "Some changes are still waiting in GARMIN/NewFiles. Unplug the watch to apply them, then check again."
+}

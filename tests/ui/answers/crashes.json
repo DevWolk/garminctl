@@ -1,0 +1,60 @@
+{
+ "crashes": [
+  {
+   "time": "2025-11-25T19:46:40Z",
+   "cause": "Assert",
+   "softwareVersion": "12.34",
+   "count": 2
+  },
+  {
+   "time": "2025-11-24T16:00:20Z",
+   "cause": "RTL Trap",
+   "softwareVersion": "12.34",
+   "count": 2
+  },
+  {
+   "time": "2025-10-09T08:53:20Z",
+   "cause": "Abnormal Powerdown",
+   "softwareVersion": "12.30",
+   "count": 1
+  }
+ ],
+ "files": [
+  {
+   "path": "Garmin/Debug/dump/RAM.zip",
+   "size": 3000,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "memory dump"
+  },
+  {
+   "path": "Garmin/Debug/dump/RAM_bak1.zip",
+   "size": 2000,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "memory dump"
+  },
+  {
+   "path": "Garmin/Debug/dump/RAM_bak2.zip",
+   "size": 1000,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "memory dump"
+  },
+  {
+   "path": "Garmin/Debug/err_log.bak",
+   "size": 180,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "crash log"
+  },
+  {
+   "path": "Garmin/Debug/err_log.txt",
+   "size": 370,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "crash log"
+  },
+  {
+   "path": "Garmin/Debug/notes.txt",
+   "size": 5,
+   "modified": "2027-01-01T12:00:00Z",
+   "kind": "other"
+  }
+ ]
+}

@@ -18,7 +18,7 @@ export function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padSt
 export function writtenCount(files) { return (files || []).filter((f) => !f.error && f.path).length; }
 // Whether the file that was asked for arrived and nothing failed.
 export function delivered(files) { return writtenCount((files || []).filter((f) => !f.waited)) > 0 && files.every((f) => !f.error); }
-export function fmtSize(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' kB'; }
+export function fmtSize(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n >= 1e3 ? Math.round(n / 1e3) + ' kB' : n + ' B'; }
 export function fmtDur(sec) { sec = Math.round(sec || 0); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; }
 export function pad2(n) { return String(n).padStart(2, '0'); }
 export function fmtHM(sec) { const min = Math.round(sec / 60), h = Math.floor(min / 60), m = min % 60; return h ? `${h}h ${pad2(m)}m` : `${m}m`; }

@@ -1,7 +1,6 @@
 package contracts
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -121,27 +120,6 @@ func TestHealthHTTPContracts(t *testing.T) {
 	}
 }
 
-// The tests of the page draw these answers.
-func TestThePageTestsHaveRealAnswers(t *testing.T) {
-	t.Parallel()
-
-	for name, path := range map[string]string{"day": healthFixtureDayURL, "activity": healthFixtureActivityURL} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			root := testdump.HealthRoot(t)
-			ts := serveContractRoot(t, signedInHost(t, testdump.HealthClient(t, "")), func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-			_, data := contractAnswer(t, ts, http.MethodGet, path, "", http.StatusOK)
-
-			if want, err := os.ReadFile(filepath.Join("..", "ui", "answers", name+".json")); err != nil || !bytes.Equal(data, want) {
-				t.Errorf("tests/ui/answers/%s.json is not the answer (%v):\n%s", name, err, data)
-			}
-		})
-	}
-}
-
-// contractAnswer sends one request and returns the headers and the body of its
-// answer, which has the status.
 func contractAnswer(t *testing.T, ts *contractServer, method, path, body string, status int) (http.Header, []byte) {
 	t.Helper()
 

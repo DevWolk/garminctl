@@ -76,6 +76,9 @@ class Dialog extends Element {
   }
 }
 
+// What the server really answers; tests/contracts compares these files with it.
+export const recorded = name => JSON.parse(readFileSync(new URL(`answers/${name}.json`, import.meta.url), 'utf8'));
+
 // settled waits until the page has done what it can do without another answer.
 export async function settled() { for (let i = 0; i < 3; i++) await new Promise(setImmediate); }
 

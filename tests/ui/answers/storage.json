@@ -1,0 +1,53 @@
+{
+ "kinds": [
+  {
+   "kind": "logs",
+   "bytes": 6555,
+   "files": 6,
+   "folders": [
+    "Garmin/Debug"
+   ]
+  },
+  {
+   "kind": "activities",
+   "bytes": 4096,
+   "files": 1,
+   "folders": [
+    "Garmin/Activity"
+   ]
+  },
+  {
+   "kind": "apps",
+   "bytes": 1030,
+   "files": 1,
+   "folders": [
+    "GARMIN/APPS"
+   ]
+  }
+ ],
+ "dumps": [
+  {
+   "path": "Garmin/Debug/dump/RAM.zip",
+   "size": 3000,
+   "modified": "2027-01-01T12:00:00Z",
+   "newest": true,
+   "removable": false
+  },
+  {
+   "path": "Garmin/Debug/dump/RAM_bak1.zip",
+   "size": 2000,
+   "modified": "2027-01-01T12:00:00Z",
+   "removable": true
+  },
+  {
+   "path": "Garmin/Debug/dump/RAM_bak2.zip",
+   "size": 1000,
+   "modified": "2027-01-01T12:00:00Z",
+   "removable": true
+  }
+ ],
+ "removableBytes": 3000,
+ "notes": [
+  "This connection reports no capacity, so system space is not shown."
+ ]
+}

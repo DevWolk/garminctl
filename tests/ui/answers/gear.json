@@ -1,0 +1,15 @@
+{
+ "gear": [
+  {
+   "id": "g1",
+   "name": "Fixture Shoes",
+   "type": "Shoes",
+   "status": "active",
+   "make": "Fixture",
+   "since": "2000-01-01",
+   "maxKm": 800,
+   "distanceKm": 123.4,
+   "activities": 17
+  }
+ ]
+}

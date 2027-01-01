@@ -1,0 +1,73 @@
+{
+ "id": 1001,
+ "name": "Fixture Strength",
+ "type": "strength_training",
+ "start": "2000-01-02 12:00:00",
+ "durationSec": 1800,
+ "ascentM": 12.4,
+ "calories": 210,
+ "avgHr": 110,
+ "maxHr": 150,
+ "steps": 40,
+ "description": "fixture notes",
+ "aerobicEffect": 2.1,
+ "anaerobicEffect": 1.4,
+ "effectLabel": "BASE",
+ "trainingLoad": 35.5,
+ "rpe": 7,
+ "feel": "strong",
+ "moderateMinutes": 10,
+ "vigorousMinutes": 5,
+ "laps": [
+  {
+   "index": 1,
+   "startGmt": "2000-01-02 12:00:00",
+   "durationSec": 600,
+   "distanceM": 1500,
+   "calories": 90,
+   "avgHr": 120,
+   "maxHr": 140
+  }
+ ],
+ "hrZones": [
+  {
+   "zone": 1,
+   "sec": 300,
+   "lowBpm": 95
+  },
+  {
+   "zone": 2,
+   "sec": 1500,
+   "lowBpm": 114
+  }
+ ],
+ "weather": {
+  "description": "Cloudy",
+  "tempC": 16.1,
+  "feelsLikeC": 15,
+  "dewPointC": 10,
+  "humidityPct": 70,
+  "windKmh": 9.3,
+  "windFrom": "nw"
+ },
+ "sets": [
+  {
+   "type": "ACTIVE",
+   "category": "BENCH_PRESS",
+   "exercise": "BARBELL_BENCH_PRESS",
+   "reps": 10,
+   "weightKg": 40,
+   "durationSec": 45
+  },
+  {
+   "type": "REST",
+   "durationSec": 90
+  }
+ ],
+ "gear": [
+  {
+   "id": "g1",
+   "name": "Fixture Shoes"
+  }
+ ]
+}

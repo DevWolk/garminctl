@@ -1,15 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {renderActivities, showActivity} from '../../internal/ship/web/ui/activities.js';
 import {fmtHM, pace} from '../../internal/ship/web/ui/format.js';
 import {loadHealth, renderDaily, renderExtras, showDay, start} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs, loadToday} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
-import {openAnswers, openPage, settled} from './page.mjs';
+import {openAnswers, openPage, recorded, settled} from './page.mjs';
 
-// What the server really answers; tests/contracts compares these files with it.
-const recorded = name => JSON.parse(readFileSync(new URL(`answers/${name}.json`, import.meta.url), 'utf8'));
 const day = date => '/api/health/day?date=' + date;
 const range = days => '/api/health/daily?days=' + days;
 const file = name => '/api/health/activities/' + name;

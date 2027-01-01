@@ -1,0 +1,8 @@
+{
+ "places": [
+  "Fixture point"
+ ],
+ "path": "Garmin/NewFiles/Park_loop.fit",
+ "bytes": 129,
+ "note": "The file asks the watch to add the places to the ones it has. Copy the watch's own locations file before you unplug, in case it replaces them. A watch may also ignore the file; it stays listed then and can be removed."
+}

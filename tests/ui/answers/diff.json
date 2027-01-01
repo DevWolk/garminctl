@@ -1,0 +1,25 @@
+{
+ "from": "20270101-120000-1",
+ "to": "watch",
+ "files": [
+  {
+   "path": "GARMIN/Sports/Walk.fit",
+   "change": "changed",
+   "beforeBytes": 27,
+   "afterBytes": 27
+  }
+ ],
+ "fields": [
+  {
+   "file": "GARMIN/Sports/Walk.fit",
+   "mesgNum": 12,
+   "mesg": "sport",
+   "index": 0,
+   "fieldNum": 0,
+   "field": "sport",
+   "change": "changed",
+   "before": "running",
+   "after": "cycling"
+  }
+ ]
+}

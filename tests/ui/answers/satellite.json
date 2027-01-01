@@ -1,0 +1,14 @@
+{
+ "kind": "cpe",
+ "folder": "GARMIN/RemoteSW",
+ "files": [
+  {
+   "name": "CPE.BIN",
+   "size": 55296
+  }
+ ],
+ "updatable": [
+  "CPE.BIN"
+ ],
+ "note": "An update downloads fresh data from Garmin and writes it over this file; the watch reads it after unplug."
+}

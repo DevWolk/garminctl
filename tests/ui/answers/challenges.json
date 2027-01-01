@@ -1,0 +1,44 @@
+{
+ "challenges": [
+  {
+   "kind": "badge",
+   "status": "available",
+   "name": "Fixture Steps",
+   "start": "2000-01-01",
+   "end": "2000-01-31",
+   "progress": 12000,
+   "target": 70000,
+   "unit": "steps",
+   "points": 4,
+   "premium": true
+  },
+  {
+   "kind": "badge",
+   "status": "completed",
+   "name": "Fixture Climb",
+   "progress": 900,
+   "target": 800,
+   "unit": "m climbed",
+   "points": 2,
+   "joined": true,
+   "earned": "2000-01-02"
+  },
+  {
+   "kind": "ad hoc",
+   "status": "in progress",
+   "name": "Fixture Duel",
+   "start": "2000-01-01",
+   "rank": 1,
+   "players": 2
+  },
+  {
+   "kind": "ad hoc",
+   "status": "past",
+   "name": "Fixture Race",
+   "start": "2000-01-01",
+   "end": "2000-01-31",
+   "rank": 2,
+   "players": 5
+  }
+ ]
+}
