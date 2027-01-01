@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {renderActivities, showActivity} from '../../internal/ship/web/ui/activities.js';
 import {fmtHM, pace} from '../../internal/ship/web/ui/format.js';
-import {loadHealth, renderDaily, renderExtras, showDay} from '../../internal/ship/web/ui/health.js';
+import {healthChanged, loadHealth, renderDaily, renderExtras, showDay} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs, loadToday} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {openAnswers} from './page.mjs';
@@ -228,6 +228,20 @@ test('what could not be read from Garmin Connect is not called empty', () => {
   renderExtras();
   assert.deepEqual(lists().map(html => html.match(/>(No [^.]*\.)/)[1]), ['No personal records yet.', 'No weigh-ins in the last year.', 'No badges yet.']);
   assert.match(page.element('#extras-tiles').innerHTML, /you are 40/);
+});
+
+test('nothing of the account before stays when its health cannot be read again', async () => {
+  const page = openAnswers(), lists = () => ['#extras-tiles', '#records-table tbody', '#weight-list', '#badges-list'].map(id => page.element(id).innerHTML.replace(/<.*?>/g, ''));
+  const unread = 'Could not be read from Garmin Connect.', old = {fitnessAge: 35, records: [{label: 'Longest run', display: '22 km', date: '2026-12-01'}], weight: [{date: '2026-12-01', kg: 78}], badges: []};
+  const show = () => { state.health.extras = old; renderExtras(); healthChanged(); loadHealth(); };
+  show();
+  await page.fail(range(14), 'not signed in to Garmin Connect', 401);
+  assert.deepEqual(lists(), ['', unread, unread, unread]);
+  show();
+  await page.answer(range(14), [{date: '2026-12-31', steps: 1}]);
+  assert.match(lists()[1], /22 km/); // until the new ones are there
+  await page.fail('/api/health/extras', 'HTTP 502', 502);
+  assert.deepEqual(lists(), ['', unread, unread, unread]);
 });
 
 test('a file that cannot be read has no date and no time, and comes last', async () => {

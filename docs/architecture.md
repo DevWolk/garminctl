@@ -352,7 +352,9 @@ browser. [`LocalOnly`](../internal/ship/httpx/security.go) refuses:
 - a browser request that another site started, other than a plain link into a
   UI page.
 
-It also forbids other sites from framing the UI.
+It also forbids other sites from framing the UI, and tells the browser to run only
+the scripts that the server sends as files. So a name from the store, Garmin Connect
+or the watch cannot bring a script into the page.
 
 These checks are the only barrier, and they are about browsers. Other programs
 on the same computer can call the server.

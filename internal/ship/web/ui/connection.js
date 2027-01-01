@@ -36,24 +36,48 @@ export async function connect() {
 }
 // Follow connection and sync events from the USB watcher.
 let autoSeen = Date.now();
+let asking = false;
+let unanswered = 0; // status requests in a row without an answer
+const serverGone = () => unanswered >= 2; // one alone can fail when the network of the computer changes
 export async function pollStatus() {
+  if (asking) return; // requests that wait together for a busy watch would fail together
+  asking = true;
+  let st;
   try {
-    const st = await api('GET', '/api/status');
-    for (const ev of (st.auto && st.auto.events) || []) {
-      const t = new Date(ev.at).getTime();
-      if (t <= autoSeen) continue;
-      autoSeen = t;
-      toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
-      if (ev.kind === 'synced') { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+    // The status waits for a busy watch. Whether a server that was gone is back is asked of
+    // the server alone. A request to one that is gone can hang for minutes and miss that it is
+    // back, so it ends before the next one is due.
+    if (serverGone()) { await api('GET', '/api/server', undefined, false, AbortSignal.timeout(5000)); setConn('busy', 'Connecting…'); }
+    st = await api('GET', '/api/status');
+  } catch (e) {
+    if (!e.status || e.status === 502) { // the desktop window answers 502 when it cannot reach the server
+      unanswered++;
+      if (serverGone()) setConn('bad', 'The garminctl server does not answer. Start it again.');
+      return;
     }
-    if (st.connected && (!state.connected || st.connection !== state.connection)) {
-      watchConnected(st);
-    } else if (!st.connected && state.connected) {
-      state.connected = false; setConn('bad', 'Unplugged');
-      storeConnectionChanged();
-      dropWatchData();
-    }
-  } catch (e) {}
+    st = { connected: state.connected && !serverGone(), connection: state.connection }; // an error says nothing new about the watch
+  } finally { asking = false; }
+  for (const ev of (st.auto && st.auto.events) || []) {
+    const t = new Date(ev.at).getTime();
+    if (t <= autoSeen) continue;
+    autoSeen = t;
+    toast(ev.text, ev.kind === 'error' ? 'bad' : ev.kind === 'unplugged' ? 'warn' : 'ok');
+    // What came of a plug-in. A part of it that failed does not take back the files of the rest.
+    if (['synced', 'error'].includes(ev.kind)) { healthChanged(); loadNewFiles(); if (state.tab === 'cloud') loadCloud(); }
+  }
+  if (st.connected && (!state.connected || st.connection !== state.connection || serverGone())) {
+    watchConnected(st);
+  } else if (!st.connected && (state.connected || serverGone())) {
+    state.connected = false; setConn('bad', serverGone() ? 'Not connected' : 'Unplugged');
+    storeConnectionChanged();
+    dropWatchData();
+  }
+  serverAnswered();
+}
+// A server that was started again can have another account.
+function serverAnswered() {
+  if (serverGone()) healthChanged();
+  unanswered = 0;
 }
 // Forget the watch's settings and apps with their unsaved edits and empty both
 // panels, so the next visit reads them again instead of editing a stale copy.
@@ -86,10 +110,12 @@ function dropWatchData() {
   resetWatchData();
   if (lost) toast('Unsaved watch and app settings changes were discarded: the watch disconnected.', 'warn');
 }
-// A new connection can be another watch, or this one after it applied changes.
+// A new connection can be another watch, or this one after it applied changes. A server
+// that was started again counts its connections from 1 again.
 function followConnection(connection) {
-  if (state.connection && state.connection !== connection) dropWatchData();
+  if (state.connection && (state.connection !== connection || serverGone())) dropWatchData();
   state.connection = connection;
+  serverAnswered();
 }
 // Reload rereads the watch. It asks before dropping unsaved watch and app edits
 // and keeps them when the watch cannot be reread.
