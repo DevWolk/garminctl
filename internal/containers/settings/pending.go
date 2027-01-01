@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"slices"
 
@@ -13,23 +14,27 @@ import (
 // of settings, most of which the watch has already.
 const maxPendingLines = 10
 
-// PendingChanges is what a settings-change file in GARMIN/NewFiles does to the watch.
-type PendingChanges struct {
-	Own   bool     // garminctl queued it
-	Lines []string // one for each value that will differ, and how many there are beside them
-}
+// Garmin Connect names an alarm by the time it was created, which the watch keeps in the
+// field "created" of the alarm, and leaves out the index.
+const (
+	mesgAlarm          = 222
+	alarmCreated       = "5"
+	changeAlarmCreated = 11
+)
 
-// PendingChangesAction reads a settings-change file that waits for the unplug.
+// PendingChangesAction compares the settings-change files that wait for the unplug with
+// the watch.
 type PendingChangesAction struct {
 	profile *fit.Profile
 	store   *SnapshotStore
 }
 
-// Run compares the changes of file, which waits at path, with Settings.fit.
-func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) (*PendingChanges, error) {
+// Run reads what the files are compared with: Settings.fit and garminctl's record of its
+// own changes.
+func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Session) (*PendingChanges, error) {
 	plans, err := a.store.plans()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("garminctl's record of its changes: %w", err)
 	}
 
 	view, err := loadSettings(ctx, sess, a.profile)
@@ -37,99 +42,180 @@ func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Sessio
 		return nil, err
 	}
 
-	out := &PendingChanges{Own: slices.ContainsFunc(plans, func(p AppliedPlan) bool { return p.Path == path })}
-	same, unknown := 0, 0
+	return &PendingChanges{names: names{a.profile, view.Knowledge}, plans: plans, view: view, queued: map[place]any{}}, nil
+}
 
-	for _, m := range file.MessagesByNum(fit.MesgSettingsChange) {
-		rc := changeIn(m)
+// PendingChanges takes the waiting files one after another.
+type PendingChanges struct {
+	names  names
+	plans  []AppliedPlan
+	view   *View
+	queued map[place]any // what the files before leave there
+}
 
-		f := viewField(view, rc)
-		if f == nil || checkElement(f, rc.Change) != nil {
+// place is where a change goes. A field that is no list has the element 0.
+type place struct {
+	mesg    uint16
+	index   int
+	field   uint8
+	element int
+}
+
+// File says what the file at path does to the watch after the files before it, and
+// whether garminctl queued it: a line for each of the first ten values that will differ,
+// and how many there are of the rest.
+func (p *PendingChanges) File(path string, file *fit.File) (lines []string, own bool) {
+	own = slices.ContainsFunc(p.plans, func(plan AppliedPlan) bool { return plan.Path == path })
+	same, unknown, other := 0, 0, 0
+
+	for _, m := range file.Messages() {
+		switch m.Def.GlobalNum {
+		case fit.MesgFileID, fit.MesgFileCreator:
+			continue
+		case fit.MesgSettingsChange:
+		default:
+			other++
+			continue
+		}
+
+		line, compared := p.change(m, own)
+
+		switch {
+		case !compared:
 			unknown++
-			continue
-		}
-
-		rc.Raw = signed(f.Base, rc.Raw)
-		if sameRaw(previousRaw(view, rc), rc.Raw) {
+		case line == "":
 			same++
-			continue
+		default:
+			lines = append(lines, line)
 		}
-
-		out.Lines = append(out.Lines, a.line(view, rc, f))
 	}
 
-	if more := len(out.Lines) - maxPendingLines; more > 0 {
-		out.Lines = append(out.Lines[:maxPendingLines], fmt.Sprintf("%d more get another value", more))
+	if more := len(lines) - maxPendingLines; more > 0 {
+		lines = append(lines[:maxPendingLines], fmt.Sprintf("%d more get another value", more))
 	}
 
 	if unknown > 0 {
-		out.Lines = append(out.Lines, fmt.Sprintf("%d cannot be compared with the settings on the watch", unknown))
+		lines = append(lines, fmt.Sprintf("%d cannot be compared with the settings on the watch", unknown))
 	}
 
 	if same > 0 {
-		out.Lines = append(out.Lines, fmt.Sprintf("%d have the value already", same))
+		lines = append(lines, fmt.Sprintf("%d have the value already", same))
 	}
 
-	return out, nil
-}
-
-// signed returns the value of the slot for a field of base: a negative value travels
-// as its two's complement.
-func signed(base string, raw int64) int64 {
-	if checkBaseRange(base, raw) != nil {
-		return int64(int32(raw)) //nolint:gosec // the slot has 32 bits
+	if other > 0 {
+		lines = append(lines, fmt.Sprintf("%d of another kind, which garminctl does not read", other))
 	}
 
-	return raw
+	return lines, own
 }
 
-// changeIn reads one message of a settings-change file, as buildChangeFile writes it.
-func changeIn(m *fit.Message) ResolvedChange {
+// change names the field as the settings list does, with its value before and after the
+// change; the line is empty when they are the same. A field the watch does not have yet
+// is compared only in garminctl's own files: Garmin Connect sends many of them.
+func (p *PendingChanges) change(m *fit.Message, own bool) (line string, compared bool) {
+	rc, bits := p.read(m)
+
+	f := viewField(p.view, rc)
+	if f == nil && !own || checkElement(f, rc.Change) != nil {
+		return "", false
+	}
+
+	after, ok := slotValue(targetBase(p.view, rc, p.names.documented(rc.MesgNum, rc.FieldNum)), bits)
+	if !ok {
+		return "", false
+	}
+
+	at := place{mesg: rc.MesgNum, index: rc.Index, field: rc.FieldNum}
+	if rc.ArrayIndex != nil {
+		at.element = *rc.ArrayIndex
+	}
+
+	before, queued := p.queued[at]
+	if !queued {
+		before = previousRaw(p.view, rc)
+	}
+
+	p.queued[at] = after
+
+	if before == after {
+		return "", true
+	}
+
+	return fmt.Sprintf("%s: %v → %v", p.name(at, f), p.text(at, before), p.text(at, after)), true
+}
+
+// read returns where one change goes, and the 32 bits of its value.
+func (p *PendingChanges) read(m *fit.Message) (ResolvedChange, uint32) {
 	number := func(field uint8) uint64 { n, _ := m.Value(field).(uint64); return n }
 
-	rc := ResolvedChange{Index: int(number(1)), MesgNum: uint16(number(0)), FieldNum: uint8(number(2)), Raw: int64(number(4))} //nolint:gosec // the widths of the fields
+	rc := ResolvedChange{Index: int(number(1)), MesgNum: uint16(number(0)), FieldNum: uint8(number(2))} //nolint:gosec // the widths of the fields
 	if element, ok := m.Value(3).(uint64); ok {
 		rc.ArrayIndex = new(int(element)) //nolint:gosec // one byte
 	}
 
-	return rc
+	if created := m.Value(changeAlarmCreated); created != nil {
+		rc.Index = p.alarm(created)
+	}
+
+	bits := ^uint32(0) // the bits of -1 are those of "no value"
+	if value, ok := m.Value(4).(uint64); ok {
+		bits = uint32(value) //nolint:gosec // the width of the field
+	}
+
+	return rc, bits
 }
 
-// line names the field as the settings list does, with its value now and then.
-func (a PendingChangesAction) line(view *View, rc ResolvedChange, f *fit.NamedField) string {
-	row := Row{MesgNum: rc.MesgNum, FieldNum: rc.FieldNum, Field: f.Name}
-	view.Knowledge.annotate(&row)
-
-	name := view.Knowledge.messageName(rc.MesgNum)
-	if m := a.profile.Messages[rc.MesgNum]; m != nil {
-		name = m.Name
+// alarm returns the index of the alarm created at this time, -1 when the watch has none.
+func (p *PendingChanges) alarm(created any) int {
+	for _, m := range p.view.Messages {
+		if f, ok := m.FieldByName(alarmCreated); ok && m.Num == mesgAlarm && f.Raw == created {
+			return m.Index
+		}
 	}
 
-	if rc.Index > 0 {
-		name += fmt.Sprintf("[%d]", rc.Index)
-	}
-
-	name += "." + row.Field
-	if _, list := f.Raw.([]any); list {
-		name += fmt.Sprintf("[%d]", *rc.ArrayIndex)
-	}
-
-	return fmt.Sprintf("%s: %v → %v", name, a.shown(view, rc, previousRaw(view, rc)), a.shown(view, rc, rc.Raw))
+	return -1
 }
 
-// shown is a raw value of the field of rc as the settings list shows it.
-func (a PendingChangesAction) shown(view *View, rc ResolvedChange, raw any) any {
+// slotValue reads the bits of a change as a field of base holds them; nil is its "no
+// value". Nobody knows the base of a field that the profile and the watch do not have. The
+// slot is not made for strings, fractions and wider numbers.
+func slotValue(base string, bits uint32) (value any, ok bool) {
+	if base == "" {
+		return uint64(bits), true
+	}
+
+	bt, known := fit.BaseTypeByName(base)
+
+	size := bt.Size()
+	if !known || bt == fit.BaseString || bt == fit.BaseFloat32 || size > 4 {
+		return nil, false
+	}
+
+	f := fit.Field{Def: fit.FieldDef{BaseType: bt}, Raw: binary.BigEndian.AppendUint32(nil, bits)[4-size:]}
+
+	return f.Value(true), true
+}
+
+// name is that of the settings list; f is nil when the watch does not have the field yet.
+func (p *PendingChanges) name(at place, f *fit.NamedField) string {
+	mesg, field := p.names.of(at.mesg, at.field)
+	if at.index > 0 {
+		mesg += fmt.Sprintf("[%d]", at.index)
+	}
+
+	if f != nil {
+		if _, list := f.Raw.([]any); list {
+			field += fmt.Sprintf("[%d]", at.element)
+		}
+	}
+
+	return mesg + "." + field
+}
+
+func (p *PendingChanges) text(at place, raw any) any {
 	if raw == nil {
 		return "none"
 	}
 
-	if meaning := view.Knowledge.field(rc.MesgNum, rc.FieldNum).meaning(raw); meaning != "" {
-		return meaning
-	}
-
-	if m := a.profile.Messages[rc.MesgNum]; m != nil && m.Fields[rc.FieldNum] != nil {
-		return a.profile.Apply(m.Fields[rc.FieldNum], raw)
-	}
-
-	return raw
+	return p.names.shown(at.mesg, at.field, raw)
 }

@@ -47,7 +47,6 @@ var answersWithoutWatch = map[string]bool{
 	"POST /api/cloud/sync":                        true,
 	"POST /api/cloud/mfa":                         true,
 	"POST /api/connect/import":                    true,
-	"POST /api/disconnect":                        true,
 	"POST /api/health/hydration":                  true,
 	"POST /api/health/weight":                     true,
 	"POST /api/updates/software/install":          true,
@@ -80,7 +79,7 @@ func TestEveryWatchRouteSaysThatThereIsNoWatch(t *testing.T) {
 
 	for _, route := range httpRoutes {
 		method, path, _ := strings.Cut(route, " ")
-		if !strings.HasPrefix(path, "/api/") {
+		if !strings.HasPrefix(path, "/api/") || path == "/api/disconnect" { // after it no route opens the watch
 			continue
 		}
 

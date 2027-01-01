@@ -66,7 +66,7 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if !strings.HasSuffix(out.String(), "1 watch files still being decoded; run again for the rest\n") || !strings.HasPrefix(errOut.String(), "warning: Garmin Connect: ") {
+			if !strings.HasSuffix(out.String(), "1 files of the watch are not decoded yet; run again with the watch connected for the rest\n") || !strings.HasPrefix(errOut.String(), "warning: Garmin Connect: ") {
 				t.Fatalf("output:\n%s\ndiagnostics: %s", &out, &errOut)
 			}
 		})

@@ -120,6 +120,8 @@ func TestHealthHTTPContracts(t *testing.T) {
 	}
 }
 
+// contractAnswer sends one request and returns the headers and the body of its
+// answer, which has the status.
 func contractAnswer(t *testing.T, ts *contractServer, method, path, body string, status int) (http.Header, []byte) {
 	t.Helper()
 

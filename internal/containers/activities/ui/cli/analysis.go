@@ -228,7 +228,7 @@ func (c *Commands) printStrength(r *activities.StrengthReport) {
 	}
 
 	if r.WithoutSets > 0 {
-		c.Out.Printf("%d strength activities are known by their summary only; their sets are in the file on the watch or in Garmin Connect (-connect)\n", r.WithoutSets)
+		c.Out.Printf("%d strength activities are known by their summary only; -connect reads their sets from Garmin Connect\n", r.WithoutSets)
 	}
 
 	if r.NotRead > 0 {
@@ -254,7 +254,7 @@ func (c *Commands) notes(from activities.Coverage) {
 	c.Out.Println("based on " + strings.Join(from.BasedOn, " and "))
 
 	if from.Pending > 0 {
-		c.Out.Printf("%d watch files still being decoded; run again for the rest\n", from.Pending)
+		c.Out.Printf("%d files of the watch are not decoded yet; run again with the watch connected for the rest\n", from.Pending)
 	}
 
 	for _, e := range from.Errors {

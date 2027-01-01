@@ -11,7 +11,9 @@ export function humanize(s) {
   words[0] = words[0][0].toUpperCase() + words[0].slice(1);
   return words.join(' ');
 }
-export function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || humanize(s) : fmt(s); }
+// A name such as autoBrightness becomes words. What garminctl's notes call a value is written for people already.
+export function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || (/^\w+$/.test(s) ? humanize(s) : s) : fmt(s); }
+export const plural = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 // What the page says when Garmin Connect is not signed in, and any other error as it is.
 export function accountError(e) { return e.message + (e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''); }
 export function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }

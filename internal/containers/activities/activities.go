@@ -59,6 +59,7 @@ const cacheName = "activities-%s.json"
 // activityCache keeps the summary of every file by its name.
 type activityCache struct {
 	Entries map[string]cachedActivity `json:"entries"`
+	Pending int                       `json:"pending,omitempty"` // files of the watch that have no summary yet
 }
 
 type cachedActivity struct {
@@ -197,6 +198,23 @@ func addToActivityCache(cp string, a cachedActivity) error {
 
 	cache := loadActivityCache(cp)
 	cache.Entries[a.File] = a
+	cache.Pending = max(0, cache.Pending-1)
+
+	return saveActivityCache(cp, cache)
+}
+
+// notePending remembers how many files a listing of the watch found without a summary, so
+// that an answer without the watch can say what it lacks.
+func notePending(cp string, files int) error {
+	activityCacheMu.Lock()
+	defer activityCacheMu.Unlock()
+
+	cache := loadActivityCache(cp)
+	if cache.Pending == files {
+		return nil
+	}
+
+	cache.Pending = files
 
 	return saveActivityCache(cp, cache)
 }
@@ -293,10 +311,7 @@ func (r *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 	slices.SortFunc(out.Activities, func(a, b ActivitySummary) int { return b.Start.Compare(a.Start) })
 	out.Pending = len(todo)
 
-	if len(todo) == 0 { // the time of the cache says when the watch was read last
-		now := time.Now()
-		_ = os.Chtimes(cp, now, now)
-	}
+	_ = notePending(cp, len(todo)) // a folder that cannot be written is reported with the first summary
 
 	return &activityScan{list: out, cachePath: cp, todo: todo}, nil
 }

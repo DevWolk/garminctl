@@ -151,6 +151,8 @@ func (s *Server) probe(ctx context.Context, connected bool) bool {
 func (s *Server) tryOpen(ctx context.Context, expected watchsession.ConnectionEpoch) (watchsession.ConnectionEpoch, string, bool) {
 	var epoch watchsession.ConnectionEpoch
 
+	s.manager.Allow() // automatic sync takes every watch that is there
+
 	name, err := s.manager.UseAt(ctx, expected, func(ctx context.Context, sess *watchsession.Session) (string, error) {
 		epoch = sess.Epoch()
 

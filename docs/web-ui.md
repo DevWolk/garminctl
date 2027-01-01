@@ -14,8 +14,9 @@ The web UI is garminctl's interface in a browser. The
 2. Open `http://127.0.0.1:8787`.
 3. Connect the watch by USB. The server detects it. **Connect watch** opens it
    by hand, and **Reload** rereads the watch. **Disconnect** lets go of it, so
-   another program can use it; while automatic sync is on, the server opens the
-   watch by itself and the button is not shown.
+   another program can use it: until you choose **Connect watch** again, this
+   server does not open it, for an assistant either. While automatic sync is on,
+   the server opens the watch by itself and the button is not shown.
 
 To read a directory copy instead of a watch, or to change the address, see the
 [server options](cli.md#servers).
@@ -35,14 +36,14 @@ page. **Reload** asks before it drops them, and keeps them if the watch cannot
 be reread. **Disconnect** asks too. Unplugging the watch or stopping the server
 drops the edits of watch and app settings.
 
-Settings that Garmin does not document are shown as they are. Those whose values
-have names have a **Change** button, which offers these values.
+Settings that Garmin does not document are shown as they are. One whose value has
+a name has a **Change** button, which offers all named values.
 
 ## Tabs
 
 | Tab | What you can do |
 | --- | --- |
-| Overview | See the connected watch, storage, pending files and app-list changes, today's health data, recent activities, and a watch-face preview when one is available. |
+| Overview | See the connected watch, storage, what waits for the unplug with [what it changes](cli.md#files-and-watch-information), today's health data, recent activities, and a watch-face preview when one is available. |
 | Watch settings | Filter the grouped fields, edit values, and review the changes before applying them. See whether the watch took the saved changes, and compare two snapshots of its settings files. |
 | App settings | Edit Connect IQ app settings with the labels from the store. The Easy+ watch face has a live preview. |
 | Apps & glances | Browse what is installed, hide, show and reorder entries, mark favourites, remove Connect IQ apps, open their settings or store pages, and see pending changes. |

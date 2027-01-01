@@ -97,7 +97,7 @@ func TestConnectActivityNamesFailedParts(t *testing.T) {
 	t.Parallel()
 
 	account, _ := testdump.RecordedClient(t, "", func(req *http.Request) *http.Response {
-		if strings.HasSuffix(req.URL.Path, "/weather") {
+		if strings.HasSuffix(req.URL.Path, "/weather") || strings.HasPrefix(req.URL.Path, "/gear-service/") {
 			return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("down")), Request: req}
 		}
 
@@ -109,8 +109,35 @@ func TestConnectActivityNamesFailedParts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if d.Weather != nil || len(d.Errors) != 1 || !strings.HasPrefix(d.Errors[0], "weather: ") {
-		t.Fatalf("weather = %+v, errors = %v", d.Weather, d.Errors)
+	if d.Weather != nil || d.Gear != nil || len(d.Errors) != 2 || !strings.HasPrefix(d.Errors[0], "weather: ") || !strings.HasPrefix(d.Errors[1], "gear: ") {
+		t.Fatalf("weather = %+v, gear = %+v, errors = %v", d.Weather, d.Gear, d.Errors)
+	}
+}
+
+func TestConnectActivityNamesItsGear(t *testing.T) {
+	t.Parallel()
+
+	account, sent := testdump.RecordedClient(t, "", func(req *http.Request) *http.Response {
+		if !strings.HasPrefix(req.URL.Path, "/gear-service/") {
+			return nil
+		}
+
+		gear := `[{"uuid":"g1","displayName":"Fixture Shoes","customMakeModel":"Fixture One"},{"uuid":"g2","displayName":"","customMakeModel":"Fixture Bike"}]`
+
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(gear)), Request: req}
+	})
+
+	d, err := accountActions(account).ConnectActivity.Run(t.Context(), 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []UsedGear{{ID: "g1", Name: "Fixture Shoes"}, {ID: "g2", Name: "Fixture Bike"}}; !slices.Equal(d.Gear, want) {
+		t.Fatalf("gear = %+v", d.Gear)
+	}
+
+	if q := testdump.LastRequest(t, *sent, http.MethodGet, "/gear-service/gear/filterGear").Query; q != "activityId=1001" {
+		t.Fatalf("gear query %q", q)
 	}
 }
 

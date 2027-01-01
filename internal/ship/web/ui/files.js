@@ -7,6 +7,14 @@ let listing = null; // { path, entries } of the open folder
 let sort = { key: 'name', dir: 1 };
 let decoded = null; // { path } of the file whose content is open
 let filesRequest = 0;
+export function forgetFiles() {
+  filesRequest++;
+  listing = decoded = null;
+  $('#decode-panel').hidden = true;
+  $('#files-table tbody').innerHTML = '<tr><td colspan="4" class="muted">Connect the watch to see its files.</td></tr>';
+}
+// The open folder, after something in it changed.
+export function readFolderAgain() { if (listing) loadFiles(listing.path, state.decodePath); }
 export async function loadFiles(path, decodePath = '') {
   const request = ++filesRequest;
   state.path = path;
@@ -50,8 +58,8 @@ function renderFiles() {
         tr.innerHTML = `<td>${esc(e.name)}</td><td class="num">${e.size.toLocaleString()}</td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td class="actions"><a href="/api/file?path=${encodeURIComponent(full)}" aria-label="Download ${esc(e.name)}">Download</a>${isFit ? `<a href="${esc(routePath('files', full, new URLSearchParams({ view: 'decode' })))}" aria-label="Decode ${esc(e.name)}">Decode</a>` : ''}<button class="btn small danger" aria-label="Delete ${esc(e.name)}">Delete</button></td>`;
         tr.querySelector('button').onclick = async () => {
           if (!await confirmDialog({ title: 'Delete from the watch?', body: `<p>${esc(full)} will be removed permanently.</p>`, ok: 'Delete' })) return;
-          try { await api('DELETE', '/api/file?path=' + encodeURIComponent(full)); toast('Deleted ' + e.name); } catch (err) { toast(err.message, 'bad'); }
-          loadFiles(path);
+          try { await api('DELETE', '/api/file?path=' + encodeURIComponent(full)); toast('Deleted ' + e.name); if (state.decodePath === full) state.decodePath = ''; } catch (err) { toast(err.message, 'bad'); }
+          readFolderAgain();
         };
       }
       tb.appendChild(tr);
@@ -134,6 +142,6 @@ export function start() {
     if (!await confirmDialog({ title: 'Upload to the watch?', body: `<p>${esc(f.name)} (${f.size.toLocaleString()} bytes) will be written to <code>${esc(full)}</code>, replacing any file with that name.</p>`, ok: 'Upload' })) { $('#upload-file').value = ''; return; }
     try { await api('POST', '/api/file?path=' + encodeURIComponent(full), await f.arrayBuffer(), true); toast('Uploaded ' + f.name); } catch (e) { toast(e.message, 'bad'); }
     $('#upload-file').value = '';
-    loadFiles(state.path);
+    readFolderAgain();
   });
 }

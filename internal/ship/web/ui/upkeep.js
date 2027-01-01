@@ -1,10 +1,10 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmtSize, humanize } from './format.js';
+import { esc, fmtSize, humanize, plural } from './format.js';
 import { confirmDialog } from './dialog.js';
-import { readWhenOpened } from './sections.js';
+import { readFolderAgain } from './files.js';
+import { readAgain, readWhenOpened } from './sections.js';
 
 const notes = (list) => (list || []).map((n) => el(`<p class="hint">${esc(n)}</p>`));
-const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function showStorage(s, list) {
   if (s.capacityBytes) list.append(el(`<p>${fmtSize(s.freeBytes)} free of ${fmtSize(s.capacityBytes)}</p>`));
   list.append(el(`<div class="table-wrap"><table class="files"><thead><tr><th>Kind</th><th class="num">Size</th><th class="num">Files</th><th>Folders</th></tr></thead><tbody>${s.kinds.map((k) => `<tr><td>${esc(humanize(k.kind))}</td><td class="num">${fmtSize(k.bytes)}</td><td class="num">${k.files || ''}</td><td class="muted">${esc((k.folders || []).join(', '))}</td></tr>`).join('')}</tbody></table></div>`));
@@ -18,15 +18,19 @@ function showStorage(s, list) {
   list.append(...notes(s.notes));
 }
 async function freeSpace(old) {
+  const epoch = state.epoch;
   const body = `<ul class="changes">${old.map((d) => `<li><span class="mono">${esc(d.path)}</span><span>${fmtSize(d.size)}</span></li>`).join('')}</ul><p class="note">They are copied to this computer first. The newest dump stays on the watch.</p>`;
   if (!await confirmDialog({ title: `Delete ${plural(old.length, 'old memory dump')} from the watch?`, body, ok: 'Copy and delete' })) return;
-  const list = $('#files-storage-list'), epoch = state.epoch;
+  const gone = () => epoch !== state.epoch;
+  if (gone()) { toast('Nothing was deleted: the watch was disconnected.', 'warn'); return; }
+  const list = $('#files-storage-list');
   list.innerHTML = '<p class="muted">Copying the dumps to this computer…</p>';
   let done;
   try { const f = await api('POST', '/api/upkeep/free-space'); done = [`Freed ${fmtSize(f.freedBytes)}.${f.copiedTo ? ` The copies are in ${f.copiedTo}.` : ''}`, ...(f.notes || [])]; } catch (e) { done = [e.message]; }
-  if (epoch !== state.epoch) return;
-  await loadStorage();
+  if (gone()) { toast(done.join(' '), 'warn'); return; } // the section is closed
+  await storage.again();
   list.prepend(...notes(done));
+  readAgain('#files-crashes'); readFolderAgain();
 }
 function showCrashes(r, list) {
   if (r.crashes.length) {
@@ -36,7 +40,13 @@ function showCrashes(r, list) {
   list.append(...notes(r.notes));
 }
 
+export function forgetSatellite() {
+  $('#satellite-list').innerHTML = '<li class="muted">Connect the watch to see its satellite data.</li>';
+  $('#satellite-note').textContent = 'Helps the watch find its position faster.';
+  $('#satellite-update').hidden = true;
+}
 export async function loadSatellite() {
+  if (!state.connected) return;
   const ul = $('#satellite-list'), button = $('#satellite-update'), epoch = state.epoch;
   let s;
   ul.innerHTML = '<li class="muted">Reading…</li>';
@@ -48,14 +58,15 @@ export async function loadSatellite() {
   button.hidden = !s.updatable.length; button.disabled = !!wait;
   button.onclick = async () => {
     if (!await confirmDialog({ title: 'Update the satellite data?', body: `<p>Downloads ${esc(s.updatable.join(' and '))} from Garmin and writes it over the file on the watch. The watch reads it after you unplug it.</p>`, ok: 'Download and write' })) return;
+    if (epoch !== state.epoch) { toast('Not updated: the watch was disconnected.', 'warn'); return; }
     button.disabled = true; $('#satellite-note').textContent = 'Downloading from Garmin…';
     try { const r = await api('POST', '/api/upkeep/satellite'); toast(r.files.some((f) => f.changed) ? `Satellite data written. ${r.note}` : 'The watch already has the newest satellite data.'); } catch (e) { toast(e.message, 'bad'); }
     loadSatellite();
   };
 }
 
-let loadStorage;
+let storage;
 export function start() {
-  loadStorage = readWhenOpened('#files-storage', 'Adding up the folders of the watch…', () => '/api/upkeep/storage', showStorage);
+  storage = readWhenOpened('#files-storage', 'Adding up the folders of the watch…', () => '/api/upkeep/storage', showStorage);
   readWhenOpened('#files-crashes', 'Reading the crash logs…', () => '/api/upkeep/crashes', showCrashes);
 }

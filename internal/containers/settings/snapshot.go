@@ -112,8 +112,8 @@ type FileDiff struct {
 }
 
 // FieldDiff is one value of a FIT file that was added, removed or changed.
-// The numbers identify it; the names are labels that may change as fields
-// are named.
+// The numbers identify it; the names and values are those of the settings list, which
+// may change as fields are named.
 type FieldDiff struct {
 	File     string `json:"file"`
 	MesgNum  uint16 `json:"mesgNum"`
@@ -294,26 +294,20 @@ func (a DiffAction) cells(data []byte) map[cellKey]cell {
 	}
 
 	view := &View{Messages: a.profile.Describe(f), Knowledge: defaultKnowledge()}
+	called := names{a.profile, view.Knowledge}
+
 	for _, r := range view.rows(a.profile) {
 		key := cellKey{mesg: r.MesgNum, index: r.Index, field: r.FieldNum, element: -1}
 
 		raws, isArray := r.Raw.([]any)
 		if !isArray {
-			out[key] = cell{mesg: r.Mesg, field: r.Field, raw: r.Raw, value: r.Value}
+			out[key] = cell{mesg: r.Mesg, field: r.Field, raw: r.Raw, value: called.shown(r.MesgNum, r.FieldNum, r.Raw)}
 			continue
 		}
 
-		values, _ := r.Value.([]any)
-
 		for i, raw := range raws {
 			key.element = i
-
-			value := raw
-			if len(values) == len(raws) {
-				value = values[i]
-			}
-
-			out[key] = cell{mesg: r.Mesg, field: r.Field, raw: raw, value: value}
+			out[key] = cell{mesg: r.Mesg, field: r.Field, raw: raw, value: called.shown(r.MesgNum, r.FieldNum, raw)}
 		}
 	}
 

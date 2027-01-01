@@ -123,7 +123,7 @@ changing with [`cloud settings set`](#garmin-connect).
 ```text
 version                         Print the build version.
 devices                         List the watches this computer sees.
-info                            Show the watch, software, storage and what waits for the unplug.
+info                            Show the watch, software, storage and what waits in GARMIN/NewFiles.
 ls [PATH]                       List a directory; the default is the storage root.
 cat [-o FILE] PATH              Print a text file, or save a file with -o.
 put FILE PATH                   Write a local file to the watch.
@@ -142,6 +142,11 @@ garminctl -json decode GARMIN/Settings/Settings.fit
 garminctl backup ./watch-backup
 ```
 
+- `info` names every file in `GARMIN/NewFiles`, and whether garminctl or Garmin Connect
+  made it when the file shows that. For a settings-change file it names up to ten values
+  that will differ, and counts the others: those the watch has already, those it cannot
+  compare, because the watch does not have the field yet, and messages it does not read.
+  Each file is compared with the watch as the files named before it leave it.
 - `backup` skips `Music`, `Podcasts` and `Audiobooks` unless you change
   `-skip`. The copy keeps the watch's folder layout, so `-root DIR` can read it
   later. It is not a complete image of the watch: entries that an ordinary

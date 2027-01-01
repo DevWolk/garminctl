@@ -3,7 +3,7 @@ import { showVersion } from '/application.js';
 import { confirmDialog } from '/dialog.js';
 import { navigate } from '/routes.js';
 import { applyRoute } from '/tabs.js';
-import { state, toast } from '/page.js';
+import { discardUnsaved, toast, unsaved } from '/page.js';
 
 window.runtime ??= {};
 window.runtime.ClipboardSetText = Clipboard.SetText;
@@ -25,11 +25,11 @@ window.runtime.ClipboardSetText = Clipboard.SetText;
     if (confirming) return;
     confirming = true;
     try {
-      if (state.pending.size || state.appPending.size || state.cloudPending.size) {
+      if (unsaved()) {
         if (!await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Your changes have not been applied yet.</p>', ok: 'Discard' })) return;
       }
       if (name === 'close') await native.FinishClose();
-      if (name === 'reload') { state.pending.clear(); state.appPending.clear(); state.cloudPending.clear(); location.reload(); }
+      if (name === 'reload') { discardUnsaved(); location.reload(); }
     } finally { confirming = false; }
   }
   Events.On('desktop:action', event => action(event.data));

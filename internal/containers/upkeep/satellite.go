@@ -441,7 +441,7 @@ const (
 type rateLimitError struct{ until time.Time }
 
 func (e *rateLimitError) Error() string {
-	return "garmin's satellite service asked to wait until " + e.until.UTC().Format(time.RFC3339)
+	return "garmin's satellite service asked to wait until " + e.until.Local().Format("2006-01-02 15:04")
 }
 
 // fetch returns the cached copy while the server's max-age lasts, refuses
