@@ -25,7 +25,7 @@ func Table() []clix.Command[*Commands] {
 	return []clix.Command[*Commands]{
 		{Name: "activities", Args: "[-n N] [-wait]", Help: "list activities; -wait finishes decoding all files", Run: (*Commands).activities},
 		{Name: "activity", Args: "[-export gpx|tcx|csv] [-o OUT] FILE", Help: "one activity with laps and a downsampled track; -export writes the whole track", Run: (*Commands).activity},
-		{Name: "analyze history", Args: "[-from DAY] [-to DAY] [-sport SPORT] [-n N] [-connect]", Help: "activities on the watch, kept after deletion, and from Connect", Run: (*Commands).analyzeHistory},
+		{Name: "analyze history", Args: "[-from DAY] [-to DAY] [-sport SPORT] [-n N] [-connect]", Help: "activities on the watch, kept on this computer, and from Connect", Run: (*Commands).analyzeHistory},
 		{Name: "analyze compare", Args: "FILE1 FILE2...", Help: "compare 2 to 5 activities (connect:ID for Connect ones)", Run: (*Commands).analyzeCompare},
 		{Name: "analyze similar", Args: "[-n N] [-connect] FILE", Help: "activities of the same sport, distance and duration", Run: (*Commands).analyzeSimilar},
 		{Name: "analyze volume", Args: "[-period week|month|range] [-from DAY] [-to DAY] [-count N] [-connect]", Help: "training volume per period with the change from the one before", Run: (*Commands).analyzeVolume},

@@ -71,8 +71,7 @@ func TestHealthAnalysisMCPContracts(t *testing.T) {
 	}
 }
 
-// The prompts about training are asked with the watch on the wrist, and these are the
-// tools they name.
+// Questions about training are asked with the watch on the wrist.
 func TestTheAnalysesAnswerWithoutTheWatch(t *testing.T) {
 	t.Parallel()
 
@@ -81,11 +80,6 @@ func TestTheAnalysesAnswerWithoutTheWatch(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(host.Cache, "activities-*.json"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("caches = %q, %v", files, err)
-	}
-
-	read := time.Date(2026, time.December, 30, 19, 46, 0, 0, time.Local)
-	if err := os.Chtimes(files[0], read, read); err != nil {
-		t.Fatal(err)
 	}
 
 	client := newMCPContractClientWithOpener(t, host, noWatch)
@@ -107,8 +101,8 @@ func TestTheAnalysesAnswerWithoutTheWatch(t *testing.T) {
 			callSettingsTool(t, client, tool, args, &got)
 
 			want := coverage{
-				BasedOn: []string{"summaries kept on this computer (watch last read 2026-12-30 19:46)", "Garmin Connect"},
-				Errors:  []string{"watch: no watch connected"},
+				BasedOn: []string{"summaries kept on this computer, the newest of " + time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04"), "Garmin Connect"},
+				Errors:  []string{"the watch was not read: no watch connected"},
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("%+v, want %+v", got, want)

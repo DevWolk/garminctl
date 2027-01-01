@@ -58,13 +58,13 @@ func ports(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (watch.SettingsChanges, error) {
 		pending := di.Need[settings.Actions](r).Pending
 
-		return func(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) ([]string, bool, error) {
-			changes, err := pending.Run(ctx, sess, path, file)
+		return func(ctx context.Context, sess *watchsession.Session) (watch.DescribeChanges, error) {
+			changes, err := pending.Run(ctx, sess)
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 
-			return changes.Lines, changes.Own, nil
+			return changes.File, nil
 		}, nil
 	})
 

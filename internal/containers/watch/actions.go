@@ -94,21 +94,21 @@ type InfoAction struct {
 	files   pendingFilesTask
 }
 
-// Run reads every waiting file, so it is for a question and not for a poll.
+// Run reads every waiting file, so it is for a question and not for a poll. Unlike the
+// summary it does not pass over a folder that cannot be listed: "nothing waits" would be
+// wrong.
 func (a InfoAction) Run(ctx context.Context, sess *watchsession.Session) (*Info, error) {
 	sum, err := a.summary.run(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
 
-	if sum.NewFiles == 0 {
-		return &Info{Summary: sum}, nil
-	}
-
 	files, err := a.files.run(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
+
+	sum.NewFiles = len(files)
 
 	return &Info{Summary: sum, Pending: files}, nil
 }
