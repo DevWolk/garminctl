@@ -52,6 +52,13 @@ test('the status says when a part of the check failed', async () => {
   assert.match(page.element('#sw-inventory').innerHTML, /watch disconnected/);
 });
 
+test('an app that could not be checked says why, and not that it is up to date', async () => {
+  const page = updatesPage(answers({'/api/updates/apps': [app({app: {name: 'Face', typeName: 'watchface', fileName: 'A'}, error: 'store <answered> 503'}), app()]}));
+  await loadUpdates();
+  const rows = page.element('#app-updates').children.map(row => [/Up to date/.test(row.html), row.html.match(/class="meta">(.*?)</)[1]]);
+  assert.deepEqual(rows, [[false, 'Watch face · store &lt;answered&gt; 503'], [true, 'Watch face']]);
+});
+
 // The watch is read again, or gone, while Garmin sends the file or answers the check.
 test('nothing of a connection that is gone is shown', async () => {
   const garmin = answers({'/api/updates/software': [offer('new')]});

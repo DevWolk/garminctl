@@ -61,9 +61,9 @@ function renderUpdates() {
   if (u.appsError) al.innerHTML = `<li class="muted">${esc(u.appsError)}</li>`;
   else if (!(u.apps || []).length) al.innerHTML = '<li class="muted">No store apps installed.</li>';
   for (const a of u.apps || []) {
-    const tag = a.error ? `<span class="tag">${esc(a.error)}</span>` : a.updateAvailable ? '<span class="tag new">Update available</span>' : '<span class="tag ok">Up to date</span>';
+    const tag = a.error ? '' : a.updateAvailable ? '<span class="tag new">Update available</span>' : '<span class="tag ok">Up to date</span>';
     const ver = a.updateAvailable ? `v${a.installedVersion} → v${a.latestVersion}${a.latestName ? ' (' + esc(a.latestName) + ')' : ''}` : `v${a.installedVersion}`;
-    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc(kindLabel[a.app.typeName] || humanize(a.app.typeName))}</div></div>
+    al.appendChild(el(`<li><div><div class="what"><b>${esc(a.app.name)}</b><span class="ver">${ver}</span>${tag}</div><div class="meta">${esc(kindLabel[a.app.typeName] || humanize(a.app.typeName))}${a.error ? ` · ${esc(a.error)}` : ''}</div></div>
       <div class="side-btns"><a class="btn small" href="${esc(a.storeUrl)}" target="_blank" rel="noopener">Store ↗</a></div></li>`));
   }
 
