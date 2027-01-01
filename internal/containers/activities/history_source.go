@@ -171,13 +171,18 @@ func (h *ActivityHistory) MergeConnect(acts []ConnectActivity) {
 
 const sameActivity = 2 * time.Minute
 
-// same returns the index of the activity that started within 2 minutes of t,
-// or -1.
+// same returns the index of the activity that started closest to t, less than 2
+// minutes from it, or -1.
 func (h *ActivityHistory) same(t time.Time) int {
-	return slices.IndexFunc(h.Activities, func(a HistoryEntry) bool {
-		d := a.Start.Sub(t)
-		return d < sameActivity && d > -sameActivity
-	})
+	closest, at := sameActivity, -1
+
+	for i, a := range h.Activities {
+		if d := a.Start.Sub(t).Abs(); d < closest {
+			closest, at = d, i
+		}
+	}
+
+	return at
 }
 
 // filter keeps activities of sport (any when empty) between from and to

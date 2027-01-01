@@ -311,3 +311,16 @@ func TestTheReportThatLosesTheWatchStartsAgainWithoutIt(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestTwoActivitiesCloseTogetherKeepTheirOwnConnectID(t *testing.T) {
+	t.Parallel()
+
+	first := time.Date(2026, time.December, 1, 8, 0, 0, 0, time.UTC)
+	h := &ActivityHistory{Activities: []HistoryEntry{{File: "late.fit", Start: first.Add(26 * time.Second)}, {File: "early.fit", Start: first}}}
+
+	h.MergeConnect([]ConnectActivity{{ID: 2, StartGMT: "2026-12-01 08:00:26"}, {ID: 1, StartGMT: "2026-12-01 08:00:00"}})
+
+	if len(h.Activities) != 2 || h.Activities[0].ConnectID != 2 || h.Activities[1].ConnectID != 1 || h.Connect != 0 {
+		t.Fatalf("%+v", h.Activities)
+	}
+}
