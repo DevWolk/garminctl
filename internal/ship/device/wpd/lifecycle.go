@@ -140,7 +140,7 @@ func (b *Bridge) fail(cause error) error {
 	return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
 }
 
-// end stops the process after cause. When the process had ended by itself, its exit and
+// end stops the process after cause. When the process has ended by itself, its exit and
 // what it printed say why, and end adds them.
 func (b *Bridge) end(cause error) error {
 	select {
@@ -149,7 +149,7 @@ func (b *Bridge) end(cause error) error {
 	default:
 	}
 
-	alone := b.exited()
+	alone := b.exited() && !b.closed.Load()
 
 	b.abort()
 

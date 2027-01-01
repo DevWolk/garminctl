@@ -5,6 +5,7 @@ package device
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
@@ -23,6 +24,16 @@ var ErrBusy = refusal.Conflictf("watch is busy")
 
 // ErrInvalidArgument identifies rejected device paths or operation parameters.
 var ErrInvalidArgument = refusal.Invalidf("invalid device argument")
+
+// Named says which operation on which file failed with err, unless the transport has said
+// so already.
+func Named(operation, path string, err error) error {
+	if _, named := errors.AsType[*fs.PathError](err); named {
+		return err
+	}
+
+	return &fs.PathError{Op: operation, Path: path, Err: err}
+}
 
 // Lost returns the error of a read after which nothing else can be read either,
 // because the watch is gone or the work was cancelled, with the reason for that.

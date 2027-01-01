@@ -210,7 +210,7 @@ func stage(ctx context.Context, sess *watchsession.Session, u *SoftwareUpdate, d
 	}
 
 	if err := sess.WriteFile(ctx, target, data); err != nil {
-		return nil, fmt.Errorf("write %s: %w", target, err)
+		return nil, device.Named("write", target, err)
 	}
 
 	restart := u.IsRestartRequired || u.IsPrimaryFirmware

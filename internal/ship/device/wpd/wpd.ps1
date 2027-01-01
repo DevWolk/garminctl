@@ -442,6 +442,7 @@ namespace GarminCtl
 
         public void Open(string id)
         {
+            Close(); // of an attempt that failed half way
             var info = (IPortableDeviceValues)Create("0c15d503-d017-47ce-9016-7b3f978721cc");
             info.SetStringValue(ref WPD_CLIENT_NAME, "garminctl");
             info.SetUnsignedIntegerValue(ref WPD_CLIENT_MAJOR_VERSION, 1);
@@ -718,7 +719,7 @@ while ($true) {
             'write'   { $wpd.Write($req.path, [Convert]::FromBase64String($req.b64)) }
             'delete'  { $wpd.Delete($req.path) }
             'mkdir'   { $wpd.Mkdir($req.path) | Out-Null }
-            'objectid' { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = $req.path; $resp.notFound = $true } else { $resp.objectId = $e.Id; $resp.storage = $wpd.StorageId } }
+            'find'    { $e = $wpd.Find($req.path); if ($e -eq $null) { $resp.ok = $false; $resp.error = $req.path; $resp.notFound = $true } else { $resp.objectId = $e.Id; $resp.storage = $wpd.StorageId } }
             'mtpread' { [uint32]$code = 0; [uint32[]]$rp = @(); $data = $wpd.MtpRead([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.b64 = [Convert]::ToBase64String($data); $resp.code = $code; $resp.params = @($rp) }
             'mtpwrite' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpWrite([uint32]$req.opcode, [uint32[]]@($req.params), [Convert]::FromBase64String($req.b64), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }
             'mtpnodata' { [uint32]$code = 0; [uint32[]]$rp = @(); $wpd.MtpNoData([uint32]$req.opcode, [uint32[]]@($req.params), [ref]$code, [ref]$rp); $resp.code = $code; $resp.params = @($rp) }

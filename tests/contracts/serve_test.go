@@ -69,8 +69,9 @@ func (d trackedRootDevice) Read(ctx context.Context, path string) ([]byte, error
 	return d.Device.Read(ctx, path)
 }
 
-// ownClient shares no connections with the default client: httptest closes the idle ones
-// of that one whenever a test server ends, also under a request that has just taken one.
+// ownClient shares no connections with the default client. httptest closes the idle ones of
+// that one whenever a test server ends, and a connection whose answer has no body is idle
+// before the caller has the answer, which then is an error.
 var ownClient = &http.Client{Transport: new(http.Transport)}
 
 // mcpOver reaches the MCP server of a running garminctl.

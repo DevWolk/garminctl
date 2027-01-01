@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -50,7 +49,7 @@ func WriteAppFile(ctx context.Context, sess *watchsession.Session, name string, 
 	target := AppFolder + "/" + name
 	if _, err := sess.Stat(ctx, AppFolder); err == nil {
 		if err := sess.WriteFile(ctx, target, data); err != nil {
-			return "", fmt.Errorf("write %s: %w", target, err)
+			return "", device.Named("write", target, err)
 		}
 
 		return target, nil
@@ -181,7 +180,7 @@ func removeAppSidecars(ctx context.Context, sess *watchsession.Session, fileName
 		case err == nil:
 			removed = append(removed, p)
 		case !isNotFound(err):
-			return removed, fmt.Errorf("remove %s: %w", p, err)
+			return removed, device.Named("delete", p, err)
 		}
 	}
 

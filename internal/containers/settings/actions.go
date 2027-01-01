@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -137,7 +138,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 
 	name := fmt.Sprintf("%s/%s.FIT", PathNewFiles, watchsession.NewFileID())
 	if err := sess.WriteFile(ctx, name, data); err != nil {
-		return nil, fmt.Errorf("write %s: %w", name, err)
+		return nil, device.Named("write", name, err)
 	}
 
 	note := "Disconnect the watch to apply the settings." + managedWarning(resolved)

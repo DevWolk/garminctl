@@ -132,14 +132,17 @@ func Start(ctx context.Context) (*Bridge, error) {
 	ctx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
 
-	return startTwice(ctx, func() *exec.Cmd {
-		// The bridge outlives ctx (which only bounds the start-up); Close stops it.
-		//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath, sp our script file
-		cmd := exec.CommandContext(context.WithoutCancel(ctx), ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
-		hostexec.HideConsole(cmd)
+	return startTwice(ctx, func() *exec.Cmd { return scriptCommand(ctx, ps, sp) })
+}
 
-		return cmd
-	})
+// scriptCommand runs the script at sp. The bridge outlives ctx, which only bounds its
+// start; Close stops it.
+func scriptCommand(ctx context.Context, ps, sp string) *exec.Cmd {
+	//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath, sp our script file
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), ps, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", sp)
+	hostexec.HideConsole(cmd)
+
+	return cmd
 }
 
 // startTwice gives a bridge that did not start a second chance: short of memory, WSL
@@ -200,10 +203,11 @@ func asciiJSON(v any) ([]byte, error) {
 }
 
 // While another program moves a file to or from the watch, Windows refuses every other
-// request: for 2.5 seconds with a file of 20 MB. busyLimit lets one of 200 MB pass.
+// request: for 2.5 seconds with a file of 20 MB. busyLimit lets one of 150 MB pass and ends
+// before the 30 seconds after which the page takes a watch that does not answer for lost.
 const (
 	busyPause = 100 * time.Millisecond
-	busyLimit = 30 * time.Second
+	busyLimit = 20 * time.Second
 )
 
 // call sends one request and waits for its response. Windows refuses a request to a busy
@@ -328,11 +332,11 @@ func (b *Bridge) exchange(ctx context.Context, data []byte, settle func()) (*res
 	return resp, nil
 }
 
-// remoteError classifies a failed bridge reply. Absence comes only from the
-// bridge's flag: other failures can mention "not found" in their text. A failure of no
-// known kind names the request, because Windows does not.
+// remoteError classifies a failed bridge reply and names the request, because Windows
+// does not. Absence comes only from the bridge's flag: other failures can mention "not
+// found" in their text. The text is then what is absent, the file or a folder before it.
 func remoteError(req map[string]any, resp *response) error {
-	message := resp.Error
+	message, operation := resp.Error, fmt.Sprint(req["op"])
 
 	err := errors.New(message)
 	if strings.Contains(message, "0x800700AA") || strings.Contains(message, "0x80070964") {
@@ -344,15 +348,15 @@ func remoteError(req map[string]any, resp *response) error {
 	}
 
 	if resp.NotFound {
-		return fmt.Errorf("%w: %w", device.ErrNotFound, err)
+		return device.Named(operation, message, device.ErrNotFound)
 	}
 
 	if isStale(err) {
 		return fmt.Errorf("%w: %w", device.ErrDisconnected, err)
 	}
 
-	if path, ok := req["path"].(string); ok {
-		return fmt.Errorf("%v %s: %w", req["op"], path, err)
+	if path, _ := req["path"].(string); path != "" {
+		return device.Named(operation, path, err)
 	}
 
 	return err
@@ -546,7 +550,8 @@ func (d *Device) Read(ctx context.Context, path string) ([]byte, error) {
 // Write implements device.Device. The bridge deletes an existing file before
 // it creates the new one inside this single request, so once admitted the
 // request runs without the caller's cancellation, bounded by its own timeout.
-// Abort still interrupts it.
+// Abort still interrupts it. That holds for the wait for a busy watch, too: Windows may
+// have refused the second half of the request, with the old file gone.
 func (d *Device) Write(ctx context.Context, path string, data []byte) error {
 	ctx, cancel, err := device.Detached(ctx, len(data))
 	if err != nil {

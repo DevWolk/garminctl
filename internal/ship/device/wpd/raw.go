@@ -73,7 +73,7 @@ func (d *Device) find(ctx context.Context, path string, name ...string) (ptp.Sto
 		return ptp.Storage{}, ptp.Object{}, fmt.Errorf("%w: hidden files are looked for in a folder", device.ErrInvalidArgument)
 	}
 
-	resp, err := d.bridge.call(ctx, pathReq("objectid", parts[0]))
+	resp, err := d.bridge.call(ctx, pathReq("find", parts[0]))
 	if err != nil {
 		return ptp.Storage{}, ptp.Object{}, err
 	}

@@ -81,7 +81,7 @@ func TestHiddenFilesGoThroughRawOperations(t *testing.T) {
 	}
 
 	want := []string{
-		"objectid",
+		"find",
 		"mtpread 1007 [65537,0,16]", "mtpread 9002 [65537,16]", "mtpread 1008 [32]",
 		"mtpread 1007 [65537,0,32]", "mtpread 9002 [65537,32]", "mtpread 1008 [48]",
 		"mtpnodata 100B [48,0]", "mtpwrite 100C [65537,32] with data", "mtpwrite 100D [] with data", "mtpread 1008 [49]",

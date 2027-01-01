@@ -3,7 +3,6 @@ package watchsession
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -27,11 +26,11 @@ func (s *Session) EnsureDir(ctx context.Context, dir string) error {
 		if _, err := s.Stat(ctx, cur); err == nil {
 			continue
 		} else if !errors.Is(err, device.ErrNotFound) {
-			return fmt.Errorf("stat %s: %w", cur, err)
+			return device.Named("stat", cur, err)
 		}
 
 		if err := s.Mkdir(ctx, cur); err != nil {
-			return fmt.Errorf("mkdir %s: %w", cur, err)
+			return device.Named("mkdir", cur, err)
 		}
 	}
 

@@ -180,7 +180,8 @@ func (s *Session) DeleteHidden(ctx context.Context, dir, name string) error {
 }
 
 // RawMTPRead runs one optional data-in operation within the caller's lease.
-// Unknown opcodes can mutate storage: invalidate globally and never add retry.
+// Unknown opcodes can mutate storage: invalidate globally and never add retry. The
+// Windows transport repeats only what Windows refused before the watch saw it.
 func (s *Session) RawMTPRead(ctx context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error) {
 	raw, ok := s.dev.(device.RawMTPReader)
 	if !ok {

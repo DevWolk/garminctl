@@ -72,10 +72,7 @@ func runBridgeHelperRequest(id int, op string) {
 
 		os.Exit(23)
 	case "invalid-json":
-		_, _ = fmt.Fprintln(os.Stderr, "ParserError secret-file-content")
 		_, _ = fmt.Fprintln(os.Stdout, `{"b64":"secret-file-content"`)
-
-		os.Exit(24)
 	case "partial":
 		_, _ = fmt.Fprintf(os.Stdout, `{"id":%d,"ok":true}`, id)
 
@@ -201,7 +198,7 @@ func TestABridgeIsNotStartedAgainForACallerWhoLeft(t *testing.T) {
 
 		leave()
 
-		return bridgeCommand(t, "normal")
+		return bridgeCommand(t, stillborn)
 	})
 	if b != nil || starts != 1 || !errors.Is(err, context.Canceled) {
 		t.Fatalf("bridge %v, %d starts, error %v", b, starts, err)
@@ -216,7 +213,7 @@ func TestBridgeProcessFailuresJoinWorkersAndOmitPayload(t *testing.T) {
 		want string
 	}{
 		{op: "crash", want: "watch disconnected: bridge response stream: EOF, exit status 23 (bridge stderr: COMException, 0x802A0002)"},
-		{op: "invalid-json", want: "watch disconnected: bridge sent invalid JSON, exit status 24 (bridge stderr: ParserError)"},
+		{op: "invalid-json", want: "watch disconnected: bridge sent invalid JSON"},
 		{op: "partial", want: "watch disconnected: bridge response stream: unexpected EOF, exit status 25"},
 		{op: "mismatch", want: "watch disconnected: bridge response ID does not match request"},
 		{op: "gone", want: "watch disconnected: Shutdown was already called. (0x802A0002)"},
@@ -327,6 +324,23 @@ func TestBridgeStaysOpenWhenACallerLeavesBeforeTheAnswer(t *testing.T) {
 
 	if _, err := b.call(t.Context(), map[string]any{"op": "list"}); err != nil {
 		t.Fatalf("the next caller's request: %v", err)
+	}
+}
+
+func TestABridgeThatIsEndedGivesNoExitOfItsOwn(t *testing.T) {
+	t.Parallel()
+
+	b := testProcessBridge(t, "block-requests")
+	input := &admittedInput{WriteCloser: b.stdin, entered: make(chan struct{})}
+	b.stdin = input
+
+	go func() {
+		<-input.entered
+		b.abort()
+	}()
+
+	if _, err := b.call(t.Context(), pathReq("read", "GARMIN/test.txt")); !errors.Is(err, device.ErrDisconnected) || strings.Contains(err.Error(), "killed") || strings.Contains(err.Error(), "exit status") {
+		t.Fatalf("read = %v", err)
 	}
 }
 

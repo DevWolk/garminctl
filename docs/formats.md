@@ -32,6 +32,10 @@ PowerShell/C# helper on Windows, including Windows PowerShell through WSL.
 Binary payloads are base64. A failed reply marks a missing path with `notFound`;
 the client never derives absence from the error text. Automatic selection requires manufacturer `Garmin`
 or USB vendor `091e` in the device ID; an explicit ID must match exactly.
+While another program moves a file to or from the watch, Windows refuses requests
+before the watch sees them, and the client repeats them for up to 20 seconds. A helper
+that ends before it is ready is started once more. A watch lists a file that it has
+thrown away, such as music it cannot play, until it is unplugged; deleting it fails.
 
 The [native Linux transport](../internal/ship/device/mtp/usb_linux.go) uses libusb
 with CGO, selects vendor `091e`, and claims an MTP interface. It does not detach

@@ -101,6 +101,22 @@ func TestTransferTimeoutScalesWithSize(t *testing.T) {
 	}
 }
 
+func TestAFailureNamesItsFileOnce(t *testing.T) {
+	t.Parallel()
+
+	byTransport := Named("read", "GARMIN/Text", ErrNotFound)
+
+	for want, err := range map[string]error{
+		"read GARMIN/Text: not found":     Named("read", "GARMIN/Text/a.txt", byTransport),
+		"read GARMIN/a.txt: not found":    Named("read", "GARMIN/a.txt", ErrNotFound),
+		"list GARMIN: watch disconnected": Named("list", "GARMIN", ErrDisconnected),
+	} {
+		if err.Error() != want || !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDisconnected) {
+			t.Errorf("%v, want %s", err, want)
+		}
+	}
+}
+
 func TestLostTellsAGoneWatchFromAnUnreadableFile(t *testing.T) {
 	t.Parallel()
 
