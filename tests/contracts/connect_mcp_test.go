@@ -169,6 +169,7 @@ func TestTheQueueAndTheLastSyncAreToldOverMCP(t *testing.T) {
 	after := ask(connectSyncStatusTool)
 
 	pulled, _ := synced["pulled"].([]any)[0].(map[string]any)
+
 	want := map[string]any{
 		"running": false, "result": synced, "startedAt": after["startedAt"], "endedAt": after["endedAt"],
 		"log": []any{"GARMIN/Activity/fixture.fit: uploaded (Synthetic activity accepted)", fmt.Sprintf("Fixture settings (settings-change) -> %s", pulled["path"])},

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,19 +124,19 @@ func (w *modelWire) respond(code uint16, body []byte) ([]byte, []uint32, error) 
 func (w *modelWire) objectInfo(handle uint32) []byte {
 	obj := w.objects[handle]
 
-	data := make([]byte, 52)
-	binary.LittleEndian.PutUint32(data[8:], max(obj.size, uint32(len(obj.data))))
+	info := make([]byte, 52)
+	binary.LittleEndian.PutUint32(info[8:], max(obj.size, uint32(len(obj.data))))
 
 	if obj.dir {
-		binary.LittleEndian.PutUint16(data[4:], 0x3001)
+		binary.LittleEndian.PutUint16(info[4:], 0x3001)
 	}
 
-	data = append(data, byte(len(obj.name)+1))
+	name := []byte{byte(len(obj.name) + 1)}
 	for _, c := range []byte(obj.name + "\x00") {
-		data = append(data, c, 0) // ASCII in UTF-16
+		name = append(name, c, 0) // ASCII in UTF-16
 	}
 
-	return data
+	return slices.Concat(info, name)
 }
 
 func words(values ...uint32) []byte {

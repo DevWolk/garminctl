@@ -16,6 +16,11 @@ import (
 // copies is the folder of this computer that took the memory dumps.
 var copies = regexp.MustCompile(`copies in \S+;`)
 
+const (
+	upkeepCommand = "upkeep"
+	satelliteWord = "satellite"
+)
+
 const upkeepDumps = `dump  Garmin/Debug/dump/RAM.zip                   0.0 MiB  2026-11-20T08:00:00  newest, kept
 dump  Garmin/Debug/dump/RAM_bak1.zip              3.5 MiB  2026-11-10T08:00:00  removable
 dump  Garmin/Debug/dump/RAM_bak2.zip              0.0 MiB  2026-11-01T08:00:00  removable
@@ -49,10 +54,10 @@ apps           0.0 MiB  1 files
 removed Garmin/Debug/dump/RAM_bak2.zip (0.0 MiB)
 copies in <cache>; freed 3.5 MiB
 `},
-		"satellite data": {[]string{"satellite"}, `GARMIN/RemoteSW/CPE.BIN  55296 bytes
+		"satellite data": {[]string{satelliteWord}, `GARMIN/RemoteSW/CPE.BIN  55296 bytes
 An update downloads fresh data from Garmin and writes it over this file; the watch reads it after unplug.
 `},
-		"update of the satellite data": {[]string{"satellite", "update"}, `CPE.BIN  55296 bytes, downloaded, written and read back
+		"update of the satellite data": {[]string{satelliteWord, "update"}, `CPE.BIN  55296 bytes, downloaded, written and read back
 The watch reads the new data after you unplug it.
 `},
 	} {
@@ -73,7 +78,7 @@ The watch reads the new data after you unplug it.
 
 			var stdout, stderr bytes.Buffer
 
-			err := run(host, append([]string{rootFlag, root, "upkeep"}, test.args...), &stdout, &stderr)
+			err := run(host, append([]string{rootFlag, root, upkeepCommand}, test.args...), &stdout, &stderr)
 			if got := copies.ReplaceAllString(stdout.String(), "copies in <cache>;"); err != nil || stderr.Len() > 0 || got != test.want {
 				t.Errorf("%v %s\ngot:\n%s\nwant:\n%s", err, &stderr, got, test.want)
 			}
@@ -85,16 +90,16 @@ func TestUpkeepCLIOfAWatchWithoutAnyOfIt(t *testing.T) {
 	t.Parallel()
 
 	for command, want := range map[string]string{
-		"crashes":    "The error log is empty.\n",
-		"free-space": "Nothing to remove.\n",
-		"satellite":  "The watch holds no satellite data file garminctl refreshes; it gets satellite data from the phone.\n",
+		"crashes":     "The error log is empty.\n",
+		"free-space":  "Nothing to remove.\n",
+		satelliteWord: "The watch holds no satellite data file garminctl refreshes; it gets satellite data from the phone.\n",
 	} {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
 
 			var stdout, stderr bytes.Buffer
 
-			err := run(testHost(t), []string{rootFlag, testdump.Root(t), "upkeep", command}, &stdout, &stderr)
+			err := run(testHost(t), []string{rootFlag, testdump.Root(t), upkeepCommand, command}, &stdout, &stderr)
 			if err != nil || stderr.Len() > 0 || stdout.String() != want {
 				t.Errorf("%v %s\ngot:\n%s\nwant:\n%s", err, &stderr, &stdout, want)
 			}
@@ -118,12 +123,12 @@ func TestUpkeepCLINamesTheAgeOfSatelliteDataAndTheWait(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(host, []string{rootFlag, root, "upkeep", "satellite", "update"}, io.Discard, io.Discard); exitCode(err) != 1 {
+	if err := run(host, []string{rootFlag, root, upkeepCommand, satelliteWord, "update"}, io.Discard, io.Discard); exitCode(err) != 1 {
 		t.Fatalf("a service that asks to wait: %v", err)
 	}
 
 	var stdout, stderr bytes.Buffer
-	if err := run(host, []string{rootFlag, root, "upkeep", "satellite"}, &stdout, &stderr); err != nil {
+	if err := run(host, []string{rootFlag, root, upkeepCommand, satelliteWord}, &stdout, &stderr); err != nil {
 		t.Fatalf("%v %s", err, &stderr)
 	}
 

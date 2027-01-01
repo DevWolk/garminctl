@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+const artistFrame = "TPE1"
+
 // id3v2 is a tag with these frames, each an ID and the bytes of its text.
 func id3v2(frames ...[2]string) []byte {
 	var body []byte
@@ -40,12 +42,12 @@ func TestReadTags(t *testing.T) {
 		data []byte
 		want Tags
 	}{
-		"ISO 8859-1":                {id3v2([2]string{"TIT2", "\x00Caf\xe9"}, [2]string{"TPE1", "\x00Artist/Name"}, [2]string{"TALB", "\x00Album"}), Tags{"Café", "Artist/Name", "Album"}},
-		"UTF-16, low byte first":    {id3v2([2]string{"TPE1", "\x01\xff\xfe\x1f\x04\x35\x04\x00\x00"}), Tags{Artist: "Пе"}},
-		"UTF-16, high byte first":   {id3v2([2]string{"TPE1", "\x01\xfe\xff\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
-		"UTF-16 without a mark":     {id3v2([2]string{"TPE1", "\x02\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
-		"UTF-8":                     {id3v2([2]string{"TPE1", "\x03Пе"}), Tags{Artist: "Пе"}},
-		"not the UTF-8 it says":     {id3v2([2]string{"TPE1", "\x03Caf\xe9"}), Tags{Artist: "Café"}},
+		"ISO 8859-1":                {id3v2([2]string{"TIT2", "\x00Caf\xe9"}, [2]string{artistFrame, "\x00Artist/Name"}, [2]string{"TALB", "\x00Album"}), Tags{"Café", "Artist/Name", "Album"}},
+		"UTF-16, low byte first":    {id3v2([2]string{artistFrame, "\x01\xff\xfe\x1f\x04\x35\x04\x00\x00"}), Tags{Artist: "Пе"}},
+		"UTF-16, high byte first":   {id3v2([2]string{artistFrame, "\x01\xfe\xff\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
+		"UTF-16 without a mark":     {id3v2([2]string{artistFrame, "\x02\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
+		"UTF-8":                     {id3v2([2]string{artistFrame, "\x03Пе"}), Tags{Artist: "Пе"}},
+		"not the UTF-8 it says":     {id3v2([2]string{artistFrame, "\x03Caf\xe9"}), Tags{Artist: "Café"}},
 		"at the end, ISO 8859-1":    {id3v1("Caf\xe9 ", "Artist", "Album"), Tags{"Café", "Artist", "Album"}},
 		"at the end, UTF-8":         {id3v1("Пе", "Artist", ""), Tags{Title: "Пе", Artist: "Artist"}},
 		"the end fills what lacks":  {append(id3v2([2]string{"TIT2", "\x00Song"}), id3v1("Other", "Artist", "Album")...), Tags{"Song", "Artist", "Album"}},
