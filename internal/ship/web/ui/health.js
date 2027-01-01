@@ -1,8 +1,8 @@
-import { $, api, el, prefs, state, toast } from './page.js';
+import { $, api, busy, el, prefs, state, toast } from './page.js';
 import { accountError, esc, fmtDur, fmtHM, humanize } from './format.js';
 import { barChart, lacks, lineChart, seriesChart } from './charts.js';
 import { loadActivities } from './activities.js';
-import { connectActivitiesChanged } from './connectactivities.js';
+import { connectActivitiesChanged, forgetConnectActivity } from './connectactivities.js';
 import { readAccountSectionsAgain } from './sections.js';
 import { routePath } from './routes.js';
 import { confirmDialog } from './dialog.js';
@@ -40,6 +40,13 @@ export function healthChanged() {
   readAccountSectionsAgain();
   if (state.tab === 'health') loadHealth();
 }
+// Another account, or none: what the page shows of the one before goes.
+export function accountChanged() {
+  forgetConnectActivity();
+  state.health.selDay = null; $('#day-detail').hidden = true; $('#health-day').value = '';
+  $('#water-status').textContent = '';
+  healthChanged();
+}
 export function renderDaily() {
   const rows = state.health.daily;
   if (!rows.some((r) => Object.keys(r).some((k) => k !== 'date' && k !== 'error'))) { $('#health-charts').innerHTML = `<p class="muted">${failures(rows) ? 'Could not be read from Garmin Connect.' : 'No health data available for these days.'}</p>`; return; }
@@ -66,7 +73,7 @@ async function loadExtras() {
   if (state.health.extras) return;
   $('#extras-status').textContent = 'Loading from Garmin Connect…';
   const asked = state.health.askedExtras = {};
-  const outdated = () => state.health.askedExtras !== asked; // by a sync or a logged weight
+  const outdated = () => state.health.askedExtras !== asked; // by a sync, another account or a weigh-in
   try {
     const extras = await api('GET', '/api/health/extras');
     if (outdated()) return;
@@ -102,7 +109,7 @@ async function deleteWeighIn({ date, kg }) {
     const { entries } = await api('GET', '/api/health/weight?date=' + date);
     const text = (e) => esc([`${e.kg.toFixed(1)} kg`, e.time, humanize((e.source || '').toLowerCase())].filter(Boolean).join(' · '));
     if (entries.length) {
-      const body = `<label class="form">Weigh-in<select id="weigh-in">${entries.map((e) => `<option value="${e.id}"${e.kg === kg ? ' selected' : ''}>${text(e)}</option>`).join('')}</select></label>`;
+      const body = `<label class="form">Weigh-in<select id="weigh-in" autofocus>${entries.map((e) => `<option value="${e.id}"${e.kg === kg ? ' selected' : ''}>${text(e)}</option>`).join('')}</select></label>`;
       if (!await confirmDialog({ title: `Delete the weigh-in of ${date}?`, body, ok: 'Delete' })) return;
       await api('DELETE', `/api/health/weight?date=${date}&id=${$('#weigh-in').value}`);
     }
@@ -142,12 +149,14 @@ function nightChart(night, levels) {
 export function start() {
   $('#water-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    try {
-      const r = await api('POST', '/api/health/hydration', { ml: Number($('#water-ml').value) });
-      $('#water-status').textContent = `${(r.ml || 0).toLocaleString()}${r.goalMl ? ` of ${r.goalMl.toLocaleString()}` : ''} ml today`;
-      $('#water-ml').value = '';
-      if (state.health.selDay === r.date) showDay(r.date);
-    } catch (e) { toast(accountError(e), 'bad'); }
+    await busy($('#water-add'), async () => {
+      try {
+        const r = await api('POST', '/api/health/hydration', { ml: Number($('#water-ml').value) });
+        $('#water-status').textContent = `${(r.ml || 0).toLocaleString()}${r.goalMl ? ` of ${r.goalMl.toLocaleString()}` : ''} ml today`;
+        $('#water-ml').value = '';
+        if (state.health.selDay === r.date) showDay(r.date);
+      } catch (e) { toast(accountError(e), 'bad'); }
+    });
   });
   $('#weight-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -160,7 +169,8 @@ export function start() {
       $('#weight-kg').value = ''; state.health.extras = null; loadExtras();
     } catch (e) { toast(e.message, 'bad'); }
   });
-  $('#health-day').addEventListener('change', () => { if ($('#health-day').value) showDay($('#health-day').value); });
+  // While a year is typed, the field has dates of the first centuries; its min refuses them.
+  $('#health-day').addEventListener('change', () => { const day = $('#health-day'); if (day.value && day.validity.valid) showDay(day.value); });
   $('#health-days').value = prefs.get('healthDays', '14');
   $('#health-days').addEventListener('change', () => { prefs.set('healthDays', $('#health-days').value); state.health.daily = null; loadHealth(); });
 }

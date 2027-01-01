@@ -27,15 +27,20 @@ test('a goal says how much of its measure is done, and a shape the page does not
   ];
   const page = openPage((method, url) => ({goals: url.endsWith('active') ? goals : []})), section = await open(page, '#goals');
   assert.equal(section.shown(), '|Ride|28.1 of 160.9 km · 2026-12-01 to 2026-12-31|17%|&lt;Hours&gt;|10h 00m|0%|Burn|1,200 of 5,000 kcal|Twelve|5 of 12 activities|41%|STEPS|2026-12-01|Goal|');
+  const chosen = () => document.querySelectorAll('[data-goals]').map(chip => [chip.dataset.goals, chip.classes.has('active'), chip.attributes.at(-1)]);
+  assert.deepEqual(chosen(), [['active', true, 'aria-pressed=true'], ['future', false, 'aria-pressed=false'], ['past', false, 'aria-pressed=false']]);
   await section.pick('goals', 'past');
   assert.deepEqual([section.shown(), page.asked()], ['|No goals here.|', ['GET /api/health/goals?status=active', 'GET /api/health/goals?status=past']]);
+  assert.deepEqual(chosen(), [['active', false, 'aria-pressed=false'], ['future', false, 'aria-pressed=false'], ['past', true, 'aria-pressed=true']]);
 });
 
 test('the goals of the last chosen status are shown, whatever order the answers come in', async () => {
-  const page = openAnswers(), section = await open(page, '#goals');
+  const page = openAnswers(), section = await open(page, '#goals'), goals = '/api/health/goals?status=';
+  await section.pick('goals', 'future');
   await section.pick('goals', 'past');
-  await page.answer('/api/health/goals?status=past', {goals: [{name: 'Old'}]});
-  await page.answer('/api/health/goals?status=active', {goals: [{name: 'New'}]});
+  await page.answer(goals + 'past', {goals: [{name: 'Old'}]});
+  await page.answer(goals + 'active', {goals: [{name: 'New'}]});
+  await page.fail(goals + 'future', 'HTTP 502', 502);
   assert.equal(section.shown(), '|Old|');
 });
 
@@ -49,6 +54,15 @@ test('challenges are read once and shown by status, with what could not be read'
   const rows = {available: 'Steps|Connect+|10,000 steps|1|', completed: 'Climb|earned 2026-11-02|4|', past: 'Duel|rank 1 of 2|'};
   for (const [status, row] of Object.entries(rows)) { await section.pick('challenges', status); assert.equal(section.shown(), head + row + rest); }
   assert.equal(page.requests.length, 1);
+});
+
+test('a status chosen before the challenges are there is the one shown', async () => {
+  const page = openAnswers(), section = await open(page, '#challenges');
+  await section.pick('challenges', 'completed');
+  assert.equal(section.shown(), '|Loading from Garmin Connect…|');
+  await page.answer('/api/health/challenges', {challenges: [{status: 'in progress', name: 'Streak'}, {status: 'completed', name: 'Climb'}]});
+  assert.match(section.shown(), /\|Climb\|/);
+  assert.doesNotMatch(section.shown(), /Streak/);
 });
 
 test('what comes from the account stays when the watch leaves', async () => {

@@ -237,13 +237,14 @@ found in both appears once, under the watch's name for the sport.
 
 Without the watch the tools use the kept summaries and, when you are signed in,
 Connect's list, also without `connect`. `basedOn` names what an answer used, and
-when the watch was read last. Only drift, climbs and the watch's own sets need the
-file on the watch.
+the newest activity among the kept summaries. Only drift, climbs and the watch's own
+sets need the file on the watch.
 
 `strength_progress` with `connect`, or without the watch, reads the sets of the 20
 newest workouts as edited in Connect and counts the older ones in `notRead`. An
 answer that could not use everything says so: `pending` counts watch files not
-decoded yet, and `errors` names what the watch or Garmin Connect did not give.
+decoded yet, and `errors` names why the watch was not read and what Garmin Connect did
+not give.
 
 `training_load` is garminctl's estimate: hrTSS = hours × IF² × 100 with
 IF = (average HR − resting HR) / (threshold HR − resting HR); fitness and

@@ -2,22 +2,16 @@ package activities
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
-	"github.com/DevWolk/garminctl/internal/ship/hostfile"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -51,20 +45,6 @@ type ActivitySummary struct {
 	DescentM   int       `json:"descentM,omitempty"`
 	AvgCadence int       `json:"avgCadence,omitempty"`
 	HasGPS     bool      `json:"hasGps,omitempty"`
-}
-
-// cacheName is the cache file of one watch, by its unit ID.
-const cacheName = "activities-%s.json"
-
-// activityCache keeps the summary of every file by its name.
-type activityCache struct {
-	Entries map[string]cachedActivity `json:"entries"`
-}
-
-type cachedActivity struct {
-	ActivitySummary
-
-	Size int64 `json:"size"` // of the file; another size means another recording
 }
 
 func num(v any) float64 {
@@ -155,60 +135,13 @@ type ActivityList struct {
 	Pending    int               `json:"pending"` // files not decoded yet
 	Total      int               `json:"total"`   // files on the watch, or the matches of a range of days
 
-	cachePath string // the watch's summary cache, which also keeps deleted files
+	unitID uint64 // of the watch
 }
 
-// activityCacheMu serialises access to the files with the summaries: to add one means to
-// read and write the whole file.
-var activityCacheMu sync.Mutex
-
-// loadActivityCache reads a cache file; a missing or damaged file is empty.
-// The caller holds activityCacheMu.
-func loadActivityCache(cp string) activityCache {
-	cache := activityCache{Entries: map[string]cachedActivity{}}
-
-	b, err := os.ReadFile(cp) //nolint:gosec // path is inside garminctl's cache directory
-	if err == nil {
-		_ = json.Unmarshal(b, &cache)
-	}
-
-	if cache.Entries == nil {
-		cache.Entries = map[string]cachedActivity{}
-	}
-
-	return cache
-}
-
-// saveActivityCache replaces a complete cache. The caller holds activityCacheMu.
-func saveActivityCache(cp string, cache activityCache) error {
-	b, err := json.MarshalIndent(cache, "", " ")
-	if err != nil {
-		return err
-	}
-
-	return hostfile.WriteFile(cp, b)
-}
-
-// addToActivityCache adds a summary to what the cache holds now, which another
-// process may have changed since it was read.
-func addToActivityCache(cp string, a cachedActivity) error {
-	activityCacheMu.Lock()
-	defer activityCacheMu.Unlock()
-
-	cache := loadActivityCache(cp)
-	cache.Entries[a.File] = a
-
-	return saveActivityCache(cp, cache)
-}
-
-// decodeInto adds the summary of one activity file to the cache, unless a job
-// that ran since the folder was listed has done so.
-func (r *activityReader) decodeInto(ctx context.Context, cp string, entry device.Entry) error {
-	activityCacheMu.Lock()
-	known, ok := loadActivityCache(cp).Entries[entry.Name]
-	activityCacheMu.Unlock()
-
-	if ok && known.Size == entry.Size {
+// decodeInto adds the summary of one activity file to what the cache has of a watch, unless
+// a job that ran since the folder was listed has done so.
+func (r *activityReader) decodeInto(ctx context.Context, cache *summaryCache, unitID uint64, entry device.Entry) error {
+	if known, ok := cache.read(unitID).Entries[entry.Name]; ok && known.Size == entry.Size {
 		return nil
 	}
 
@@ -217,7 +150,7 @@ func (r *activityReader) decodeInto(ctx context.Context, cp string, entry device
 		return err
 	}
 
-	if err := addToActivityCache(cp, *a); err != nil {
+	if err := cache.add(unitID, *a); err != nil {
 		return fmt.Errorf("save activity cache: %w", err)
 	}
 
@@ -226,7 +159,7 @@ func (r *activityReader) decodeInto(ctx context.Context, cp string, entry device
 
 // decodeActivity reads and summarises one file. A file that cannot be read is
 // skipped with a nil summary; only cancellation and a lost watch end the run.
-func (r *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*cachedActivity, error) {
+func (r *activityReader) decodeActivity(ctx context.Context, entry device.Entry) (*keptSummary, error) {
 	data, err := r.session.ReadFile(ctx, "GARMIN/Activity/"+entry.Name)
 	if lost := device.Lost(ctx, err); lost != nil {
 		return nil, lost
@@ -247,16 +180,15 @@ func (r *activityReader) decodeActivity(ctx context.Context, entry device.Entry)
 		a = ActivitySummary{File: entry.Name, Sport: "unreadable"}
 	}
 
-	return &cachedActivity{ActivitySummary: a, Size: int64(len(data))}, nil
+	return &keptSummary{ActivitySummary: a, Size: int64(len(data))}, nil
 }
 
 type activityScan struct {
-	list      *ActivityList
-	cachePath string
-	todo      []device.Entry
+	list *ActivityList
+	todo []device.Entry
 }
 
-func (r *activityReader) scanActivities(ctx context.Context, folder string) (*activityScan, error) {
+func (r *activityReader) scanActivities(ctx context.Context, cache *summaryCache) (*activityScan, error) {
 	dx, err := r.session.DeviceXML(ctx)
 	if err != nil {
 		return nil, err
@@ -267,15 +199,11 @@ func (r *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 		return nil, err
 	}
 
-	cp := filepath.Join(folder, fmt.Sprintf(cacheName, strconv.FormatUint(dx.UnitID, 10)))
-
-	activityCacheMu.Lock()
-	cache := loadActivityCache(cp)
-	activityCacheMu.Unlock()
+	kept := cache.read(dx.UnitID)
 
 	var todo []device.Entry
 
-	out := &ActivityList{Activities: []ActivitySummary{}, cachePath: cp}
+	out := &ActivityList{Activities: []ActivitySummary{}, unitID: dx.UnitID}
 
 	for _, e := range entries {
 		if e.Dir || !strings.EqualFold(path.Ext(e.Name), ".fit") {
@@ -283,7 +211,7 @@ func (r *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 		}
 
 		out.Total++
-		if c, ok := cache.Entries[e.Name]; ok && c.Size == e.Size {
+		if c, ok := kept.Entries[e.Name]; ok && c.Size == e.Size {
 			out.Activities = append(out.Activities, c.ActivitySummary)
 		} else {
 			todo = append(todo, e)
@@ -293,12 +221,9 @@ func (r *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 	slices.SortFunc(out.Activities, func(a, b ActivitySummary) int { return b.Start.Compare(a.Start) })
 	out.Pending = len(todo)
 
-	if len(todo) == 0 { // the time of the cache says when the watch was read last
-		now := time.Now()
-		_ = os.Chtimes(cp, now, now)
-	}
+	_ = cache.notePending(dx.UnitID, len(todo)) // a folder that cannot be written is reported with the first summary
 
-	return &activityScan{list: out, cachePath: cp, todo: todo}, nil
+	return &activityScan{list: out, todo: todo}, nil
 }
 
 // TrackPoint is one downsampled record of an activity. A field is missing when the

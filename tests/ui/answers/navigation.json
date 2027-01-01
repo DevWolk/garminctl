@@ -27,7 +27,7 @@
   {
    "path": "Garmin/NewFiles/Park_loop.fit",
    "size": 129,
-   "origin": "connect",
+   "origin": "garminctl",
    "names": [
     "Fixture point"
    ],

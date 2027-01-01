@@ -236,6 +236,67 @@ func TestFITDiffKeysArrayElementsByNumber(t *testing.T) {
 	}
 }
 
+// The page sends numbers, and an assistant a meaning or a name.
+func TestVerifyNamesFieldsAndValuesAsTheListDoes(t *testing.T) {
+	t.Parallel()
+
+	sess, _ := actionFixture(t)
+	actions := New(fit.MustProfile(), &SnapshotStore{Dir: t.TempDir()}, nil)
+
+	applyChanges(t, actions.Apply, sess,
+		Change{Mesg: "2", Field: "36", Value: "0"},
+		Change{Mesg: "2", Field: "11", Value: "tone"},
+		Change{Mesg: "2", Field: "104", ArrayIndex: new(1), Value: 15},
+		Change{Mesg: "222", Index: 1, Field: "0", Value: "400"},
+		Change{Mesg: "zonesTarget", Index: 1, Field: "maxHeartRate", Value: 190},
+	)
+
+	res, err := actions.Verify.Run(t.Context(), sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, c := range res.Plans[0].Changes {
+		got = append(got, fmt.Sprintf("%s[%d].%s %v, now %v", c.Mesg, c.Index, c.Field, c.Value, c.Current))
+	}
+
+	want := []string{
+		"deviceSettings[0].activityTrackerEnabled false, now true",
+		"deviceSettings[0].alertTones tone, now vibration",
+		"deviceSettings[0].controlsMenu brightness, now assistance",
+		"alarm[1].time 400, now 360",
+		"zonesTarget[1].maxHeartRate 190, now <nil>",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func TestDiffShowsValuesAsTheListDoes(t *testing.T) {
+	t.Parallel()
+
+	build := func(tracker, tones, control uint8) []byte {
+		b := fit.NewBuilder(2100, true)
+
+		fields := []fit.FieldDef{{Num: 36, Size: 1, BaseType: fit.BaseEnum}, {Num: 11, Size: 1, BaseType: fit.BaseEnum}, {Num: 104, Size: 2, BaseType: fit.BaseEnum}}
+		if err := b.Write(2, fields, map[uint8]any{36: tracker, 11: tones, 104: []any{uint8(0), control}}); err != nil {
+			t.Fatal(err)
+		}
+
+		return b.Bytes()
+	}
+
+	var got []string
+	for _, d := range New(fit.MustProfile(), nil, nil).Diff.fitDiff("GARMIN/Settings/Settings.fit", build(1, 1, 15), build(0, 255, 0)) {
+		got = append(got, fmt.Sprintf("%s.%s: %v → %v", d.Mesg, d.Field, d.Before, d.After))
+	}
+
+	if want := []string{"deviceSettings.alertTones: tone → <nil>", "deviceSettings.activityTrackerEnabled: true → false", "deviceSettings.controlsMenu: brightness → power off"}; !slices.Equal(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
 func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 	t.Parallel()
 

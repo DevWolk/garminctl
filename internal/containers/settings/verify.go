@@ -21,7 +21,8 @@ const (
 	StatusReplaced   = "replaced"
 )
 
-// VerifiedChange is an applied change with the value the watch has now.
+// VerifiedChange is an applied change with the value the watch has now. The names and both
+// values are those of the settings list, whatever words the change had.
 type VerifiedChange struct {
 	ResolvedChange
 	Current any    `json:"current"`
@@ -72,6 +73,7 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 	}
 
 	seen := map[changeKey]bool{}
+	called := names{a.profile, view.Knowledge}
 
 	for _, plan := range slices.Backward(plans) {
 		vp := VerifiedPlan{Path: plan.Path, Applied: plan.Applied.UTC().Format("2006-01-02T15:04:05Z"), Changes: []VerifiedChange{}}
@@ -85,17 +87,20 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 		}
 
 		for _, rc := range plan.Changes {
-			vc := VerifiedChange{ResolvedChange: rc, Current: previousValue(view, rc)}
-			key := keyOf(rc)
+			now, key := previousRaw(view, rc), keyOf(rc)
+
+			vc := VerifiedChange{ResolvedChange: rc, Current: called.shown(rc.MesgNum, rc.FieldNum, now)}
+			vc.Mesg, vc.Field = called.of(rc.MesgNum, rc.FieldNum)
+			vc.Value = called.shown(rc.MesgNum, rc.FieldNum, rc.Raw)
 
 			switch {
 			case vp.Pending:
 				vc.Status = StatusPending
 			case seen[key]:
 				vc.Status = StatusReplaced
-			case sameRaw(previousRaw(view, rc), rc.Raw):
+			case sameRaw(now, rc.Raw):
 				vc.Status = StatusApplied
-			case sameValue(rc.Previous, vc.Current):
+			case sameValue(rc.Previous, previousValue(view, rc)):
 				vc.Status = StatusNotApplied
 			default:
 				vc.Status = StatusChanged

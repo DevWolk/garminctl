@@ -20,8 +20,8 @@ type activityDecodeJob struct {
 }
 
 type activityJobKey struct {
-	epoch watchsession.ConnectionEpoch
-	path  string
+	epoch  watchsession.ConnectionEpoch
+	unitID uint64
 }
 
 // ActivityCoordinator decodes the activities of the watch in the background, one job for
@@ -32,7 +32,7 @@ type ActivityCoordinator struct {
 	cancel  context.CancelFunc
 	watch   *watchsession.Manager
 	profile *fit.Profile
-	cache   string // folder for what was read from the files of a watch
+	cache   *summaryCache
 	mu      sync.Mutex
 	jobs    map[activityJobKey]*activityDecodeJob
 	closed  bool
@@ -42,7 +42,7 @@ type ActivityCoordinator struct {
 // is the folder that keeps what was read from the files of a watch.
 func NewActivityCoordinator(parent context.Context, watch *watchsession.Manager, profile *fit.Profile, cache string) *ActivityCoordinator {
 	ctx, cancel := context.WithCancel(parent)
-	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, cache: cache, jobs: make(map[activityJobKey]*activityDecodeJob)}
+	return &ActivityCoordinator{ctx: ctx, cancel: cancel, watch: watch, profile: profile, cache: &summaryCache{folder: cache}, jobs: make(map[activityJobKey]*activityDecodeJob)}
 }
 
 // Activities returns cached progress or waits for its own stable decode handle.
@@ -71,7 +71,7 @@ func (c *ActivityCoordinator) Activities(ctx context.Context, wait bool) (*Activ
 		return scan.list, nil
 	}
 
-	job, err := c.start(ctx, activityJobKey{epoch: epoch, path: scan.cachePath}, scan)
+	job, err := c.start(ctx, activityJobKey{epoch: epoch, unitID: scan.list.unitID}, scan)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (c *ActivityCoordinator) decode(ctx context.Context, key activityJobKey, en
 
 func (c *ActivityCoordinator) decodeFile(ctx context.Context, key activityJobKey, entry device.Entry) error {
 	_, err := c.watch.UseAt(ctx, key.epoch, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return nil, newActivityReader(c.profile, sess).decodeInto(ctx, key.path, entry)
+		return nil, newActivityReader(c.profile, sess).decodeInto(ctx, c.cache, key.unitID, entry)
 	})
 
 	return err

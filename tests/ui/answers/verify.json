@@ -6,8 +6,8 @@
    "pending": true,
    "changes": [
     {
-     "mesg": "2",
-     "field": "12",
+     "mesg": "deviceSettings",
+     "field": "backlightMode",
      "value": "off",
      "mesgNum": 2,
      "fieldNum": 12,
@@ -17,15 +17,15 @@
      "status": "pending"
     },
     {
-     "mesg": "222",
+     "mesg": "alarm",
      "index": 1,
-     "field": "2",
-     "value": 1,
+     "field": "enabled",
+     "value": "on",
      "mesgNum": 222,
      "fieldNum": 2,
      "raw": 1,
      "previous": 0,
-     "current": 0,
+     "current": "off",
      "status": "pending"
     }
    ]

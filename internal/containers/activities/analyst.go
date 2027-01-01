@@ -69,8 +69,13 @@ func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) 
 		s.addConnect(ctx, h, from, to)
 	}
 
-	return h, nil
+	return h, ctx.Err() // who has left gets no part of an answer
 }
+
+// connectLimit bounds the wait for Garmin Connect when there is no watch. MCP clients that
+// keep the default of the TypeScript SDK give up on a tool after 60 seconds, and the kept
+// summaries would be lost with the answer.
+const connectLimit = 30 * time.Second
 
 // withoutWatch returns the summaries kept on this computer and Garmin Connect's
 // activities when the watch gives nothing because of reason, which stays in Errors.
@@ -79,15 +84,22 @@ func (s historyTask) withoutWatch(ctx context.Context, reason error, from, to ti
 		return nil, reason
 	}
 
+	asking, cancel := context.WithTimeoutCause(ctx, connectLimit, fmt.Errorf("no answer within %s", connectLimit))
+	defer cancel()
+
 	h := s.jobs.kept()
-	s.addConnect(ctx, h, from, to)
+	s.addConnect(asking, h, from, to)
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	if len(h.BasedOn) == 0 {
 		return nil, fmt.Errorf("%w; no summaries of activities are kept on this computer; %s", reason, strings.Join(h.Errors, "; "))
 	}
 
 	first, _, _ := strings.Cut(reason.Error(), "\n") // a lost connection is told twice
-	h.Errors = append([]string{"watch: " + first}, h.Errors...)
+	h.Errors = append([]string{"the watch was not read: " + first}, h.Errors...)
 
 	return h, nil
 }

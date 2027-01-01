@@ -1,12 +1,10 @@
 package watch
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -16,6 +14,7 @@ import (
 )
 
 // PendingFile is a file in GARMIN/NewFiles, which the watch takes in after the unplug.
+// Changes of a settings file are its first ten, and how many there are beside them.
 type PendingFile struct {
 	Path     string   `json:"path"`
 	Size     int64    `json:"size"`
@@ -31,9 +30,13 @@ const (
 	fromConnect   = "Garmin Connect"
 )
 
-// SettingsChanges says what the settings-change file at path does to the watch, a line
-// for each value, and whether garminctl queued it.
-type SettingsChanges func(ctx context.Context, sess *watchsession.Session, path string, file *fit.File) (lines []string, own bool, err error)
+// SettingsChanges reads what settings-change files are compared with.
+type SettingsChanges func(ctx context.Context, sess *watchsession.Session) (DescribeChanges, error)
+
+// DescribeChanges takes the waiting settings-change files one after another. It says what
+// the file at path does to the watch after the ones before it, and whether garminctl
+// queued it.
+type DescribeChanges func(path string, file *fit.File) (lines []string, own bool)
 
 // pendingTypes names the file types a watch takes in, with the message and the field
 // that hold a name. Garmin documents only some of them.
@@ -49,9 +52,6 @@ var pendingTypes = map[uint64]struct {
 
 // maxNames bounds the names of one file: a GPX file may bring a hundred places.
 const maxNames = 10
-
-// syncedName matches the names under which Garmin's programs and the sync leave a file.
-var syncedName = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.fit$`)
 
 // PendingFilesAction tells what the watch will take in when it is unplugged.
 type PendingFilesAction struct{ files pendingFilesTask }
@@ -78,73 +78,111 @@ func (t pendingFilesTask) run(ctx context.Context, sess *watchsession.Session) (
 		return nil, err
 	}
 
-	out := make([]PendingFile, 0, len(entries))
+	out := make([]PendingFile, len(entries))
+	changes := map[int]*fit.File{} // the settings-change files, by their place in out
 
-	for _, e := range entries {
-		f := PendingFile{Path: watchsession.PathNewFiles + "/" + e.Name, Size: e.Size, Modified: e.Modified}
+	for i, e := range entries {
+		out[i] = PendingFile{Path: watchsession.PathNewFiles + "/" + e.Name, Size: e.Size, Modified: e.Modified, What: kindByName(e)}
+		if e.Dir || !strings.EqualFold(path.Ext(e.Name), ".fit") {
+			continue
+		}
 
-		if e.Dir {
-			f.What = "Folder"
-		} else if err := t.describe(ctx, sess, dx, &f); err != nil {
+		file, err := readFIT(ctx, sess, out[i].Path)
+		if err != nil {
 			if lost := device.Lost(ctx, err); lost != nil {
 				return nil, lost
 			}
 
-			f.What = cmp.Or(f.What, "File") + " that cannot be read: " + err.Error()
+			out[i].What += " that cannot be read: " + err.Error()
+
+			continue
 		}
 
-		out = append(out, f)
+		if id := file.MessagesByNum(fit.MesgFileID); len(id) > 0 {
+			kind, _ := id[0].Value(fit.FileType).(uint64)
+			out[i].What = whatOf(kind, file, dx)
+
+			if product, _ := id[0].Value(fit.FileProduct).(uint64); product == fit.ProductConnect {
+				out[i].From = madeBy(e.Name, kind, file)
+			}
+
+			if kind == fit.TypeSettingsChange {
+				changes[i] = file
+			}
+		}
+	}
+
+	if err := t.compare(ctx, sess, out, changes); err != nil {
+		return nil, err
 	}
 
 	return out, nil
 }
 
-func (t pendingFilesTask) describe(ctx context.Context, sess *watchsession.Session, dx *deviceinfo.DeviceXML, w *PendingFile) error {
-	if ext := strings.TrimPrefix(path.Ext(w.Path), "."); !strings.EqualFold(ext, "fit") {
-		w.What = "File"
-		if ext != "" {
-			w.What = strings.ToUpper(ext) + " file"
-		}
-
+// compare adds to the settings-change files among out what they do to the watch.
+func (t pendingFilesTask) compare(ctx context.Context, sess *watchsession.Session, out []PendingFile, changes map[int]*fit.File) error {
+	if len(changes) == 0 {
 		return nil
 	}
 
-	w.What = "FIT file"
-
-	data, err := sess.ReadFile(ctx, w.Path)
-	if err != nil {
-		return err
+	describe, err := t.settings(ctx, sess)
+	if lost := device.Lost(ctx, err); lost != nil {
+		return lost
 	}
 
-	f, err := fit.Decode(data)
-	if err != nil {
-		return err
-	}
+	for i := range out {
+		file, f := changes[i], &out[i]
 
-	id := f.MessagesByNum(fit.MesgFileID)
-	if len(id) == 0 {
-		return nil
-	}
+		switch {
+		case file == nil:
+		case err != nil:
+			f.What += " that cannot be compared with the watch: " + err.Error()
+			f.From = "" // garminctl names its own by UUID too, and only its record tells them apart
+		default:
+			lines, own := describe(f.Path, file)
 
-	kind, _ := id[0].Value(fit.FileType).(uint64)
-	w.What = whatOf(kind, f, dx)
-
-	own := false
-	if kind == fit.TypeSettingsChange {
-		if w.Changes, own, err = t.settings(ctx, sess, w.Path, f); err != nil {
-			return err
-		}
-	}
-
-	if product, _ := id[0].Value(fit.FileProduct).(uint64); product == fit.ProductConnect {
-		w.From = fromConnect
-		// The sync names its files by UUID, and Garmin Connect's workouts name their creator.
-		if own || !syncedName.MatchString(path.Base(w.Path)) || kind == fit.TypeWorkout && len(f.MessagesByNum(fit.MesgFileCreator)) == 0 {
-			w.From = fromGarminctl
+			f.Changes = lines
+			if own {
+				f.From = fromGarminctl
+			}
 		}
 	}
 
 	return nil
+}
+
+// kindByName is all that is known of a file that is not read.
+func kindByName(e device.Entry) string {
+	ext := strings.TrimPrefix(path.Ext(e.Name), ".")
+
+	switch {
+	case e.Dir:
+		return "Folder"
+	case ext == "":
+		return "File"
+	}
+
+	return strings.ToUpper(ext) + " file"
+}
+
+func readFIT(ctx context.Context, sess *watchsession.Session, path string) (*fit.File, error) {
+	data, err := sess.ReadFile(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	return fit.Decode(data)
+}
+
+// madeBy tells who wrote a file of Garmin Connect's product number: the sync names its
+// files by UUID, and so does garminctl for a workout, but only Garmin Connect's workouts
+// name their creator.
+func madeBy(name string, kind uint64, file *fit.File) string {
+	if !watchsession.NamedLikeQueued(name) || kind == fit.TypeWorkout && len(file.MessagesByNum(fit.MesgFileCreator)) == 0 {
+		return fromGarminctl
+	}
+
+	return fromConnect
 }
 
 // whatOf names the kind of the file and what it holds.
@@ -161,11 +199,9 @@ func whatOf(kind uint64, f *fit.File, dx *deviceinfo.DeviceXML) string {
 
 	var names []string
 
-	if t.mesg != 0 {
-		for _, m := range f.MessagesByNum(t.mesg) {
-			if name, _ := m.Value(t.field).(string); name != "" {
-				names = append(names, name)
-			}
+	for _, m := range f.MessagesByNum(t.mesg) { // file_id for a kind without names: its field 0 is a number
+		if name, _ := m.Value(t.field).(string); name != "" {
+			names = append(names, name)
 		}
 	}
 

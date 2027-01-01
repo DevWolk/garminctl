@@ -294,6 +294,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // Other operations fail on such a connection instead: they may belong to the
 // watch that was there before.
 func (s *Server) openStatus(w http.ResponseWriter, r *http.Request, auto map[string]any) {
+	s.manager.Allow()
+
 	_, _ = s.manager.UseCurrent(r.Context(), func(ctx context.Context, sess *watchsession.Session) (device.Entry, error) {
 		if sess == nil {
 			return device.Entry{}, nil
@@ -344,7 +346,7 @@ func (s *Server) currentStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) { s.openStatus(w, r, nil) }
 
 func (s *Server) disconnectHandler(w http.ResponseWriter, _ *http.Request) {
-	s.manager.Drop()
+	s.manager.LetGo()
 	httpx.WriteJSON(w, http.StatusOK, statusResponse{})
 }
 

@@ -16,7 +16,7 @@ export const state = {
   epoch: 0,
   preview: { screen: 1, aod: false, timer: null },
   updates: { software: null, apps: null, inventory: null, checkedAt: null, busy: false },
-  health: { daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null, actsShown: 40, sport: 'all', actsSort: prefs.get('actsSort', 'date'), source: prefs.get('actsSource', 'watch') },
+  health: { daily: null, acts: null, selDay: null, selAct: null, loadedDays: 0, asked: null, askedExtras: null, actsShown: 40, sport: 'all', actsSort: prefs.get('actsSort', 'date'), source: prefs.get('actsSource', 'watch'), shown: null, edited: false },
   store: { loaded: false, q: '', type: prefs.get('storeType', 'watchface'), sort: prefs.get('storeSort', 'mostPopular'), page: 0, apps: [], total: -1, selected: null, turn: 0, generation: 0 },
   cloudPending: new Map(),
 };
@@ -32,6 +32,15 @@ export async function api(method, url, body, raw, signal) {
   if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }
+// What the user typed and has not saved.
+export const unsaved = () => state.pending.size > 0 || state.appPending.size > 0 || state.cloudPending.size > 0 || state.health.edited;
+export function discardUnsaved() { state.pending.clear(); state.appPending.clear(); state.cloudPending.clear(); state.health.edited = false; }
+
+// A button that has started something does nothing until that has ended.
+export async function busy(button, work) {
+  button.disabled = true;
+  try { return await work(); } finally { button.disabled = false; }
+}
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 export function toast(msg, kind) {
@@ -44,6 +53,7 @@ export function setConn(kind, text) {
   const c = $('#conn');
   c.className = 'conn ' + kind;
   $('#conn-text').textContent = text;
+  $('#btn-connect').textContent = kind === 'ok' ? 'Reconnect' : 'Connect watch';
   if (kind === 'bad') $('#hero-state .big')?.remove(); // Overview says "Connected over USB" there
   // With automatic sync the server opens the watch again a few seconds later.
   $('#btn-disconnect').hidden = kind !== 'ok' || state.autoSync;

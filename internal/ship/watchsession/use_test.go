@@ -131,6 +131,60 @@ func TestUseClosesALostWatchBeforeItGivesItBack(t *testing.T) {
 	})
 }
 
+// Another program can take the watch then, so a use that waits must not open it either.
+func TestNothingOpensAWatchThatWasLetGo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		manager, opens := useManager(t, &leaseDevice{})
+		t.Cleanup(func() { closeManager(t, manager) })
+
+		waiting := make(chan error, 1)
+
+		_, _ = manager.Use(t.Context(), func(ctx context.Context, _ *Session) (any, error) {
+			go func() {
+				_, err := manager.Connect(t.Context())
+				waiting <- err
+			}()
+
+			synctest.Wait() // it waits for the watch
+			manager.LetGo()
+
+			<-ctx.Done()
+
+			return nil, ctx.Err()
+		})
+
+		_, later := manager.Connect(t.Context())
+		if waited := <-waiting; !errors.Is(waited, errLetGo) || !errors.Is(later, errLetGo) || opens.Load() != 1 || manager.CurrentEpoch() != 0 {
+			t.Fatalf("the waiting use got %v and a later one %v after %d openings", waited, later, opens.Load())
+		}
+
+		manager.Allow()
+
+		if _, err := manager.Connect(t.Context()); err != nil || opens.Load() != 2 {
+			t.Fatalf("Connect = %v after %d openings", err, opens.Load())
+		}
+	})
+}
+
+func TestAnOpeningDoesNotOutliveLetGo(t *testing.T) {
+	t.Parallel()
+
+	var manager *Manager
+
+	dev := &leaseDevice{}
+	manager = NewManager(func(context.Context) (device.Device, error) {
+		manager.LetGo()
+		return dev, nil
+	})
+
+	t.Cleanup(func() { closeManager(t, manager) })
+
+	if _, err := manager.Connect(t.Context()); !errors.Is(err, errLetGo) || manager.CurrentEpoch() != 0 || dev.closes.Load() != 1 {
+		t.Fatalf("Connect = %v, connection %d, closed %d times", err, manager.CurrentEpoch(), dev.closes.Load())
+	}
+}
+
 func TestUseReportsAWatchItCouldNotClose(t *testing.T) {
 	t.Parallel()
 
