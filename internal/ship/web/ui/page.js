@@ -27,7 +27,8 @@ export async function api(method, url, body, raw) {
     if (raw) opts.body = body; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   }
   const res = await fetch(url, opts);
-  const data = await res.json().catch(() => ({}));
+  // An error can come without JSON. Anything else without it broke off: the server stopped.
+  const data = await res.json().catch((e) => { if (res.ok) throw e; return {}; });
   if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }

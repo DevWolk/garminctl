@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pollSync} from '../../internal/ship/web/ui/cloud.js';
 import {connect, pollStatus} from '../../internal/ship/web/ui/connection.js';
-import {state} from '../../internal/ship/web/ui/page.js';
+import {api, state} from '../../internal/ship/web/ui/page.js';
+import {loadSettings} from '../../internal/ship/web/ui/settings.js';
 import {openAnswers} from './page.mjs';
 
 const status = '/api/status', gone = 'The garminctl server does not answer. Start it again.';
@@ -87,6 +88,20 @@ test('once the server is back, the page trusts the number of the connection agai
   state.pending.set('backlight', 1);
   assert.deepEqual([await page.answered(watch('Watch A')), state.pending.size, page.toasts()], ['Connected', 1, [discarded]]);
   assert.equal(await page.answered({connected: false}), 'Unplugged');
+});
+
+test('an answer that breaks off is no answer, but an error needs no JSON', async () => {
+  const page = await connectedPage();
+  const brokenOff = {status: 200, ok: true, json: async () => { throw new TypeError('network error'); }};
+  globalThis.fetch = async () => brokenOff;
+  await loadSettings();
+  assert.deepEqual([page.element('#settings-groups').innerHTML, state.rows], ['<p class="muted">network error</p>', []]);
+  await pollStatus();
+  assert.deepEqual(page.shown(), ['Connected', true, 'Watch A', 1, []]);
+
+  const text = {status: 502, ok: false, statusText: 'Bad Gateway', json: async () => { throw new SyntaxError('not JSON'); }};
+  globalThis.fetch = async () => text;
+  await assert.rejects(api('GET', '/api/settings'), {message: 'Bad Gateway', status: 502});
 });
 
 test('a running sync is asked for until an answer says that it has ended', async t => {
