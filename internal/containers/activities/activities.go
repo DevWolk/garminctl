@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,9 @@ type ActivitySummary struct {
 	AvgCadence int       `json:"avgCadence,omitempty"`
 	HasGPS     bool      `json:"hasGps,omitempty"`
 }
+
+// cacheName is the cache file of one watch, by its unit ID.
+const cacheName = "activities-%s.json"
 
 // activityCache keeps the summary of every file by its name.
 type activityCache struct {
@@ -272,7 +276,7 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 		return nil, err
 	}
 
-	cp := filepath.Join(folder, fmt.Sprintf("activities-%d.json", dx.UnitID))
+	cp := filepath.Join(folder, fmt.Sprintf(cacheName, strconv.FormatUint(dx.UnitID, 10)))
 
 	activityCacheMu.Lock()
 	cache := loadActivityCache(cp)
@@ -297,6 +301,11 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 
 	sort.Slice(out.Activities, func(i, j int) bool { return out.Activities[i].Start.After(out.Activities[j].Start) })
 	out.Pending = len(todo)
+
+	if len(todo) == 0 { // the time of the cache says when the watch was read last
+		now := time.Now()
+		_ = os.Chtimes(cp, now, now)
+	}
 
 	return &activityScan{list: out, cachePath: cp, todo: todo}, nil
 }

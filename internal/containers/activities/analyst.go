@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
+	"github.com/DevWolk/garminctl/internal/ship/lifecycle"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -58,21 +60,51 @@ func (a ActivityHistoryAction) Run(ctx context.Context, q HistoryQuery) (*Activi
 
 // run reads the watch history and, with connect, Garmin Connect's activities
 // between from and to as ConnectHistory takes them. A Connect failure is kept in
-// Errors.
+// Errors. Without the watch it returns what withoutWatch has.
 func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) (*ActivityHistory, error) {
 	h, err := s.jobs.History(ctx, s.wait)
-	if err != nil || !connect {
-		return h, err
+	if err != nil {
+		return s.withoutWatch(ctx, err, from, to)
 	}
 
+	if connect {
+		s.addConnect(ctx, h, from, to)
+	}
+
+	return h, nil
+}
+
+// withoutWatch returns the summaries kept on this computer and Garmin Connect's
+// activities when the watch gives nothing because of reason, which stays in Errors.
+func (s historyTask) withoutWatch(ctx context.Context, reason error, from, to time.Time) (*ActivityHistory, error) {
+	if ctx.Err() != nil || errors.Is(reason, lifecycle.ErrStopped) {
+		return nil, reason
+	}
+
+	h := s.jobs.Kept()
+	s.addConnect(ctx, h, from, to)
+
+	if len(h.BasedOn) == 0 {
+		return nil, fmt.Errorf("%w; no summaries of activities are kept on this computer; %s", reason, strings.Join(h.Errors, "; "))
+	}
+
+	first, _, _ := strings.Cut(reason.Error(), "\n") // a lost connection is told twice
+	h.Errors = append([]string{"watch: " + first}, h.Errors...)
+
+	return h, nil
+}
+
+func (s historyTask) addConnect(ctx context.Context, h *ActivityHistory, from, to time.Time) {
 	acts, err := ConnectHistory(ctx, s.account(), from, to)
 	h.MergeConnect(acts)
+
+	if err == nil || len(acts) > 0 {
+		h.BasedOn = append(h.BasedOn, "Garmin Connect")
+	}
 
 	if err != nil {
 		h.Errors = append(h.Errors, "Garmin Connect: "+err.Error())
 	}
-
-	return h, nil
 }
 
 // CompareActivitiesAction puts activities of the history side by side.
@@ -94,7 +126,10 @@ func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comp
 		return nil, h.lacks(missing)
 	}
 
-	return Compare(acts), nil
+	out := Compare(acts)
+	out.Coverage = h.Coverage
+
+	return out, nil
 }
 
 // SimilarReport is an activity and the ones like it.
@@ -124,7 +159,7 @@ func (a SimilarActivitiesAction) Run(ctx context.Context, file string, limit int
 		limit = DefaultSimilar
 	}
 
-	return &SimilarReport{Coverage: h.coverage(), Target: target[0], Similar: FindSimilar(target[0], h.Summaries(), limit)}, nil
+	return &SimilarReport{Coverage: h.Coverage, Target: target[0], Similar: FindSimilar(target[0], h.Summaries(), limit)}, nil
 }
 
 // VolumeReport is the training volume per period.
@@ -164,7 +199,7 @@ func (a TrainingVolumeAction) Run(ctx context.Context, period string, from, to t
 		return nil, err
 	}
 
-	return &VolumeReport{Coverage: h.coverage(), Periods: periods}, nil
+	return &VolumeReport{Coverage: h.Coverage, Periods: periods}, nil
 }
 
 // RestingHR returns the average resting heart rate of the last 7 days in Garmin
@@ -203,7 +238,7 @@ func (a TrainingLoadAction) Run(ctx context.Context, in LoadInputs, days int, co
 		return nil, err
 	}
 
-	model.Coverage = h.coverage()
+	model.Coverage = h.Coverage
 
 	return model, nil
 }
@@ -247,7 +282,7 @@ type StrengthReport struct {
 
 	Exercises []ExerciseProgress `json:"exercises"`
 	Workouts  int                `json:"workouts"`
-	// Strength activities the watch deleted: only their summary is kept.
+	// Strength activities of which only the summary is at hand.
 	WithoutSets int `json:"withoutSets,omitempty"`
 	// Older workouts that only Garmin Connect holds, beyond the 20 read.
 	NotRead int `json:"notRead,omitempty"`
@@ -260,10 +295,20 @@ type StrengthAction struct {
 }
 
 // Run reads the sets of every strength activity: Connect's (as edited, of the 20
-// newest) when the history found it in Garmin Connect, else the watch file's.
+// newest) when the history found it in Garmin Connect, else the watch file's. When
+// the watch is lost meanwhile, it starts again without it.
 func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) (*StrengthReport, error) {
 	h, err := a.history.run(ctx, connect, time.Time{}, time.Time{})
 	if err != nil {
+		return nil, err
+	}
+
+	report, err := a.report(ctx, h, exercise)
+	if err == nil {
+		return report, nil
+	}
+
+	if h, err = a.history.withoutWatch(ctx, err, time.Time{}, time.Time{}); err != nil {
 		return nil, err
 	}
 
@@ -271,7 +316,7 @@ func (a StrengthAction) Run(ctx context.Context, exercise string, connect bool) 
 }
 
 func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise string) (*StrengthReport, error) {
-	out := &StrengthReport{Coverage: h.coverage(), Exercises: []ExerciseProgress{}}
+	out := &StrengthReport{Coverage: h.Coverage, Exercises: []ExerciseProgress{}}
 
 	var workouts []StrengthWorkout
 
@@ -290,7 +335,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 		case e.ConnectID != 0 && connectRead < maxStrengthConnect: // Connect keeps the sets as the user edited them
 			connectRead++
 			w.Sets, unread = ConnectSets(ctx, a.history.account(), e.ConnectID)
-		case e.Source == "watch":
+		case e.Source == sourceWatch:
 			var err error
 			if w.Sets, unread, err = a.watchSets(ctx, e.File); err != nil {
 				return nil, err
@@ -298,7 +343,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 		case e.ConnectID != 0:
 			out.NotRead++
 			continue
-		default: // the watch deleted the file; only the summary is kept
+		default: // only the summary is at hand
 			out.WithoutSets++
 			continue
 		}

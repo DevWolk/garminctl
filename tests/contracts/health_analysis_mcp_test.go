@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -15,22 +16,24 @@ import (
 )
 
 const (
-	loadTool    = "training_load"
-	historyTool = "activity_history"
-	volumeTool  = "training_volume"
+	loadTool     = "training_load"
+	historyTool  = "activity_history"
+	volumeTool   = "training_volume"
+	compareTool  = "activity_compare"
+	strengthTool = "strength_progress"
 )
 
 func TestHealthAnalysisMCPToolContracts(t *testing.T) {
 	t.Parallel()
 
 	checkToolContracts(t, map[string]string{
-		historyTool:         "31c862c44aa1afb2b0df55b4f65af9e4649c1ffd5f68e5d7c19fea9cd4ea9931",
-		"activity_compare":  "95a7e765d5e396021cc953762191bcc48a467025ec4e7877a12571621808b80d",
-		"activity_similar":  "d0b763f292f37c9fa5e4cd2e027277c8f6ff79b349830d20e4a6aa451e7cb59a",
-		volumeTool:          "60bd6e21fc818986fb911d808569e6eb0462c0dfe082d2b9f33f9d5cb4deca65",
-		loadTool:            "f2e0989d597ed8cc8f74a1d49769f393f7d01dcfbc7a183e8c1919a823fea516",
-		"activity_effort":   "8e9d9868aa7e715bf6c48efacfc1e8b784798b1272e38de0e32c5007ee802ac7",
-		"strength_progress": "ef3e109c14f69d802db2c42eae075d9ad4798fc5a5a2947e0bc3329d1c693195",
+		historyTool:        "36ac30cb8a3f3f92f8d827c6a711e1cabf9db72d9cfe5b4506ac35460195df1e",
+		compareTool:        "2361659f8ca3db28eecb43f37575a9de7f6f071c2366cda9585b9361114a7887",
+		"activity_similar": "179cf1ede1250e32cbea92eb38fdbcba795c03464936466395fdad99fd15957c",
+		volumeTool:         "a05f406bc303ee072ee79feff9c5db47434f968ecc11751e526f50971164ad9f",
+		loadTool:           "e455f54ec0ac078a32632129568135d9f3e659c5aebca78f0398457095573f39",
+		"activity_effort":  "8e9d9868aa7e715bf6c48efacfc1e8b784798b1272e38de0e32c5007ee802ac7",
+		strengthTool:       "2f117068deca3aa72a7ceeee3490d298ee8a90cae1b58c2b4a0bbff2f4edba8a",
 	})
 }
 
@@ -41,22 +44,22 @@ func TestHealthAnalysisMCPContracts(t *testing.T) {
 		name, tool, args, mode string
 		hash                   string
 	}{
-		{name: "history", tool: historyTool, args: `{}`, hash: "e0f7d3d02be19d89be8dbf110d2ab53ab745445e6310e849413282348b53867f"},
-		{name: "history connect", tool: historyTool, args: `{"connect":true}`, hash: "61c7d72b46d5fe7e469f580b06431f1f65c55805ae7e1e3a087b5e2cb5c7a019"},
-		{name: "history filtered", tool: historyTool, args: `{"connect":true,"sport":"running","from":"2000-01-01","to":"2000-01-01"}`, hash: "79b80dcc1d9c7babf82763ac062afdf6e140349c89e5253988bec986ccfe4768"},
-		{name: "history limited", tool: historyTool, args: `{"connect":true,"limit":1}`, hash: "67b445c4dff9b19ea9caadc172fc8670476af9e9d4e0d11971ca7183b49bb8cc"},
+		{name: "history", tool: historyTool, args: `{}`, hash: "32407965d5d7eff56e8207fb739249067dde0ba2cccf4fbf0f7890358b4b3708"},
+		{name: "history connect", tool: historyTool, args: `{"connect":true}`, hash: "02a099aa2eae3b10a1a21f4473c45341d3bc5a1da8a3785a4a609c6349bf84c8"},
+		{name: "history filtered", tool: historyTool, args: `{"connect":true,"sport":"running","from":"2000-01-01","to":"2000-01-01"}`, hash: "d6a06960042316043c0b5dc58c7b8afa4321072df11e61190c9c3cbd80a5a9aa"},
+		{name: "history limited", tool: historyTool, args: `{"connect":true,"limit":1}`, hash: "bc96e917a00ba502edc3e998c44a49d1a9a53952de515f56751882ffb333ab43"},
 		{name: "history bad day", tool: historyTool, args: `{"from":"yesterday"}`, hash: "2cf8cb5ce3d9e484e58db1fcf62115bbf792b8c10c8b12f7eada91ee0ec0b1dc"},
-		{name: "history connect fails", tool: historyTool, args: `{"connect":true}`, mode: "connect error", hash: "9d2993dc8da2cb110e45003d436be0c83df7c943215cc6a27babe42609a72e81"},
-		{name: "compare", tool: "activity_compare", args: `{"files":["` + testdump.HealthActivity + `","connect:1000"]}`, hash: "0d92c345f17ecefa578eaf91453af5ab9e548aee1fb70fe79aea19a9b48a17ee"},
-		{name: "compare missing", tool: "activity_compare", args: `{"files":["` + testdump.HealthActivity + `","gone.fit"]}`, hash: "5c6b92bbdda5a542cea99dc1d3402587b311f01480358a6cc4b5dfd7a192a094"},
-		{name: "similar", tool: "activity_similar", args: `{"file":"connect:1000","connect":true}`, hash: "b32ea8b71d74f9ae5ad5423cc17ffea679fb270d3a04ea388f64cbe6e2ea2717"},
-		{name: "volume range", tool: volumeTool, args: `{"period":"range","from":"2000-01-01","to":"2000-01-02","connect":true}`, hash: "9ee849f753530eada1db895e138891d4fbe1b2f2cc984011d9c9e8ce53674438"},
-		{name: "volume month", tool: volumeTool, args: `{"period":"month","to":"2000-01-31","count":1,"connect":true}`, hash: "93fff53f3d6d3fdf953b14aececf1205c87aac3872d5ca7e831613c675330c1e"},
+		{name: "history connect fails", tool: historyTool, args: `{"connect":true}`, mode: "connect error", hash: "e40e2488d7e6ad830478c388cf2354743647b9159eaa8e1a754df63fac6cdb77"},
+		{name: "compare", tool: compareTool, args: `{"files":["` + testdump.HealthActivity + `","connect:1000"]}`, hash: "a0cce66575ff5e6a8ff9138ab2a8649fc609417df68e4bb9d839edfd5d5fd5b0"},
+		{name: "compare missing", tool: compareTool, args: `{"files":["` + testdump.HealthActivity + `","gone.fit"]}`, hash: "5c6b92bbdda5a542cea99dc1d3402587b311f01480358a6cc4b5dfd7a192a094"},
+		{name: "similar", tool: "activity_similar", args: `{"file":"connect:1000","connect":true}`, hash: "c5517a067e8fc4e5a7100d6d8b114691bc69d728fa501c72fbff443b6113c5dc"},
+		{name: "volume range", tool: volumeTool, args: `{"period":"range","from":"2000-01-01","to":"2000-01-02","connect":true}`, hash: "86d2d6386c5a7dc9c91c4de35cc693b3ff1b60c0787a09be9d986fd29c6017c4"},
+		{name: "volume month", tool: volumeTool, args: `{"period":"month","to":"2000-01-31","count":1,"connect":true}`, hash: "60c48b75b4807fa22652208fe738da2f20078d3c1b9953de334b5cfd143be00a"},
 		{name: "volume bad period", tool: volumeTool, args: `{"period":"year"}`, hash: "17b96679fde27b83be6eab4db14b6c4f08957d9f84afabc8f00200d026441c3f"},
 		{name: "effort", tool: "activity_effort", args: `{"file":"` + testdump.HealthActivity + `"}`, hash: "ad7cca54e5de57736bd24bbd23b7cdff6b3c6fe443cbe67a2282111490d81db3"},
 		{name: "effort missing", tool: "activity_effort", args: `{"file":"gone.fit"}`, hash: "1c2d186af0f3516e554b8cfe10890f861c2f1b81f08d35ad07ea8e5af8cfbb38"},
-		{name: "strength", tool: "strength_progress", args: `{"connect":true}`, hash: "33ebb969092202cef157774f0011fad3a28891c1dd458a7c9bd31725b7d46697"},
-		{name: "strength watch only", tool: "strength_progress", args: `{}`, hash: "33ebb969092202cef157774f0011fad3a28891c1dd458a7c9bd31725b7d46697"},
+		{name: "strength", tool: strengthTool, args: `{"connect":true}`, hash: "237410a4ffaf98d7e3d6185d95dfe43e4540c6a989ffcfbd4e10295cb612fbbe"},
+		{name: "strength watch only", tool: strengthTool, args: `{}`, hash: "0a6982fbeb7be6c01c31f6a778901c734cb28d6f3e7daa20b1c4ae4d6d1a5122"},
 		{name: "load without resting hr", tool: loadTool, args: `{}`, mode: "empty", hash: "07d3a80fd41f9dba9d606d551f0540492b14396f3061dd10e139b3d371e0bff0"},
 		{name: "load with failed requests", tool: loadTool, args: `{}`, mode: "daily error", hash: "f3e7ba9c5d629f3625a551ce1036b4fedf9cdf921ceaed59feb3427837d63776"},
 	} {
@@ -64,6 +67,52 @@ func TestHealthAnalysisMCPContracts(t *testing.T) {
 			t.Parallel()
 
 			testdump.CheckDigest(t, callHealthTool(t, healthContractClient(t, test.mode), test.tool, test.args), test.hash)
+		})
+	}
+}
+
+// The prompts about training are asked with the watch on the wrist, and these are the
+// tools they name.
+func TestTheAnalysesAnswerWithoutTheWatch(t *testing.T) {
+	t.Parallel()
+
+	host, _ := healthHost(t, "")
+
+	files, err := filepath.Glob(filepath.Join(host.Cache, "activities-*.json"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("caches = %q, %v", files, err)
+	}
+
+	read := time.Date(2026, time.December, 30, 19, 46, 0, 0, time.Local)
+	if err := os.Chtimes(files[0], read, read); err != nil {
+		t.Fatal(err)
+	}
+
+	client := newMCPContractClientWithOpener(t, host, noWatch)
+
+	for tool, args := range map[string]map[string]any{
+		historyTool:        nil,
+		compareTool:        {"files": []string{testdump.HealthActivity, "connect:1000"}},
+		"activity_similar": {"file": testdump.HealthActivity},
+		volumeTool:         nil,
+		loadTool:           nil,
+		strengthTool:       nil,
+	} {
+		t.Run(tool, func(t *testing.T) {
+			t.Parallel()
+
+			type coverage struct{ BasedOn, Errors []string }
+
+			var got coverage
+			callSettingsTool(t, client, tool, args, &got)
+
+			want := coverage{
+				BasedOn: []string{"summaries kept on this computer (watch last read 2026-12-30 19:46)", "Garmin Connect"},
+				Errors:  []string{"watch: no watch connected"},
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%+v, want %+v", got, want)
+			}
 		})
 	}
 }

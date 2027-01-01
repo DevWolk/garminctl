@@ -238,7 +238,8 @@ adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch ses
 - The watch session is never part of an action. The caller borrows the watch and
   passes the session to `Run`. An action that outlasts one lease, such as a sync
   or the analysis of the activity history, borrows the watch itself, step by
-  step; its `Run` has no session parameter and is called without a lease.
+  step; its `Run` has no session parameter and is called without a lease. The
+  analysis goes on with the summaries kept on the computer when there is no watch.
 - An action does not use another action. What two of them share is a task or a
   sub-action.
 

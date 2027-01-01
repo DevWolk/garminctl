@@ -51,7 +51,7 @@ type (
 func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_history",
-		Description: "Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file (source journal), and with connect=true Garmin Connect's list. Newest first. The history the other analysis tools use.",
+		Description: "Every activity garminctl has seen: files on the watch, summaries kept on this computer (source journal), and with connect=true Garmin Connect's list. Newest first. The history the other analysis tools use. Without the watch they all use the kept summaries and Garmin Connect; basedOn says so.",
 		Annotations: mcpx.ReadOnly("Activity history", true),
 	}, func(ctx context.Context, in historyIn) (*activities.ActivityHistory, error) {
 		from, to, err := activities.DayRange(in.From, in.To)
@@ -118,7 +118,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "strength_progress",
-		Description: "Strength history per exercise from the sets the watch recorded (and Connect's edited sets with connect=true): sets, reps, top and working weight, estimated one-rep max (Epley) and the next working weight to try.",
+		Description: "Strength history per exercise from the sets the watch recorded (and Connect's edited sets with connect=true or without the watch): sets, reps, top and working weight, estimated one-rep max (Epley) and the next working weight to try.",
 		Annotations: mcpx.ReadOnly("Strength progress", true),
 	}, func(ctx context.Context, in strengthIn) (*activities.StrengthReport, error) {
 		return t.Actions.Strength.Run(ctx, in.Exercise, in.Connect)

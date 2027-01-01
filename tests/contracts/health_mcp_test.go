@@ -13,8 +13,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/DevWolk/garminctl/internal/app"
+	"github.com/DevWolk/garminctl/internal/app/container"
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 const (
@@ -221,12 +223,20 @@ func healthContractClient(t *testing.T, mode string) *mcp.ClientSession {
 func healthContractClientAndCache(t *testing.T, mode string) (client *mcp.ClientSession, cache string) {
 	t.Helper()
 
+	host, open := healthHost(t, mode)
+
+	return newMCPContractClientWithOpener(t, host, open), host.Cache
+}
+
+// healthHost signs in to the health fixture account on a computer that has decoded the
+// activities of the watch which open gives.
+func healthHost(t *testing.T, mode string) (container.Host, watchsession.Opener) {
+	t.Helper()
+
 	host := signedInHost(t, testdump.HealthClient(t, mode))
 	root := testdump.HealthRoot(t)
-
 	open := func(context.Context) (device.Device, error) { return device.NewDirFS(root) }
 
-	// Decode the activities first, so the tools answer from the cache.
 	runtime := app.NewRuntime(t.Context(), open, host)
 	_, err := runtime.Activities.Activities(t.Context(), true)
 
@@ -234,7 +244,7 @@ func healthContractClientAndCache(t *testing.T, mode string) (client *mcp.Client
 		t.Fatal(err)
 	}
 
-	return newMCPContractClientWithOpener(t, host, open), host.Cache
+	return host, open
 }
 
 func TestTodaysHealthResourceNeedsNoWatch(t *testing.T) {

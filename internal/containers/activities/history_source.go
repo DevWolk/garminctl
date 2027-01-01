@@ -3,12 +3,22 @@ package activities
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
+)
+
+// Where an activity of the history comes from.
+const (
+	sourceWatch   = "watch"
+	sourceJournal = "journal"
+	sourceConnect = "connect"
 )
 
 // HistoryEntry is an activity the watch recorded, kept after the watch
@@ -22,23 +32,21 @@ type HistoryEntry struct {
 
 // ActivityHistory is every known activity, newest first.
 type ActivityHistory struct {
+	Coverage
+
 	Activities []HistoryEntry `json:"activities"`
 	Total      int            `json:"total"` // that match, also beyond the limit
 	OnWatch    int            `json:"onWatch"`
-	Journal    int            `json:"journal"` // kept from files the watch has deleted
+	Journal    int            `json:"journal"` // kept on this computer, not read from the watch now
 	Connect    int            `json:"connect"`
-	Pending    int            `json:"pending"` // watch files not decoded yet
-	Errors     []string       `json:"errors,omitempty"`
 }
 
-// Coverage says what an analysis could not use. It is empty when the analysis
-// saw every activity.
+// Coverage says what an analysis is based on, and what it could not use.
 type Coverage struct {
+	BasedOn []string `json:"basedOn"`
 	Pending int      `json:"pending,omitempty"` // watch files not decoded yet
 	Errors  []string `json:"errors,omitempty"`
 }
-
-func (h *ActivityHistory) coverage() Coverage { return Coverage{Pending: h.Pending, Errors: h.Errors} }
 
 // lacks reports files the history does not have, and why it may lack them.
 func (h *ActivityHistory) lacks(files []string) error {
@@ -62,25 +70,55 @@ func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*Activity
 	cache := loadActivityCache(list.cachePath)
 	activityCacheMu.Unlock()
 
-	on := map[string]bool{}
-	out := &ActivityHistory{Activities: []HistoryEntry{}, Pending: list.Pending}
+	out := &ActivityHistory{BasedOn: []string{"the watch"}, Pending: list.Pending, Activities: []HistoryEntry{}, OnWatch: len(list.Activities)}
 
 	for _, a := range list.Activities {
-		on[a.File] = true
-		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: "watch"})
+		delete(cache.Entries, a.File)
+		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: sourceWatch})
 	}
 
-	for name, a := range cache.Entries {
-		if !on[name] {
-			out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: "journal"})
-			out.Journal++
+	out.addKept(cache)
+
+	return out, nil
+}
+
+// Kept returns the summaries of the watch that was read last, without asking a watch.
+// It is based on nothing when none are kept.
+func (c *ActivityCoordinator) Kept() *ActivityHistory {
+	var (
+		newest string
+		read   time.Time
+	)
+
+	files, _ := fs.Glob(os.DirFS(c.cache), fmt.Sprintf(cacheName, "*")) // the pattern is right
+	for _, file := range files {
+		if info, err := os.Stat(filepath.Join(c.cache, file)); err == nil && info.ModTime().After(read) {
+			newest, read = filepath.Join(c.cache, file), info.ModTime()
 		}
 	}
 
-	out.OnWatch = len(list.Activities)
-	sortHistory(out.Activities)
+	out := &ActivityHistory{Activities: []HistoryEntry{}}
 
-	return out, nil
+	activityCacheMu.Lock()
+	cache := loadActivityCache(newest)
+	activityCacheMu.Unlock()
+
+	if len(cache.Entries) > 0 {
+		out.BasedOn = []string{"summaries kept on this computer (watch last read " + read.Format("2006-01-02 15:04") + ")"}
+		out.addKept(cache)
+	}
+
+	return out
+}
+
+// addKept adds what the cache holds beside the files read from the watch.
+func (h *ActivityHistory) addKept(cache activityCache) {
+	for _, a := range cache.Entries {
+		h.Activities = append(h.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: sourceJournal})
+	}
+
+	h.Journal = len(cache.Entries)
+	sortHistory(h.Activities)
 }
 
 func sortHistory(h []HistoryEntry) {
@@ -103,7 +141,7 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport.sport, SubSport: sport.sub, Start: start,
 		Timer: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
-		Source: "connect", ConnectID: a.ID,
+		Source: sourceConnect, ConnectID: a.ID,
 	}
 }
 

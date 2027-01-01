@@ -160,13 +160,13 @@ description says otherwise.
 | `connect_import` | Import a FIT, GPX or TCX file that did not come from the watch. Works without a watch. | Yes | Yes |
 | `gear_list` | Gear with total distance, activity count and retirement distance. Works without a watch. | | Yes |
 | `gear_link` | Add gear to an activity, or remove it with `unlink`. Works without a watch. | Yes | Yes |
-| `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept after the watch deleted a file, and with `connect` Connect's list. Returns the newest 30 unless `limit` says otherwise. | | With `connect` |
-| `activity_compare` | Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each. | | With `connect:ID` |
-| `activity_similar` | Activities of the same sport whose distance and duration are within 20 % and ascent within 30 %. | | With `connect` |
-| `training_volume` | Count, time, distance, ascent and calories per ISO week, month or date range, per sport, with the change from the period before. | | With `connect` |
-| `training_load` | Fitness, fatigue and form per day from heart-rate training stress (hrTSS). | | For resting heart rate |
+| `activity_history` | Every activity garminctl has seen: files on the watch, summaries kept on this computer, and with `connect` Connect's list. Returns the newest 30 unless `limit` says otherwise. Works without a watch. | | With `connect` |
+| `activity_compare` | Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each. Works without a watch. | | With `connect:ID` |
+| `activity_similar` | Activities of the same sport whose distance and duration are within 20 % and ascent within 30 %. Works without a watch. | | With `connect` |
+| `training_volume` | Count, time, distance, ascent and calories per ISO week, month or date range, per sport, with the change from the period before. Works without a watch. | | With `connect` |
+| `training_load` | Fitness, fatigue and form per day from heart-rate training stress (hrTSS). Works without a watch. | | For resting heart rate |
 | `activity_effort` | Cardiac drift and climbs of one watch activity, from every record. | | |
-| `strength_progress` | Sets, reps, top and working weight, estimated one-rep max and the next weight to try, per exercise. | | With `connect` |
+| `strength_progress` | Sets, reps, top and working weight, estimated one-rep max and the next weight to try, per exercise. Works without a watch. | | With `connect` |
 | `workouts_list` | List Connect workouts. Works without a watch. | | Yes |
 | `workout_create` | Create a workout in Connect and send it to the watch, or write it to the watch only. Without a watch it is saved in Connect; `sendError` says why the delivery failed. | Yes | Unless local |
 | `workout_send` | Send a Connect workout to the watch. | Yes | Yes |
@@ -233,12 +233,17 @@ first.
 The analysis tools work on the activity history. garminctl keeps the summary
 of every activity it has decoded, so an activity stays in the history after
 the watch deletes its file; `connect` adds Connect's list, and an activity
-found in both appears once, under the watch's name for the sport. Drift, climbs
-and the watch's own sets need the file still on the watch; `strength_progress`
-with `connect` reads the sets of the 20 newest workouts as edited in Connect and
-counts the older ones in `notRead`. An answer that could not use everything says
-so: `pending` counts watch files not decoded yet, and `errors` names what Garmin
-Connect did not give.
+found in both appears once, under the watch's name for the sport.
+
+Without the watch the tools use the kept summaries and, when you are signed in,
+Connect's list, also without `connect`. `basedOn` names what an answer used, and
+when the watch was read last. Only drift, climbs and the watch's own sets need the
+file on the watch.
+
+`strength_progress` with `connect`, or without the watch, reads the sets of the 20
+newest workouts as edited in Connect and counts the older ones in `notRead`. An
+answer that could not use everything says so: `pending` counts watch files not
+decoded yet, and `errors` names what the watch or Garmin Connect did not give.
 
 `training_load` is garminctl's estimate: hrTSS = hours × IF² × 100 with
 IF = (average HR − resting HR) / (threshold HR − resting HR); fitness and
