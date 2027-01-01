@@ -1,8 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {loadActivities} from '../../internal/ship/web/ui/activities.js';
 import {loadCloud, pollSync} from '../../internal/ship/web/ui/cloud.js';
-import {pollStatus} from '../../internal/ship/web/ui/connection.js';
+import {pollStatus, start as startConnection} from '../../internal/ship/web/ui/connection.js';
 import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
+import {loadRecentActs} from '../../internal/ship/web/ui/overview.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {loadNewFiles} from '../../internal/ship/web/ui/pending.js';
 import {navigate, parseRoute, reloadTab, setRoute} from '../../internal/ship/web/ui/routes.js';
@@ -23,7 +25,7 @@ test('without the watch the tabs that do not need it fill themselves, the others
   const store = ['GET /api/store?q=&type=watchface&sort=mostPopular&page=0'], cloud = ['GET /api/cloud/status'], workouts = ['GET /api/workouts'];
   for (const [tab, without, connected] of [
     ['settings', [], ['GET /api/settings']], ['apps', [], ['GET /api/apps']], ['installed', [], ['GET /api/apps']], ['files', [], ['GET /api/files?path=']],
-    ['updates', [], ['GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
+    ['updates', [], ['GET /api/upkeep/satellite', 'GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
     ['navigation', [], ['GET /api/navigation']],
     ['cloud', cloud, cloud], ['store', store, store], ['training', workouts, workouts],
     ['health', ['GET ' + daily], ['GET /api/health/activities', 'GET ' + daily]],
@@ -215,4 +217,27 @@ test('the account tab claims nothing about a watch that nobody asked', async () 
   assert.equal(await who({}), 'Signed in as <b>a@example.com</b> <span class="hint"></span>');
   assert.equal(await who({deviceRegistered: false}), 'Signed in as <b>a@example.com</b> <span class="hint">· this watch is not on the account</span>');
   assert.equal(await who({deviceRegistered: true, deviceName: 'Watch', error: 'late'}), 'Signed in as <b>a@example.com</b> <span class="hint">· watch registered as “Watch” · late</span>');
+});
+
+test('a disconnected watch is left alone, and unsaved edits are asked about first', async () => {
+  let status = {connected: true, connection: 1, summary: {model: 'Watch'}, auto: {enabled: false, events: []}};
+  const page = openPage((method, url) => (url === '/api/status' ? status : {activities: [], entries: [], order: []})), button = page.element('#btn-disconnect');
+  startConnection();
+  await pollStatus();
+  await settled();
+  assert.deepEqual([state.connected, button.hidden], [true, false]);
+  state.pending.set('backlight', 1);
+  page.dialog.decide = () => 'cancel';
+  await button.onclick();
+  assert.deepEqual([state.connected, page.dialog.title.textContent, page.asked().includes('POST /api/disconnect')], [true, 'Discard unsaved changes?', false]);
+
+  page.dialog.decide = () => 'ok';
+  await button.onclick();
+  const asked = page.asked().length;
+  await loadRecentActs(); await loadActivities(); // what their timers call
+  assert.deepEqual([state.connected, button.hidden, page.element('#conn-text').textContent, page.element('#hero-state .big').removed, page.asked().length - asked, page.toasts()], [false, true, 'Disconnected', true, 0, []]);
+
+  status = {...status, connection: 2, auto: {enabled: true, events: []}}; // the server opens the watch by itself
+  await pollStatus();
+  assert.deepEqual([state.connected, button.hidden], [true, true]);
 });

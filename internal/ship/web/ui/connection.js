@@ -3,7 +3,7 @@ import { reloadTab } from './routes.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { renderOverview } from './overview.js';
-import { forgetScreens } from './settings.js';
+import { forgetWatchSections } from './sections.js';
 import { forgetNavigation } from './navigation.js';
 import { healthChanged } from './health.js';
 import { storeConnectionChanged } from './store.js';
@@ -55,6 +55,7 @@ export async function pollStatus() {
     }
     st = { connected: state.connected && !serverGone(), connection: state.connection }; // an error says nothing new about the watch
   } finally { asking = false; }
+  if (st.auto) state.autoSync = st.auto.enabled;
   for (const ev of (st.auto && st.auto.events) || []) {
     const t = new Date(ev.at).getTime();
     if (t <= autoSeen) continue;
@@ -65,11 +66,21 @@ export async function pollStatus() {
   if (st.connected && (!state.connected || st.connection !== state.connection || serverGone())) {
     watchConnected(st);
   } else if (!st.connected && (state.connected || serverGone())) {
-    state.connected = false; setConn('bad', serverGone() ? 'Not connected' : 'Unplugged');
-    storeConnectionChanged();
-    dropWatchData();
+    watchGone(serverGone() ? 'Not connected' : 'Unplugged');
   }
   unanswered = 0;
+}
+function watchGone(text) {
+  state.connected = false; setConn('bad', text);
+  storeConnectionChanged();
+  dropWatchData();
+}
+// Disconnect lets go of the watch, so another program can use it, until it is connected here again.
+async function disconnect() {
+  if ((state.pending.size || state.appPending.size) && !await confirmDialog({ title: 'Discard unsaved changes?', body: '<p>Unsaved watch and app settings changes are lost when the watch is disconnected.</p>', ok: 'Discard and disconnect' })) return;
+  try { await api('POST', '/api/disconnect'); } catch (e) { toast('Could not disconnect: ' + e.message, 'bad'); return; }
+  state.pending.clear(); state.appPending.clear();
+  watchGone('Disconnected');
 }
 // Forget the watch's settings and apps with their unsaved edits and empty both
 // panels, so the next visit reads them again instead of editing a stale copy.
@@ -79,13 +90,11 @@ export function resetWatchData() {
   Object.assign(state.updates, { software: null, apps: null, inventory: null, checkedAt: null });
   $('#badge-updates').hidden = true;
   $('#updates-status').textContent = '';
-  for (const id of ['#sw-list', '#app-updates']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
+  for (const id of ['#sw-list', '#app-updates', '#satellite-list']) $(id).innerHTML = '<li class="muted">Connect the watch to check for updates.</li>';
   $('#sw-inventory').innerHTML = '<span class="muted">Connect the watch to list its software.</span>';
-  $('#sw-inventory-more').hidden = true;
+  $('#sw-inventory-more').hidden = $('#satellite-update').hidden = true;
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
-  forgetScreens();
-  $('#settings-screens').open = false;
-  $('#settings-screens-list').replaceChildren();
+  forgetWatchSections();
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
   $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
   $('#inst-status').textContent = '';
@@ -126,4 +135,5 @@ export function start() {
   setInterval(pollStatus, 7000);
   $('#btn-connect').onclick = connect;
   $('#btn-refresh').onclick = refreshFromWatch;
+  $('#btn-disconnect').onclick = disconnect;
 }

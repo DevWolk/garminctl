@@ -12,6 +12,8 @@ export function humanize(s) {
   return words.join(' ');
 }
 export function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || humanize(s) : fmt(s); }
+// What the page says when Garmin Connect is not signed in, and any other error as it is.
+export function accountError(e) { return e.message + (e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''); }
 export function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }
 export function writtenCount(files) { return (files || []).filter((f) => !f.error && f.path).length; }
 // Whether the file that was asked for arrived and nothing failed.

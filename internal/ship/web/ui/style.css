@@ -91,6 +91,7 @@ a:hover { text-decoration: underline; }
 .ext-mark { margin-left: auto; color: var(--muted); font-size: 11px; }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .conn { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; padding: 0 6px; }
+.conn .linkish { margin-left: auto; }
 .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
 .conn.ok .dot { background: var(--good); box-shadow: 0 0 0 3px rgba(69, 196, 138, .2); }
 .conn.busy .dot { background: var(--warn); }
@@ -221,6 +222,7 @@ th > button:hover { color: var(--fg); }
 .rows { display: flex; flex-direction: column; }
 .screens { margin-bottom: 14px; }
 .screens > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.screens > div:not(:empty) { display: flex; flex-direction: column; gap: 10px; max-width: 900px; margin: 4px 0 14px; }
 .screens h3 { font-size: 14px; margin: 14px 0 4px; }
 .screens ol { margin: 0; padding-left: 30px; }
 .screens li.off { color: var(--muted); }

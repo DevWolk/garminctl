@@ -6,6 +6,7 @@ import { routePath, setRoute } from './routes.js';
 let actsTimer = null;
 export async function loadActivities() {
   clearTimeout(actsTimer);
+  if (!state.connected) return;
   try {
     const list = await api('GET', '/api/health/activities');
     state.health.acts = list;

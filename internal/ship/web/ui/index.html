@@ -49,7 +49,7 @@
       </details>
     </nav>
     <div class="side-foot">
-      <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Not connected</span></div>
+      <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Not connected</span><button class="linkish" id="btn-disconnect" type="button" hidden>Disconnect</button></div>
       <div class="side-actions">
         <button id="btn-connect" class="btn primary">Connect watch</button>
         <button id="btn-refresh" class="btn" title="Reload watch data">Reload</button>
@@ -102,6 +102,8 @@
       </div>
       <div class="chips jump" id="settings-jump" hidden></div>
       <details class="screens" id="settings-screens"><summary>Data screens of each activity</summary><div id="settings-screens-list" aria-live="polite"></div></details>
+      <details class="screens" id="settings-verify"><summary>Saved changes: did the watch take them?</summary><div id="settings-verify-list"></div></details>
+      <details class="screens" id="settings-snapshots"><summary>Snapshots and comparison</summary><div id="settings-snapshots-list"></div></details>
       <div id="settings-groups"><p class="muted">Connect the watch to load settings.</p></div>
     </section>
 
@@ -273,9 +275,9 @@
         <span class="spacer"></span><span class="hint" id="music-status"></span>
       </div>
       <div class="grid-2">
-        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Artist</th><th>Album</th><th>Title</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Artist</th><th>Album</th><th>Title</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="5" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
         <div class="stack">
-          <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Loading…</li></ul></div>
+          <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Connect the watch to list its playlists.</li></ul></div>
           <div class="panel" id="music-providers" hidden></div>
         </div>
       </div>
@@ -319,10 +321,18 @@
         <span class="hint" id="updates-status">Not checked yet.</span>
       </div>
       <div class="grid-2">
-        <div class="panel">
-          <h2>Watch software</h2>
-          <p class="hint">Unplug the watch to install downloaded updates.</p>
-          <ul class="pending updates" id="sw-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+        <div class="stack">
+          <div class="panel">
+            <h2>Watch software</h2>
+            <p class="hint">Unplug the watch to install downloaded updates.</p>
+            <ul class="pending updates" id="sw-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+          </div>
+          <div class="panel">
+            <h2>Satellite data</h2>
+            <p class="hint" id="satellite-note">Helps the watch find its position faster.</p>
+            <ul class="pending" id="satellite-list"><li class="muted">Press <b>Check for updates</b>.</li></ul>
+            <button class="btn" id="satellite-update" type="button" hidden>Update satellite data</button>
+          </div>
         </div>
         <div class="panel">
           <h2>Connect IQ apps</h2>
@@ -408,6 +418,8 @@
         <h1>Files</h1>
         <p class="lede">Browse watch storage or decode a FIT file.</p>
       </header>
+      <details class="screens" id="files-storage"><summary>What takes the space</summary><div id="files-storage-list"></div></details>
+      <details class="screens" id="files-crashes"><summary>Crashes the watch recorded</summary><div id="files-crashes-list"></div></details>
       <div class="toolbar">
         <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
         <span class="spacer"></span>

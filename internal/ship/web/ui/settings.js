@@ -3,6 +3,7 @@ import { esc, fmt, humanize, humanizeEnum } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
+import { readWhenOpened } from './sections.js';
 
 const groupTitles = {
   deviceSettings: 'Watch', userProfile: 'User profile', zonesTarget: 'Zone targets', hrZone: 'Heart rate zones',
@@ -20,16 +21,6 @@ export async function loadSettings() {
     renderSettings();
   } catch (e) { $('#settings-groups').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
-// Reading every activity profile takes a while, so it waits until the section is opened.
-let screensLoaded = false;
-export const forgetScreens = () => { screensLoaded = false; };
-async function loadScreens() {
-  const list = $('#settings-screens-list'), epoch = state.epoch;
-  list.innerHTML = '<p class="muted">Reading the activity profiles…</p>';
-  let html, loaded = false;
-  try { html = screensHTML((await api('GET', '/api/settings/screens')).profiles); loaded = true; } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
-  if (epoch === state.epoch) { list.innerHTML = html; screensLoaded = loaded; }
-}
 export function screensHTML(profiles) {
   if (!profiles.length) return '<p class="muted">The watch has no activity profiles.</p>';
   return profiles.map((p) => `<h3>${esc(p.name || p.file)}</h3>` + (p.error ? `<p class="muted">${esc(p.error)}</p>` : `<ol>${p.screens.map((s) => {
@@ -37,9 +28,10 @@ export function screensHTML(profiles) {
     return `<li${s.on ? '' : ' class="off"'}>${esc(text)}${s.on ? '' : '<span class="tag">off</span>'}</li>`;
   }).join('')}</ol>`)).join('');
 }
+export const settingName = (r, index = 0) => `${groupTitles[r.mesg] || humanize(r.mesg)} · ${index ? `${index + 1}. ` : ''}${humanize(r.field)}`;
 function rowKey(r) { return `${r.mesgNum}[${r.index}].${r.fieldNum}`; }
 function isEditable(r) {
-  return r.known && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
+  return (r.known || r.offered) && !Array.isArray(r.raw) && r.type !== 'string' && r.mesgNum !== 0 && r.mesgNum !== 49 && r.value !== undefined;
 }
 export function renderSettings() {
   const root = $('#settings-groups');
@@ -99,9 +91,11 @@ export function settingRow(r, repeated) {
     control = `<input type="number" step="any" data-key="${esc(key)}" aria-label="${esc(label)}" value="${esc(fmt(r.value))}">`;
   } else {
     control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
+    if (r.meaning && !Array.isArray(r.raw)) control += `<button class="btn small" type="button" aria-label="Change ${esc(label)}">Change</button>`;
   }
   const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}${r.known ? '' : ` · ${r.mesgNum}.${r.fieldNum}`}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
-  const ctl = row.querySelector('[data-key]');
+  const change = row.querySelector('button'), ctl = row.querySelector('[data-key]');
+  if (change) change.onclick = () => offerValues(r, row, repeated);
   if (ctl) {
     // Switches submit 1 or 0, which the settings encoder accepts for bool fields.
     const read = () => (isBool ? (ctl.checked ? '1' : '0') : ctl.value);
@@ -124,6 +118,16 @@ export function settingRow(r, repeated) {
   }
   return row;
 }
+// The values of a field that Garmin does not document are named in the schema of its message.
+async function offerValues(r, row, repeated) {
+  try {
+    const { options } = (await api('GET', '/api/schema?mesg=' + r.mesgNum)).find((f) => f.num === r.fieldNum);
+    Object.assign(r, { value: r.meaning, options, offered: true });
+  } catch (e) { toast(e.message, 'bad'); return; }
+  const open = settingRow(r, repeated);
+  row.replaceWith(open);
+  open.querySelector('select').focus();
+}
 export async function applySettings() {
   const list = [...state.pending.values()], epoch = state.epoch;
   const body = `<ul class="changes">${list.map((c) => `<li><span>${esc(c.label)}</span><span><span class="from">${esc(c.from)}</span><span class="to">${esc(c.to)}</span></span></li>`).join('')}</ul><p class="note">Unplug the watch after saving to apply these changes.</p>`;
@@ -138,7 +142,7 @@ export async function applySettings() {
 }
 
 export function start() {
-  $('#settings-screens').addEventListener('toggle', (e) => { if (e.target.open && !screensLoaded) loadScreens(); });
+  readWhenOpened('#settings-screens', 'Reading the activity profiles…', () => '/api/settings/screens', ({ profiles }, list) => { list.innerHTML = screensHTML(profiles); });
   $('#settings-filter').addEventListener('input', renderSettings);
   $('#settings-unknown').addEventListener('change', renderSettings);
 }

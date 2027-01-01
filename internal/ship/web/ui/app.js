@@ -4,6 +4,8 @@ import * as tabs from './tabs.js';
 import * as overview from './overview.js';
 import * as connection from './connection.js';
 import * as settings from './settings.js';
+import * as snapshots from './snapshots.js';
+import * as upkeep from './upkeep.js';
 import * as apps from './apps.js';
 import * as files from './files.js';
 import * as updates from './updates.js';
@@ -17,6 +19,6 @@ import * as store from './store.js';
 import * as cloud from './cloud.js';
 import * as mcp from './mcp.js';
 
-for (const part of [dialog, tabs, overview, connection, settings, apps, files, updates, health, activities, workouts, installed, music, navigation, store, cloud, mcp]) part.start();
+for (const part of [dialog, tabs, overview, connection, settings, snapshots, upkeep, apps, files, updates, health, activities, workouts, installed, music, navigation, store, cloud, mcp]) part.start();
 tabs.applyRoute();
 connection.pollStatus();

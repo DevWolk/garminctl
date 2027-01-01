@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {connect, pollStatus, resetWatchData} from '../../internal/ship/web/ui/connection.js';
 import {state} from '../../internal/ship/web/ui/page.js';
-import {forgetScreens, renderSettings, screensHTML, start} from '../../internal/ship/web/ui/settings.js';
+import {renderSettings, screensHTML, start} from '../../internal/ship/web/ui/settings.js';
 import {openAnswers, openPage, settled} from './page.mjs';
 
 test('data screens name their fields, mark the ones that are off and escape what the watch sends', () => {
@@ -15,7 +15,6 @@ test('data screens name their fields, mark the ones that are off and escape what
 
 // The section of the data screens, closed and not read yet.
 function screensSection(page) {
-  forgetScreens();
   start();
   const section = page.element('#settings-screens');
   return {

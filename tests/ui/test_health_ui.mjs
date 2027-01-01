@@ -232,6 +232,7 @@ test('what could not be read from Garmin Connect is not called empty', () => {
 
 test('a file that cannot be read has no date and no time, and comes last', async () => {
   const page = openAnswers();
+  state.connected = true;
   const activities = [{file: 'broken.fit', sport: 'unreadable'}, {file: 'a.fit', sport: 'running', start: '2026-12-01T10:00:00Z', timerSec: 55}];
   state.health.acts = {activities: [...activities]};
   renderActivities();

@@ -75,6 +75,7 @@ export async function loadToday() {
   }
 }
 export async function loadRecentActs() {
+  if (!state.connected) return;
   const ul = $('#recent-acts');
   try {
     const list = await api('GET', '/api/health/activities');

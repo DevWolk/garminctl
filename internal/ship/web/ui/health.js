@@ -1,5 +1,5 @@
 import { $, api, el, prefs, state, toast } from './page.js';
-import { esc, fmtDur, fmtHM, humanize } from './format.js';
+import { accountError, esc, fmtDur, fmtHM, humanize } from './format.js';
 import { barChart, lacks, lineChart, seriesChart } from './charts.js';
 import { loadActivities } from './activities.js';
 import { confirmDialog } from './dialog.js';
@@ -25,7 +25,7 @@ export async function loadHealth() {
       const failed = failures(daily);
       $('#health-status').textContent = [days > 14 ? 'Calories are unavailable for ranges over 14 days.' : '', failed ? `Some values are missing: ${failed}` : ''].filter(Boolean).join(' ');
       loadExtras();
-    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(e.message)}${e.status === 401 ? ' (sign in on the Garmin Connect tab)' : ''}</p>`; $('#health-status').textContent = ''; }
+    } catch (e) { if (outdated()) return; $('#health-charts').innerHTML = `<p class="muted">${esc(accountError(e))}</p>`; $('#health-status').textContent = ''; }
     finally { if (!outdated()) state.health.asked = null; }
   }
   if (state.health.daily) renderDaily();
