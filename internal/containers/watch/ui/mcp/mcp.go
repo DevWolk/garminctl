@@ -95,6 +95,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 
 		return pageMessages(msgs, in)
 	})
+	srv.Narrow("watch_info", "Too many files wait in GARMIN/NewFiles: list them with watch_list_files and read one with watch_decode_fit.")
 	srv.Narrow("watch_decode_fit", "Pass message to return one kind of message, and offset and limit to read it in pages.")
 
 	mcpx.AddWatchTool(srv, &mcp.Tool{

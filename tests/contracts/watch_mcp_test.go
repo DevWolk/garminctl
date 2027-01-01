@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -161,17 +163,25 @@ func watchMCPMetadata() map[string]string {
 	}
 }
 
-// The three features write their files in the way of Garmin Connect, and watch_info tells
-// them apart from its own.
-func TestWatchInfoKnowsTheFilesOfGarminctl(t *testing.T) {
+// Three features write their files in the way of Garmin Connect, which sent one more. The
+// tool, the resource and the route of the page tell them apart and say what they do.
+func TestTheFrontEndsSayWhatWaitsForTheUnplug(t *testing.T) {
 	t.Parallel()
 
-	root := testdump.Root(t)
-	if err := os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750); err != nil {
+	const sent = "c2fc782d-084e-4110-b7e3-eebf9fb072f5.FIT"
+
+	root, host := testdump.Root(t), contractHost(t)
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "ship", "fit", "testdata", sent))
+	if err == nil {
+		err = errors.Join(os.Mkdir(filepath.Join(root, "GARMIN", "NewFiles"), 0o750), os.WriteFile(filepath.Join(root, "GARMIN", "NewFiles", sent), data, 0o600))
+	}
+
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	client := newMCPContractClientForRoot(t, contractHost(t), root)
+	client := newMCPContractClientForRoot(t, host, root)
 	gpx := base64.StdEncoding.EncodeToString([]byte(`<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="1.5" lon="2.5"><name>Home</name></wpt></gpx>`))
 
 	for tool, args := range map[string]string{
@@ -187,20 +197,57 @@ func TestWatchInfoKnowsTheFilesOfGarminctl(t *testing.T) {
 		Changes    []string
 	}
 
-	var got struct {
+	type info struct {
 		NewFiles int `json:"pendingNewFiles"`
 		Pending  []file
 	}
 
-	callSettingsTool(t, client, "watch_info", nil, &got)
-	slices.SortFunc(got.Pending, func(a, b file) int { return strings.Compare(a.What, b.What) })
-
-	want := []file{
+	want := info{4, []file{
 		{What: "Saved places: Home", From: "garminctl"},
+		{What: "Settings changes", From: "Garmin Connect", Changes: []string{
+			"userProfile.elevSetting: statute → metric",
+			"deviceSettings.mountingSide: right → left",
+			"15 cannot be compared with the settings on the watch",
+			"66 have the value already",
+			"2 of another kind, which garminctl does not read",
+		}},
 		{What: "Settings changes", From: "garminctl", Changes: []string{"deviceSettings.backlightMode: autoBrightness → off"}},
 		{What: "Workout: Intervals", From: "garminctl"},
+	}}
+	check := func(what string, got info) {
+		t.Helper()
+
+		slices.SortFunc(got.Pending, func(a, b file) int { return strings.Compare(a.What+a.From, b.What+b.From) })
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", what, got, want)
+		}
 	}
-	if got.NewFiles != 3 || !reflect.DeepEqual(got.Pending, want) {
-		t.Fatalf("%+v, want %+v", got, want)
+
+	var tool, resource, page info
+
+	callSettingsTool(t, client, "watch_info", nil, &tool)
+	check("the tool", tool)
+
+	read, err := client.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "garminctl://watch/summary"})
+	if err == nil {
+		err = json.Unmarshal([]byte(read.Contents[0].Text), &resource)
 	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	check("the resource", resource)
+
+	server := serveContractRoot(t, host, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
+	connectContractWatch(t, server)
+
+	_, answer := contractAnswer(t, server, http.MethodGet, "/api/files/pending", "", http.StatusOK)
+	if err := json.Unmarshal(answer, &page.Pending); err != nil {
+		t.Fatal(err)
+	}
+
+	page.NewFiles = len(page.Pending)
+	check("the route of the page", page)
 }
