@@ -125,6 +125,7 @@ var fixedAnswers = map[string]string{
 	"DELETE /workout-service/schedule/9001":                     ``,
 	"PUT /workout-service/schedule/sendtodevices":               ``,
 	"GET /trainingplan-service/trainingplan/active-plans":       `{"trainingPlanList":[{"trainingPlanId":70,"name":"Fixture plan"}]}`,
+	"GET /trainingplan-service/trainingplan/plans":              `{"trainingPlanList":[{"trainingPlanId":69,"name":"Finished plan"},{"trainingPlanId":70,"name":"Fixture plan","startDate":"2000-01-10T00:00:00.0","endDate":"2000-04-02T00:00:00.0"}]}`,
 	"POST /trainingplan-service/trainingplan/search":            `{"trainingPlanList":[{"trainingPlanId":7,"name":"Fixture catalogue plan"}]}`,
 	"GET /trainingplan-service/trainingplan/tasks/70":           `{"taskList":[{"workoutId":42}]}`,
 	"GET /trainingplan-service/trainingplan/schedule/7":         `{"trainingPlanId":70}`,

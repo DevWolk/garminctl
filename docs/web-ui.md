@@ -30,7 +30,8 @@ To read a directory copy instead of a watch, or to change the address, see the
 
 Edits that you have not saved with **Review and apply** are kept only in the
 page. **Reload** asks before it drops them, and keeps them if the watch cannot
-be reread. Unplugging the watch drops them.
+be reread. Unplugging the watch or stopping the server drops the edits of watch
+and app settings.
 
 ## Tabs
 

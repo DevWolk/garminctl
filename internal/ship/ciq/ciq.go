@@ -211,19 +211,16 @@ func (d *decoder) value() (any, error) {
 	return nil, fmt.Errorf("ciq: unsupported type 0x%02X at %d", t, d.pos-1)
 }
 
-// remaining bounds a count read from the file: every element takes at least
-// one byte, so a larger count is corrupt and must not drive an allocation.
-func (d *decoder) remaining(n uint32) int {
-	return min(int(n), len(d.data)-d.pos)
-}
-
+// array reads a count and that many values. A damaged file can count far more
+// than it holds, on every level of nesting, so the count reserves no memory: the
+// array grows with the values that are there.
 func (d *decoder) array() ([]any, error) {
 	n, err := d.u32()
 	if err != nil {
 		return nil, err
 	}
 
-	arr := make([]any, 0, d.remaining(n))
+	arr := []any{}
 
 	for range n {
 		v, err := d.value()
@@ -237,13 +234,14 @@ func (d *decoder) array() ([]any, error) {
 	return arr, nil
 }
 
+// dict reads a count and that many pairs, growing like array.
 func (d *decoder) dict() (Dict, error) {
 	n, err := d.u32()
 	if err != nil {
 		return nil, err
 	}
 
-	dict := make(Dict, 0, d.remaining(n))
+	dict := Dict{}
 
 	for range n {
 		k, err := d.value()
@@ -435,8 +433,13 @@ func (e *encoder) putDict(x Dict) error {
 	return nil
 }
 
+// finite reports whether JSON has a form for f: it has none for an infinite number
+// and for what is no number.
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
 // ToJSONValue converts a decoded value into plain Go types suitable for
-// encoding/json: Dict becomes map[string]any (key order is lost).
+// encoding/json: Dict becomes map[string]any (key order is lost), and a number that
+// is not finite becomes nil.
 func ToJSONValue(v any) any {
 	switch x := v.(type) {
 	case Dict:
@@ -453,6 +456,14 @@ func ToJSONValue(v any) any {
 		}
 
 		return out
+	case float32:
+		if !finite(float64(x)) {
+			return nil
+		}
+	case float64:
+		if !finite(x) {
+			return nil
+		}
 	}
 
 	return v
@@ -525,7 +536,7 @@ func coerceFloat(existing, newValue any) (any, error) {
 	}
 
 	// An infinite number can be written, but no answer can show it again.
-	if math.IsNaN(f) || math.IsInf(f, 0) {
+	if !finite(f) {
 		return nil, fmt.Errorf("%v does not fit the setting", newValue)
 	}
 

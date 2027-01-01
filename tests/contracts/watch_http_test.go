@@ -77,7 +77,7 @@ func TestWatchHTTPDownloadBytesAndHeaders(t *testing.T) {
 	for name, want := range map[string]string{
 		"Content-Type":           "application/octet-stream",
 		"X-Content-Type-Options": "nosniff",
-		"Content-Disposition":    `attachment; filename="sample.bin"`,
+		"Content-Disposition":    "attachment; filename=sample.bin",
 	} {
 		if got := response.Header.Get(name); got != want {
 			t.Errorf("%s=%q want %q", name, got, want)

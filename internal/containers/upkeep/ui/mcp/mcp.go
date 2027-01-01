@@ -85,12 +85,12 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		return t.Actions.SatelliteStatus.Run(ctx, sess)
 	})
 
-	mcpx.AddWatchTool(srv, &mcp.Tool{
+	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "satellite_data_update",
 		Description: "Download fresh satellite prediction data from Garmin (no account, nothing about the watch is sent) and write it over the file the watch already uses, then read it back. The watch reads it after unplug. Honours the server's cache time and rate limit.",
 		Annotations: mcpx.Writes("Update satellite data", false, true),
-	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*upkeep.SatelliteUpdate, error) {
-		return t.Actions.SatelliteUpdate.Run(ctx, sess)
+	}, func(ctx context.Context, _ empty) (*upkeep.SatelliteUpdate, error) {
+		return t.Actions.SatelliteUpdate.Run(ctx)
 	})
 }
 

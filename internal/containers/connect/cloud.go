@@ -90,6 +90,8 @@ func (c *Cloud) identity(ctx context.Context) *CloudStatus {
 	}
 
 	p, err := c.cachedProfile(ctx)
+	st.Email = c.gc.Email() // the request may have found another sign-in, or none
+
 	if err != nil {
 		st.Error = err.Error()
 		if errors.Is(err, gc.ErrNotLoggedIn) {

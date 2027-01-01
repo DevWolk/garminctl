@@ -24,3 +24,19 @@ func TestAutostartScriptStopsAtTheFirstFailure(t *testing.T) {
 		t.Errorf("the shortcut must be written only after the copy: %s", on)
 	}
 }
+
+func TestAutostartWorksForAFolderWithAQuoteInItsName(t *testing.T) {
+	t.Parallel()
+
+	on := autostartScript("on", "C:\\Users\\O\u2019Brien\\garminctl.exe")
+
+	for _, want := range []string{
+		"Copy-Item -Force 'C:\\Users\\O\u2019\u2019Brien\\garminctl.exe'",
+		// The command of the shortcut names no folder of the user.
+		`$s.Arguments = '-NoProfile -WindowStyle Hidden -Command "& (Join-Path $env:LOCALAPPDATA ''garminctl\garminctl.exe'') serve"'; `,
+	} {
+		if !strings.Contains(on, want) {
+			t.Errorf("script %s\nlacks %s", on, want)
+		}
+	}
+}

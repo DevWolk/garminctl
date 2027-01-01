@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadAppSettings} from '../../internal/ship/web/ui/apps.js';
+import {loadCloud} from '../../internal/ship/web/ui/cloud.js';
 import {loadToday} from '../../internal/ship/web/ui/overview.js';
+import {state} from '../../internal/ship/web/ui/page.js';
 import {applySettings, settingRow} from '../../internal/ship/web/ui/settings.js';
-import {openPage} from './page.mjs';
+import {openPage, settled} from './page.mjs';
 
 const refusal = (status, text) => () => { throw Object.assign(new Error(text), {status}); };
 const app = {name: 'Face', id: 'store-id', fileName: 'FACE', typeName: 'watch face'};
@@ -37,4 +39,33 @@ test('saving a setting that Garmin Connect manages too is a warning', async () =
     await applySettings();
     assert.deepEqual(page.toasts(), [['Unplug the watch.', kind]]);
   }
+});
+
+// What the server says about an emptied number of the watch settings, after the name of the field.
+const noNumber = name => [`${name}: cannot parse &quot;&quot;`, 'bad'];
+
+test('an emptied number of an app is refused when the typing is over, and nothing waits to be saved', async () => {
+  const page = openPage((method, url) => { if (url.endsWith('/schema')) throw new Error('no answer'); return {items: [{key: 'RefreshMinutes', value: 30}]}; });
+  await loadAppSettings(app);
+  const control = page.element('#app-groups').children[0].querySelector('.rows').children[0].querySelector('[data-key]');
+  const type = value => { control.value = value; control.dispatch('input'); return [...state.appPending.values()].map(change => change.value); };
+  assert.deepEqual([type('45'), type(''), page.toasts()], [[45], [], []]);
+  control.dispatch('change');
+  assert.deepEqual([state.appPending.size, page.toasts()], [0, [noNumber('Refresh minutes')]]);
+
+  assert.deepEqual(type('0'), [0]);
+  control.dispatch('change');
+  assert.equal(page.toasts().length, 1);
+});
+
+test('an emptied number of the Connect settings is refused, and nothing waits to be saved', async () => {
+  const answers = {'/api/cloud/status': {loggedIn: true}, '/api/cloud/settings': [{key: 'autoSyncSteps', value: 2000, type: 'number'}]};
+  const page = openPage((method, url) => answers[url] ?? []);
+  state.connected = true;
+  await loadCloud(); await settled();
+  const [control] = page.element('#cloud-settings').children[0].querySelector('.control').children;
+  const change = value => { control.value = value; control.dispatch('change'); return [...state.cloudPending]; };
+  assert.deepEqual([change('3000'), page.toasts()], [[['autoSyncSteps', 3000]], []]);
+  assert.deepEqual([change(''), page.toasts()], [[], [noNumber('Auto sync steps')]]);
+  assert.deepEqual([change('0'), page.toasts().length], [[['autoSyncSteps', 0]], 1]);
 });

@@ -3,6 +3,8 @@ package httpx
 import (
 	"context"
 	"errors"
+	"maps"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -60,6 +62,29 @@ func TestWatchAnswers(t *testing.T) {
 				t.Fatalf("status=%d type=%q body=%q", w.Code, w.Header().Get("Content-Type"), w.Body)
 			}
 		})
+	}
+}
+
+func TestDownloadKeepsTheName(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{
+		"2000-01-02.fit",
+		`a "b" \c.mp3`,
+		"Пісня №1.mp3",
+		"no\u00a0break.mp3",
+		"soft\u00adhyphen.mp3",
+		"\U0001f469\u200d\U0001f680.gpx", // an emoji of two that a joiner holds together
+	} {
+		w := httptest.NewRecorder()
+		writeDownload(w, Download{Name: name, MediaType: "application/octet-stream"})
+
+		header := w.Header().Get("Content-Disposition")
+
+		kind, params, err := mime.ParseMediaType(header)
+		if err != nil || kind != "attachment" || !maps.Equal(params, map[string]string{"filename": name}) {
+			t.Errorf("%q arrives as %s %q, %v: %s", name, kind, params, err, header)
+		}
 	}
 }
 

@@ -70,7 +70,8 @@ transaction IDs and zero-length packet handling intact.
 [`internal/ship/fit`](../internal/ship/fit/) retains record order, local definitions,
 field bytes, developer fields and compressed timestamp headers. Definitions
 select their byte order. The profile names documented fields; raw unknown fields
-remain available without adding a profile entry.
+remain available without adding a profile entry. A float that is infinite or not a
+number decodes to no value, because JSON has no form for it; its bytes stay.
 
 `Decode` accepts 12- or 14-byte headers. It checks nonzero header CRCs in
 14-byte headers and file CRCs when present, returning decoded data alongside
@@ -165,7 +166,8 @@ of the device's uint64 UnitID, preserving the existing protocol representation.
 
 Dictionaries preserve insertion order; encoding interns strings in order of
 first appearance. The [fixture tests](../internal/ship/ciq/ciq_test.go) require
-byte-identical round trips. Converting a dictionary to a JSON object loses order.
+byte-identical round trips. Converting a dictionary to a JSON object loses order, and
+a float or double that is infinite or not a number becomes `null`; the file keeps it.
 
 [`ApplySettingsAction`](../internal/containers/apps/settings.go) edits existing
 keys, preserves stored value types, saves a private copy of the `.SET` file,

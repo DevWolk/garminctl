@@ -112,7 +112,7 @@ func desktopLaunchScript(args []string) string {
 
 	quoted := make([]string, len(args))
 	for i, arg := range args {
-		quoted[i] = "'" + strings.ReplaceAll(windowsCommandLineArg(arg), "'", "''") + "'"
+		quoted[i] = hostexec.PowerShellQuote(windowsCommandLineArg(arg))
 	}
 
 	return script + " -ArgumentList @(" + strings.Join(quoted, ", ") + ")"

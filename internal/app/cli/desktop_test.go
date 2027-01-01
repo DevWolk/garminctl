@@ -50,8 +50,8 @@ func TestDesktopLaunchScriptQuotesEachArgument(t *testing.T) {
 		t.Fatalf("plain launch changed: %s", script)
 	}
 
-	script := desktopLaunchScript([]string{rootFlag, `C:\Users\O'Neil\watch dump\`})
-	if want := ` -ArgumentList @('"-root"', '"C:\Users\O''Neil\watch dump\\"')`; !strings.HasSuffix(script, want) {
+	script := desktopLaunchScript([]string{rootFlag, "C:\\Users\\O'Neil\\Ann\u2019s dump\\"})
+	if want := ` -ArgumentList @('"-root"', '"C:\Users\O''Neil\Ann` + "\u2019\u2019" + `s dump\\"')`; !strings.HasSuffix(script, want) {
 		t.Fatalf("script %s\nwant suffix %s", script, want)
 	}
 

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
 	"github.com/DevWolk/garminctl/internal/ship/gc"
@@ -226,6 +228,54 @@ func TestCloudIdentityWithMissingOrInvalidAccountStore(t *testing.T) {
 
 			if _, err := cloud.DisplayName(t.Context()); err == nil || err.Error() != want {
 				t.Fatalf("identity error=%v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// A command in a terminal has signed out or in since this process read the account, and
+// the token that this process holds has ended.
+func TestCloudStatusIsAboutTheAccountThatIsSignedInNow(t *testing.T) {
+	t.Parallel()
+
+	const first, second = "first@example.invalid", "second@example.invalid"
+
+	for _, tt := range []struct {
+		name    string
+		command func(t *testing.T, store string) error
+		want    *CloudStatus
+	}{
+		{
+			name: "signed out", command: func(_ *testing.T, store string) error { return os.Remove(store) },
+			want: &CloudStatus{Error: "not signed in to Garmin Connect"},
+		},
+		{
+			name: "signed in with another account", command: func(t *testing.T, store string) error {
+				t.Helper()
+
+				return os.Rename(signInFile(t, second, time.Hour), store)
+			},
+			want: &CloudStatus{LoggedIn: true, Email: second, Profile: &CloudProfile{DisplayName: "profile of Bearer " + second, Name: "profile of Bearer " + second}},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := signInFile(t, first, -time.Hour)
+			client := clientOf(t, store, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != socialProfilePath {
+					return nil, fmt.Errorf("unexpected request: %s", req.URL.Path)
+				}
+
+				return syncResponse(req, []byte(`{"displayName":"profile of `+req.Header.Get("Authorization")+`"}`)), nil
+			})
+
+			if err := tt.command(t, store); err != nil {
+				t.Fatal(err)
+			}
+
+			if st := statusOf(t, NewCloud(nil, 0, client, Config{}), nil); !reflect.DeepEqual(st, tt.want) {
+				t.Fatalf("status = %+v, want %+v", st, tt.want)
 			}
 		})
 	}

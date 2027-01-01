@@ -304,7 +304,7 @@ func TestServer_FileDownload(t *testing.T) {
 		t.Fatalf("download: %d, %d bytes (want %d)", resp.StatusCode, len(got), len(want))
 	}
 
-	if cd := resp.Header.Get("Content-Disposition"); !strings.Contains(cd, `filename="garmindevice.xml"`) {
+	if cd := resp.Header.Get("Content-Disposition"); cd != "attachment; filename=garmindevice.xml" {
 		t.Fatalf("Content-Disposition = %q", cd)
 	}
 
@@ -402,7 +402,7 @@ func TestServer_NotFrameable(t *testing.T) {
 		t.Fatalf("X-Frame-Options = %q, want DENY", got)
 	}
 
-	if got := resp.Header.Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+	if got := resp.Header.Get("Content-Security-Policy"); got != "script-src 'self'; frame-ancestors 'none'" {
 		t.Fatalf("Content-Security-Policy = %q", got)
 	}
 }

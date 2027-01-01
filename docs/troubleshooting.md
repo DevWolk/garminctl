@@ -58,7 +58,7 @@ hardware; see [USB access](desktop.md#usb-access).
 | Message or symptom | Cause | What to do |
 | --- | --- | --- |
 | `not signed in to Garmin Connect` | No saved sign-in for this user. | Sign in: [Garmin Connect](cloud-sync.md#sign-in). |
-| You signed in with the CLI, but the app says you are signed out. | A running server keeps the account it has loaded. Windows and WSL also keep separate sign-ins. | Sign in in the app's **Garmin Connect** tab, or restart the server. |
+| You signed in with the CLI, but the app says you are signed out. | A running server that is signed out does not look for a new sign-in. Windows and WSL also keep separate sign-ins. | Sign in in the app's **Garmin Connect** tab, or restart the server. |
 | A verification code is refused. | The code is wrong, or the pending verification expired after ten minutes. | Try the code again, or start with `garminctl cloud login`. |
 | Sign-in is refused with HTTP 401 although the password is correct. | Garmin may have changed the key its own app signs in with. | Check for a newer garminctl release. |
 | `a sync is already running` | A manual or automatic sync has not finished. | Wait for it; the **Garmin Connect** tab shows its progress. |
@@ -74,6 +74,7 @@ hardware; see [USB access](desktop.md#usb-access).
 | `forbidden: cross-origin request` or `forbidden: cross-site request` | Another website tried to call the server. | Nothing: the request was blocked. Open the UI from its own address. |
 | `garminctl serve` cannot listen on its address (`address already in use`; on Windows, `Only one usage of each socket address`). | A server or another program already uses the port. | Use the running server, stop it, or choose another port with `-addr`. |
 | The installed browser app shows an error page. | The server is not running. | Start the desktop app or `garminctl serve`. |
+| The UI shows **The garminctl server does not answer. Start it again.** | The server has stopped, for example because its terminal was closed. | Start the desktop app or `garminctl serve`. The page finds the server by itself and drops unsaved watch and app settings changes. |
 
 ## An AI assistant cannot use garminctl
 

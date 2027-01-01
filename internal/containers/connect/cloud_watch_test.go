@@ -42,9 +42,17 @@ func syncMessages() []byte {
 
 func syncTestClient(t *testing.T, transport syncTransport) *gc.Client {
 	t.Helper()
+
+	return clientOf(t, signInFile(t, "sync@example.invalid", time.Hour), transport)
+}
+
+// signInFile saves a sign-in whose access token is valid for the given time.
+func signInFile(t *testing.T, email string, valid time.Duration) string {
+	t.Helper()
+
 	store := filepath.Join(t.TempDir(), "account.json")
 
-	data, err := json.Marshal(gc.Session{Email: "sync@example.invalid", OAuth1: &gc.OAuth1Token{Token: "synthetic"}, OAuth2: &gc.OAuth2Token{AccessToken: "synthetic-access", ExpiresAt: time.Now().Add(time.Hour).Unix()}})
+	data, err := json.Marshal(gc.Session{Email: email, OAuth1: &gc.OAuth1Token{Token: "sign-in of " + email}, OAuth2: &gc.OAuth2Token{TokenType: "Bearer", AccessToken: email, ExpiresAt: time.Now().Add(valid).Unix()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +60,12 @@ func syncTestClient(t *testing.T, transport syncTransport) *gc.Client {
 	if err := os.WriteFile(store, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
+	return store
+}
+
+func clientOf(t *testing.T, store string, transport syncTransport) *gc.Client {
+	t.Helper()
 
 	client := gc.New(store)
 	if err := client.StoreError(); err != nil {

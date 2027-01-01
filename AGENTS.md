@@ -44,5 +44,6 @@ the code nor a guide says.
   saves it in Connect and names the failure in `sendError`; HTTP and the command line
   refuse and save nothing. A second sync gets `409` over HTTP and joins the running one
   over MCP.
-- **The page.** The desktop window adds a strict content security policy: an inline
-  handler (`onclick="…"`) works in a browser and does nothing in the window.
+- **The page.** Its content security policy lets only script files of the server run, in
+  the desktop window only those with the nonce of the page: an inline handler
+  (`onclick="…"`) does nothing.

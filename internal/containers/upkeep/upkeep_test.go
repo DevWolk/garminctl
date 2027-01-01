@@ -13,9 +13,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/testdump"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
@@ -25,6 +27,22 @@ func session(t *testing.T, dev device.Device) *watchsession.Session {
 	t.Cleanup(func() { _ = dev.Close() })
 
 	return watchsession.New(dev)
+}
+
+// managed lends the watches out one after another, each on a connection of its own.
+func managed(t *testing.T, watches ...device.Device) *watchsession.Manager {
+	t.Helper()
+
+	watch := watchsession.NewManager(func(context.Context) (device.Device, error) {
+		next := watches[0]
+		watches = watches[1:]
+
+		return next, nil
+	})
+
+	t.Cleanup(func() { _ = watch.Close(context.WithoutCancel(t.Context())) })
+
+	return watch
 }
 
 func dirFS(t *testing.T, root string) device.Device {
@@ -223,10 +241,10 @@ func TestFreeSpaceCopiesBeforeRemoving(t *testing.T) {
 	}
 }
 
-func satelliteTest(t *testing.T, tr testdump.SatelliteTransport, now time.Time) satelliteService {
+func satelliteTest(t *testing.T, tr http.RoundTripper, now time.Time) satelliteService {
 	t.Helper()
 
-	return satelliteService{client: &http.Client{Transport: tr}, stateDir: t.TempDir(), now: func() time.Time { return now }}
+	return satelliteService{client: &http.Client{Transport: tr}, stateDir: t.TempDir(), now: func() time.Time { return now }, turn: make(chan struct{}, 1)}
 }
 
 func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
@@ -234,16 +252,16 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 
 	root := testdump.UpkeepRoot(t)
 	dev := &hiddenFS{Device: dirFS(t, root)}
-	sess := session(t, dev)
+	watch := managed(t, dev)
 	requests := 0
 	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t, Requests: &requests}, time.Now())
 
-	st, err := (SatelliteStatusAction{service: cfg}).Run(t.Context(), sess)
+	st, err := watch.Use(t.Context(), SatelliteStatusAction{service: cfg}.Run)
 	if err != nil || st.Kind != SatelliteCPE || strings.Join(st.Updatable, ",") != cpeName {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
 
-	up, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +279,7 @@ func TestSatelliteCPEUpdateThroughHiddenCalls(t *testing.T) {
 		t.Fatalf("calls = %q", dev.calls)
 	}
 
-	again, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess)
+	again, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context())
 	if err != nil || again.Files[0].Changed || again.Files[0].Source != fromCache || requests != 1 {
 		t.Fatalf("second update = %+v, %v after %d requests", again, err, requests)
 	}
@@ -275,7 +293,7 @@ func TestSatelliteDataThatCouldNotBeKeptDoNotCountAsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := (SatelliteUpdateAction{service: satellites}).Run(t.Context(), session(t, dirFS(t, testdump.UpkeepRoot(t))))
+	_, err := (SatelliteUpdateAction{service: satellites, watch: managed(t, dirFS(t, testdump.UpkeepRoot(t)))}).Run(t.Context())
 	if state := loadState(satellites.stateDir); err == nil || len(state.Expires) != 0 {
 		t.Fatalf("error=%v state=%+v", err, state)
 	}
@@ -295,9 +313,7 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess := session(t, dirFS(t, root))
-
-	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(t.Context(), sess)
+	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now()), watch: managed(t, dirFS(t, root))}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +325,120 @@ func TestSatelliteGPEReplacesEveryCopy(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || entries[0].Name() != gpesName {
 		t.Fatalf("folder = %v, %v", entries, err)
+	}
+}
+
+// duringDownload does something else before the service answers.
+type duringDownload struct {
+	next http.RoundTripper
+	do   func(context.Context) error
+}
+
+func (d duringDownload) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), testdump.Patience)
+	defer cancel()
+
+	if err := d.do(ctx); err != nil {
+		return nil, err
+	}
+
+	return d.next.RoundTrip(req)
+}
+
+// A download can take two minutes, and others use the watch meanwhile. They may also
+// delete the file, and the update does not bring it back.
+func TestTheWatchIsFreeDuringASatelliteDownload(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name    string
+		other   func(context.Context, *watchsession.Session) (any, error)
+		refused refusal.Kind
+	}{
+		{name: "read", other: func(ctx context.Context, sess *watchsession.Session) (any, error) { return sess.Stat(ctx, remoteSWDir) }},
+		{name: "deleted", other: func(ctx context.Context, sess *watchsession.Session) (any, error) {
+			return nil, sess.DeleteFile(ctx, remoteSWDir+"/"+gpeName)
+		}, refused: refusal.Missing},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := gpeRoot(t, gpeName, []byte("old"))
+			watch := managed(t, dirFS(t, root))
+			service := duringDownload{next: testdump.SatelliteTransport{TB: t}, do: func(ctx context.Context) error {
+				_, err := watch.Use(ctx, tt.other)
+				return err
+			}}
+
+			up, err := (SatelliteUpdateAction{service: satelliteTest(t, service, time.Now()), watch: watch}).Run(t.Context())
+			if refusal.KindOf(err) != tt.refused || (err == nil) != (tt.refused == 0) {
+				t.Fatalf("update = %+v, %v", up, err)
+			}
+
+			data, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpeName))
+			if updated := err == nil && string(data) != "old"; updated != (tt.refused == 0) {
+				t.Fatalf("the watch holds %d bytes, %v", len(data), err)
+			}
+		})
+	}
+}
+
+// Two updates at once read and keep the same copies and limits, so they take turns.
+func TestTheSecondSatelliteUpdateWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			update   SatelliteUpdateAction
+			requests int
+		)
+
+		second := make(chan error, 1)
+		service := duringDownload{next: testdump.SatelliteTransport{TB: t}, do: func(context.Context) error {
+			requests++
+			if requests > 1 {
+				return nil
+			}
+
+			go func() {
+				_, err := update.Run(t.Context())
+				second <- err
+			}()
+
+			synctest.Wait() // the other update has gone as far as it can
+
+			return nil
+		}}
+		update = SatelliteUpdateAction{service: satelliteTest(t, service, time.Now()), watch: managed(t, dirFS(t, gpeRoot(t, gpeName, []byte("old"))))}
+
+		_, err := update.Run(t.Context())
+		if secondErr := <-second; err != nil || secondErr != nil || requests != 1 {
+			t.Fatalf("%d requests, errors %v and %v", requests, err, secondErr)
+		}
+	})
+}
+
+func TestSatelliteDataGoesOnlyToTheWatchThatAskedForIt(t *testing.T) {
+	t.Parallel()
+
+	roots := []string{gpeRoot(t, gpeName, []byte("old")), gpeRoot(t, gpeName, []byte("old"))}
+	watch := managed(t, dirFS(t, roots[0]), dirFS(t, roots[1]))
+	service := duringDownload{next: testdump.SatelliteTransport{TB: t}, do: func(ctx context.Context) error {
+		watch.Drop()
+
+		_, err := watch.Connect(ctx)
+
+		return err
+	}}
+
+	if _, err := (SatelliteUpdateAction{service: satelliteTest(t, service, time.Now()), watch: watch}).Run(t.Context()); !errors.Is(err, watchsession.ErrSessionChanged) {
+		t.Fatalf("error = %v", err)
+	}
+
+	for i, root := range roots {
+		if got, err := os.ReadFile(filepath.Join(root, "GARMIN", "RemoteSW", gpeName)); err != nil || string(got) != "old" {
+			t.Errorf("watch %d holds %d bytes, %v; want the old file", i+1, len(got), err)
+		}
 	}
 }
 
@@ -330,9 +460,9 @@ func TestSatelliteUpdateFinishesAReplaceItStarted(t *testing.T) {
 
 	root := gpeRoot(t, gpesName, []byte("old"))
 	ctx, cancel := context.WithCancel(t.Context())
-	sess := session(t, &cancelOnDelete{Device: dirFS(t, root), cancel: cancel})
+	watch := managed(t, &cancelOnDelete{Device: dirFS(t, root), cancel: cancel})
 
-	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	up, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now()), watch: watch}).Run(ctx)
 	if err != nil || len(up.Files) != 1 || !up.Files[0].Changed {
 		t.Fatalf("update = %+v, %v", up, err)
 	}
@@ -363,9 +493,9 @@ func TestSatelliteUpdateChangesNothingWhenTheCallerLeftBefore(t *testing.T) {
 
 	root := gpeRoot(t, gpesName, []byte("old"))
 	ctx, cancel := context.WithCancel(t.Context())
-	sess := session(t, &cancelOnRead{Device: dirFS(t, root), cancel: cancel})
+	watch := managed(t, &cancelOnRead{Device: dirFS(t, root), cancel: cancel})
 
-	_, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())}).Run(ctx, sess)
+	_, err := (SatelliteUpdateAction{service: satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now()), watch: watch}).Run(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v", err)
 	}
@@ -498,20 +628,20 @@ func TestSatelliteUpdateKnowsTheUnpackedFile(t *testing.T) {
 func TestSatelliteHonoursRetryAfter(t *testing.T) {
 	t.Parallel()
 
-	sess := session(t, dirFS(t, testdump.UpkeepRoot(t)))
+	watch := managed(t, dirFS(t, testdump.UpkeepRoot(t)))
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	requests := 0
 	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t, Limited: true, Requests: &requests}, now)
 
-	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
+	if _, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context()); err == nil || !strings.Contains(err.Error(), "2026-12-02T10:02:00Z") {
 		t.Fatalf("limited: %v", err)
 	}
 
-	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), sess); err == nil || requests != 1 {
+	if _, err := (SatelliteUpdateAction{service: cfg, watch: watch}).Run(t.Context()); err == nil || requests != 1 {
 		t.Fatalf("second call: %v after %d requests", err, requests)
 	}
 
-	st, err := (SatelliteStatusAction{service: cfg}).Run(t.Context(), sess)
+	st, err := watch.Use(t.Context(), SatelliteStatusAction{service: cfg}.Run)
 	if err != nil || st.BlockedUntil != "2026-12-02T10:02:00Z" {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
@@ -526,7 +656,7 @@ func TestSatelliteRefusedCPE(t *testing.T) {
 	}
 
 	cfg := satelliteTest(t, testdump.SatelliteTransport{TB: t}, time.Now())
-	if _, err := (SatelliteUpdateAction{service: cfg}).Run(t.Context(), session(t, dirFS(t, root))); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
+	if _, err := (SatelliteUpdateAction{service: cfg, watch: managed(t, dirFS(t, root))}).Run(t.Context()); err == nil || !strings.Contains(err.Error(), "CPE_BAD") {
 		t.Fatalf("refused CPE: %v", err)
 	}
 }

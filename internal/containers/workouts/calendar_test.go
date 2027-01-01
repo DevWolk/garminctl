@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
 // fakeAccount answers Connect paths with canned JSON and records each call.
@@ -277,5 +279,24 @@ func TestPlans(t *testing.T) {
 
 	if n := len(acct.calls); n != 5 {
 		t.Fatalf("calls = %v, want 5", acct.calls)
+	}
+}
+
+// The plan starts after today, so Connect does not list it among the active ones.
+func TestRemovePlanPreviewNamesAPlanThatHasNotStarted(t *testing.T) {
+	t.Parallel()
+
+	remove := New(newFakeAccount(map[string]string{
+		"GET /trainingplan-service/trainingplan/plans?limit=50": `{"trainingPlanList":[{"trainingPlanId":69,"name":"10K"},` +
+			`{"trainingPlanId":70,"parentPlanId":7,"name":"5K","startDate":"2100-01-04T00:00:00.0","endDate":"2100-03-28T00:00:00.0"}]}`,
+	}), nil, nil).RemovePlan
+
+	plan, err := remove.Preview(t.Context(), 70)
+	if want := (Plan{ID: 70, Name: "5K", Start: "2100-01-04", End: "2100-03-28"}); err != nil || *plan != want {
+		t.Fatalf("plan = %+v, %v; want %+v", plan, err, want)
+	}
+
+	if plan, err := remove.Preview(t.Context(), 7); refusal.KindOf(err) != refusal.Missing {
+		t.Fatalf("a catalogue plan = %+v, %v; want a refusal", plan, err)
 	}
 }

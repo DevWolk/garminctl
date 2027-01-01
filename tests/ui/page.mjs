@@ -17,7 +17,7 @@ for (const name of ['setTimeout', 'setInterval']) {
 Object.assign(globalThis, {window: globalThis, PopStateEvent: Event});
 
 export class Element {
-  constructor(html = '') { this.html = html; }
+  constructor(html = '') { this.html = html; this.type = html.match(/^<input type="(\w+)"/)?.[1]; }
   textContent = ''; value = ''; hidden = false; checked = false; disabled = false;
   children = []; parts = new Map(); listeners = {}; attributes = []; style = {}; dataset = {};
   classList = {add() {}, remove() {}, toggle() {}};
@@ -25,8 +25,13 @@ export class Element {
   get innerHTML() { return this.#written + this.children.map(child => child.html).join(''); }
   set innerHTML(html) { this.#written = html; this.children = []; }
   get content() { return {firstElementChild: new Element(this.innerHTML)}; } // of a <template>
+  // A control that is asked for by an attribute, such as [data-key], has the type of its tag.
   querySelector(selector) {
-    if (!this.parts.has(selector)) this.parts.set(selector, new Element());
+    if (!this.parts.has(selector)) {
+      const attribute = selector.match(/^\[([\w-]+)\]$/)?.[1];
+      const tag = attribute && this.html.match(new RegExp(`<[^<>]* ${attribute}=[^<>]*>`));
+      this.parts.set(selector, new Element(tag ? tag[0] : ''));
+    }
     return this.parts.get(selector);
   }
   // As many as the element was made with; only for the name of a tag.
@@ -43,7 +48,7 @@ export class Element {
   removeAttribute(name) { this.attributes.push(`no ${name}`); }
   contains() { return false; }
   select() { this.selected = true; }
-  remove() {}
+  remove() { this.removed = true; }
 }
 
 // A <dialog>. The event of its closing comes later, as in a browser, so the page can
@@ -70,7 +75,8 @@ class Dialog extends Element {
 export async function settled() { for (let i = 0; i < 3; i++) await new Promise(setImmediate); }
 
 // openPage shows an empty page. answer(method, url, body) returns what the server
-// sends; an error it throws is a refusal, with its status or 500.
+// sends; an error it throws is a refusal, with its status or 500. A TypeError is what
+// fetch throws when nothing answers.
 export function openPage(answer = () => ({})) {
   for (const key of Object.keys(state)) delete state[key];
   Object.assign(state, structuredClone(fresh));
@@ -94,7 +100,10 @@ export function openPage(answer = () => ({})) {
     try {
       const value = await answer(method, url, request.body);
       return {ok: true, status: 200, json: async () => structuredClone(value)};
-    } catch (error) { return {ok: false, status: error.status ?? 500, json: async () => ({error: error.message})}; }
+    } catch (error) {
+      if (error instanceof TypeError) throw error;
+      return {ok: false, status: error.status ?? 500, json: async () => ({error: error.message})};
+    }
   };
   startDialogs();
   return {
@@ -115,5 +124,5 @@ export function openAnswers() {
     waiting.splice(at, 1)[0][how](value);
     await settled();
   };
-  return {...page, waiting, open: () => waiting.map(({method, url}) => `${method} ${url}`), answer: settle('resolve'), fail: (url, text, status) => settle('reject')(url, Object.assign(new Error(text), {status}))};
+  return {...page, waiting, open: () => waiting.map(({method, url}) => `${method} ${url}`), answer: settle('resolve'), fail: (url, text, status) => settle('reject')(url, Object.assign(new Error(text), {status})), lose: url => settle('reject')(url, new TypeError('Failed to fetch'))};
 }

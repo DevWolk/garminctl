@@ -78,8 +78,8 @@ func TestServerGivesTheWebShellItsCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if notes, ok := features.AutoSync(t.Context(), epoch); !ok || len(notes) != 2 {
-		t.Fatalf("notes=%q ok=%t", notes, ok)
+	if notes, failed := features.AutoSync(t.Context(), epoch); failed || len(notes) != 2 {
+		t.Fatalf("notes=%q failed=%t", notes, failed)
 	}
 }
 

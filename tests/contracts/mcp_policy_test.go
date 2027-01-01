@@ -233,6 +233,22 @@ func TestInstructionsNameWhatNeedsNoWatch(t *testing.T) {
 	}
 }
 
+// Garmin Connect gives a started plan another id than the catalogue plan has.
+func TestInstructionsSayWhichPlanFitsATool(t *testing.T) {
+	t.Parallel()
+
+	instructions := policyClient(t, "workouts", false).InitializeResult().Instructions
+
+	want := []string{
+		"- training_plans or training_plan_search trainingPlanId for training_plan_tasks;",
+		"- training_plan_search trainingPlanId for training_plan_schedule;",
+		"- training_plans trainingPlanId for training_plan_remove, never the one from training_plan_search;",
+	}
+	if got := regexp.MustCompile("(?m)^.*training_plan.*$").FindAllString(instructions, -1); !slices.Equal(got, want) {
+		t.Errorf("training plans: %q, want %q", got, want)
+	}
+}
+
 func TestMCPToolProfileUnknown(t *testing.T) {
 	t.Parallel()
 

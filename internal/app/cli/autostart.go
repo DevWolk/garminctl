@@ -92,12 +92,14 @@ func autostartScript(mode, src string) string {
 	case "off":
 		return prefix + `if (Test-Path $lnk) { Remove-Item $lnk; 'removed ' + $lnk } else { 'was off' }`
 	case "on":
-		quoted := "'" + strings.ReplaceAll(src, "'", "''") + "'"
+		// The command of the shortcut finds the copy through the variable: the name of
+		// the user's folder may hold a quote, which would end a path written there.
+		const shortcut = `-NoProfile -WindowStyle Hidden -Command "& (Join-Path $env:LOCALAPPDATA 'garminctl\garminctl.exe') serve"`
 
 		return prefix + `$dir = Join-Path $env:LOCALAPPDATA 'garminctl'; New-Item -ItemType Directory -Force $dir | Out-Null; ` +
-			`Copy-Item -Force ` + quoted + ` (Join-Path $dir 'garminctl.exe'); ` +
+			`Copy-Item -Force ` + hostexec.PowerShellQuote(src) + ` (Join-Path $dir 'garminctl.exe'); ` +
 			`$sh = New-Object -ComObject WScript.Shell; $s = $sh.CreateShortcut($lnk); $s.TargetPath = 'powershell.exe'; ` +
-			`$s.Arguments = '-NoProfile -WindowStyle Hidden -Command "& ' + [char]39 + (Join-Path $dir 'garminctl.exe') + [char]39 + ' serve"'; ` +
+			`$s.Arguments = ` + hostexec.PowerShellQuote(shortcut) + `; ` +
 			`$s.WorkingDirectory = $dir; $s.Description = 'garminctl: sync the Garmin watch in the background'; $s.Save(); ` +
 			`'on: ' + $lnk + ' (web UI at http://127.0.0.1:8787 after the next sign-in)'`
 	default:

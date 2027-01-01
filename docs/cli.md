@@ -203,8 +203,10 @@ fields.
 
 After you unplug the watch and connect it again, `settings verify` reports for
 each recorded change whether the watch took it. A change is `pending` while its
-file is still in `GARMIN/NewFiles`, `not applied` when the watch has another
-value, and `replaced` when a later change set the same field.
+file is still in `GARMIN/NewFiles`, `not applied` when the watch still has the
+value from before, `changed since` when it has another one that was set later, for
+example on the watch or by a Garmin Connect sync, and `replaced` when a later
+change set the same field.
 
 Garmin does not document every setting. garminctl names those whose meaning is
 known from other projects or from a watch, and prints what the number means in

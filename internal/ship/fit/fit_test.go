@@ -2,6 +2,8 @@ package fit
 
 import (
 	"bytes"
+	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -92,6 +94,48 @@ func TestDescribeSettings(t *testing.T) {
 	w, _ := up.FieldByName("weight")
 	if w.Value != 70.0 {
 		t.Fatalf("weight = %v", w.Value)
+	}
+}
+
+// JSON has no form for an infinite number or for what is no number, so one of them
+// must not take the rest of the file with it.
+func TestDescribeLeavesOutNumbersWithoutAJSONForm(t *testing.T) {
+	t.Parallel()
+
+	b := NewBuilder(21217, true)
+
+	fields := []FieldDef{
+		{Num: 114, Size: 4, BaseType: BaseFloat32},
+		{Num: 115, Size: 4, BaseType: BaseFloat32},
+		{Num: 69, Size: 8, BaseType: BaseFloat64}, // its scale makes the largest number infinite
+		{Num: 200, Size: 16, BaseType: BaseFloat64},
+		{Num: 3, Size: 1, BaseType: BaseUint8},
+	}
+	if err := b.Write(20, fields, map[uint8]any{114: math.NaN(), 115: math.Inf(1), 69: math.MaxFloat64, 200: []any{math.Inf(-1), 1.5}, 3: 90}); err != nil {
+		t.Fatal(err)
+	}
+
+	data := b.Bytes()
+
+	file, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := json.Marshal(MustProfile().Describe(file))
+
+	const want = `[{"num":20,"name":"record","known":true,"index":0,"fields":[` +
+		`{"num":114,"name":"grit","type":"float32","base":"float32","known":true,"raw":null,"value":null},` +
+		`{"num":115,"name":"flow","type":"float32","base":"float32","known":true,"raw":null,"value":null},` +
+		`{"num":69,"name":"leftPowerPhase","type":"uint8","base":"float64","units":"degrees","known":true,"raw":1.7976931348623157e+308,"value":null},` +
+		`{"num":200,"base":"float64","known":false,"raw":[null,1.5],"value":[null,1.5]},` +
+		`{"num":3,"name":"heartRate","type":"uint8","base":"uint8","units":"bpm","known":true,"raw":90,"value":90}]}]`
+	if err != nil || string(got) != want {
+		t.Errorf("described as %s, %v\nwant %s", got, err, want)
+	}
+
+	if out := file.Encode(); !bytes.Equal(out, data) {
+		t.Errorf("the file is written back as % x, want % x", out, data)
 	}
 }
 

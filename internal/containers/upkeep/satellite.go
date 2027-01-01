@@ -54,6 +54,7 @@ type satelliteService struct {
 	client   *http.Client
 	stateDir string
 	now      func() time.Time
+	turn     chan struct{} // the update that downloads holds it; the next one finds the copy and the limits
 }
 
 // SatelliteFile is one satellite data file on the watch. Created and Outdated are
@@ -230,11 +231,21 @@ func gpeHeader(raw []byte) bool {
 
 // SatelliteUpdateAction downloads satellite data and writes it over the
 // file the watch holds, then reads it back.
-type SatelliteUpdateAction struct{ service satelliteService }
+type SatelliteUpdateAction struct {
+	service satelliteService
+	watch   *watchsession.Manager
+}
 
-// Run refreshes every file SatelliteStatusAction lists as updatable.
-func (a SatelliteUpdateAction) Run(ctx context.Context, sess *watchsession.Session) (*SatelliteUpdate, error) {
-	status, err := satelliteStatus(ctx, sess, a.service)
+// Run refreshes every file SatelliteStatusAction lists as updatable. The watch is free
+// during a download, and one that is unplugged then ends the update.
+func (a SatelliteUpdateAction) Run(ctx context.Context) (*SatelliteUpdate, error) {
+	return a.watch.Job(ctx, a.update)
+}
+
+func (a SatelliteUpdateAction) update(ctx context.Context, epoch watchsession.ConnectionEpoch) (*SatelliteUpdate, error) {
+	status, err := a.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (*Satellite, error) {
+		return satelliteStatus(ctx, sess, a.service)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +268,9 @@ func (a SatelliteUpdateAction) Run(ctx context.Context, sess *watchsession.Sessi
 			return out, err
 		}
 
-		w, err := writeSatellite(ctx, sess, src.name, data)
+		w, err := a.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) (*WrittenSatellite, error) {
+			return writeSatellite(ctx, sess, src.name, data)
+		})
 		if err != nil {
 			return out, err
 		}
@@ -269,8 +282,9 @@ func (a SatelliteUpdateAction) Run(ctx context.Context, sess *watchsession.Sessi
 	return out, nil
 }
 
-// writeSatellite replaces every file of that name and reads the new one back.
-func writeSatellite(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*WrittenSatellite, error) {
+// copiesOf lists the files of that name. Somebody may have deleted the last one during the
+// download, and an update does not bring it back.
+func copiesOf(ctx context.Context, sess *watchsession.Session, name string) ([]string, error) {
 	entries, err := listRemote(ctx, sess)
 	if err != nil {
 		return nil, err
@@ -282,6 +296,20 @@ func writeSatellite(ctx context.Context, sess *watchsession.Session, name string
 		if !e.Dir && strings.EqualFold(e.Name, name) {
 			matches = append(matches, e.Name)
 		}
+	}
+
+	if len(matches) == 0 {
+		return nil, refusal.Missingf("%s is no longer on the watch, so the new data was not written", name)
+	}
+
+	return matches, nil
+}
+
+// writeSatellite replaces every file of that name and reads the new one back.
+func writeSatellite(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*WrittenSatellite, error) {
+	matches, err := copiesOf(ctx, sess, name)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(matches) == 1 {
@@ -420,6 +448,14 @@ func (e *rateLimitError) Error() string {
 // while a 429 Retry-After lasts, and downloads otherwise.
 func (a SatelliteUpdateAction) fetch(ctx context.Context, src satelliteSource) ([]byte, string, error) {
 	c := a.service
+
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+
 	now := c.now()
 	st := loadState(c.stateDir)
 
