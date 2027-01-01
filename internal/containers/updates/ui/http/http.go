@@ -62,13 +62,9 @@ func (h *Handler) removeFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) appUpdates(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.CheckApps.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.CheckApps.Run)
 }
 
 func (h *Handler) inventory(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Inventory.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Inventory.Run)
 }

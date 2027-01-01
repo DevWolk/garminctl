@@ -119,7 +119,5 @@ func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) challenges(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Challenges.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Challenges.Run)
 }

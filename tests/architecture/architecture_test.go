@@ -11,7 +11,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -224,7 +223,7 @@ func checkArchitecturePackage(t *testing.T, pkg *packages.Package, typed bool) {
 		violations = append(violations, architectureRouteViolations(pkg.Syntax, pkg.TypesInfo, pkg.Fset)...)
 	}
 
-	sort.Strings(violations)
+	slices.Sort(violations)
 
 	for _, issue := range violations {
 		t.Error(issue)
@@ -248,7 +247,7 @@ func checkArchitectureTestPackage(t *testing.T, pkg *packages.Package) {
 		}
 	}
 
-	sort.Strings(violations)
+	slices.Sort(violations)
 
 	for _, issue := range violations {
 		t.Error(issue)

@@ -1,14 +1,16 @@
 package gc
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1" //nolint:gosec // HMAC-SHA1 is the OAuth 1.0 signature method Garmin's API requires
 	"encoding/base64"
 	"encoding/hex"
+	"maps"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,13 +56,7 @@ func signatureBase(method string, u *url.URL, query, form url.Values, oauth map[
 		params = append(params, kv{oauthEscape(k), oauthEscape(v)})
 	}
 
-	sort.Slice(params, func(i, j int) bool {
-		if params[i].k != params[j].k {
-			return params[i].k < params[j].k
-		}
-
-		return params[i].v < params[j].v
-	})
+	slices.SortFunc(params, func(a, b kv) int { return cmp.Or(strings.Compare(a.k, b.k), strings.Compare(a.v, b.v)) })
 
 	parts := make([]string, len(params))
 	for i, p := range params {
@@ -100,12 +96,7 @@ func signOAuth1(req *http.Request, form url.Values, consumerKey, consumerSecret,
 	sig := hmacSHA1(oauthEscape(consumerSecret)+"&"+oauthEscape(tokenSecret), base)
 	oauth["oauth_signature"] = sig
 
-	keys := make([]string, 0, len(oauth))
-	for k := range oauth {
-		keys = append(keys, k)
-	}
-
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(oauth))
 
 	parts := make([]string, len(keys))
 	for i, k := range keys {

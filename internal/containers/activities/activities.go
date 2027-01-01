@@ -9,7 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -290,7 +290,7 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 		}
 	}
 
-	sort.Slice(out.Activities, func(i, j int) bool { return out.Activities[i].Start.After(out.Activities[j].Start) })
+	slices.SortFunc(out.Activities, func(a, b ActivitySummary) int { return b.Start.Compare(a.Start) })
 	out.Pending = len(todo)
 
 	if len(todo) == 0 { // the time of the cache says when the watch was read last

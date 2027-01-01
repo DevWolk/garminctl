@@ -44,7 +44,7 @@ type BrowseAction struct {
 
 // Run searches or lists the store: the apps for the watch, or for any watch when
 // there is none. open is as in ownedTask.
-func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery) (*View, error) {
+func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.Query) (*View, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery)
 		return nil, err
 	}
 
-	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.StoreTypes, Sorts: ciqstore.StoreSorts}, nil
+	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.Types, Sorts: ciqstore.Sorts}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
@@ -78,7 +78,7 @@ func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, e
 	}
 
 	rv, _ := a.catalog.Reviews(ctx, id, 8)
-	v := decorateStore(mine.apps, []ciqstore.StoreApp{*d})[0]
+	v := decorateStore(mine.apps, []ciqstore.App{*d})[0]
 
 	return &Detail{App: v, Reviews: rv, WatchError: mine.failure}, nil
 }

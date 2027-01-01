@@ -67,10 +67,10 @@ func storeApps(entries []apps.App) map[string]apps.App {
 	return m
 }
 
-func decorateStore(inst map[string]apps.App, records []ciqstore.StoreApp) []App {
+func decorateStore(inst map[string]apps.App, records []ciqstore.App) []App {
 	out := make([]App, 0, len(records))
 	for _, a := range records {
-		v := App{StoreApp: a}
+		v := App{App: a}
 		if ia, ok := inst[apps.IDKey(a.ID)]; ok {
 			v.Installed, v.InstalledVersion = true, ia.Version
 			v.UpdateAvailable = ia.UpdateAvailable(a.InternalVersion)

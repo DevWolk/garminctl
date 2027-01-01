@@ -34,9 +34,7 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) pending(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.PendingFiles.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.PendingFiles.Run)
 }
 
 func (h *Handler) fileGet(w http.ResponseWriter, r *http.Request) {

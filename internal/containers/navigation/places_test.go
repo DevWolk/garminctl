@@ -141,7 +141,7 @@ func TestPlacesFileLayout(t *testing.T) {
 
 	places[2].Name = "Mill"
 
-	data, err := placesFile(places, fit.FITEpoch.Add(1000*time.Second), 7, 1705)
+	data, err := placesFile(places, fit.Epoch.Add(1000*time.Second), 7, 1705)
 	if err != nil {
 		t.Fatal(err)
 	}

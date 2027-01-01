@@ -27,7 +27,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
-	query := ciqstore.StoreQuery{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
+	query := ciqstore.Query{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
 		return h.Actions.Browse.Run(ctx, false, query)

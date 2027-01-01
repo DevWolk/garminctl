@@ -38,7 +38,7 @@ func writeNoWatch(w http.ResponseWriter, err error) {
 
 // WithWatch answers with what body returns while the watch is lent to it: a
 // Download as a file, anything else as JSON. An error goes through WriteErr.
-func WithWatch(w http.ResponseWriter, r *http.Request, watch *watchsession.Manager, body func(context.Context, *watchsession.Session) (any, error)) {
+func WithWatch[T any](w http.ResponseWriter, r *http.Request, watch *watchsession.Manager, body func(context.Context, *watchsession.Session) (T, error)) {
 	value, err := watch.Use(r.Context(), body)
 	writeResult(w, value, err)
 }
@@ -46,7 +46,7 @@ func WithWatch(w http.ResponseWriter, r *http.Request, watch *watchsession.Manag
 // WithAccount is WithWatch for a body that is lent no watch: it asks Garmin, or borrows
 // the watch itself for a part of its work. It is a job of the process, so a shutdown
 // waits for it, and it works with no watch connected.
-func WithAccount(w http.ResponseWriter, r *http.Request, gate *lifecycle.Gate, body func(context.Context) (any, error)) {
+func WithAccount[T any](w http.ResponseWriter, r *http.Request, gate *lifecycle.Gate, body func(context.Context) (T, error)) {
 	Admit(gate, func(w http.ResponseWriter, r *http.Request) {
 		value, err := body(r.Context())
 		writeResult(w, value, err)

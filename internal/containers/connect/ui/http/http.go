@@ -128,15 +128,11 @@ func (h *Handler) cloudSyncState(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) cloudMessages(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Messages.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Messages.Run)
 }
 
 func (h *Handler) cloudSettings(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Settings.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Settings.Run)
 }
 
 func (h *Handler) cloudSettingsPut(w http.ResponseWriter, r *http.Request) {

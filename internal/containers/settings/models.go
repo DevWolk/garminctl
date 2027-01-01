@@ -12,7 +12,6 @@ import (
 // Settings paths on the watch.
 const (
 	PathSettings = watchsession.PathSettings
-	PathNewFiles = watchsession.PathNewFiles
 )
 
 // fieldMessageIndex numbers the entries of a repeated message in every FIT file.

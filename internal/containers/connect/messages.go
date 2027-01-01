@@ -368,7 +368,7 @@ func targetFor(dx *deviceinfo.DeviceXML, m DeviceMessage) string {
 	}
 
 	if ft == "FIT" {
-		return watchsession.PathNewFiles + "/" + watchsession.NewFileID() + ".FIT"
+		return watchsession.QueuePath()
 	}
 
 	for _, dt := range dx.DataTypes {
@@ -377,7 +377,7 @@ func targetFor(dx *deviceinfo.DeviceXML, m DeviceMessage) string {
 		}
 
 		for _, f := range dt.Files {
-			if f.Direction == "InputToUnit" || f.Direction == "InputOutput" {
+			if f.Direction == deviceinfo.DirectionInput || f.Direction == deviceinfo.DirectionBoth {
 				ext := strings.TrimPrefix(f.Extension, ".")
 				return strings.TrimRight(f.Path, "/") + "/" + randomName(4) + "." + ext
 			}

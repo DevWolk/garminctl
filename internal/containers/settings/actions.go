@@ -138,7 +138,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return &ApplyResult{DryRun: true, Bytes: len(data), Changes: resolved, Note: note}, nil
 	}
 
-	name := fmt.Sprintf("%s/%s.FIT", PathNewFiles, watchsession.NewFileID())
+	name := watchsession.QueuePath()
 	if err := sess.WriteFile(ctx, name, data); err != nil {
 		return nil, device.Named("write", name, err)
 	}

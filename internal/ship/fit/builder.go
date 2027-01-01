@@ -7,13 +7,13 @@ import (
 	"unicode/utf8"
 )
 
-// FITEpoch is 1989-12-31T00:00:00Z, the origin of FIT timestamps.
-var FITEpoch = time.Date(1989, 12, 31, 0, 0, 0, 0, time.UTC)
+// Epoch is 1989-12-31T00:00:00Z, the origin of FIT timestamps.
+var Epoch = time.Date(1989, 12, 31, 0, 0, 0, 0, time.UTC)
 
 // Timestamp converts t to a FIT timestamp. Times outside the uint32 range
 // of the format (1989-12-31 to 2126-02-07) are clamped to its ends.
 func Timestamp(t time.Time) uint32 {
-	secs := t.Unix() - FITEpoch.Unix()
+	secs := t.Unix() - Epoch.Unix()
 	secs = max(0, min(secs, math.MaxUint32))
 
 	return uint32(secs)
@@ -21,7 +21,7 @@ func Timestamp(t time.Time) uint32 {
 
 // TimestampTime converts a FIT timestamp to time.Time.
 func TimestampTime(ts uint32) time.Time {
-	return FITEpoch.Add(time.Duration(ts) * time.Second)
+	return Epoch.Add(time.Duration(ts) * time.Second)
 }
 
 // MaxString is the longest text a FIT string field holds: 255 bytes with the

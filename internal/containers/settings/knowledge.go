@@ -112,26 +112,17 @@ func (k *Knowledge) managedByConnect(mesg uint16, field uint8) bool {
 	return k.managed[fmt.Sprintf("%d.%d", mesg, field)]
 }
 
-var (
-	knowledgeOnce sync.Once
-	knowledgeVal  *Knowledge
-)
-
 // defaultKnowledge returns the embedded notes. Everybody shares them and only reads.
-func defaultKnowledge() *Knowledge {
-	knowledgeOnce.Do(func() {
-		var k Knowledge
-		if err := json.Unmarshal(deviceSettingsKnowledge, &k); err != nil {
-			panic("knowledge/device_settings.json: " + err.Error())
-		}
+var defaultKnowledge = sync.OnceValue(func() *Knowledge {
+	var k Knowledge
+	if err := json.Unmarshal(deviceSettingsKnowledge, &k); err != nil {
+		panic("knowledge/device_settings.json: " + err.Error())
+	}
 
-		k.managed = make(map[string]bool, len(k.ConnectManaged))
-		for _, key := range k.ConnectManaged {
-			k.managed[key] = true
-		}
+	k.managed = make(map[string]bool, len(k.ConnectManaged))
+	for _, key := range k.ConnectManaged {
+		k.managed[key] = true
+	}
 
-		knowledgeVal = &k
-	})
-
-	return knowledgeVal
-}
+	return &k
+})

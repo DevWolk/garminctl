@@ -102,7 +102,7 @@ func (WriteLocalAction) Run(ctx context.Context, sess *watchsession.Session, spe
 		return "", err
 	}
 
-	p := watchsession.PathNewFiles + "/" + watchsession.NewFileID() + ".FIT"
+	p := watchsession.QueuePath()
 	if err := sess.WriteFile(ctx, p, data); err != nil {
 		return "", err
 	}

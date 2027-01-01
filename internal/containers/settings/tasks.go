@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -315,21 +316,9 @@ func enumOptions(p *fit.Profile, typeName string) []string {
 		return nil
 	}
 
-	type kv struct {
-		v int64
-		n string
-	}
-
-	var list []kv
-	for v, n := range vals {
-		list = append(list, kv{v, n})
-	}
-
-	sort.Slice(list, func(i, j int) bool { return list[i].v < list[j].v })
-
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = e.n
+	out := make([]string, 0, len(vals))
+	for _, value := range slices.Sorted(maps.Keys(vals)) {
+		out = append(out, vals[value])
 	}
 
 	return out

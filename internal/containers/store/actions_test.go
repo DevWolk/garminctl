@@ -37,7 +37,7 @@ func TestInstalledDecoration(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			out := decorateStore(storeApps(test.entries), []ciqstore.StoreApp{{ID: installedID, InternalVersion: 3}})
+			out := decorateStore(storeApps(test.entries), []ciqstore.App{{ID: installedID, InternalVersion: 3}})
 			if len(out) != 1 || out[0].Installed != test.installed || out[0].InstalledVersion != test.version || out[0].UpdateAvailable != test.update {
 				t.Fatalf("decoration=%+v", out)
 			}
@@ -52,7 +52,7 @@ func TestBrowseSaysThatTheStoreHasAnotherPage(t *testing.T) {
 	noWatch := watchsession.NewManager(nil)
 
 	for size, more := range map[int]bool{2: true, 3: false} {
-		view, err := New(catalog, noWatch, nil).Browse.Run(t.Context(), false, ciqstore.StoreQuery{PageSize: size})
+		view, err := New(catalog, noWatch, nil).Browse.Run(t.Context(), false, ciqstore.Query{PageSize: size})
 		if err != nil || len(view.Apps) != 2 || view.More != more {
 			t.Errorf("two apps on a page of %d: %+v, %v", size, view, err)
 		}
@@ -125,7 +125,7 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) {
 			}
 			actions := New(catalog, watch, installed)
 
-			view, err := actions.Browse.Run(t.Context(), tt.open, ciqstore.StoreQuery{})
+			view, err := actions.Browse.Run(t.Context(), tt.open, ciqstore.Query{})
 			if err != nil || !strings.Contains(view.WatchError, tt.failure) || (view.WatchError == "") != (tt.failure == "") || view.Apps[0].Installed != tt.installed {
 				t.Fatalf("view=%+v error=%v", view, err)
 			}
@@ -150,7 +150,7 @@ func TestAWrongQueryIsRefusedBeforeTheWatchIsOpened(t *testing.T) {
 		return nil, device.ErrNotFound
 	})
 
-	for _, q := range []ciqstore.StoreQuery{{Type: "watchfaces"}, {Sort: "rating"}, {Page: -1}} {
+	for _, q := range []ciqstore.Query{{Type: "watchfaces"}, {Sort: "rating"}, {Page: -1}} {
 		if _, err := New(nil, watch, nil).Browse.Run(t.Context(), true, q); refusal.KindOf(err) != refusal.Invalid {
 			t.Errorf("%+v: %v", q, err)
 		}
@@ -168,7 +168,7 @@ func TestTheStoreTellsWhatSuitsAWatchWithoutItsApps(t *testing.T) {
 	unreadable := errors.New("registry unavailable")
 	actions := New(ciqstore.New(new(testdump.StoreRequests), t.TempDir()), watch, func(context.Context, *watchsession.Session) ([]apps.App, error) { return nil, unreadable })
 
-	view, err := actions.Browse.Run(t.Context(), true, ciqstore.StoreQuery{})
+	view, err := actions.Browse.Run(t.Context(), true, ciqstore.Query{})
 	if err != nil || view.WatchError != unreadable.Error() || !view.Apps[0].Compatible || view.Apps[1].Compatible {
 		t.Fatalf("view=%+v error=%v", view, err)
 	}

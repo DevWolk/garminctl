@@ -1,7 +1,6 @@
 package contracts
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -16,7 +15,7 @@ func TestNewServer_ToolContract(t *testing.T) {
 
 	cs := newMCPContractClient(t)
 
-	res, err := cs.ListTools(context.Background(), nil)
+	res, err := cs.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +106,7 @@ func TestTools_OverDump(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tt.name, Arguments: tt.args})
+			res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: tt.name, Arguments: tt.args})
 			if err != nil {
 				t.Fatal(err)
 			}

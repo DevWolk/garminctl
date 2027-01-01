@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +35,7 @@ type activityBarrierDevice struct {
 func (d *activityBarrierDevice) List(ctx context.Context, path string) ([]device.Entry, error) {
 	entries, err := d.Device.List(ctx, path)
 	if path == "GARMIN/Activity" {
-		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+		slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
 	}
 
 	return entries, err

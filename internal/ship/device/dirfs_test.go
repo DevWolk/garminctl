@@ -1,7 +1,6 @@
 package device
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -73,7 +72,7 @@ func TestDirFS_ResolvesCaseInsensitively(t *testing.T) {
 	t.Parallel()
 
 	d, _ := newDump(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, p := range []string{"GARMIN/Settings/Settings.fit", "garmin/settings/SETTINGS.FIT", "Garmin\\Settings\\settings.fit"} {
 		data, err := d.Read(ctx, p)
@@ -101,7 +100,7 @@ func TestDirFS_WritesIntoExistingFolders(t *testing.T) {
 	t.Parallel()
 
 	d, root := newDump(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	if err := d.Write(ctx, "garmin/newfiles/A.FIT", []byte("x")); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("write into a missing folder: err = %v, want ErrNotFound", err)
@@ -133,7 +132,7 @@ func TestDirFS_StaysInsideRoot(t *testing.T) {
 	t.Parallel()
 
 	d, root := newDump(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	outside := filepath.Join(filepath.Dir(root), "outside-"+filepath.Base(root))
 	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
@@ -165,7 +164,7 @@ func TestDirFS_ReportsAbsenceOnlyForMissingPaths(t *testing.T) {
 	t.Parallel()
 
 	d, _ := newDump(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, missing := range []string{
 		"GARMIN/Settings/Missing.fit",
@@ -186,7 +185,7 @@ func TestDirFS_FailedLookupIsNotAbsence(t *testing.T) {
 	t.Parallel()
 
 	d, _ := newDump(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// A closed root fails every lookup although the file is still there.
 	if err := d.Close(); err != nil {

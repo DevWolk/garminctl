@@ -1,6 +1,7 @@
 package health
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -644,7 +644,7 @@ func (c *accountReader) fetchRecords(ctx context.Context, x *Extras, dn string) 
 		x.Records = append(x.Records, PersonalRecord{TypeID: p.TypeID, Label: label, Value: p.Value, Display: formatRecord(p.TypeID, p.Value), Date: gc.Day(when), ActivityID: p.ActivityID, ActivityType: p.ActivityType})
 	}
 
-	sort.Slice(x.Records, func(i, j int) bool { return x.Records[i].TypeID < x.Records[j].TypeID })
+	slices.SortFunc(x.Records, func(a, b PersonalRecord) int { return cmp.Compare(a.TypeID, b.TypeID) })
 }
 
 // fetchBadges fills the earned badges, newest first.
@@ -668,7 +668,7 @@ func (c *accountReader) fetchBadges(ctx context.Context, x *Extras) {
 		x.Badges = append(x.Badges, Badge{Name: b.Name, Key: b.Key, Date: gc.Day(b.Earned), Points: b.Points, Count: b.Number})
 	}
 
-	sort.Slice(x.Badges, func(i, j int) bool { return x.Badges[i].Date > x.Badges[j].Date })
+	slices.SortFunc(x.Badges, func(a, b Badge) int { return strings.Compare(b.Date, a.Date) })
 }
 
 // fetchWeight fills a year of weigh-ins, oldest first.
@@ -699,7 +699,7 @@ func (c *accountReader) fetchWeight(ctx context.Context, x *Extras, today string
 		x.Weight = append(x.Weight, WeightEntry{Date: w.CalendarDate, Kg: kg, BMI: w.BMI, BodyFat: w.BodyFat, Source: w.SourceType})
 	}
 
-	sort.Slice(x.Weight, func(i, j int) bool { return x.Weight[i].Date < x.Weight[j].Date })
+	slices.SortFunc(x.Weight, func(a, b WeightEntry) int { return strings.Compare(a.Date, b.Date) })
 }
 
 // LogWeightAction records one manual weigh-in.

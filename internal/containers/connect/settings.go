@@ -3,8 +3,9 @@ package connect
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
@@ -71,16 +72,9 @@ func (a SettingsAction) Run(ctx context.Context) ([]CloudSetting, error) {
 
 	langs := languageOptions(raw["supportedLanguages"])
 
-	keys := make([]string, 0, len(raw))
-	for k := range raw {
-		keys = append(keys, k)
-	}
-
-	sort.Strings(keys)
-
 	var out []CloudSetting
 
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
 		v := raw[k]
 		if skipCloudSetting(k, v) {
 			continue
@@ -196,18 +190,13 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 
 	body := map[string]any{"deviceId": unitID}
 
-	var keys []string
-
 	for k, v := range changes {
 		if cloudSettingSkip[k] {
 			return nil, refusal.Invalidf("%s cannot be changed", k)
 		}
 
 		body[k] = v
-		keys = append(keys, k)
 	}
-
-	sort.Strings(keys)
 
 	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID)
 
@@ -219,7 +208,7 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 	}
 
 	// Connect saved the settings; a pull problem is reported in Note.
-	return &CloudApplyResult{Applied: keys, Pulled: pulled, Note: applyNote(OutcomeOf(pulled), err)}, nil
+	return &CloudApplyResult{Applied: slices.Sorted(maps.Keys(changes)), Pulled: pulled, Note: applyNote(OutcomeOf(pulled), err)}, nil
 }
 
 // applyNote tells what became of the settings file; err is what ended its delivery.

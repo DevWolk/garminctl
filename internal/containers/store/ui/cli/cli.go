@@ -83,7 +83,7 @@ func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int)
 		return err
 	}
 
-	query := ciqstore.StoreQuery{Keywords: strings.Join(words, " "), Type: *typ, Sort: *order, Page: *page}
+	query := ciqstore.Query{Keywords: strings.Join(words, " "), Type: *typ, Sort: *order, Page: *page}
 
 	view, err := c.Actions.Browse.Run(ctx, true, query)
 	if err != nil {

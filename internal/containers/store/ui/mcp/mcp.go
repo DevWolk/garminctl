@@ -40,7 +40,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Find Connect IQ apps that suit the connected watch, with install and update status. Works without a watch: the apps are then for any watch. No sign-in needed. Use a result's id with store_app for its description and news. When more is true, the next page has more results.",
 		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
 	}, func(ctx context.Context, in storeSearchIn) (storeSearchResult, error) {
-		q := ciqstore.StoreQuery{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
+		q := ciqstore.Query{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
 		view, err := t.Actions.Browse.Run(ctx, true, q)
 		if err != nil {

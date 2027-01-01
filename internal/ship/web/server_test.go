@@ -212,7 +212,7 @@ func serveTest(t *testing.T, s *Server) *httptest.Server {
 func getJSON(t *testing.T, ts *httptest.Server, path string, v any) int {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+path, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestServer_FileDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+"/api/file?path=garmin/garmindevice.xml", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/api/file?path=garmin/garmindevice.xml", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestServer_RefusesOtherOrigins(t *testing.T) {
 				path = "/api/cloud/sync"
 			}
 
-			req, err := http.NewRequestWithContext(context.Background(), method, ts.URL+path, nil)
+			req, err := http.NewRequestWithContext(t.Context(), method, ts.URL+path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -386,7 +386,7 @@ func TestServer_NotFrameable(t *testing.T) {
 
 	ts, _ := newTestServer(t)
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+"/", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +414,7 @@ func TestServer_UploadTooLargeIsRefused(t *testing.T) {
 
 	body := bytes.NewReader(make([]byte, httpx.MaxUploadBytes+1))
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, ts.URL+"/api/file?path=GARMIN/NewFiles/big.bin", body)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/file?path=GARMIN/NewFiles/big.bin", body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func TestServer_SyncRejectsMalformedBody(t *testing.T) {
 
 	ts, _ := newTestServer(t)
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, ts.URL+"/api/cloud/sync", strings.NewReader("{not json"))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/cloud/sync", strings.NewReader("{not json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestServer_UIRoutes(t *testing.T) {
 		t.Run(tc.path, func(t *testing.T) {
 			t.Parallel()
 
-			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+tc.path, nil)
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+tc.path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

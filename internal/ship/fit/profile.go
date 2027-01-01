@@ -85,23 +85,19 @@ func (p *Profile) EnumValue(typeName, name string) (int64, bool) {
 	return 0, false
 }
 
-var (
-	profileOnce sync.Once
-	profileVal  *Profile
-	errProfile  error
-)
+var defaultProfile = sync.OnceValues(func() (*Profile, error) {
+	p, err := parseProfile(profileJSON)
+	if err != nil {
+		return nil, err
+	}
 
-// DefaultProfile returns the embedded FIT profile.
-func DefaultProfile() (*Profile, error) {
-	profileOnce.Do(func() {
-		profileVal, errProfile = parseProfile(profileJSON)
-		if errProfile == nil {
-			profileVal.Types["sport"][healthSnapshot] = "healthSnapshot"
-		}
-	})
+	p.Types["sport"][healthSnapshot] = "healthSnapshot"
 
-	return profileVal, errProfile
-}
+	return p, nil
+})
+
+// DefaultProfile returns the embedded FIT profile. Everybody shares it and only reads.
+func DefaultProfile() (*Profile, error) { return defaultProfile() }
 
 // MustProfile returns the embedded profile or panics.
 func MustProfile() *Profile {

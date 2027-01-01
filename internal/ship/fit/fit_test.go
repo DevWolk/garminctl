@@ -24,7 +24,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if !IsFIT(data) {
+		if !HasHeader(data) {
 			continue
 		}
 

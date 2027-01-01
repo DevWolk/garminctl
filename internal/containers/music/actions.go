@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -46,7 +45,7 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 		return nil, err
 	}
 
-	sort.Slice(lib.Tracks, func(i, j int) bool { return lib.Tracks[i].Path < lib.Tracks[j].Path })
+	slices.SortFunc(lib.Tracks, func(a, b Track) int { return strings.Compare(a.Path, b.Path) })
 
 	for _, pf := range playlistFiles {
 		pl, err := readPlaylist(ctx, sess, pf)
@@ -82,9 +81,9 @@ func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folde
 		return nil, refusal.Invalidf("%s is not an audio format the watch plays (mp3, m4a, aac, wav, flac)", filename)
 	}
 
-	folder = titleCase(cmp.Or(folder, MusicFolders[0]))
-	if !slices.Contains(MusicFolders, folder) {
-		return nil, refusal.Invalidf("folder is one of %s", strings.Join(MusicFolders, ", "))
+	folder = titleCase(cmp.Or(folder, Folders[0]))
+	if !slices.Contains(Folders, folder) {
+		return nil, refusal.Invalidf("folder is one of %s", strings.Join(Folders, ", "))
 	}
 
 	tags := readTags(data)

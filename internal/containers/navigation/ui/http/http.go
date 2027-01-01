@@ -27,9 +27,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.List.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.List.Run)
 }
 
 func (h *Handler) send(w http.ResponseWriter, r *http.Request) {

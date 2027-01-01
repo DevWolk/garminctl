@@ -44,7 +44,7 @@ func walk(ctx context.Context, sess *watchsession.Session, dir string, fn func(p
 func collectTracks(ctx context.Context, sess *watchsession.Session, lib *Library) ([]string, error) {
 	var playlistFiles []string
 
-	for _, root := range MusicFolders {
+	for _, root := range Folders {
 		err := walk(ctx, sess, root, func(p string, e device.Entry) {
 			ext := strings.ToLower(path.Ext(e.Name))
 			if ext == ".m3u" || ext == ".m3u8" {

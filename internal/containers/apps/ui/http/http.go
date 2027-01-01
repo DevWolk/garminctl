@@ -34,9 +34,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) apps(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Registry.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Registry.Run)
 }
 
 func (h *Handler) appSettings(w http.ResponseWriter, r *http.Request) {
@@ -89,9 +87,7 @@ func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) appPending(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Pending.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Pending.Run)
 }
 
 func (h *Handler) appPendingCancel(w http.ResponseWriter, r *http.Request) {

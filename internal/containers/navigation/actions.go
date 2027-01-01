@@ -7,7 +7,6 @@ import (
 	"math"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -317,7 +316,7 @@ func listFiles(ctx context.Context, sess *watchsession.Session, folders []string
 		}
 	}
 
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	slices.SortFunc(out, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 
 	return out, nil
 }

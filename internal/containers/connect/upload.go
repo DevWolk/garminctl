@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -106,7 +106,7 @@ func (UploadTask) Run(ctx context.Context, c *Cloud, progress Progress) (*Upload
 		}
 
 		for _, f := range dt.Files {
-			if f.Direction != "OutputFromUnit" && f.Direction != "InputOutput" {
+			if f.Direction != deviceinfo.DirectionOutput && f.Direction != deviceinfo.DirectionBoth {
 				continue
 			}
 
@@ -144,7 +144,7 @@ func (r *uploadRun) uploadFolder(ctx context.Context, dtName string, t uploadTar
 		return r.fail(ctx, UploadedFile{Path: dir, Kind: t.What}, err)
 	}
 
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
 
 	for _, e := range entries {
 		if e.Dir || !strings.EqualFold(strings.TrimPrefix(path.Ext(e.Name), "."), strings.TrimPrefix(f.Extension, ".")) {

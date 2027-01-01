@@ -11,7 +11,6 @@ import (
 	"math"
 	"path"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -194,7 +193,7 @@ func number(raw json.RawMessage) (int64, bool) {
 // and version less than a minute apart; entries without a time are merged
 // only with identical ones.
 func mergeCrashes(in []Crash) []Crash {
-	sort.SliceStable(in, func(i, j int) bool { return in[i].Time > in[j].Time })
+	slices.SortStableFunc(in, func(a, b Crash) int { return strings.Compare(b.Time, a.Time) })
 
 	out := []Crash{}
 

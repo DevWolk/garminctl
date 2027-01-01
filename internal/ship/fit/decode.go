@@ -5,19 +5,19 @@ import (
 	"fmt"
 )
 
-// ErrNotFIT is returned when the data does not start with a FIT header.
-var ErrNotFIT = errors.New("fit: not a FIT file")
+// ErrNoHeader is returned when the data does not start with a FIT header.
+var ErrNoHeader = errors.New("fit: not a FIT file")
 
-// IsFIT reports whether data looks like a FIT file.
-func IsFIT(data []byte) bool {
+// HasHeader reports whether data looks like a FIT file.
+func HasHeader(data []byte) bool {
 	return len(data) >= 12 && (data[0] == 12 || data[0] == 14) && string(data[8:12]) == ".FIT"
 }
 
 // Decode parses a FIT file. CRC mismatches are reported as errors; the
 // decoded file is still returned so callers can inspect damaged files.
 func Decode(data []byte) (*File, error) {
-	if !IsFIT(data) {
-		return nil, ErrNotFIT
+	if !HasHeader(data) {
+		return nil, ErrNoHeader
 	}
 
 	hdrSize := int(data[0])

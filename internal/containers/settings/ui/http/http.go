@@ -91,9 +91,7 @@ func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Snapshot.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Snapshot.Run)
 }
 
 func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +107,5 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Verify.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Verify.Run)
 }

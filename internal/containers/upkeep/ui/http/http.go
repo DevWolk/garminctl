@@ -2,7 +2,6 @@
 package http
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/DevWolk/garminctl/internal/containers/upkeep"
@@ -26,31 +25,21 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) crashes(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Crashes.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Crashes.Run)
 }
 
 func (h *Handler) storage(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Storage.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Storage.Run)
 }
 
 func (h *Handler) freeSpace(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.FreeSpace.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.FreeSpace.Run)
 }
 
 func (h *Handler) satellite(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.SatelliteStatus.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.SatelliteStatus.Run)
 }
 
 func (h *Handler) satelliteUpdate(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.SatelliteUpdate.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.SatelliteUpdate.Run)
 }

@@ -324,9 +324,7 @@ func change(now, before VolumeTotals) VolumeChange {
 			return nil
 		}
 
-		v := round2((a - b) / b * 100)
-
-		return &v
+		return new(round2((a - b) / b * 100))
 	}
 
 	return VolumeChange{DurationPct: pct(now.DurationSec, before.DurationSec), DistancePct: pct(now.DistanceM, before.DistanceM), CountPct: pct(float64(now.Count), float64(before.Count))}
@@ -703,8 +701,7 @@ func strengthProgress(workouts []StrengthWorkout, exercise string) []ExercisePro
 
 		first, last := sessions[0], sessions[len(sessions)-1]
 		if len(sessions) > 1 && first.BestE1RM > 0 {
-			v := round2((last.BestE1RM - first.BestE1RM) / first.BestE1RM * 100)
-			p.TrendPct = &v
+			p.TrendPct = new(round2((last.BestE1RM - first.BestE1RM) / first.BestE1RM * 100))
 		}
 
 		p.NextKg, p.Advice = nextWeight(workouts, name, last)
