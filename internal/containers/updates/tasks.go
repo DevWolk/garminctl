@@ -60,7 +60,7 @@ func (t offerTask) run(ctx context.Context, epoch watchsession.ConnectionEpoch) 
 	xml, err := t.watch.UseAt(ctx, epoch, func(ctx context.Context, sess *watchsession.Session) ([]byte, error) {
 		epoch = sess.Epoch()
 
-		return sess.ReadThrough(ctx, watchsession.PathDeviceXML, true)
+		return sess.ReadCached(ctx, watchsession.PathDeviceXML)
 	})
 	if err != nil {
 		return nil, 0, err

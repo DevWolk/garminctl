@@ -252,7 +252,7 @@ func stageRegistry(ctx context.Context, backups BackupDir, sess *watchsession.Se
 // drop the changes already queued there. A file that changes nothing counts as an
 // empty queue.
 func readRegistryFiles(ctx context.Context, sess *watchsession.Session) (out, pending []byte, err error) {
-	out, err = sess.ReadThrough(ctx, PathAppsConfig, false)
+	out, err = sess.ReadFresh(ctx, PathAppsConfig)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -313,7 +313,7 @@ func (ReadRegistryAction) Run(ctx context.Context, sess *watchsession.Session) (
 }
 
 func readRegistry(ctx context.Context, sess *watchsession.Session) ([]App, error) {
-	b, err := sess.ReadThrough(ctx, PathAppsConfig, true)
+	b, err := sess.ReadCached(ctx, PathAppsConfig)
 	if err != nil {
 		return nil, err
 	}

@@ -418,7 +418,12 @@ func TestServeClosesRuntimeOnListenerFailure(t *testing.T) {
 func checkRootStore(ctx context.Context, t *testing.T, base string, fixture *testdump.StoreRequests) {
 	t.Helper()
 
-	var expected map[string]any
+	var expected, actual struct {
+		Total int              `json:"total"`
+		More  bool             `json:"more"`
+		Apps  []map[string]any `json:"apps"`
+	}
+
 	rootGetJSON(ctx, t, base, "/api/store", &expected)
 	fixture.CheckPage(t, 24, 0)
 
@@ -441,13 +446,19 @@ func checkRootStore(ctx context.Context, t *testing.T, base string, fixture *tes
 		t.Fatal(err)
 	}
 
-	var actual map[string]any
 	if err := json.Unmarshal(data, &actual); err != nil {
 		t.Fatal(err)
 	}
 
+	// The page also shows texts and icons.
+	for _, app := range expected.Apps {
+		for _, key := range []string{"description", "whatsNew", "iconUrl"} {
+			delete(app, key)
+		}
+	}
+
 	if !reflect.DeepEqual(expected, actual) {
-		t.Fatal("HTTP/MCP store views differ")
+		t.Fatalf("HTTP store view %v, MCP %v", expected, actual)
 	}
 }
 

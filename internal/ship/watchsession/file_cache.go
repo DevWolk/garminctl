@@ -26,10 +26,20 @@ func (s *Session) Refresh() {
 	s.files = map[string][]byte{}
 }
 
-// ReadThrough returns independently owned bytes, populating the raw cache only
-// if its generation survives the read. allowCached=false bypasses lookup but
-// still populates the cache, so a fresh read also serves later cached reads.
-func (s *Session) ReadThrough(ctx context.Context, p string, allowCached bool) ([]byte, error) {
+// ReadCached returns the bytes of a file as it or ReadFresh last read them in this
+// session, and reads them from the watch when they have not.
+func (s *Session) ReadCached(ctx context.Context, p string) ([]byte, error) {
+	return s.readThrough(ctx, p, true)
+}
+
+// ReadFresh reads a file from the watch and keeps it for ReadCached.
+func (s *Session) ReadFresh(ctx context.Context, p string) ([]byte, error) {
+	return s.readThrough(ctx, p, false)
+}
+
+// readThrough returns independently owned bytes, populating the raw cache only
+// if its generation survives the read.
+func (s *Session) readThrough(ctx context.Context, p string, allowCached bool) ([]byte, error) {
 	key := strings.ToLower(p)
 
 	s.cacheMu.Lock()

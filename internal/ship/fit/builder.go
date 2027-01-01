@@ -80,23 +80,14 @@ func (b *Builder) Write(globalNum uint16, fields []FieldDef, values map[uint8]an
 	for _, fd := range fields {
 		f := Field{Def: fd, Raw: make([]byte, fd.Size)}
 
-		v, has := values[fd.Num]
-		if !has {
-			v = nil
-		}
-
-		if fd.BaseType == BaseString {
-			for i := range f.Raw {
-				f.Raw[i] = 0
-			}
-		} else {
+		if fd.BaseType != BaseString {
 			inv := fd.BaseType.InvalidBytes(b.bigEndian)
 			for i := 0; i+len(inv) <= len(f.Raw); i += len(inv) {
 				copy(f.Raw[i:], inv)
 			}
 		}
 
-		if err := f.SetValue(v, b.bigEndian); err != nil {
+		if err := f.SetValue(values[fd.Num], b.bigEndian); err != nil {
 			return fmt.Errorf("message %d: %w", globalNum, err)
 		}
 

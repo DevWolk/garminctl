@@ -97,17 +97,21 @@ test('Reload asks before dropping unsaved edits and keeps them when declined', a
 });
 
 test('a failed reload is reported and keeps the edits and the selected app', async () => {
-  const page = editedPage(() => { throw new Error('watch busy'); });
-  page.dialog.decide = () => 'ok';
-  await refreshFromWatch();
-  assert.deepEqual(page.asked(), ['POST /api/refresh']);
-  assert.deepEqual(page.toasts(), [['Could not reload from the watch: watch busy', 'bad']]);
-  assert.equal(state.appPending.size, 1);
-  assert.equal(state.app.name, 'Easy+');
+  const refresh = 'POST /api/refresh', status = 'GET /api/status?connect=1';
+  for (const [failing, asked] of [[refresh, [refresh]], [status, [refresh, status]]]) {
+    const page = editedPage((method, url) => { if (`${method} ${url}` === failing) throw new Error('watch busy'); return {}; });
+    page.dialog.decide = () => 'ok';
+    await refreshFromWatch();
+    assert.deepEqual(page.asked(), asked);
+    assert.deepEqual(page.toasts(), [['Could not reload from the watch: watch busy', 'bad']]);
+    assert.deepEqual([state.pending.size, state.appPending.size, state.app.name], [1, 1, 'Easy+']);
+  }
 });
 
+const reloaded = {connected: true, connection: 2, summary: {model: 'Watch B'}};
+
 test('a reload empties the app panel so the app list and settings are read again', async () => {
-  const page = editedPage();
+  const page = editedPage((method, url) => url === '/api/status?connect=1' ? reloaded : []);
   page.dialog.decide = () => 'ok';
   let reloads = 0;
   window.addEventListener('reload-tab', () => { reloads++; });
@@ -119,6 +123,17 @@ test('a reload empties the app panel so the app list and settings are read again
   assert.equal(page.element('#app-filter').hidden, true);
   assert.equal(reloads, 1);
   assert.deepEqual(page.toasts(), [['Reloaded from the watch', '']]);
+});
+
+test('Reload shows the watch that answers now, asks the store again and keeps the address', async () => {
+  const page = openPage((method, url) => url === '/api/status?connect=1' ? reloaded : []);
+  Object.assign(state, {connected: true, connection: 1, tab: 'apps'});
+  page.goTo('/apps/Tracker');
+  page.element('#devname').textContent = 'Watch A';
+  Object.assign(state.store, {loaded: true, selected: 'store-id'}); // both name what the watch had installed
+  await refreshFromWatch();
+  assert.deepEqual([page.element('#devname').textContent, state.connection, state.store.loaded], ['Watch B', 2, false]);
+  assert.deepEqual([page.asked().includes('GET /api/store/apps/store-id'), location.pathname], [true, '/apps/Tracker']);
 });
 
 test('a save confirmed after the watch data was reset writes nothing', async () => {

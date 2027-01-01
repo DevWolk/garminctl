@@ -79,7 +79,8 @@ func (a *App) OpenExternal(raw string) error {
 	return a.host.OpenExternal(u)
 }
 
-// Download lets the user choose where a watch file or decoded JSON is saved.
+// Download lets the user choose where a file of the server is saved: one of the watch,
+// decoded JSON or an exported activity.
 func (a *App) Download(relative, name string) error {
 	ctx, err := a.operations.windowContext()
 	if err != nil {

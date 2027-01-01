@@ -15,7 +15,7 @@ import (
 )
 
 func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
-	b, err := sess.ReadThrough(ctx, PathSettings, true)
+	b, err := sess.ReadCached(ctx, PathSettings)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *
 		return nil, fmt.Errorf("%s: %w", PathSettings, err)
 	}
 
-	return &View{Path: PathSettings, Messages: profile.Describe(f), Knowledge: DefaultKnowledge()}, nil
+	return &View{Path: PathSettings, Messages: profile.Describe(f), Knowledge: defaultKnowledge()}, nil
 }
 
 var errDataScreens = refusal.Invalidf("data screens belong to an activity profile; change them on the watch or in Garmin Connect")

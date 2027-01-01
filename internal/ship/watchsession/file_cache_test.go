@@ -27,7 +27,7 @@ func TestFileCacheInvalidationScopeAndErrors(t *testing.T) {
 	read := func(p string) {
 		t.Helper()
 
-		if _, err := sess.ReadThrough(t.Context(), p, true); err != nil {
+		if _, err := sess.ReadCached(t.Context(), p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,7 +45,7 @@ func TestFileCacheInvalidationScopeAndErrors(t *testing.T) {
 	sess.Refresh()
 
 	d.err = device.ErrDisconnected
-	if _, err := sess.ReadThrough(t.Context(), "filea", true); !errors.Is(err, device.ErrDisconnected) || err.Error() != "read filea: watch disconnected" {
+	if _, err := sess.ReadCached(t.Context(), "filea"); !errors.Is(err, device.ErrDisconnected) || err.Error() != "read filea: watch disconnected" {
 		t.Fatalf("read error contract changed: %v", err)
 	}
 

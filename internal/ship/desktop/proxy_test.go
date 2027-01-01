@@ -150,6 +150,8 @@ func TestDownloadURL(t *testing.T) {
 	}{
 		{"watch file", "/api/file?path=GARMIN%2FSettings%2FSettings.fit", true},
 		{"decoded file", "/api/decode?path=GARMIN%2FActivity%2Frun.fit", true},
+		{"exported activity", "/api/health/activities/run.fit/export?format=gpx", true},
+		{"activity", "/api/health/activities/run.fit", false},
 		{"remote host", "https://example.com/api/file", false},
 		{"protocol relative", "//example.com/api/file", false},
 		{"other endpoint", "/api/settings/apply", false},

@@ -42,7 +42,7 @@ func readSettings(ctx context.Context, sess *watchsession.Session, ref string) (
 
 	p := path.Join(watchsession.PathAppSettings, app.FileName+".SET")
 
-	b, err := sess.ReadThrough(ctx, p, false)
+	b, err := sess.ReadFresh(ctx, p)
 	if err != nil {
 		return nil, err
 	}

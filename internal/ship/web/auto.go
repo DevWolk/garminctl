@@ -58,14 +58,14 @@ func (s *Server) autoNote(ctx context.Context, kind, text string, notifyUser boo
 	}
 }
 
-// watch polls for the watch and reacts to plug and unplug. It returns when
-// ctx ends.
 type watchState struct {
 	connected bool
 	misses    int
 	observed  watchsession.ConnectionEpoch
 }
 
+// watch polls for the watch and reacts to plug and unplug. It returns when
+// ctx ends.
 func (s *Server) watch(ctx context.Context) {
 	var (
 		state   watchState

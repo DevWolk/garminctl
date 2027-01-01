@@ -51,15 +51,6 @@ func (s *Session) ReadFile(ctx context.Context, p string) ([]byte, error) {
 	return data, s.notice(err)
 }
 
-// ReadCached returns defensively copied bytes from the generation-aware cache.
-func (s *Session) ReadCached(ctx context.Context, p string) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	return s.ReadThrough(ctx, p, true)
-}
-
 func (s *Session) mutate(ctx context.Context, run func() error) error {
 	if err := ctx.Err(); err != nil {
 		return err

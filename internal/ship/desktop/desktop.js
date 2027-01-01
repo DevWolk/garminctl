@@ -52,7 +52,7 @@ window.runtime.ClipboardSetText = Clipboard.SetText;
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       if (url.origin !== location.origin) { event.preventDefault(); openExternal(url.href); return; }
     }
-    if (url.pathname === '/api/file' || url.pathname === '/api/decode') {
+    if (url.pathname.startsWith('/api/')) { // every link to the API is a file to save
       event.preventDefault();
       const name = link.download || (url.searchParams.get('path') || 'download').split('/').pop();
       native.Download(url.pathname + url.search, name).catch(error => toast(String(error), 'bad'));

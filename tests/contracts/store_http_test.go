@@ -24,17 +24,17 @@ func TestStoreHTTPContracts(t *testing.T) {
 		status           int
 		hash             string
 	}{
-		{name: "offline list", path: "/api/store", status: http.StatusOK, hash: "d3911056754b5016cb5a6a71f91a4b5cd884660dd8aada17a566828a21399717"},
-		{name: "connected list", path: "/api/store", connected: true, status: http.StatusOK, hash: "b4c8278272d9882f43c6a87bad66530cbc5db62f535039ac2153d629023d2ce8"},
-		{name: "offline detail", path: "/api/store/apps/" + testdump.StoreAppID, status: http.StatusOK, hash: "258f7126c2d524dbc0bfa95590cf780c7125e6a2cb544c256b1bd55d9000681a"},
-		{name: "connected detail", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, status: http.StatusOK, hash: "981dcdd96deeb4f835b483f15c50ca3950f6bfe4e4d4ff12d7c8f0d0cda438fd"},
-		{name: storeFilteredSearchCase, path: "/api/store?q=face&type=watchface&page=2", connected: true, status: http.StatusOK, hash: "a9f26601cdbe3799b3fb9213f04ee716dd9bafd830825b6029eeacc6d46cffd4"},
-		{name: "invalid page defaults", path: "/api/store?page=bad", status: http.StatusOK, hash: "d3911056754b5016cb5a6a71f91a4b5cd884660dd8aada17a566828a21399717"},
+		{name: "offline list", path: "/api/store", status: http.StatusOK, hash: "22e1d6db3bc2ae8d5e48d69ad2c94f6f47f5b8a2135b3703d37505f506b37af0"},
+		{name: "connected list", path: "/api/store", connected: true, status: http.StatusOK, hash: "31938e41696362fbd8f1e607989bc34f5d0c34f93439926aa5c935eb47b017bf"},
+		{name: "offline detail", path: "/api/store/apps/" + testdump.StoreAppID, status: http.StatusOK, hash: "96ba1244fc8182a2a3d9b2aa2fe23cc6bc32b9dfed2caca1a55646880c003c73"},
+		{name: "connected detail", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, status: http.StatusOK, hash: "e12ec6407fa03523b3e45c89cd0e4a4275a31ea7841ede815baaeaaa32aed717"},
+		{name: storeFilteredSearchCase, path: "/api/store?q=face&type=watchface&page=2", connected: true, status: http.StatusOK, hash: "42cab0084fa520c511beb880b0d7839eb08f0851634efdd115dc055f892c1617"},
+		{name: "invalid page defaults", path: "/api/store?page=bad", status: http.StatusOK, hash: "22e1d6db3bc2ae8d5e48d69ad2c94f6f47f5b8a2135b3703d37505f506b37af0"},
 		{name: "unknown type", path: "/api/store?type=missing", status: http.StatusBadRequest, hash: "11ff0083067c7f0bd3eb2ab5f51a95b580ab75c76c1811e16feefb0020dd26fe"},
 		{name: "unknown sort", path: "/api/store?sort=missing", status: http.StatusBadRequest, hash: "c4c7338d0adaad6b098c887861ea22193644908f2c9bebe6c17e489a903f388e"},
 		{name: "negative page", path: "/api/store?page=-1", status: http.StatusBadRequest, hash: "80d4180b16c2c580add449b1d9451ccb072d76e8d22e319ab60654a9df32e0ca"},
 		{name: "invalid app id", path: "/api/store/apps/a_b", status: http.StatusBadRequest, hash: "c351d5a700ae188374e81d7e00034c4475e98c416093d01253fe05eba60f6bec"},
-		{name: "reviews unavailable", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", status: http.StatusOK, hash: "53f5201cda75bae151292658aa82b70e42c7615c1b3ddf89e0022a5230245a57"},
+		{name: "reviews unavailable", path: "/api/store/apps/" + testdump.StoreAppID, connected: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", status: http.StatusOK, hash: "ce80d923c27a27df9178e89a27133558536c6e0edaa3a622f660c0bbcc2cb2d8"},
 		{name: "browse unavailable", path: "/api/store", fail: "/apps", status: http.StatusInternalServerError, hash: "4fe69e6b27cda04068fdc954a0aadae95721dd7bf4aebac4586780ac2794dbf4"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

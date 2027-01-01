@@ -93,7 +93,7 @@ func TestFindAppRefusesAmbiguousRefs(t *testing.T) {
 		t.Fatalf("partial name of several apps accepted: %+v", app)
 	}
 
-	for ref, file := range map[string]string{fixtureTrackerName: fixtureTrackerFile, "track": fixtureTrackerFile, "routes": "ROUTE001"} {
+	for ref, file := range map[string]string{fixtureTrackerName: fixtureTrackerFile, "track": fixtureTrackerFile, "routes": "ROUTE001", "app:" + fixtureTrackerName: fixtureTrackerFile} {
 		if app, err := findApp(t.Context(), sess, ref); err != nil || app.FileName != file {
 			t.Fatalf("%q: %+v, %v", ref, app, err)
 		}

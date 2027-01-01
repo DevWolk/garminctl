@@ -228,7 +228,7 @@ type InventoryAction struct{}
 
 // Run retains software message order and deduplicates identical part/version pairs.
 func (InventoryAction) Run(ctx context.Context, sess *watchsession.Session) ([]SoftwarePart, error) {
-	b, err := sess.ReadThrough(ctx, watchsession.PathDeviceFIT, true)
+	b, err := sess.ReadCached(ctx, watchsession.PathDeviceFIT)
 	if err != nil {
 		return nil, err
 	}

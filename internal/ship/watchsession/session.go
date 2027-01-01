@@ -56,7 +56,7 @@ func (s *Session) Abort() {
 
 // DeviceXML reads and parses metadata through the generation-aware raw cache.
 func (s *Session) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
-	b, err := s.ReadThrough(ctx, PathDeviceXML, true)
+	b, err := s.ReadCached(ctx, PathDeviceXML)
 	if err != nil {
 		return nil, err
 	}

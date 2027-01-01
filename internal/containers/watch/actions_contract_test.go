@@ -73,7 +73,7 @@ const registryApps = 8
 // reads the registry through the same Session with the apps owner's cached
 // read, so the fault device records and fails the registry step.
 func registryCount(ctx context.Context, sess *watchsession.Session) (int, error) {
-	_, err := sess.ReadThrough(ctx, watchsession.PathAppsConfig, true)
+	_, err := sess.ReadCached(ctx, watchsession.PathAppsConfig)
 	return registryApps, err
 }
 

@@ -59,7 +59,7 @@ export async function showActivity(file) {
     const avgSpd = spd.length ? spd.reduce((a, p) => a + p[1], 0) / spd.length : 0;
     const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : ''; // what was measured
     const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
-    const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download>Download ${f.toUpperCase()}</a>`).join('');
+    const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download="${esc(file.replace(/\.fit$/i, '') + '.' + f)}">Download ${f.toUpperCase()}</a>`).join('');
     box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(new Date(d.start).toLocaleString())}` : ''}</h2>
       <div class="act-export">${exports}</div>
       <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>

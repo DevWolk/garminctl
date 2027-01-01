@@ -75,13 +75,13 @@ func TestFailedMutationInvalidatesRawCache(t *testing.T) {
 			failure := errors.New("failure after possible storage change")
 			d := &mutationTestDevice{cacheTestDevice: &cacheTestDevice{data: []byte("old")}, failure: failure}
 			sess := New(d)
-			readCachedTestValue(t, sess, true)
+			readTestValue(t, sess.ReadCached)
 
 			if err := operation(t.Context(), sess); !errors.Is(err, failure) {
 				t.Fatalf("mutation error = %v", err)
 			}
 
-			if got := readCachedTestValue(t, sess, true); string(got) != "changed" || d.readCount() != 2 {
+			if got := readTestValue(t, sess.ReadCached); string(got) != "changed" || d.readCount() != 2 {
 				t.Fatalf("failed mutation retained stale cache: %q, reads=%d", got, d.readCount())
 			}
 		})
@@ -195,7 +195,7 @@ func TestMutationDoesNotDispatchWithCancelledContext(t *testing.T) {
 		}
 	}
 
-	if got := readCachedTestValue(t, sess, true); string(got) != "original" {
+	if got := readTestValue(t, sess.ReadCached); string(got) != "original" {
 		t.Fatalf("cancelled mutation touched storage: %q", got)
 	}
 }

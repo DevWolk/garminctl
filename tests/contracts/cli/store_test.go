@@ -23,12 +23,12 @@ func TestStoreCLIContracts(t *testing.T) {
 		hash string
 	}{
 		{name: "list text", args: []string{"list"}, hash: "4c6d0cd3339da318a4967e0296a81189dea76e2d931898a9e7bda2aa723c2dfc"},
-		{name: "list JSON", args: []string{"list"}, json: true, hash: "d87fe87f1d3729d67f5c2724225738874a004053f04276f1458e1e0d84bffb1e"},
+		{name: "list JSON", args: []string{"list"}, json: true, hash: "7dec2916ab8c67ee264e0d64ef4705fa2c50a3a1eadcd7d373f8e89c34582f76"},
 		{name: "search text", args: []string{"search", "world", "face", "-page", "2"}, hash: "3098018aa21501eb8c611b22f0f34c5f19ff54bff545c8c57aca9347eb1f8da9"},
-		{name: "filtered search JSON", args: []string{"search", "face", "-type", "watchface", "-page", "2"}, json: true, hash: "0ea3e0cf4cc96696676d6c283fe8c6eedb91f63899f31eb78046b3d8a2238919"},
+		{name: "filtered search JSON", args: []string{"search", "face", "-type", "watchface", "-page", "2"}, json: true, hash: "690396bd4466a9dcd23000b6666458d642c747775a1510df3da4e44933b0bd91"},
 		{name: "info text", args: []string{infoCommand, testdump.StoreAppID}, hash: "a912632ba504c057bd78c536621a7e633a551a0e6ebe91be307354e0322ae990"},
-		{name: "info JSON", args: []string{infoCommand, testdump.StoreAppID}, json: true, hash: "6f409d9ee4953331416db450f344af877770f0abb999031108b5dc000cb35b0d"},
-		{name: "reviews unavailable", args: []string{infoCommand, testdump.StoreAppID}, json: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", hash: "748938747c5a7d3be4ee3a036646b699b3027a7e26840957084d2cdda0ffad10"},
+		{name: "info JSON", args: []string{infoCommand, testdump.StoreAppID}, json: true, hash: "eb64850fa5f75f8bf4a93e19cae62449a31dab718b88c7dae53fdbac5dfcd086"},
+		{name: "reviews unavailable", args: []string{infoCommand, testdump.StoreAppID}, json: true, fail: "/apps/" + testdump.StoreAppID + "/reviews", hash: "f4cf1423c9cd7c822df2bb997dc86a224d8c6bd0c271a6edcea9272f96a9fed1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

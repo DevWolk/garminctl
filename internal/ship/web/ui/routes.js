@@ -11,7 +11,7 @@ export function parseRoute() {
 }
 export function routePath(tab, item, params) {
   let p = '/' + tab;
-  if (item) p += '/' + item.replace(/[%#?\s]/g, encodeURIComponent);
+  if (item) p += '/' + item.replace(/[%#?\s\\]/g, encodeURIComponent);
   const q = params ? params.toString() : '';
   if (q) p += '?' + q;
   return p === '/overview' ? '/' : p;

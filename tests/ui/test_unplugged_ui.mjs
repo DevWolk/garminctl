@@ -4,10 +4,10 @@ import {loadCloud, pollSync} from '../../internal/ship/web/ui/cloud.js';
 import {pollStatus} from '../../internal/ship/web/ui/connection.js';
 import {healthChanged, loadHealth, showDay} from '../../internal/ship/web/ui/health.js';
 import {state} from '../../internal/ship/web/ui/page.js';
-import {navigate, reloadTab} from '../../internal/ship/web/ui/routes.js';
+import {navigate, parseRoute, reloadTab, setRoute} from '../../internal/ship/web/ui/routes.js';
 import {showTab, start} from '../../internal/ship/web/ui/tabs.js';
 import {createWorkout, loadWorkouts} from '../../internal/ship/web/ui/workouts.js';
-import {openAnswers, settled} from './page.mjs';
+import {openAnswers, openPage, settled} from './page.mjs';
 
 const daily = '/api/health/daily?days=14', extras = '/api/health/extras', newFiles = '/api/files?path=GARMIN%2FNewFiles';
 
@@ -36,6 +36,12 @@ test('a link of the page changes the address and opens its tab once', () => {
   assert.deepEqual([location.pathname, state.tab, page.open()], ['/training', 'training', ['GET /api/workouts']]);
   navigate('mcp', '', null, true);
   assert.deepEqual(kinds, ['pushState', 'replaceState']);
+});
+
+test('an address names its item again, whatever characters the name has', () => {
+  openPage();
+  const names = ['Easy+', 'a/b', 'a\\b', '50% #1?', 'Zeit für'];
+  assert.deepEqual(names.map(name => { setRoute('store', name); return parseRoute().item; }), names);
 });
 
 test('the open tab is filled again when a part of the page asks for it', () => {

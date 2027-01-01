@@ -79,7 +79,7 @@ function renderStore() {
 export async function showStoreApp(id) {
   const generation = state.store.generation;
   state.store.selected = id;
-  setRoute('store', id, storeParams());
+  if (state.tab === 'store') setRoute('store', id, storeParams());
   document.querySelectorAll('.store-card').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
   const box = $('#store-detail'); box.hidden = false; box.innerHTML = '<p class="muted">Loading…</p>';
   try {

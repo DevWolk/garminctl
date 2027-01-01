@@ -32,8 +32,9 @@ type diffIn struct {
 }
 
 type snapshotResult struct {
-	Snapshot *settings.Snapshot `json:"snapshot"`
-	Saved    []string           `json:"saved" jsonschema:"ids of all saved snapshots, newest first"`
+	ID    string   `json:"id"`
+	Files int      `json:"files" jsonschema:"how many settings files it holds"`
+	Saved []string `json:"saved" jsonschema:"ids of all saved snapshots, newest first"`
 }
 
 type schemaIn struct {
@@ -113,7 +114,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		}
 
 		saved, err := t.Actions.ListSnapshots.Run()
-		res := snapshotResult{Snapshot: snap, Saved: make([]string, 0, len(saved))}
+		res := snapshotResult{ID: snap.ID, Files: len(snap.Files), Saved: make([]string, 0, len(saved))}
 
 		for _, s := range saved {
 			res.Saved = append(res.Saved, s.ID)

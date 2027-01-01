@@ -60,10 +60,10 @@ func (d *cacheTestDevice) readCount() int {
 	return d.reads
 }
 
-func readCachedTestValue(t *testing.T, sess *Session, cached bool) []byte {
+func readTestValue(t *testing.T, read func(context.Context, string) ([]byte, error)) []byte {
 	t.Helper()
 
-	data, err := sess.ReadThrough(t.Context(), "GARMIN/example.fit", cached)
+	data, err := read(t.Context(), "GARMIN/example.fit")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,17 +76,17 @@ func TestFileCacheBytesDoNotEscape(t *testing.T) {
 
 	d := &cacheTestDevice{data: []byte("original")}
 	sess := New(d)
-	first := readCachedTestValue(t, sess, true)
+	first := readTestValue(t, sess.ReadCached)
 	first[0] = 'x'
 
-	second := readCachedTestValue(t, sess, true)
+	second := readTestValue(t, sess.ReadCached)
 	if string(second) != "original" {
 		t.Fatalf("caller/transport modified the cache: %q", second)
 	}
 
 	second[2] = 'z'
 
-	if got := readCachedTestValue(t, sess, true); string(got) != "original" || d.readCount() != 1 {
+	if got := readTestValue(t, sess.ReadCached); string(got) != "original" || d.readCount() != 1 {
 		t.Fatalf("cache-hit buffer escaped: %q, reads=%d", got, d.readCount())
 	}
 }
@@ -96,7 +96,7 @@ func TestCacheMissCopiesTransportBufferOnce(t *testing.T) {
 
 	d := &cacheTestDevice{data: []byte("original")}
 	sess := New(d)
-	got := readCachedTestValue(t, sess, true)
+	got := readTestValue(t, sess.ReadCached)
 
 	sess.cacheMu.Lock()
 	cached := sess.files[strings.ToLower("GARMIN/example.fit")]
@@ -120,18 +120,18 @@ func TestFreshReadStillPopulatesFileCache(t *testing.T) {
 
 	d := &cacheTestDevice{data: []byte("first")}
 	sess := New(d)
-	readCachedTestValue(t, sess, true)
+	readTestValue(t, sess.ReadCached)
 	d.replace("second")
 
-	if got := readCachedTestValue(t, sess, true); string(got) != "first" {
+	if got := readTestValue(t, sess.ReadCached); string(got) != "first" {
 		t.Fatalf("cached lookup changed policy: %q", got)
 	}
 
-	if got := readCachedTestValue(t, sess, false); string(got) != "second" {
+	if got := readTestValue(t, sess.ReadFresh); string(got) != "second" {
 		t.Fatalf("fresh read did not bypass lookup: %q", got)
 	}
 
-	if got := readCachedTestValue(t, sess, true); string(got) != "second" || d.readCount() != 2 {
+	if got := readTestValue(t, sess.ReadCached); string(got) != "second" || d.readCount() != 2 {
 		t.Fatalf("fresh read failed to populate cache: %q, reads=%d", got, d.readCount())
 	}
 }
@@ -156,7 +156,7 @@ func TestLateReadCannotReplaceNewCacheGeneration(t *testing.T) {
 			ctx := t.Context()
 
 			go func() {
-				data, err := sess.ReadThrough(ctx, "GARMIN/example.fit", false)
+				data, err := sess.ReadFresh(ctx, "GARMIN/example.fit")
 				result <- cacheReadResult{data, err}
 			}()
 
@@ -171,7 +171,7 @@ func TestLateReadCannotReplaceNewCacheGeneration(t *testing.T) {
 				sess.Invalidate("GARMIN/example.fit")
 			}
 
-			if got := readCachedTestValue(t, sess, true); string(got) != "new" {
+			if got := readTestValue(t, sess.ReadCached); string(got) != "new" {
 				t.Fatalf("new generation read = %q", got)
 			}
 
@@ -181,7 +181,7 @@ func TestLateReadCannotReplaceNewCacheGeneration(t *testing.T) {
 				t.Fatalf("barrier did not preserve the old read snapshot: %q, %v", got.data, got.err)
 			}
 
-			if got := readCachedTestValue(t, sess, true); string(got) != "new" || d.readCount() != 2 {
+			if got := readTestValue(t, sess.ReadCached); string(got) != "new" || d.readCount() != 2 {
 				t.Fatalf("late read polluted new generation: %q, reads=%d", got, d.readCount())
 			}
 		})

@@ -122,3 +122,14 @@ test('an answer for the previous watch does not fill the list', async () => {
   assert.deepEqual(shown(), []);
   assert.equal(state.store.loaded, false);
 });
+
+test('the address names the app chosen in the store, and the list after Back', async () => {
+  const page = storePage();
+  page.search('sun');
+  await page.found(0, ['A'], false);
+  page.element('#store-grid').children[0].onclick();
+  assert.deepEqual([location.pathname + location.search, state.store.selected], ['/store/A?q=sun', 'A']);
+
+  await page.visit('sun');
+  assert.deepEqual([state.store.selected, page.element('#store-detail').hidden], [null, true]);
+});

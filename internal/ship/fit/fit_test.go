@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -154,6 +155,29 @@ func TestBuilderMatchesGarminLayout(t *testing.T) {
 	out := b.Bytes()
 	if !bytes.Equal(out, data) {
 		t.Fatalf("builder output differs from Garmin file: %d vs %d bytes", len(out), len(data))
+	}
+}
+
+func TestBuilderWritesAbsentFieldsAsInvalid(t *testing.T) {
+	t.Parallel()
+
+	b := NewBuilder(1, true)
+	if err := b.Write(145, []FieldDef{{Num: 1, Size: 3, BaseType: BaseUint8}, {Num: 2, Size: 4, BaseType: BaseSint16}, {Num: 3, Size: 2, BaseType: BaseString}}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := Decode(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var raw [][]byte
+	for _, field := range file.Messages()[0].Fields {
+		raw = append(raw, field.Raw)
+	}
+
+	if want := [][]byte{{0xFF, 0xFF, 0xFF}, {0x7F, 0xFF, 0x7F, 0xFF}, {0, 0}}; !reflect.DeepEqual(raw, want) {
+		t.Fatalf("absent fields are written as % x, want % x", raw, want)
 	}
 }
 
