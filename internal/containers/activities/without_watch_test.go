@@ -304,9 +304,9 @@ func TestTheReportThatLosesTheWatchStartsAgainWithoutIt(t *testing.T) {
 
 	account := testdump.HealthClient(t, "")
 	jobs := keptCoordinator(t, cache, opener(losingDevice{dir, "GARMIN/Activity/GYM.FIT"}, nil))
-	s := historyTask{jobs: jobs, watch: jobs.watch, wait: true, account: func() Account { return account }}
+	s := historyTask{jobs: jobs, wait: true, account: func() Account { return account }}
 
-	got, err := (StrengthAction{history: s, profile: fit.MustProfile()}).Run(t.Context(), "", false)
+	got, err := (StrengthAction{history: s, watch: jobs.watch, profile: fit.MustProfile()}).Run(t.Context(), "", false)
 	if err != nil || got.Workouts != 1 || got.Exercises[0].Sessions[0].TopKg != 40 || got.Errors[0] != "watch: watch disconnected" {
 		t.Fatalf("%+v %v", got, err)
 	}

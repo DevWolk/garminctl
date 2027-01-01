@@ -262,9 +262,10 @@ func TestLogHydration(t *testing.T) {
 	t.Parallel()
 
 	access, sent := connectAccess(t, "", nil)
-	now := time.Date(2000, time.January, 2, 9, 30, 0, 0, time.Local)
+	action := accountActions(access).LogHydration
+	action.now = func() time.Time { return time.Date(2000, time.January, 2, 9, 30, 0, 0, time.Local) }
 
-	h, err := accountActions(access).LogHydration.Run(t.Context(), 250, dayOne, now)
+	h, err := action.Run(t.Context(), 250, dayOne)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,13 +277,13 @@ func TestLogHydration(t *testing.T) {
 	testdump.CheckDigest(t, []byte(testdump.LastRequest(t, *sent, http.MethodPut, "/usersummary-service/usersummary/hydration/log").Body), "869c6b4a32c8e13ff3b7b587ddb59cd6b745c603c39f4c675559f98511d021cd")
 
 	for _, ml := range []float64{0, 5001, -6000} {
-		if _, err := accountActions(access).LogHydration.Run(t.Context(), ml, "", now); err == nil {
+		if _, err := action.Run(t.Context(), ml, ""); err == nil {
 			t.Errorf("%g ml was accepted", ml)
 		}
 	}
 
 	noProfile, _ := connectAccess(t, "missing profile", nil)
-	if _, err := accountActions(noProfile).LogHydration.Run(t.Context(), 250, "", now); err == nil {
+	if _, err := accountActions(noProfile).LogHydration.Run(t.Context(), 250, ""); err == nil {
 		t.Fatal("logged without a profile id")
 	}
 }

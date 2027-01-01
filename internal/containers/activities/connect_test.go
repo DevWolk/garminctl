@@ -22,7 +22,7 @@ const (
 
 // accountActions are the actions over account. They have no watch.
 func accountActions(account Account) Actions {
-	return New(nil, new(ActivityCoordinator), Ports{Account: func() Account { return account }})
+	return New(nil, nil, nil, Ports{Account: func() Account { return account }})
 }
 
 func TestConnectActivitiesQuery(t *testing.T) {

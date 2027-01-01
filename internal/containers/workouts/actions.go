@@ -14,12 +14,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Account is the workout API protocol supplied by the shared Connect client.
+// Account sends requests to Garmin Connect.
 type Account interface {
-	GetJSON(context.Context, string, any) error
-	SendJSON(context.Context, string, string, any, any) error
-	// PostForm posts an empty form and decodes the JSON answer.
-	PostForm(context.Context, string, any) error
+	GetJSON(ctx context.Context, path string, out any) error
+	SendJSON(ctx context.Context, method, path string, body, out any) error
+	// PostForm posts an empty form.
+	PostForm(ctx context.Context, path string, out any) error
 }
 
 // Delivery pulls workout messages to one connection of the watch, which it borrows

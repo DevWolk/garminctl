@@ -45,8 +45,12 @@ func TestHealthWeightPayloadContract(t *testing.T) {
 		return delegate.RoundTrip(req)
 	})
 
-	when := time.Date(2000, time.January, 2, 3, 4, 5, 0, time.FixedZone("fixture", 2*60*60))
-	if err := accountActions(AccountAccess{Client: client}).LogWeight.Run(t.Context(), 70.5, when); err != nil {
+	action := accountActions(AccountAccess{Client: client}).LogWeight
+	action.now = func() time.Time {
+		return time.Date(2000, time.January, 2, 3, 4, 5, 0, time.FixedZone("fixture", 2*60*60))
+	}
+
+	if err := action.Run(t.Context(), 70.5); err != nil {
 		t.Fatal(err)
 	}
 

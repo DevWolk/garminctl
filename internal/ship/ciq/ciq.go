@@ -595,7 +595,7 @@ func toFloat64(v any) (float64, bool) {
 }
 
 // toBool accepts bools, the words true/false, on/off, 1/0 and integers.
-func toBool(v any) (bool, bool) {
+func toBool(v any) (value, ok bool) {
 	switch x := v.(type) {
 	case bool:
 		return x, true

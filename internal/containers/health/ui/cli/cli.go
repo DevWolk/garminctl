@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
@@ -100,7 +99,7 @@ func (c *Commands) weight(ctx context.Context, line *clix.Line) error {
 		return refusal.Invalidf("%q is not a number of kilograms", words[0])
 	}
 
-	if err := c.Actions.LogWeight.Run(ctx, kg, time.Time{}); err != nil {
+	if err := c.Actions.LogWeight.Run(ctx, kg); err != nil {
 		return err
 	}
 
@@ -277,7 +276,7 @@ func (c *Commands) water(ctx context.Context, line *clix.Line) error {
 		date = words[1]
 	}
 
-	h, err := c.Actions.LogHydration.Run(ctx, ml, date, time.Time{})
+	h, err := c.Actions.LogHydration.Run(ctx, ml, date)
 	if err != nil {
 		return err
 	}

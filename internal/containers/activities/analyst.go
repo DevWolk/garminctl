@@ -25,12 +25,10 @@ const (
 	DefaultSimilar     = 10
 )
 
-// historyTask gathers the activity history and the inputs the analysis needs.
-// The watch's part comes from the shared ActivityCoordinator, which borrows the
-// watch itself; watch is for what an analysis reads beside it.
+// historyTask gathers the activity history. The watch's part comes from the shared
+// ActivityCoordinator, which borrows the watch itself.
 type historyTask struct {
 	jobs    *ActivityCoordinator
-	watch   *watchsession.Manager
 	account OpenAccount
 	wait    bool
 }
@@ -291,6 +289,7 @@ type StrengthReport struct {
 // StrengthAction follows the strength exercises through the history.
 type StrengthAction struct {
 	history historyTask
+	watch   *watchsession.Manager // for the sets in its files
 	profile *fit.Profile
 }
 
@@ -365,7 +364,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 // watchSets borrows the watch for one file. unread is about that file alone; err
 // ends the report, because the watch gives no other file either.
 func (a StrengthAction) watchSets(ctx context.Context, file string) (sets []StrengthSet, unread, err error) {
-	sets, err = a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
+	sets, err = a.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
 		d, failure := newActivityReader(a.profile, sess).activity(ctx, file, 0)
 		if failure != nil {
 			unread = failure

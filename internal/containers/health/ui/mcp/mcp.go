@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -101,7 +100,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 		Description: "Record a manual weigh-in (kg, now) in Garmin Connect. Each call adds one entry.",
 		Annotations: mcpx.Writes("Log weight", false, true),
 	}, func(ctx context.Context, in weightIn) (weightResult, error) {
-		if err := t.Actions.LogWeight.Run(ctx, in.Kg, time.Time{}); err != nil {
+		if err := t.Actions.LogWeight.Run(ctx, in.Kg); err != nil {
 			return weightResult{}, err
 		}
 
@@ -127,7 +126,7 @@ func (t *Tools) registerAccount(srv *mcpx.Server) {
 		Description: "Add water (ml) to a day's intake in Garmin Connect; a negative amount takes it away. Returns the day's new total.",
 		Annotations: mcpx.Writes("Log water", false, true),
 	}, func(ctx context.Context, in hydrationIn) (*health.Hydration, error) {
-		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
+		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date)
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{

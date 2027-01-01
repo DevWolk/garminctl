@@ -703,18 +703,18 @@ func (c *accountReader) fetchWeight(ctx context.Context, x *Extras, today string
 }
 
 // LogWeightAction records one manual weigh-in.
-type LogWeightAction struct{ account OpenAccount }
+type LogWeightAction struct {
+	account OpenAccount
+	now     func() time.Time
+}
 
-// Run takes kilograms and sends the weigh-in once.
-func (a LogWeightAction) Run(ctx context.Context, kg float64, when time.Time) error {
+// Run sends the weight of this moment once.
+func (a LogWeightAction) Run(ctx context.Context, kg float64) error {
 	if kg < 20 || kg > 400 {
 		return refusal.Invalidf("weight %.1f kg is out of range", kg)
 	}
 
-	if when.IsZero() {
-		when = time.Now()
-	}
-
+	when := a.now()
 	body := map[string]any{
 		"dateTimestamp": when.Format("2006-01-02T15:04:05.00"),
 		"gmtTimestamp":  when.UTC().Format("2006-01-02T15:04:05.00"),

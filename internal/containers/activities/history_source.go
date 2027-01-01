@@ -319,9 +319,7 @@ func (a ActivitySummary) within(from, to time.Time) bool {
 
 // DayRange turns from and to days into [start of from, start of the day after
 // to) in the local time zone; an empty day leaves that side open.
-func DayRange(from, to string) (time.Time, time.Time, error) {
-	var start, end time.Time
-
+func DayRange(from, to string) (start, end time.Time, err error) {
 	if from != "" {
 		d, err := time.ParseInLocation(time.DateOnly, from, time.Local)
 		if err != nil {

@@ -17,7 +17,7 @@ import (
 // Feature builds the feature's actions once and hands them to its routes and tools.
 func Feature(r *di.Registry) {
 	di.Provide(r, func(r *di.Resolver) (activities.Actions, error) {
-		return activities.New(di.Need[*fit.Profile](r), di.Need[*activities.ActivityCoordinator](r), activities.Ports{
+		return activities.New(di.Need[*fit.Profile](r), di.Need[*watchsession.Manager](r), di.Need[*activities.ActivityCoordinator](r), activities.Ports{
 			Account:     di.Need[activities.OpenAccount](r),
 			RestingHR:   di.Need[activities.RestingHR](r),
 			DecodeFirst: di.Need[activities.DecodeFirst](r),

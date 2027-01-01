@@ -11,7 +11,7 @@ import (
 // constants and of Garmin Connect: ("POSE", "DOWNWARD_FACING_DOG") is pose (36)
 // and downwardFacingDog (21). A leading underscore, which Garmin Connect puts
 // before a name that starts with a digit ("_45_DEGREE_PLANK"), is ignored.
-func (p *Profile) Exercise(category, name string) (uint16, uint16, bool) {
+func (p *Profile) Exercise(category, name string) (categoryNum, nameNum uint16, ok bool) {
 	cat := camelName(category)
 
 	c, ok := p.EnumValue("exerciseCategory", cat)

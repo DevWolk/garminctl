@@ -125,18 +125,19 @@ const maxHydrationML = 5000
 
 // LogHydrationAction adds water to a day's intake in Garmin Connect; a
 // negative amount takes it away.
-type LogHydrationAction struct{ account OpenAccount }
+type LogHydrationAction struct {
+	account OpenAccount
+	now     func() time.Time
+}
 
-// Run logs ml on date (YYYY-MM-DD, today when empty) and returns the new total.
-func (a LogHydrationAction) Run(ctx context.Context, ml float64, date string, now time.Time) (*Hydration, error) {
+// Run logs ml on date (YYYY-MM-DD, today when empty) at the present time of day and returns
+// the new total.
+func (a LogHydrationAction) Run(ctx context.Context, ml float64, date string) (*Hydration, error) {
 	if ml == 0 || ml > maxHydrationML || ml < -maxHydrationML {
 		return nil, refusal.Invalidf("ml must be from -%d to %d and not 0", maxHydrationML, maxHydrationML)
 	}
 
-	if now.IsZero() {
-		now = time.Now()
-	}
-
+	now := a.now()
 	when := now
 
 	if date != "" {

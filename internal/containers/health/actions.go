@@ -6,16 +6,16 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 )
 
-// Account is the health protocol supplied by the existing Connect client.
+// Account sends requests to Garmin Connect.
 type Account interface {
-	GetJSON(context.Context, string, any) error
-	SendJSON(context.Context, string, string, any, any) error
+	GetJSON(ctx context.Context, path string, out any) error
+	SendJSON(ctx context.Context, method, path string, body, out any) error
 }
 
 // AccountAccess borrows the account, its identity and the cache directory.
-// DisplayName retains its caller-owned profile cache and error behavior.
 type AccountAccess struct {
 	Client      Account
 	DisplayName func(context.Context) (string, error)
@@ -53,10 +53,10 @@ func New(account OpenAccount) Actions {
 		Extras:    ExtrasAction{account},
 		RestingHR: RestingHRAction{account},
 
-		LogWeight:     LogWeightAction{account},
+		LogWeight:     LogWeightAction{account: account, now: time.Now},
 		WeighIns:      WeighInsAction{account},
 		DeleteWeighIn: DeleteWeighInAction{account},
-		LogHydration:  LogHydrationAction{account},
+		LogHydration:  LogHydrationAction{account: account, now: time.Now},
 		Goals:         GoalsAction{account},
 		Challenges:    ChallengesAction{account},
 	}
@@ -89,7 +89,8 @@ const DefaultDays = 14
 // DailyAction reads short daily summaries.
 type DailyAction struct{ account OpenAccount }
 
-// Run preserves defaults, bounds, concurrency and per-day errors.
+// Run returns the last days, today included, and DefaultDays without a number. A day that could
+// not be read says why.
 func (a DailyAction) Run(ctx context.Context, days int) ([]DailyHealth, error) {
 	return dailyHealth(ctx, newAccountReader(a.account()), days)
 }

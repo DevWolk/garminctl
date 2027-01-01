@@ -205,7 +205,7 @@ func (p *protocol) fill(ctx context.Context, size int) error {
 	return nil
 }
 
-func (p *protocol) readContainer(ctx context.Context) (uint16, uint16, []byte, error) {
+func (p *protocol) readContainer(ctx context.Context) (kind, code uint16, body []byte, err error) {
 	if err := p.fill(ctx, 12); err != nil {
 		return 0, 0, nil, err
 	}
@@ -223,9 +223,9 @@ func (p *protocol) readContainer(ctx context.Context) (uint16, uint16, []byte, e
 		return 0, 0, nil, err
 	}
 
-	kind := binary.LittleEndian.Uint16(p.pending[4:])
-	code := binary.LittleEndian.Uint16(p.pending[6:])
-	body := append([]byte(nil), p.pending[12:size]...)
+	kind = binary.LittleEndian.Uint16(p.pending[4:])
+	code = binary.LittleEndian.Uint16(p.pending[6:])
+	body = append([]byte(nil), p.pending[12:size]...)
 	p.pending = append([]byte(nil), p.pending[size:]...)
 
 	return kind, code, body, nil
