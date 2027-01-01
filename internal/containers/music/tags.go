@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Tags are the ID3 fields used for the folder layout.
@@ -21,12 +22,7 @@ func decodeID3Text(b []byte) string {
 
 	switch enc {
 	case 0:
-		r := make([]rune, len(data))
-		for i, c := range data {
-			r[i] = rune(c)
-		}
-
-		s = string(r)
+		s = latin1(data)
 	case 1, 2:
 		if len(data) >= 2 && ((data[0] == 0xFF && data[1] == 0xFE) || (data[0] == 0xFE && data[1] == 0xFF)) {
 			le := data[0] == 0xFF
@@ -51,10 +47,28 @@ func decodeID3Text(b []byte) string {
 			s = string(utf16.Decode(u))
 		}
 	default:
-		s = string(data)
+		s = plainText(data)
 	}
 
 	return strings.TrimRight(s, "\x00")
+}
+
+// plainText reads a text that is UTF-8, or else ISO 8859-1, as ID3v1 has it.
+func plainText(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+
+	return latin1(b)
+}
+
+func latin1(b []byte) string {
+	r := make([]rune, len(b))
+	for i, c := range b {
+		r[i] = rune(c)
+	}
+
+	return string(r)
 }
 
 // readTags reads ID3v2 (2.3/2.4) or ID3v1 title/artist/album.
@@ -133,7 +147,7 @@ func setTag(t *Tags, id, text string) {
 // readID3v1 fills what is still missing from a 128-byte trailing TAG block.
 func readID3v1(tag []byte, t *Tags) {
 	clean := func(b []byte) string {
-		return strings.TrimSpace(strings.TrimRight(string(bytes.TrimRight(b, "\x00")), " "))
+		return strings.TrimSpace(plainText(bytes.TrimRight(b, "\x00")))
 	}
 
 	if t.Title == "" {
