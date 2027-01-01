@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func TestHTTPSyncConflictsAndMCPWaiterSharesRuntimeJob(t *testing.T) {
 		t.Fatalf("HTTP did not reject duplicate sync: %d", response.StatusCode)
 	}
 
-	checkMCPWaiterCancellation(t, s, ts.URL)
+	checkMCPWaiterCancellation(t, s, ts)
 
 	if !syncCoordinator(t, s).Snapshot().Running || transport.calls.Load() != 0 {
 		t.Fatalf("MCP started independent sync or cancelled shared job: network calls=%d", transport.calls.Load())
@@ -107,12 +108,12 @@ func TestHTTPSyncConflictsAndMCPWaiterSharesRuntimeJob(t *testing.T) {
 	}
 }
 
-func checkMCPWaiterCancellation(t *testing.T, s *Server, url string) {
+func checkMCPWaiterCancellation(t *testing.T, s *Server, ts *httptest.Server) {
 	t.Helper()
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "sync-test", Version: "1"}, nil)
 
-	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: url + "/mcp"}, nil)
+	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: ts.Client()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
