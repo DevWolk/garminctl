@@ -57,7 +57,28 @@ func TestCloudMFAAcrossProcesses(t *testing.T) {
 	}
 }
 
+func TestCloudLoginReadsAddressAndPasswordFromAPipe(t *testing.T) {
+	t.Parallel()
+
+	sso := &cloudAuthSSO{}
+	server := httptest.NewServer(sso)
+	t.Cleanup(server.Close)
+
+	cmd := cloudAuthCommand(t, server.URL, t.TempDir(), "cloud", "login")
+	cmd.Env = append(cmd.Env, "GARMIN_EMAIL=", "GARMIN_PASSWORD=")
+	cmd.Stdin = strings.NewReader("test@example.invalid\ntest-password\n")
+
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("cloud helper: %v\n%s", err, output)
+	}
+
+	if got, want := sso.login.Load(), `{"captchaToken":"","password":"test-password","rememberMe":false,"username":"test@example.invalid"}`; got != want {
+		t.Fatalf("signed in with %s, want %s", got, want)
+	}
+}
+
 type cloudAuthSSO struct {
+	login       atomic.Value // what the last sign-in sent, as text
 	verifyCalls atomic.Int32
 }
 
@@ -66,6 +87,9 @@ func (s *cloudAuthSSO) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/mobile/sso/en/sign-in", "/portal/sso/embed":
 		w.WriteHeader(http.StatusOK)
 	case "/mobile/api/login":
+		b, _ := io.ReadAll(r.Body)
+		s.login.Store(string(b))
+
 		http.SetCookie(w, &http.Cookie{Name: "GARMIN-SSO", Value: "test-session", Path: "/mobile", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		_, _ = io.WriteString(w, `{"responseStatus":{"type":"MFA_REQUIRED"}}`)
 	case "/mobile/api/mfa/verifyCode":
@@ -94,6 +118,18 @@ func (s *cloudAuthSSO) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func runCloudAuthProcess(t *testing.T, server, config string, args ...string) string {
 	t.Helper()
 
+	output, err := cloudAuthCommand(t, server, config, args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("cloud helper: %v\n%s", err, output)
+	}
+
+	return string(output)
+}
+
+// cloudAuthCommand is one command line that signs in at server instead of Garmin.
+func cloudAuthCommand(t *testing.T, server, config string, args ...string) *exec.Cmd {
+	t.Helper()
+
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -106,12 +142,7 @@ func runCloudAuthProcess(t *testing.T, server, config string, args ...string) st
 		"XDG_CONFIG_HOME="+config, "APPDATA="+config, "GARMIN_PASSWORD=test-password")
 	cmd.Stdin = strings.NewReader("")
 
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("cloud helper: %v\n%s", err, output)
-	}
-
-	return string(output)
+	return cmd
 }
 
 func TestCloudAuthProcess(t *testing.T) { //nolint:paralleltest // isolated subprocess changes its HTTP transport and command input

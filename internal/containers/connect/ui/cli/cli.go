@@ -74,15 +74,17 @@ func (c *Commands) login(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
+	input := bufio.NewReader(os.Stdin) // one for both prompts, because it reads ahead
+
 	if *email == "" {
-		*email = c.prompt("Garmin account email: ")
+		*email = c.prompt(input, "Garmin account email: ")
 	}
 
 	password := os.Getenv("GARMIN_PASSWORD")
 	if password == "" {
 		var err error
 
-		password, err = c.promptPassword()
+		password, err = c.promptPassword(input)
 		if err != nil {
 			return err
 		}
@@ -164,21 +166,21 @@ func readVerificationCode(ctx context.Context, input io.ReadCloser) (string, err
 	}
 }
 
-// prompt reads one trimmed line from stdin.
-func (c *Commands) prompt(label string) string {
+// prompt reads one trimmed line from input.
+func (c *Commands) prompt(input *bufio.Reader, label string) string {
 	c.ErrOut.Print(label)
 
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	line, _ := input.ReadString('\n')
 
 	return strings.TrimSpace(line)
 }
 
-// promptPassword reads a password without echo on a terminal.
-func (c *Commands) promptPassword() (string, error) {
+// promptPassword reads a password without echo on a terminal, else a line from input.
+func (c *Commands) promptPassword(input *bufio.Reader) (string, error) {
 	c.ErrOut.Print("Password: ")
 
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		line, _ := input.ReadString('\n')
 		return strings.TrimRight(line, "\r\n"), nil
 	}
 
