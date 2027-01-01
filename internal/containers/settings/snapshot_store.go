@@ -73,7 +73,7 @@ func (s *SnapshotStore) Save(now time.Time, files map[string][]byte) (snap *Snap
 		}
 	}()
 
-	if err := hostfile.Protect(dir, true); err != nil {
+	if err := hostfile.ProtectDir(dir); err != nil {
 		return nil, err
 	}
 
@@ -208,11 +208,11 @@ func (s *SnapshotStore) ensureDir(dir string) error {
 		return err
 	}
 
-	if err := hostfile.Protect(s.Dir, true); err != nil {
+	if err := hostfile.ProtectDir(s.Dir); err != nil {
 		return err
 	}
 
-	return hostfile.Protect(dir, true)
+	return hostfile.ProtectDir(dir)
 }
 
 // prune removes the oldest snapshots beyond the kept number.

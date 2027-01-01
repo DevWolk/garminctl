@@ -32,7 +32,7 @@ func (w waitTools) wait(ctx context.Context) error {
 }
 
 func (w waitTools) RegisterTools(s *Server) {
-	AddTool(s, &mcp.Tool{Name: waitTool, Annotations: ReadOnly("Wait", false)}, func(ctx context.Context, _ sizeIn) (sizeOut, error) {
+	AddTool(s, &mcp.Tool{Name: waitTool, Annotations: ReadOnly("Wait")}, func(ctx context.Context, _ sizeIn) (sizeOut, error) {
 		return sizeOut{}, w.wait(ctx)
 	})
 }

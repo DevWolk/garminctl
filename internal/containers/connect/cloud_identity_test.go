@@ -309,16 +309,17 @@ func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
 
 	for _, tt := range []struct {
 		name            string
-		signedOut, open bool
+		signedOut       bool
+		reach           watchsession.Reach
 		opened          error // what opening the watch answers
 		opens, requests int
 		registered      *bool
 		want            string
 	}{
-		{name: "opened", open: true, opens: 1, requests: 2, registered: new(true)},
-		{name: "none to open", open: true, opened: missing, opens: 1, requests: 1, want: missing.Error()},
-		{name: "none open", opened: missing, requests: 1},
-		{name: "signed out", signedOut: true, open: true, opened: missing},
+		{name: "opened", reach: watchsession.AnyWatch, opens: 1, requests: 2, registered: new(true)},
+		{name: "none to open", reach: watchsession.AnyWatch, opened: missing, opens: 1, requests: 1, want: missing.Error()},
+		{name: "none open", reach: watchsession.OpenWatch, opened: missing, requests: 1},
+		{name: "signed out", signedOut: true, reach: watchsession.AnyWatch, opened: missing},
 	} {
 		opens := 0
 		requests = 0
@@ -335,7 +336,7 @@ func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
 
 		action := StatusAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return NewCloud(nil, 0, account, Config{}) }, watch: manager}
 
-		st := action.Run(t.Context(), tt.open)
+		st := action.Run(t.Context(), tt.reach)
 		if !reflect.DeepEqual(st.Registered, tt.registered) || st.Error != tt.want || st.LoggedIn == tt.signedOut || opens != tt.opens || requests != tt.requests {
 			t.Errorf("%s: %+v after %d opens and %d requests", tt.name, st, opens, requests)
 		}

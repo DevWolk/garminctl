@@ -17,18 +17,22 @@ func (c *Cloud) ledgerPath(unitID uint64) string {
 }
 
 func (c *Cloud) loadLedger(unitID uint64) (ledger, error) {
-	for _, item := range []struct {
-		path      string
-		directory bool
-	}{{c.cacheDir, true}, {c.ledgerPath(unitID), false}} {
-		if err := hostfile.Protect(item.path, item.directory); errors.Is(err, os.ErrNotExist) {
-			return ledger{}, nil
-		} else if err != nil {
-			return nil, err
-		}
+	file := c.ledgerPath(unitID)
+
+	err := hostfile.ProtectDir(c.cacheDir)
+	if err == nil {
+		err = hostfile.ProtectFile(file)
 	}
 
-	data, err := os.ReadFile(c.ledgerPath(unitID))
+	if errors.Is(err, os.ErrNotExist) {
+		return ledger{}, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}

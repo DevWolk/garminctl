@@ -96,7 +96,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_apps",
 		Description: "List installed apps, watch faces, glances and activities, with visibility and favourites, and the changes that wait for the unplug. Use a Connect IQ app's fileName with the app settings tools.",
-		Annotations: mcpx.ReadOnly("List watch apps", false),
+		Annotations: mcpx.ReadOnly("List watch apps"),
 	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (appsResult, error) {
 		installed, err := t.Actions.Registry.Run(ctx, sess)
 		if err != nil {
@@ -116,7 +116,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_app_settings",
 		Description: "Read Connect IQ app or watch face settings, including labels and types when available. Use watch_app_settings_schema for options.",
-		Annotations: mcpx.ReadOnly("Read app settings", true),
+		Annotations: mcpx.ReadOnly("Read app settings", mcpx.Online),
 	}, func(ctx context.Context, sess *watchsession.Session, in appIn) (*apps.AppSettings, error) {
 		return t.Actions.ReadSettings.Run(ctx, sess, in.App)
 	})
@@ -124,7 +124,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_app_settings_schema",
 		Description: "Read an app's setting labels, options, ranges and read-only markers from the store. Pass key to return one setting.",
-		Annotations: mcpx.ReadOnly("App settings schema", true),
+		Annotations: mcpx.ReadOnly("App settings schema", mcpx.Online),
 	}, func(ctx context.Context, sess *watchsession.Session, in appSchemaIn) (*ciqstore.Schema, error) {
 		return t.Actions.Schema.Run(ctx, sess, in.App, in.Key)
 	})
@@ -132,7 +132,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_set_app_settings",
 		Description: "Save Connect IQ app or watch face settings directly to the watch. Validates against the store schema when available; option labels are accepted.",
-		Annotations: mcpx.Writes("Change app settings", false, true),
+		Annotations: mcpx.Writes("Change app settings", mcpx.Online),
 	}, func(ctx context.Context, sess *watchsession.Session, in appSetIn) (*apps.AppSettings, error) {
 		return t.Actions.ApplySettings.Run(ctx, sess, in.App, in.Values)
 	})
@@ -140,7 +140,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_set_app_hidden",
 		Description: "Queue visibility changes for a built-in or Connect IQ activity, glance or app. Applies on unplug. Includes a registry backup path when available.",
-		Annotations: mcpx.Writes("Hide or show app", false, false),
+		Annotations: mcpx.Writes("Hide or show app"),
 	}, func(ctx context.Context, sess *watchsession.Session, in hideIn) (queuedResult, error) {
 		backup, err := t.Actions.Visibility.Run(ctx, sess, in.App, in.Hidden)
 		if err != nil {
@@ -153,7 +153,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_arrange_apps",
 		Description: "Queue a new order and favourite marks for the entries of one kind (activity, glance or app). Calls add up with each other and with watch_set_app_hidden, and apply together on unplug. A watch may ignore or not show favourites; after the unplug watch_apps lists the ones it stored.",
-		Annotations: mcpx.Writes("Arrange apps", false, false),
+		Annotations: mcpx.Writes("Arrange apps"),
 	}, func(ctx context.Context, sess *watchsession.Session, in arrangeIn) (queuedResult, error) {
 		res, err := t.Actions.Arrange.Run(ctx, sess, apps.Arrangement{Kind: in.Kind, Order: in.Order, Before: in.Before, Favourite: in.Favourite, Unfavourite: in.Unfavourite})
 		if err != nil {
@@ -166,7 +166,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_cancel_app_changes",
 		Description: "Drop the app changes that wait for the unplug: visibility, order and favourites. The watch keeps its lists as they are. Without confirm it only lists the changes.",
-		Annotations: mcpx.Writes("Cancel app changes", true, false),
+		Annotations: mcpx.Writes("Cancel app changes", mcpx.Destructive),
 	}, func(ctx context.Context, sess *watchsession.Session, in cancelIn) (cancelResult, error) {
 		pending, err := t.Actions.Pending.Run(ctx, sess)
 		unreadable := errors.Is(err, apps.ErrUnreadableQueue)
@@ -188,7 +188,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_remove_app",
 		Description: "Permanently delete an app, its settings and data. Without confirm it only names the app; with confirm=true it is removed. Unplug to finish removal. Built-in apps and the Connect IQ Store app are protected.",
-		Annotations: mcpx.Writes("Remove app", true, false),
+		Annotations: mcpx.Writes("Remove app", mcpx.Destructive),
 	}, func(ctx context.Context, sess *watchsession.Session, in removeIn) (removedResult, error) {
 		if !in.Confirm {
 			app, err := t.Actions.Remove.Preview(ctx, sess, in.App)
@@ -215,7 +215,7 @@ func (t *Tools) registerInstall(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_install_app",
 		Description: "Copy a Connect IQ .prg file, passed as base64, to the watch's app folder. The watch installs it when the USB session ends.",
-		Annotations: mcpx.Writes("Install app", false, false),
+		Annotations: mcpx.Writes("Install app"),
 	}, func(ctx context.Context, sess *watchsession.Session, in installIn) (installResult, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {

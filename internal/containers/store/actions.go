@@ -43,13 +43,13 @@ type BrowseAction struct {
 }
 
 // Run searches or lists the store: the apps for the watch, or for any watch when
-// there is none. open is as in ownedTask.
-func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.Query) (*View, error) {
+// there is none.
+func (a BrowseAction) Run(ctx context.Context, reach watchsession.Reach, q ciqstore.Query) (*View, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
 
-	mine := a.owned.read(ctx, open)
+	mine := a.owned.read(ctx, reach)
 	q.PartNumber = mine.part
 	q.DeviceTypeID = deviceType(ctx, a.catalog, mine.part)
 
@@ -67,10 +67,9 @@ type DetailAction struct {
 	owned   ownedTask
 }
 
-// Run retains an app's details when its separate review request fails. open is as in
-// ownedTask.
-func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, error) {
-	mine := a.owned.read(ctx, open)
+// Run returns the app without reviews when only these cannot be read.
+func (a DetailAction) Run(ctx context.Context, reach watchsession.Reach, id string) (*Detail, error) {
+	mine := a.owned.read(ctx, reach)
 
 	d, err := a.catalog.Detail(ctx, id, mine.part, deviceType(ctx, a.catalog, mine.part))
 	if err != nil {

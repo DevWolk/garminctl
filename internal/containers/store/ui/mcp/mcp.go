@@ -7,6 +7,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/store"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -38,11 +39,11 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_search",
 		Description: "Find Connect IQ apps that suit the connected watch, with install and update status. Works without a watch: the apps are then for any watch. No sign-in needed. Use a result's id with store_app for its description and news. When more is true, the next page has more results.",
-		Annotations: mcpx.ReadOnly("Search Connect IQ store", true),
+		Annotations: mcpx.ReadOnly("Search Connect IQ store", mcpx.Online),
 	}, func(ctx context.Context, in storeSearchIn) (storeSearchResult, error) {
 		q := ciqstore.Query{Keywords: in.Query, Type: in.Type, Sort: in.Sort, Page: in.Page, PageSize: storePageSize}
 
-		view, err := t.Actions.Browse.Run(ctx, true, q)
+		view, err := t.Actions.Browse.Run(ctx, watchsession.AnyWatch, q)
 		if err != nil {
 			return storeSearchResult{}, err
 		}
@@ -59,9 +60,9 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "store_app",
 		Description: "Read app details, version, size, permissions, price, reviews and install status. Works without a watch. Use the Connect IQ phone app to install; cloud_sync downloads queued files.",
-		Annotations: mcpx.ReadOnly("Store app details", true),
+		Annotations: mcpx.ReadOnly("Store app details", mcpx.Online),
 	}, func(ctx context.Context, in storeAppIn) (*store.Detail, error) {
-		return t.Actions.Detail.Run(ctx, true, in.ID)
+		return t.Actions.Detail.Run(ctx, watchsession.AnyWatch, in.ID)
 	})
 }
 

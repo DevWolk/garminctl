@@ -33,7 +33,7 @@ func WriteFile(path string, data []byte) (err error) {
 }
 
 func fill(f *os.File, data []byte) error {
-	if err := Protect(f.Name(), false); err != nil {
+	if err := ProtectFile(f.Name()); err != nil {
 		return err
 	}
 

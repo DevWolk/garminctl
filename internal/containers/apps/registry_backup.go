@@ -57,7 +57,7 @@ func (d BackupDir) save(prefix string, files map[string][]byte) (dir string, err
 		return "", err
 	}
 
-	if err := hostfile.Protect(parent, true); err != nil {
+	if err := hostfile.ProtectDir(parent); err != nil {
 		return "", err
 	}
 
@@ -73,7 +73,7 @@ func (d BackupDir) save(prefix string, files map[string][]byte) (dir string, err
 		}
 	}()
 
-	if err := hostfile.Protect(dir, true); err != nil {
+	if err := hostfile.ProtectDir(dir); err != nil {
 		return "", err
 	}
 

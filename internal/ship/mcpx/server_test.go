@@ -24,13 +24,13 @@ func (sizeTools) ToolProfile() string { return "size" }
 func (sizeTools) RegisterTools(s *Server) {
 	big := sizeOut{Text: strings.Repeat("x", MaxResultBytes)}
 
-	AddTool(s, &mcp.Tool{Name: "big_read", Annotations: ReadOnly("Big read", false)}, func(context.Context, sizeIn) (sizeOut, error) {
+	AddTool(s, &mcp.Tool{Name: "big_read", Annotations: ReadOnly("Big read")}, func(context.Context, sizeIn) (sizeOut, error) {
 		return big, nil
 	})
-	AddTool(s, &mcp.Tool{Name: "big_write", Annotations: Writes("Big write", false, false)}, func(context.Context, sizeIn) (sizeOut, error) {
+	AddTool(s, &mcp.Tool{Name: "big_write", Annotations: Writes("Big write")}, func(context.Context, sizeIn) (sizeOut, error) {
 		return big, nil
 	})
-	AddTool(s, &mcp.Tool{Name: "small_read", Annotations: ReadOnly("Small read", false)}, func(context.Context, sizeIn) (sizeOut, error) {
+	AddTool(s, &mcp.Tool{Name: "small_read", Annotations: ReadOnly("Small read")}, func(context.Context, sizeIn) (sizeOut, error) {
 		return sizeOut{Text: "ok"}, nil
 	})
 	s.Narrow("big_read", "Pass a smaller range.")

@@ -9,6 +9,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/containers/store"
 	"github.com/DevWolk/garminctl/internal/ship/ciqstore"
 	"github.com/DevWolk/garminctl/internal/ship/clix"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
 // Commands has a method for every command of the table.
@@ -33,7 +34,7 @@ func (c *Commands) info(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	d, err := c.Actions.Detail.Run(ctx, true, words[0])
+	d, err := c.Actions.Detail.Run(ctx, watchsession.AnyWatch, words[0])
 	if err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func (c *Commands) browse(ctx context.Context, line *clix.Line, least, most int)
 
 	query := ciqstore.Query{Keywords: strings.Join(words, " "), Type: *typ, Sort: *order, Page: *page}
 
-	view, err := c.Actions.Browse.Run(ctx, true, query)
+	view, err := c.Actions.Browse.Run(ctx, watchsession.AnyWatch, query)
 	if err != nil {
 		return err
 	}

@@ -69,7 +69,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_info",
 		Description: "Read the connected watch's model, unit ID, software, app count and storage, and what waits in GARMIN/NewFiles for the unplug: each file, what it changes and whether garminctl or Garmin Connect made it.",
-		Annotations: mcpx.ReadOnly("Watch summary", false),
+		Annotations: mcpx.ReadOnly("Watch summary"),
 	}, func(ctx context.Context, sess *watchsession.Session, _ empty) (*watch.Info, error) {
 		return t.Actions.Info.Run(ctx, sess)
 	})
@@ -77,7 +77,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_list_files",
 		Description: "List watch files with names, sizes and modification times. Use their paths with watch_decode_fit or watch_delete_file.",
-		Annotations: mcpx.ReadOnly("List watch files", false),
+		Annotations: mcpx.ReadOnly("List watch files"),
 	}, func(ctx context.Context, sess *watchsession.Session, in listIn) (filesResult, error) {
 		entries, err := t.Actions.ListFiles.Run(ctx, sess, in.Path)
 		return filesResult{Entries: entries}, err
@@ -86,7 +86,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_decode_fit",
 		Description: "Decode a watch FIT file into named messages and fields. Undocumented fields use numbers. Returns up to 400 messages; filter by message and page with offset and limit.",
-		Annotations: mcpx.ReadOnly("Decode FIT file", false),
+		Annotations: mcpx.ReadOnly("Decode FIT file"),
 	}, func(ctx context.Context, sess *watchsession.Session, in decodeIn) (messagesResult, error) {
 		msgs, err := t.Actions.Decode.Run(ctx, sess, in.Path)
 		if err != nil {
@@ -100,7 +100,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "watch_delete_file",
 		Description: "Delete one watch file, including a pending file in GARMIN/NewFiles. Without confirm it only describes the file; with confirm=true the file is deleted and there is no undo. Use watch_remove_app for apps.",
-		Annotations: mcpx.Writes("Delete watch file", true, false),
+		Annotations: mcpx.Writes("Delete watch file", mcpx.Destructive),
 	}, func(ctx context.Context, sess *watchsession.Session, in deleteIn) (deletedResult, error) {
 		if !in.Confirm {
 			entry, err := t.Actions.DeleteFile.Preview(ctx, sess, in.Path)
@@ -121,7 +121,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "watch_backup",
 		Description: "Copy the watch's files into a new folder on the computer, under garminctl's cache directory, and return its path. Other requests to the watch are served between two files.",
-		Annotations: mcpx.ReadOnly("Back up the watch", false),
+		Annotations: mcpx.ReadOnly("Back up the watch"),
 	}, func(ctx context.Context, in backupIn) (*backupResult, error) {
 		copied, err := t.Actions.BackupToCache.Run(ctx, in.Skip)
 		if err != nil {

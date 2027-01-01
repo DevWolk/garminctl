@@ -38,7 +38,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activities_list",
 		Description: "List recorded activities, newest first, with time, sport, distance, calories and heart rate. from and to limit the days; total counts every match, also beyond limit. Call again while pending > 0. Use file with activity_detail.",
-		Annotations: mcpx.ReadOnly("List activities", false),
+		Annotations: mcpx.ReadOnly("List activities"),
 	}, t.activities)
 	srv.Narrow("activities_list", "Pass a smaller limit or a from/to day range.")
 	srv.Narrow("activity_detail", "Pass fewer points.")
@@ -46,7 +46,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "activity_detail",
 		Description: "One activity with its laps and strength sets; points adds the track (seconds, lat/lon, heart rate, speed, altitude).",
-		Annotations: mcpx.ReadOnly("Activity detail", false),
+		Annotations: mcpx.ReadOnly("Activity detail"),
 	}, func(ctx context.Context, sess *watchsession.Session, in detailIn) (*activities.ActivityDetail, error) {
 		return t.Actions.ReadActivity.Run(ctx, sess, in.File, in.Points)
 	})

@@ -20,7 +20,7 @@ func prepareStoreDir(path string) error {
 		return fmt.Errorf("create Garmin Connect config directory: %w", err)
 	}
 
-	if err := hostfile.Protect(dir, true); err != nil {
+	if err := hostfile.ProtectDir(dir); err != nil {
 		return fmt.Errorf("protect Garmin Connect config directory: %w", err)
 	}
 
@@ -32,7 +32,7 @@ func readStore(path string) ([]byte, error) {
 		return nil, err
 	}
 
-	if err := hostfile.Protect(path, false); errors.Is(err, os.ErrNotExist) {
+	if err := hostfile.ProtectFile(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("protect Garmin Connect session: %w", err)

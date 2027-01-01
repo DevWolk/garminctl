@@ -79,7 +79,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_get",
 		Description: "Read one Garmin Connect workout with all its steps, in the form workout_update takes. leftOut names what that form cannot hold. Works without a watch.",
-		Annotations: mcpx.ReadOnly("Read workout", true),
+		Annotations: mcpx.ReadOnly("Read workout", mcpx.Online),
 	}, func(ctx context.Context, in idIn) (workoutDoc, error) {
 		w, err := t.Actions.Get.Run(ctx, in.ID)
 		if err != nil {
@@ -95,7 +95,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_update",
 		Description: "Replace a Garmin Connect workout with a new spec, keeping its id, so its calendar entries stay. It drops what workout_get lists in leftOut. Check the spec with workout_preview first.",
-		Annotations: mcpx.Writes("Update workout", true, true),
+		Annotations: mcpx.Writes("Update workout", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in updateIn) (workoutResult, error) {
 		spec, err := in.Spec.spec()
 		if err != nil {
@@ -113,7 +113,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_calendar",
 		Description: "List the Garmin Connect calendar of a month or a week: scheduled workouts, activities, events and notes. Works without a watch.",
-		Annotations: mcpx.ReadOnly("Workout calendar", true),
+		Annotations: mcpx.ReadOnly("Workout calendar", mcpx.Online),
 	}, func(ctx context.Context, in calendarIn) (*workouts.Calendar, error) {
 		return t.calendar(ctx, in)
 	})
@@ -122,7 +122,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_schedule",
 		Description: "Put a Garmin Connect workout on a calendar day and return its scheduleId. If the workout is already on that day, nothing is added and the calendar entry is returned. workout_send_scheduled and cloud_sync bring scheduled workouts to the watch.",
-		Annotations: mcpx.Writes("Schedule workout", false, true),
+		Annotations: mcpx.Writes("Schedule workout", mcpx.Online),
 	}, func(ctx context.Context, in scheduleIn) (scheduleResult, error) {
 		s, err := t.Actions.Schedule.Run(ctx, in.ID, in.Date)
 		if err != nil {
@@ -140,7 +140,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_reschedule",
 		Description: "Move a calendar entry of a workout to another day, keeping its scheduleId.",
-		Annotations: mcpx.Writes("Reschedule workout", false, true),
+		Annotations: mcpx.Writes("Reschedule workout", mcpx.Online),
 	}, func(ctx context.Context, in rescheduleIn) (scheduleResult, error) {
 		s, err := t.Actions.Reschedule.Run(ctx, in.ScheduleID, in.Date)
 		return scheduleResult{Scheduled: s}, err
@@ -149,7 +149,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_unschedule",
 		Description: "Remove a workout from the Garmin Connect calendar; the workout stays in the library. Without confirm it only describes the entry; with confirm=true it is removed.",
-		Annotations: mcpx.Writes("Unschedule workout", true, true),
+		Annotations: mcpx.Writes("Unschedule workout", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in scheduleIDIn) (scheduleResult, error) {
 		s, err := t.Actions.Unschedule.Preview(ctx, in.ScheduleID)
 		if err != nil {
@@ -170,7 +170,7 @@ func (t *Tools) registerCalendar(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "workout_send_scheduled",
 		Description: "Ask Garmin Connect to queue the scheduled workouts for the account's watches. cloud_sync then downloads them to the watch.",
-		Annotations: mcpx.Writes("Send scheduled workouts", false, true),
+		Annotations: mcpx.Writes("Send scheduled workouts", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (sentResult, error) {
 		if err := t.Actions.SendScheduled.Run(ctx); err != nil {
 			return sentResult{}, err

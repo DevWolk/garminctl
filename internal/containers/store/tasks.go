@@ -22,15 +22,9 @@ type ownedTask struct {
 	installed InstalledApps
 }
 
-// read borrows the watch before the store is asked, not meanwhile. open lets it open
-// a watch; else it asks the one that is open, if any.
-func (t ownedTask) read(ctx context.Context, open bool) owned {
-	borrow := t.watch.UseCurrent[owned]
-	if open {
-		borrow = t.watch.Use[owned]
-	}
-
-	mine, err := borrow(ctx, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
+// read borrows the watch before the store is asked, not meanwhile.
+func (t ownedTask) read(ctx context.Context, reach watchsession.Reach) owned {
+	mine, err := t.watch.UseWithin(ctx, reach, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
 		if sess == nil {
 			return owned{}, nil
 		}

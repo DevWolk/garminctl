@@ -30,12 +30,12 @@ func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	query := ciqstore.Query{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Browse.Run(ctx, false, query)
+		return h.Actions.Browse.Run(ctx, watchsession.OpenWatch, query)
 	})
 }
 
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Detail.Run(ctx, false, r.PathValue("id"))
+		return h.Actions.Detail.Run(ctx, watchsession.OpenWatch, r.PathValue("id"))
 	})
 }

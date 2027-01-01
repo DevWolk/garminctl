@@ -40,7 +40,7 @@ func snapshot(state connect.SyncSnapshot) map[string]any {
 
 func (h *Handler) cloudStatus(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Status.Run(ctx, false), nil
+		return h.Actions.Status.Run(ctx, watchsession.OpenWatch), nil
 	})
 }
 
