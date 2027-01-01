@@ -31,6 +31,8 @@ type MetricSpread struct {
 
 // Comparison sets 2 to 5 activities side by side.
 type Comparison struct {
+	Coverage
+
 	Activities []ActivitySummary `json:"activities"`
 	Metrics    []MetricSpread    `json:"metrics"`
 }

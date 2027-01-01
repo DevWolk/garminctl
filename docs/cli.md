@@ -321,9 +321,11 @@ analyze strength [-exercise NAME] [-connect]
 ```
 
 The `analyze` commands work on the activity history: the watch's files and the
-summaries garminctl kept of files the watch has deleted. `-connect` adds the
+summaries garminctl keeps of every file it has read. `-connect` adds the
 activities in Garmin Connect and needs sign-in; so does `analyze load` unless
-`-rest` gives the resting heart rate. [MCP](mcp.md#training-analysis)
+`-rest` gives the resting heart rate. Without the watch they use the kept
+summaries and, when you are signed in, Garmin Connect; the line `based on` says
+so. Only `analyze effort` needs the watch. [MCP](mcp.md#training-analysis)
 describes the load model and the strength suggestion.
 
 Activities are decoded from the watch's files and cached; they need no

@@ -33,7 +33,7 @@ type instruction struct {
 var instructions = []instruction{
 	{text: "Manage a Garmin watch over USB and access Garmin Connect after sign-in."},
 	{text: "Health data and goals are kept in Garmin Connect and available without a watch.", tools: []string{"health_daily"}},
-	{text: "Gear and the activities in Garmin Connect are available without a watch.", tools: []string{"connect_activities"}},
+	{text: "Gear, the activities in Garmin Connect and the training analysis are available without a watch.", tools: []string{"connect_activities"}},
 	{text: "Workouts, their calendar and training plans are kept in Garmin Connect and available without a watch.", tools: []string{"workouts_list"}},
 	{text: "Use watch_settings_schema before changing watch settings. Address fields by message and field name (deviceSettings.backlightMode) or number.", tools: []string{"watch_settings_schema"}},
 	{text: "watch_set_settings queues changes for the next USB disconnect; check them first with dryRun, and tell the user to unplug the watch.", tools: []string{"watch_set_settings"}},

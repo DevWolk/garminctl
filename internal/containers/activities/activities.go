@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,9 +53,13 @@ type ActivitySummary struct {
 	HasGPS     bool      `json:"hasGps,omitempty"`
 }
 
+// cacheName is the cache file of one watch, by its unit ID.
+const cacheName = "activities-%s.json"
+
 // activityCache keeps the summary of every file by its name.
 type activityCache struct {
 	Entries map[string]cachedActivity `json:"entries"`
+	Pending int                       `json:"pending,omitempty"` // files of the watch that have no summary yet
 }
 
 type cachedActivity struct {
@@ -202,6 +207,23 @@ func addToActivityCache(cp string, a cachedActivity) error {
 
 	cache := loadActivityCache(cp)
 	cache.Entries[a.File] = a
+	cache.Pending = max(0, cache.Pending-1)
+
+	return saveActivityCache(cp, cache)
+}
+
+// notePending remembers how many files a listing of the watch found without a summary, so
+// that an answer without the watch can say what it lacks.
+func notePending(cp string, files int) error {
+	activityCacheMu.Lock()
+	defer activityCacheMu.Unlock()
+
+	cache := loadActivityCache(cp)
+	if cache.Pending == files {
+		return nil
+	}
+
+	cache.Pending = files
 
 	return saveActivityCache(cp, cache)
 }
@@ -272,7 +294,7 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 		return nil, err
 	}
 
-	cp := filepath.Join(folder, fmt.Sprintf("activities-%d.json", dx.UnitID))
+	cp := filepath.Join(folder, fmt.Sprintf(cacheName, strconv.FormatUint(dx.UnitID, 10)))
 
 	activityCacheMu.Lock()
 	cache := loadActivityCache(cp)
@@ -297,6 +319,8 @@ func (s *activityReader) scanActivities(ctx context.Context, folder string) (*ac
 
 	sort.Slice(out.Activities, func(i, j int) bool { return out.Activities[i].Start.After(out.Activities[j].Start) })
 	out.Pending = len(todo)
+
+	_ = notePending(cp, len(todo)) // a folder that cannot be written is reported with the first summary
 
 	return &activityScan{list: out, cachePath: cp, todo: todo}, nil
 }

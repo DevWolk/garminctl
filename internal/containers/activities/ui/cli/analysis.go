@@ -39,8 +39,8 @@ func (c *Commands) analyzeHistory(ctx context.Context, line *clix.Line) error {
 			c.Out.Printf("%-28s %-8s %-16s %-14s %10s %8s  HR %3s/%3s\n", e.File, e.Source, startText(e.ActivitySummary), activities.SportName(e.ActivitySummary), km(e.Distance), duration(e.Timer), beats(e.AvgHR), beats(e.MaxHR))
 		}
 
-		c.Out.Printf("%d of %d activities: %d on the watch, %d kept after the watch deleted the file, %d from Garmin Connect\n", len(h.Activities), h.Total, h.OnWatch, h.Journal, h.Connect)
-		c.notes(h.Pending, h.Errors)
+		c.Out.Printf("%d of %d activities: %d on the watch, %d kept on this computer, %d from Garmin Connect\n", len(h.Activities), h.Total, h.OnWatch, h.Journal, h.Connect)
+		c.notes(h.Coverage)
 	})
 }
 
@@ -73,6 +73,8 @@ func (c *Commands) analyzeCompare(ctx context.Context, line *clix.Line) error {
 
 			c.Out.Printf("  %s (%.1f %%)\n", m.Level, m.SpreadPct)
 		}
+
+		c.notes(r.Coverage)
 	})
 }
 
@@ -99,7 +101,7 @@ func (c *Commands) analyzeSimilar(ctx context.Context, line *clix.Line) error {
 			c.Out.Println(similarLine(s))
 		}
 
-		c.notes(r.Pending, r.Errors)
+		c.notes(r.Coverage)
 	})
 }
 
@@ -137,7 +139,7 @@ func (c *Commands) printVolume(r *activities.VolumeReport) {
 		}
 	}
 
-	c.notes(r.Pending, r.Errors)
+	c.notes(r.Coverage)
 }
 
 func (c *Commands) analyzeLoad(ctx context.Context, line *clix.Line) error {
@@ -170,7 +172,7 @@ func (c *Commands) analyzeLoad(ctx context.Context, line *clix.Line) error {
 			c.Out.Printf("%d activities have no heart rate and add no load\n", m.WithoutHR)
 		}
 
-		c.notes(m.Pending, m.Errors)
+		c.notes(m.Coverage)
 	})
 }
 
@@ -226,7 +228,7 @@ func (c *Commands) printStrength(r *activities.StrengthReport) {
 	}
 
 	if r.WithoutSets > 0 {
-		c.Out.Printf("%d strength activities are no longer on the watch; -connect reads their sets from Garmin Connect\n", r.WithoutSets)
+		c.Out.Printf("%d strength activities are known by their summary only; -connect reads their sets from Garmin Connect\n", r.WithoutSets)
 	}
 
 	if r.NotRead > 0 {
@@ -245,15 +247,17 @@ func (c *Commands) printStrength(r *activities.StrengthReport) {
 		}
 	}
 
-	c.notes(r.Pending, r.Errors)
+	c.notes(r.Coverage)
 }
 
-func (c *Commands) notes(pending int, errs []string) {
-	if pending > 0 {
-		c.Out.Printf("%d watch files still being decoded; run again for the rest\n", pending)
+func (c *Commands) notes(from activities.Coverage) {
+	c.Out.Println("based on " + strings.Join(from.BasedOn, " and "))
+
+	if from.Pending > 0 {
+		c.Out.Printf("%d files of the watch are not decoded yet; run again with the watch connected for the rest\n", from.Pending)
 	}
 
-	for _, e := range errs {
+	for _, e := range from.Errors {
 		c.ErrOut.Println("warning:", e)
 	}
 }

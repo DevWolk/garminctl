@@ -218,7 +218,7 @@ func TestInstructionsNameWhatNeedsNoWatch(t *testing.T) {
 	t.Parallel()
 
 	for profile, want := range map[string]string{
-		"activities": "Gear and the activities in Garmin Connect are available without a watch.",
+		"activities": "Gear, the activities in Garmin Connect and the training analysis are available without a watch.",
 		"health":     "Health data and goals are kept in Garmin Connect and available without a watch.",
 		"music":      "",
 	} {

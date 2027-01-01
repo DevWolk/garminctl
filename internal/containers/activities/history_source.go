@@ -3,6 +3,9 @@ package activities
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,8 +14,15 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 )
 
-// HistoryEntry is an activity the watch recorded, kept after the watch
-// deleted its file, or one from Garmin Connect.
+// Where an activity of the history comes from.
+const (
+	sourceWatch   = "watch"
+	sourceJournal = "journal"
+	sourceConnect = "connect"
+)
+
+// HistoryEntry is an activity of the watch, of which the file or only the summary is at
+// hand, or one from Garmin Connect.
 type HistoryEntry struct {
 	ActivitySummary
 
@@ -22,23 +32,21 @@ type HistoryEntry struct {
 
 // ActivityHistory is every known activity, newest first.
 type ActivityHistory struct {
+	Coverage
+
 	Activities []HistoryEntry `json:"activities"`
 	Total      int            `json:"total"` // that match, also beyond the limit
 	OnWatch    int            `json:"onWatch"`
-	Journal    int            `json:"journal"` // kept from files the watch has deleted
+	Journal    int            `json:"journal"` // kept on this computer, not read from the watch now
 	Connect    int            `json:"connect"`
-	Pending    int            `json:"pending"` // watch files not decoded yet
-	Errors     []string       `json:"errors,omitempty"`
 }
 
-// Coverage says what an analysis could not use. It is empty when the analysis
-// saw every activity.
+// Coverage says what an analysis is based on, and what it could not use.
 type Coverage struct {
+	BasedOn []string `json:"basedOn"`
 	Pending int      `json:"pending,omitempty"` // watch files not decoded yet
 	Errors  []string `json:"errors,omitempty"`
 }
-
-func (h *ActivityHistory) coverage() Coverage { return Coverage{Pending: h.Pending, Errors: h.Errors} }
 
 // lacks reports files the history does not have, and why it may lack them.
 func (h *ActivityHistory) lacks(files []string) error {
@@ -62,25 +70,59 @@ func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*Activity
 	cache := loadActivityCache(list.cachePath)
 	activityCacheMu.Unlock()
 
-	on := map[string]bool{}
-	out := &ActivityHistory{Activities: []HistoryEntry{}, Pending: list.Pending}
+	out := &ActivityHistory{BasedOn: []string{"the watch"}, Pending: list.Pending, Activities: []HistoryEntry{}, OnWatch: len(list.Activities)}
 
 	for _, a := range list.Activities {
-		on[a.File] = true
-		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: "watch"})
+		delete(cache.Entries, a.File)
+		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: sourceWatch})
 	}
 
-	for name, a := range cache.Entries {
-		if !on[name] {
-			out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: "journal"})
-			out.Journal++
+	out.addKept(cache)
+
+	if out.Journal > 0 {
+		out.BasedOn = append(out.BasedOn, keptHere)
+	}
+
+	return out, nil
+}
+
+// keptHere names the summaries of activities whose file is not read now.
+const keptHere = "summaries kept on this computer"
+
+// Kept returns the summaries of the watch that recorded last, without asking a watch. It
+// is based on nothing when none are kept.
+func (c *ActivityCoordinator) Kept() *ActivityHistory {
+	out := &ActivityHistory{Activities: []HistoryEntry{}}
+
+	files, _ := fs.Glob(os.DirFS(c.cache), fmt.Sprintf(cacheName, "*")) // the pattern is right
+	for _, file := range files {
+		activityCacheMu.Lock()
+		cache := loadActivityCache(filepath.Join(c.cache, file))
+		activityCacheMu.Unlock()
+
+		h := &ActivityHistory{BasedOn: []string{keptHere}, Pending: cache.Pending}
+		h.addKept(cache)
+
+		if h.Journal > 0 && (out.Journal == 0 || h.Activities[0].Start.After(out.Activities[0].Start)) {
+			out = h
 		}
 	}
 
-	out.OnWatch = len(list.Activities)
-	sortHistory(out.Activities)
+	if out.Journal > 0 && !out.Activities[0].Start.IsZero() {
+		out.BasedOn[0] += ", the newest of " + out.Activities[0].Start.Local().Format("2006-01-02 15:04")
+	}
 
-	return out, nil
+	return out
+}
+
+// addKept adds what the cache holds beside the files read from the watch.
+func (h *ActivityHistory) addKept(cache activityCache) {
+	for _, a := range cache.Entries {
+		h.Activities = append(h.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: sourceJournal})
+	}
+
+	h.Journal = len(cache.Entries)
+	sortHistory(h.Activities)
 }
 
 func sortHistory(h []HistoryEntry) {
@@ -100,46 +142,73 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 	sport := connectSport(a.Type)
 
 	return HistoryEntry{
-		File: ConnectPrefix + strconv.FormatInt(a.ID, 10), Sport: sport.sport, SubSport: sport.sub, Start: start,
+		File: connectFile(a.ID), Sport: sport.sport, SubSport: sport.sub, Start: start,
 		Timer: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
-		Source: "connect", ConnectID: a.ID,
+		Source: sourceConnect, ConnectID: a.ID,
 	}
 }
 
-// MergeConnect adds Connect activities the history lacks. An activity that
-// starts within two minutes of one already there is the same one.
+// MergeConnect adds the Connect activities that the history lacks. An activity of the watch
+// and the one of Connect that started closest to it, less than two minutes away, are the
+// same; every other one of Connect stands for itself.
 func (h *ActivityHistory) MergeConnect(acts []ConnectActivity) {
+	own := h.Activities
+	same := map[int]HistoryEntry{} // by the index of the activity of the watch
+
 	for _, a := range acts {
 		e := connectSummary(a)
 		if e.Start.IsZero() {
 			continue
 		}
 
-		if i := h.same(e.Start); i >= 0 {
-			if h.Activities[i].ConnectID == 0 {
-				h.Activities[i].ConnectID = e.ConnectID
-			}
-
+		i := closest(own, e.Start)
+		if i < 0 {
+			h.addFromConnect(e)
 			continue
 		}
 
-		h.Activities = append(h.Activities, e)
-		h.Connect++
+		start := own[i].Start
+		other, taken := same[i]
+
+		switch {
+		case !taken:
+			same[i] = e
+		case e.Start.Sub(start).Abs() < other.Start.Sub(start).Abs():
+			same[i] = e
+
+			h.addFromConnect(other)
+		default:
+			h.addFromConnect(e)
+		}
+	}
+
+	for i, e := range same {
+		h.Activities[i].ConnectID = e.ConnectID
 	}
 
 	sortHistory(h.Activities)
 }
 
+func (h *ActivityHistory) addFromConnect(e HistoryEntry) {
+	h.Activities = append(h.Activities, e)
+	h.Connect++
+}
+
 const sameActivity = 2 * time.Minute
 
-// same returns the index of the activity that started within 2 minutes of t,
-// or -1.
-func (h *ActivityHistory) same(t time.Time) int {
-	return slices.IndexFunc(h.Activities, func(a HistoryEntry) bool {
-		d := a.Start.Sub(t)
-		return d < sameActivity && d > -sameActivity
-	})
+// closest returns the index of the activity that started closest to t, less than 2
+// minutes from it, or -1.
+func closest(activities []HistoryEntry, t time.Time) int {
+	nearest, at := sameActivity, -1
+
+	for i, a := range activities {
+		if d := a.Start.Sub(t).Abs(); d < nearest {
+			nearest, at = d, i
+		}
+	}
+
+	return at
 }
 
 // filter keeps activities of sport (any when empty) between from and to
@@ -168,6 +237,8 @@ func (h *ActivityHistory) Summaries() []ActivitySummary {
 // ConnectPrefix names a Garmin Connect activity in the history: connect:ID.
 const ConnectPrefix = "connect:"
 
+func connectFile(id int64) string { return ConnectPrefix + strconv.FormatInt(id, 10) }
+
 // HasConnect reports whether any file names a Garmin Connect activity.
 func HasConnect(files []string) bool {
 	return slices.ContainsFunc(files, func(f string) bool {
@@ -175,7 +246,8 @@ func HasConnect(files []string) bool {
 	})
 }
 
-// Find returns the entries named by file (or connect:ID), in the given order.
+// Find returns the entries named by file or connect:ID, in the given order. An activity of
+// the watch answers to both names.
 func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	var (
 		out     []ActivitySummary
@@ -183,7 +255,9 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	)
 
 	for _, f := range files {
-		i := slices.IndexFunc(h.Activities, func(a HistoryEntry) bool { return strings.EqualFold(a.File, f) })
+		i := slices.IndexFunc(h.Activities, func(a HistoryEntry) bool {
+			return strings.EqualFold(a.File, f) || a.ConnectID != 0 && strings.EqualFold(connectFile(a.ConnectID), f)
+		})
 		if i < 0 {
 			missing = append(missing, f)
 			continue

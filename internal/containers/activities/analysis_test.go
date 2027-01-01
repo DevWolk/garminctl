@@ -478,9 +478,9 @@ func TestStrengthReadsConnectSets(t *testing.T) {
 	a := StrengthAction{history: historyTask{account: func() Account { return account }}}
 	start := time.Date(2026, 11, 2, 18, 0, 0, 0, time.UTC)
 	h := &ActivityHistory{Activities: []HistoryEntry{
-		{File: "a.fit", Sport: sportTraining, SubSport: subStrength, Start: start, Source: "journal", ConnectID: 1001},
-		{File: "b.fit", Sport: sportTraining, SubSport: subStrength, Start: start.AddDate(0, 0, -2), Source: "journal"},
-		{File: "c.fit", Sport: sportRunning, Start: start.AddDate(0, 0, -1), Source: "journal", ConnectID: 1000},
+		{File: "a.fit", Sport: sportTraining, SubSport: subStrength, Start: start, Source: sourceJournal, ConnectID: 1001},
+		{File: "b.fit", Sport: sportTraining, SubSport: subStrength, Start: start.AddDate(0, 0, -2), Source: sourceJournal},
+		{File: "c.fit", Sport: sportRunning, Start: start.AddDate(0, 0, -1), Source: sourceJournal, ConnectID: 1000},
 	}}
 
 	got, err := a.report(t.Context(), h, "")

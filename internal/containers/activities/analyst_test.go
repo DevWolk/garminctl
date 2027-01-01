@@ -232,15 +232,6 @@ func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
 	}
 }
 
-func TestCoverageNamesEverythingLeftOut(t *testing.T) {
-	t.Parallel()
-
-	h := &ActivityHistory{Pending: 2, Errors: []string{"synthetic"}}
-	if got := h.coverage(); got.Pending != 2 || !slices.Equal(got.Errors, h.Errors) {
-		t.Fatalf("coverage = %+v", got)
-	}
-}
-
 func TestStrengthReadsTheNewestTwentyFromConnect(t *testing.T) {
 	t.Parallel()
 
