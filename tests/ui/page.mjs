@@ -48,7 +48,7 @@ export class Element {
   removeAttribute(name) { this.attributes.push(`no ${name}`); }
   contains() { return false; }
   select() { this.selected = true; }
-  remove() {}
+  remove() { this.removed = true; }
 }
 
 // A <dialog>. The event of its closing comes later, as in a browser, so the page can

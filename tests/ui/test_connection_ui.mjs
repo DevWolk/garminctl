@@ -29,6 +29,19 @@ test('a server that does not answer twice in a row is named in the connection li
   await page.answered(watch('Watch A'));
 });
 
+test('Overview says that the watch is connected only as long as the connection line does', async () => {
+  const page = await connectedPage(), claim = page.element('#hero-state .big');
+  assert.match(page.element('#hero-state').innerHTML, /<span class="big">.*Connected over USB<\/span>/);
+  await page.lost();
+  assert.equal(claim.removed, undefined);
+  await page.lost();
+  assert.equal(claim.removed, true);
+
+  const unplugged = await connectedPage();
+  await unplugged.answered({connected: false});
+  assert.equal(unplugged.element('#hero-state .big').removed, true);
+});
+
 test('the desktop window answers 502 for a server that is gone', async () => {
   const page = await connectedPage();
   assert.deepEqual([await page.refused('Bad Gateway', 502), await page.refused('Bad Gateway', 502)], ['Connected', gone]);

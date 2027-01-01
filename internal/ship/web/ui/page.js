@@ -44,4 +44,5 @@ export function setConn(kind, text) {
   const c = $('#conn');
   c.className = 'conn ' + kind;
   $('#conn-text').textContent = text;
+  if (kind === 'bad') $('#hero-state .big')?.remove(); // Overview says "Connected over USB" there
 }
