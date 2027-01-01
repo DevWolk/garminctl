@@ -1,14 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {start} from '../../internal/ship/web/ui/goals.js';
+import {healthChanged} from '../../internal/ship/web/ui/health.js';
 import {state} from '../../internal/ship/web/ui/page.js';
 import {resetWatchData} from '../../internal/ship/web/ui/connection.js';
 import {openAnswers, openPage, settled} from './page.mjs';
 
 const plain = html => html.replace(/<[^>]+>/g, '|').replace(/[|\s]*\|[|\s]*/g, '|');
+const opened = []; // the sections of the tests before; they share the modules with this one
 async function open(page, id) {
+  for (const section of opened.splice(0)) section.open = false;
   start();
   const section = page.element(id);
+  opened.push(section);
   section.open = true;
   section.dispatch('toggle');
   await settled();
@@ -52,4 +56,13 @@ test('what comes from the account stays when the watch leaves', async () => {
   state.connected = true;
   resetWatchData();
   assert.deepEqual([page.element('#goals').open, section.shown()], [true, '|Ride|']);
+});
+
+test('a sync or another account lets an open section be read again, a closed one when it is opened', async () => {
+  const page = openPage(() => ({goals: [], challenges: []})), goals = '#goals', asked = () => page.asked().filter(text => /goals|challenges/.test(text));
+  await open(page, goals);
+  page.element('#challenges').dispatch('toggle'); // stays closed
+  healthChanged();
+  await settled();
+  assert.deepEqual(asked(), ['GET /api/health/goals?status=active', 'GET /api/health/goals?status=active']);
 });

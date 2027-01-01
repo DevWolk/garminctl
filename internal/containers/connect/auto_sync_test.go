@@ -88,6 +88,35 @@ func TestAutoSyncFollowsASignOutInAnotherProcess(t *testing.T) {
 	}
 }
 
+// What Garmin took before somebody signed out is not "nothing".
+func TestAutoSyncTellsWhatWasMovedBeforeASignOut(t *testing.T) {
+	t.Parallel()
+
+	var c *Cloud
+
+	c, manager, epoch := managedTestCloud(t, testdump.ConnectRoot(t), func(req *http.Request) (*http.Response, error) {
+		resp := syncResponse(req, []byte(`{}`))
+		resp.StatusCode = http.StatusCreated
+
+		return resp, c.gc.Logout()
+	})
+	action := AutoSyncAction{account: func() *gc.Client { return c.gc }, sync: testSync(t, testCoordinator(t, manager.Gate()), c)}
+
+	notes, failed := action.Run(t.Context(), epoch)
+	if want := []string{"1 file(s) uploaded to Garmin Connect", "the rest waits, you are signed out of Garmin Connect"}; failed || !slices.Equal(notes, want) {
+		t.Fatalf("notes=%q failed=%t", notes, failed)
+	}
+}
+
+// The sign-out can come before the sync has done anything, so there is no result.
+func TestSyncNotesWithoutAResult(t *testing.T) {
+	t.Parallel()
+
+	if notes, failed := syncNotes(SyncSnapshot{Error: gc.ErrNotLoggedIn.Error()}); failed || !slices.Equal(notes, []string{signedOutNote}) {
+		t.Fatalf("notes=%q failed=%t", notes, failed)
+	}
+}
+
 func TestAutoSyncUploadsAndDownloadsOnTheConnectionOfTheWatch(t *testing.T) {
 	t.Parallel()
 
