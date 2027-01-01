@@ -183,7 +183,7 @@ func (c *Commands) satelliteUpdate(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	up, err := c.Manager.Use(ctx, c.Actions.SatelliteUpdate.Run)
+	up, err := c.Actions.SatelliteUpdate.Run(ctx)
 	if err != nil {
 		return err
 	}

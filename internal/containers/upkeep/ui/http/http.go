@@ -50,7 +50,7 @@ func (h *Handler) satellite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) satelliteUpdate(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.SatelliteUpdate.Run(ctx, sess)
+	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
+		return h.Actions.SatelliteUpdate.Run(ctx)
 	})
 }
