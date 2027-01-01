@@ -224,8 +224,8 @@ failed.
 `GET`, `POST` and `DELETE /mcp` are the [MCP](mcp.md) endpoint. `/`, and each
 tab path such as `/files/GARMIN/Apps`, return the web UI.
 
-There are no routes for installing or rolling back garminctl itself; only the
-desktop window can do that. See [updating garminctl](updating.md).
+There is no route for updating garminctl itself. See
+[updating garminctl](updating.md).
 
 Sources: [route list](../tests/contracts/http_routes_test.go),
 [access rules](../internal/ship/httpx/security.go),
