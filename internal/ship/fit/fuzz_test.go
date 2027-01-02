@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// What a watch or a person hands over may be damaged in any way. A file that is read
-// keeps its bytes when it is written again, and it can be shown.
+// What a watch or a person hands over may be damaged in any way. A file that is read can
+// be written and shown, and another round of reading and writing gives the same bytes.
 func FuzzDecode(f *testing.F) {
 	addFiles(f, "testdata/*")
 

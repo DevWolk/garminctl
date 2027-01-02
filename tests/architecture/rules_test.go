@@ -152,7 +152,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	imports := architectureFixtureImporter{}
 	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "context", "net/http",
 		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
-		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI, architectureProtocol) {
+		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI, architectureMCP) {
 		imports[pkg.PkgPath] = pkg.Types
 	}
 

@@ -70,7 +70,7 @@ linters:
     - intrange # range over integer instead of C-style loop (Go 1.22+)
     - usestdlibvars # use stdlib constants instead of hardcoded values
     - exhaustive # switch statements not covering all enum values
-    - exhaustruct_v5 # adapters and hosts whose fields are all dependencies; see settings
+    - exhaustruct_v5 # adapters, actions, tasks and hosts whose fields are all dependencies; see settings
     - nolintlint # enforces proper //nolint directive usage
     - gochecknoinits # no init functions: what a program does at its start stands in internal/app
     - makezero # an append to a slice that was made with a length, which then starts with empty values

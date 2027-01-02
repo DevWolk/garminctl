@@ -21,6 +21,10 @@ func FuzzGPX(f *testing.F) {
 		}
 
 		if places, err := parsePlaces(data); err == nil {
+			for i := range places {
+				places[i].Name = fit.CutString(places[i].Name, maxPlaceName) // as the action does
+			}
+
 			readable(t, "places")(placesFile(places, now, 1, 2))
 		}
 	})

@@ -144,10 +144,26 @@ func setTag(t *Tags, id, text string) {
 	}
 }
 
+// wholeLetters drops a last letter of UTF-8 that is not complete: a field has 30 bytes and
+// cuts a longer text anywhere. Without other letters of several bytes before it, the text
+// is taken for ISO 8859-1, where the last byte is a letter of its own.
+func wholeLetters(b []byte) []byte {
+	last := len(b) - 1
+	for last > 0 && !utf8.RuneStart(b[last]) {
+		last--
+	}
+
+	if !utf8.Valid(b) && utf8.Valid(b[:last]) && utf8.RuneCount(b[:last]) < last {
+		return b[:last]
+	}
+
+	return b
+}
+
 // readID3v1 fills what is still missing from a 128-byte trailing TAG block.
 func readID3v1(tag []byte, t *Tags) {
 	clean := func(b []byte) string {
-		return strings.TrimSpace(plainText(bytes.TrimRight(b, "\x00")))
+		return strings.TrimSpace(plainText(wholeLetters(bytes.TrimRight(b, "\x00"))))
 	}
 
 	if t.Title == "" {

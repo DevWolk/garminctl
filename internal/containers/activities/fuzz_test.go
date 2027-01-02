@@ -20,7 +20,7 @@ type oneFile struct {
 
 func (d oneFile) Read(context.Context, string) ([]byte, error) { return d.data, nil }
 
-// An activity that is read can be shown and exported.
+// An activity that is read can be shown, and its export ends with a file or an error.
 func FuzzActivity(f *testing.F) {
 	f.Add(testdump.IndoorActivity(f))
 

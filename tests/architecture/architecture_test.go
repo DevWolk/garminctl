@@ -596,13 +596,10 @@ func architectureTypeName(typ types.Type) string {
 	return path.Base(named.Obj().Pkg().Path()) + "." + named.Obj().Name()
 }
 
-// architectureProtocol has the constructor of an MCP server.
-const architectureProtocol = "github.com/modelcontextprotocol/go-sdk/mcp"
-
 // architectureOwnerViolation reports a call to an owner constructor outside
 // the packages allowed to build that owner.
 func architectureOwnerViolation(caller, pkg, name string) string {
-	if pkg == architectureProtocol && name == "NewServer" && architectureInternal(caller) != "ship/mcpx" {
+	if pkg == architectureMCP && name == "NewServer" && architectureInternal(caller) != "ship/mcpx" {
 		return "only ship/mcpx builds a protocol server; it admits every call"
 	}
 

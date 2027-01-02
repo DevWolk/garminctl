@@ -1,5 +1,5 @@
-# GitHub tells of a failed scheduled run only by e-mail, and only the person who changed
-# the schedule last. This puts it among the issues.
+# GitHub tells of a failed scheduled run only the person who changed the schedule last.
+# This puts it among the issues.
 name: Report a failed schedule
 
 on:

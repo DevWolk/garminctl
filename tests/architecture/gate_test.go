@@ -61,7 +61,7 @@ func TestGitHubRunsEveryStepOfMakeCheck(t *testing.T) {
 func TestEveryScheduleIsReportedWhenItFails(t *testing.T) {
 	t.Parallel()
 
-	files, err := filepath.Glob(workflows + "*.yml")
+	files, err := filepath.Glob(workflows + "*.y*ml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +70,16 @@ func TestEveryScheduleIsReportedWhenItFails(t *testing.T) {
 
 	for _, file := range files {
 		text := readText(t, file)
-		if name := regexp.MustCompile(`(?m)^name: (.+)$`).FindStringSubmatch(text); strings.Contains(text, "\n  schedule:\n") {
-			scheduled = append(scheduled, name[1])
+		if !regexp.MustCompile(`(?m)^[^#\n]*\bschedule:`).MatchString(text) {
+			continue
 		}
+
+		name := regexp.MustCompile(`(?m)^name: (.+)$`).FindStringSubmatch(text)
+		if name == nil {
+			t.Fatalf("%s runs on a schedule and has no name", file)
+		}
+
+		scheduled = append(scheduled, name[1])
 	}
 
 	reported := regexp.MustCompile(`(?m)^    workflows: \[(.+)\]$`).FindStringSubmatch(readText(t, workflows+"schedule-failed.yml"))
@@ -80,9 +87,11 @@ func TestEveryScheduleIsReportedWhenItFails(t *testing.T) {
 		t.Fatal("schedule-failed.yml names no workflows")
 	}
 
+	got := strings.Split(reported[1], ", ")
+	slices.Sort(got)
 	slices.Sort(scheduled)
 
-	if got := strings.Split(reported[1], ", "); !slices.Equal(got, scheduled) {
+	if !slices.Equal(got, scheduled) {
 		t.Fatalf("reported %q, scheduled %q", got, scheduled)
 	}
 }

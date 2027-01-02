@@ -199,9 +199,9 @@ The features are `watch`, `settings`, `apps`, `activities`, `health`,
 `workouts`, `navigation`, `music`, `store`, `updates`, `upkeep`, `connect` and
 `application`. `activities` holds what the watch and Garmin Connect recorded, its
 export, gear and training analysis; `health` holds what Garmin Connect knows of
-the body. Some names of `activities` begin with the other source: the commands
-`health activities` and `health gear`, the routes under `/api/connect` and the tools
-`connect_activity…` belong to it. `navigation` holds GPX files, courses and saved locations; `upkeep`
+the body. Some names of `activities` begin with the source: the `health` commands for
+activities and gear, the routes under `/api/connect` and the tools `connect_…` belong to
+it. `navigation` holds GPX files, courses and saved locations; `upkeep`
 holds crash reports, storage and satellite data. `application` is
 `garminctl self-update`; it has a CLI adapter only.
 
@@ -241,7 +241,7 @@ adapter ──▶ action ──▶ sub-action ──▶ task ──▶ watch ses
   passes the session to `Run`. An action that outlasts one lease, such as a sync
   or the analysis of the activity history, borrows the watch itself, step by
   step; its `Run` has no session parameter and is called without a lease. Who has
-  the watch and asks for it again is refused at once. The
+  the watch and asks for it again with the context of that lease is refused at once. The
   analysis goes on with the summaries kept on the computer when there is no watch.
 - An action does not use another action of its feature. What two of them share is a
   task or a sub-action. Of another feature it may get the `Run` of an action through
@@ -290,7 +290,7 @@ fails when the code breaks one of these rules:
 | Among features, an adapter imports only its own. | An interface of one feature does not depend on another feature. |
 | An adapter calls the actions of its feature, borrows the watch, uses the helper of its interface and refuses what only it can read. Other calls, such as the wording of a result or a job that outlives one lease, are declared. | A use case cannot hide in one interface; the other interfaces get it too. |
 | Every core has a type `Actions`. An action has `Run`, and `Preview` where a person confirms first; its dependencies are hidden, and adapters receive it ready. | One use case each, wired in one place. |
-| An action uses no other action. A sub-action holds what its tasks need, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
+| An action uses no other action of its feature. A sub-action holds what its tasks need, but no other sub-action; a task holds neither a sub-action nor another task. | A use case reads from top to bottom, and shared steps do not grow into a service that does everything. |
 | Only `ship/di` imports the container library. Only providers and `internal/app` import `ship/di`, and only `internal/app/container` imports the providers. | Everything else gets plain values and can be built by hand in a test. |
 | Nothing bound to a lease or a connection is registered in the graph. | Such an object would outlive the watch connection it belongs to. |
 | An HTTP route that is not a `GET` has `httpx.Admit` around its handler. Only `ship/mcpx` builds an MCP server; it admits every call. | Nothing changes the watch or the account while garminctl stops. |
@@ -300,8 +300,8 @@ fails when the code breaks one of these rules:
 | The `application` feature has no HTTP or MCP adapter. | The server has no login, and an assistant acts without a person watching each step. Neither can replace the program; a person does that on the command line. |
 | A third-party library in a core, a provider or in shared code under `internal/ship` needs a listed allowance. | Dependencies stay few and reviewed. |
 
-The linter `exhaustruct_v5` adds one more: production code that builds an adapter
-or a feature's `Actions` sets all fields. The compiler and the graph cannot see one
+The linter `exhaustruct_v5` adds one more: production code that builds an adapter,
+a feature's `Actions` or `Ports`, an action or a task sets all fields. The compiler and the graph cannot see one
 that was forgotten.
 
 The declared edges are in `architectureFeatureEdges`, the declared calls of
@@ -336,9 +336,10 @@ Go and the watch ask for these differences:
 | Containers are grouped in sections. | One flat list. | The features do not need a level above them. |
 | Every component is a class with `run()`. | Actions and sub-actions are types. A task without dependencies is a function. | A type with one method and no fields says less than a function. |
 | One file for each class, in a folder for each kind. | A core is one package; a file holds the actions and tasks that belong together. | A Go package is a folder. Many small ones would have to export what now stays inside the core. |
-| An action has the one public method `run()`. | An action that deletes also has `Preview`. | The person sees what will be deleted, decided by the same code that deletes it. |
+| An action has the one public method `run()`. | It also has `Preview` where a person confirms first. | The person sees what will happen, decided by the same code that does it. |
 | An action handles the errors. | An action returns them; the adapter turns them into an exit status, an HTTP status or a tool error. | A Go error is a value, and only the adapter knows what its interface does with it. |
-| An action calls actions of other containers. | Only through a port that the container binds. | The core stays free of the other feature, and a test passes a function of its own. |
+| An action calls no other action; it may call tasks of other containers. | Of another feature it gets the `Run` of an action, through a port that the container binds. | The core stays free of the other feature, and a test passes a function of its own. |
+| Views belong to their container. | One page for all features, in [`ship/web/ui`](../internal/ship/web/ui). | Its tabs share the navigation, the style and what is open. |
 | The sign-in belongs to a container. | The client with the sign-in is in the ship, the actions that use it in `connect`. | `health`, `workouts` and `activities` ask Garmin Connect, too. |
 | Containers of a section call each other's tasks directly. | Four declared edges between cores; everything else goes through a port. | Go refuses import cycles, and a port shows the exact function that is borrowed. |
 | Components extend parent classes of the ship. | No parents. The ship offers functions and small interfaces. Only the command line adapters embed [`clix.Output`](../internal/ship/clix/printer.go), which prints for all of them. | Go has no inheritance; embedding a parent hides where a method comes from. |
