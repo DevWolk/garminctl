@@ -1,5 +1,5 @@
-import { $, api, el, prefs, state } from './page.js';
-import { esc, fmtDur, humanize, pace } from './format.js';
+import { $, api, el, keepKeyboard, prefs, state } from './page.js';
+import { esc, fmtDur, fmtWhen, humanize, pace, plural } from './format.js';
 import { seriesChartT } from './charts.js';
 import { routePath, setRoute } from './routes.js';
 
@@ -30,15 +30,17 @@ export async function loadActivities() {
     state.health.acts = list;
     renderActivities();
     if (state.health.selAct && $('#act-detail').hidden) showActivity(state.health.selAct);
-    if (list.pending > 0) { $('#acts-status').textContent = `Decoding ${list.pending} of ${list.total} files from the watch…`; actsTimer = setTimeout(loadActivities, 3000); }
-    else $('#acts-status').textContent = `${list.total} activities`;
+    if (list.pending > 0) { $('#acts-status').textContent = `Decoding ${list.pending} of ${plural(list.total, 'file')} from the watch…`; actsTimer = setTimeout(loadActivities, 3000); }
+    else $('#acts-status').textContent = plural(list.total, 'activity', 'activities');
   } catch (e) {
     if (epoch !== state.epoch) return;
     $('#acts-table tbody').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`;
     if (!e.status) actsTimer = setTimeout(loadActivities, 3000); // only the request was lost
   }
 }
-export function renderActivities() {
+// While the watch's files are decoded the list is drawn again every few seconds.
+export function renderActivities() { keepKeyboard(drawActivities); }
+function drawActivities() {
   const tb = $('#acts-table tbody'); tb.replaceChildren();
   const everything = state.health.acts.activities;
   const counts = {};
@@ -46,7 +48,7 @@ export function renderActivities() {
   const chips = $('#acts-sports'); chips.replaceChildren();
   if (!counts[state.health.sport] && state.health.sport !== 'all') state.health.sport = 'all';
   for (const sp of ['all', ...Object.keys(counts).sort((a, b) => counts[b] - counts[a])]) {
-    const c = el(`<button class="chip${state.health.sport === sp ? ' active' : ''}" type="button" aria-pressed="${state.health.sport === sp}">${sp === 'all' ? 'All' : esc(humanize(sp))} <span class="muted">${sp === 'all' ? everything.length : counts[sp]}</span></button>`);
+    const c = el(`<button class="chip${state.health.sport === sp ? ' active' : ''}" type="button" data-item="sport:${esc(sp)}" aria-pressed="${state.health.sport === sp}">${sp === 'all' ? 'All' : esc(humanize(sp))} <span class="muted">${sp === 'all' ? everything.length : counts[sp]}</span></button>`);
     c.onclick = () => { state.health.sport = sp; state.health.actsShown = 40; renderActivities(); };
     chips.appendChild(c);
   }
@@ -56,16 +58,18 @@ export function renderActivities() {
   const time = (a) => a.start ? new Date(a.start).getTime() : 0; // a file that cannot be read has none
   all.sort((a, b) => key === 'date-asc' ? time(a) - time(b) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : time(b) - time(a));
   for (const a of all.slice(0, state.health.actsShown)) {
-    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}" data-item="${esc(a.file)}"><td><a href="${esc(routePath('health', a.file))}">${a.start ? esc(new Date(a.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : esc(a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
+    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}" data-item="${esc(a.file)}"><td class="line"><a href="${esc(routePath('health', a.file))}">${esc(a.start ? fmtWhen(a.start) : a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num pace">${speed(a)}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
     tb.appendChild(tr);
   }
   if (!all.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No activities available in this view.</td></tr>';
   if (all.length > state.health.actsShown) {
-    const shown = state.health.actsShown, tr = el(`<tr><td colspan="7"><button class="btn small">Show ${Math.min(60, all.length - shown)} more of ${all.length}</button></td></tr>`);
+    const shown = state.health.actsShown, tr = el(`<tr data-item="more"><td colspan="7"><button class="btn small">Show ${Math.min(60, all.length - shown)} more of ${all.length}</button></td></tr>`);
     tr.querySelector('button').onclick = () => { state.health.actsShown += 60; renderActivities(); focusRow(tb, shown); };
     tb.appendChild(tr);
   }
 }
+const onFoot = (a) => /^(running|walking|hiking)$/.test(a.sport);
+const speed = (a) => (!a.avgSpeedMs ? '' : onFoot(a) ? pace(a.avgSpeedMs) : `${(a.avgSpeedMs * 3.6).toFixed(1)} km/h`);
 export async function showActivity(file) {
   state.health.selAct = file; markActivity();
   setRoute('health', file);
@@ -85,9 +89,9 @@ export async function showActivity(file) {
     const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : ''; // what was measured
     const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
     const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download="${esc(file.replace(/\.fit$/i, '') + '.' + f)}">Download ${f.toUpperCase()}</a>`).join('');
-    box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(new Date(d.start).toLocaleString())}` : ''}</h2>
+    box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(fmtWhen(d.start))}` : ''}</h2>
       <div class="act-export">${exports}</div>
-      <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>
+      <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact(onFoot(d) ? 'Pace' : 'Speed', speed(d))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>
       ${gps.length ? '<div class="map" id="act-map"></div>' : ''}
       ${hr.length ? `<div class="chart"><h3>Heart rate</h3>${seriesChartT(hr)}</div>` : ''}
       ${alt.length && d.ascentM ? `<div class="chart"><h3>Elevation</h3>${seriesChartT(alt, true)}</div>` : ''}

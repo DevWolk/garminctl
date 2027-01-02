@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmtSize, humanize, plural } from './format.js';
+import { esc, fmtDate, fmtSize, fmtTime, fmtWhen, humanize, plural } from './format.js';
 import { confirmDialog } from './dialog.js';
 import { readFolderAgain } from './files.js';
 import { readAgain, readWhenOpened } from './sections.js';
@@ -7,7 +7,7 @@ import { readAgain, readWhenOpened } from './sections.js';
 const notes = (list) => (list || []).map((n) => el(`<p class="hint">${esc(n)}</p>`));
 function showStorage(s, list) {
   if (s.capacityBytes) list.append(el(`<p>${fmtSize(s.freeBytes)} free of ${fmtSize(s.capacityBytes)}</p>`));
-  list.append(el(`<div class="table-wrap"><table class="files"><thead><tr><th>Kind</th><th class="num">Size</th><th class="num">Files</th><th>Folders</th></tr></thead><tbody>${s.kinds.map((k) => `<tr><td>${esc(humanize(k.kind))}</td><td class="num">${fmtSize(k.bytes)}</td><td class="num">${k.files || ''}</td><td class="muted">${esc((k.folders || []).join(', '))}</td></tr>`).join('')}</tbody></table></div>`));
+  list.append(el(`<div class="table-wrap"><table class="files"><thead><tr><th>Kind</th><th class="num">Size</th><th class="num">Files</th><th>Folders</th></tr></thead><tbody>${s.kinds.map((k) => `<tr><td>${esc(humanize(k.kind))}</td><td class="num">${fmtSize(k.bytes)}</td><td class="num">${k.files || ''}</td><td class="muted long">${esc((k.folders || []).join(', '))}</td></tr>`).join('')}</tbody></table></div>`));
   const old = s.dumps.filter((d) => d.removable);
   if (s.dumps.length) list.append(el(`<p>${plural(s.dumps.length, 'memory dump')} of ${fmtSize(s.dumps.reduce((sum, d) => sum + d.size, 0))} from crashes.</p>`));
   if (old.length) {
@@ -34,7 +34,7 @@ async function freeSpace(old) {
 }
 function showCrashes(r, list) {
   if (r.crashes.length) {
-    list.append(el(`<div class="table-wrap"><table class="files"><thead><tr><th>When</th><th>Cause</th><th>Software</th><th class="num">Times</th></tr></thead><tbody>${r.crashes.map((c) => `<tr><td>${c.time ? esc(new Date(c.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : '–'}</td><td>${esc(c.cause)}</td><td>${esc(c.softwareVersion || '')}</td><td class="num">${c.count}</td></tr>`).join('')}</tbody></table></div>`));
+    list.append(el(`<div class="table-wrap"><table class="files"><thead><tr><th>When</th><th>Cause</th><th>Software</th><th class="num">Times</th></tr></thead><tbody>${r.crashes.map((c) => `<tr><td class="line">${c.time ? esc(fmtWhen(c.time)) : '–'}</td><td>${esc(c.cause)}</td><td>${esc(c.softwareVersion || '')}</td><td class="num">${c.count}</td></tr>`).join('')}</tbody></table></div>`));
   } else list.append(el('<p class="muted">The watch recorded no crashes.</p>'));
   if (r.files.length) list.append(el(`<p class="hint">${plural(r.files.length, 'file')} in <a href="/files/GARMIN/Debug">GARMIN/Debug</a>.</p>`));
   list.append(...notes(r.notes));
@@ -52,8 +52,8 @@ export async function loadSatellite() {
   ul.innerHTML = '<li class="muted">Reading…</li>';
   try { s = await api('GET', '/api/upkeep/satellite'); } catch (e) { if (epoch === state.epoch) ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; return; }
   if (epoch !== state.epoch) return;
-  ul.innerHTML = s.files.map((f) => `<li><div><div class="what">${esc(f.name)}${f.created ? `<span class="tag ${f.outdated ? 'new' : 'ok'}">${f.outdated ? 'Out of date' : 'Up to date'}</span>` : ''}</div><div class="meta">${fmtSize(f.size)}${f.created ? ` · made ${esc(f.created.slice(0, 10))}` : ''}</div></div></li>`).join('') || '<li class="muted">No satellite data file on the watch.</li>';
-  const wait = s.blockedUntil ? ` Garmin asked to wait until ${new Date(s.blockedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : '';
+  ul.innerHTML = s.files.map((f) => `<li><div><div class="what">${esc(f.name)}${f.outdated ? '<span class="tag new">Out of date</span>' : ''}</div><div class="meta">${fmtSize(f.size)}${f.created ? ` · made ${esc(fmtDate(f.created))}${f.outdated ? '' : ' · up to date'}` : ''}</div></div></li>`).join('') || '<li class="muted">No satellite data file on the watch.</li>';
+  const wait = s.blockedUntil ? ` Garmin asked to wait until ${fmtTime(s.blockedUntil)}.` : '';
   $('#satellite-note').textContent = s.note + wait;
   button.hidden = !s.updatable.length; button.disabled = !!wait;
   button.onclick = async () => {

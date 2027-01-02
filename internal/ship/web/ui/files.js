@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmt } from './format.js';
+import { esc, fmt, fmtSize, fmtWhen, plural } from './format.js';
 import { routePath, setRoute } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
@@ -48,14 +48,14 @@ function renderFiles() {
   {
     tb.innerHTML = entries.length ? '' : '<tr><td colspan="4" class="muted">Empty folder.</td></tr>';
     for (const e of entries) {
-      const full = (path ? path + '/' : '') + e.name;
+      const full = (path ? path + '/' : '') + e.name, modified = e.modified ? esc(fmtWhen(e.modified)) : '';
       const tr = document.createElement('tr');
       if (e.dir) {
         tr.className = 'dir';
-        tr.innerHTML = `<td><a href="${esc(routePath('files', full))}">${esc(e.name)}/</a></td><td class="num"></td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td></td>`;
+        tr.innerHTML = `<td class="long"><a href="${esc(routePath('files', full))}">${esc(e.name)}/</a><div class="when">${modified}</div></td><td class="num"></td><td class="muted line">${modified}</td><td></td>`;
       } else {
         const isFit = /\.fit$/i.test(e.name);
-        tr.innerHTML = `<td>${esc(e.name)}</td><td class="num">${e.size.toLocaleString()}</td><td class="muted">${esc((e.modified || '').replace('T', ' '))}</td><td class="actions"><a href="/api/file?path=${encodeURIComponent(full)}" aria-label="Download ${esc(e.name)}">Download</a>${isFit ? `<a href="${esc(routePath('files', full, new URLSearchParams({ view: 'decode' })))}" aria-label="Decode ${esc(e.name)}">Decode</a>` : ''}<button class="btn small danger" aria-label="Delete ${esc(e.name)}">Delete</button></td>`;
+        tr.innerHTML = `<td class="long">${esc(e.name)}<div class="when">${modified}</div></td><td class="num" title="${plural(e.size, 'byte')}">${fmtSize(e.size)}</td><td class="muted line">${modified}</td><td><div class="side-btns">${isFit ? `<a class="btn small" href="${esc(routePath('files', full, new URLSearchParams({ view: 'decode' })))}" aria-label="Decode ${esc(e.name)}">Decode</a>` : ''}<a class="btn small" href="/api/file?path=${encodeURIComponent(full)}" aria-label="Download ${esc(e.name)}">Download</a><button class="btn small danger" aria-label="Delete ${esc(e.name)}">Delete</button></div></td>`;
         tr.querySelector('button').onclick = async () => {
           if (!await confirmDialog({ title: 'Delete from the watch?', body: `<p>${esc(full)} will be removed permanently.</p>`, ok: 'Delete' })) return;
           try { await api('DELETE', '/api/file?path=' + encodeURIComponent(full)); toast('Deleted ' + e.name); if (state.decodePath === full) state.decodePath = ''; } catch (err) { toast(err.message, 'bad'); }
@@ -139,7 +139,7 @@ export function start() {
     const f = $('#upload-file').files[0];
     if (!f) return;
     const full = (state.path ? state.path + '/' : '') + f.name;
-    if (!await confirmDialog({ title: 'Upload to the watch?', body: `<p>${esc(f.name)} (${f.size.toLocaleString()} bytes) will be written to <code>${esc(full)}</code>, replacing any file with that name.</p>`, ok: 'Upload' })) { $('#upload-file').value = ''; return; }
+    if (!await confirmDialog({ title: 'Upload to the watch?', body: `<p>${esc(f.name)} (${fmtSize(f.size)}) will be written to <code>${esc(full)}</code>, replacing any file with that name.</p>`, ok: 'Upload' })) { $('#upload-file').value = ''; return; }
     try { await api('POST', '/api/file?path=' + encodeURIComponent(full), await f.arrayBuffer(), true); toast('Uploaded ' + f.name); } catch (e) { toast(e.message, 'bad'); }
     $('#upload-file').value = '';
     readFolderAgain();

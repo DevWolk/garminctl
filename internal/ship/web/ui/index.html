@@ -23,7 +23,7 @@
       </div>
     </div>
     <nav class="nav" aria-label="Sections">
-      <button class="nav-item active" data-tab="overview"><span class="nav-ico">◎</span>Overview<span class="nav-badge" id="badge-pending" hidden></span></button>
+      <button class="nav-item active" aria-current="page" data-tab="overview"><span class="nav-ico">◎</span>Overview<span class="nav-badge" id="badge-pending" hidden></span></button>
       <button class="nav-item" data-tab="settings"><span class="nav-ico">≡</span>Watch settings</button>
       <button class="nav-item" data-tab="apps"><span class="nav-ico">◐</span>App settings</button>
       <button class="nav-item" data-tab="installed"><span class="nav-ico">▦</span>Apps &amp; glances</button>
@@ -66,7 +66,7 @@
       <div id="overview-empty" class="empty">
         <p>Connect your watch by USB, then select <b>Connect watch</b>.</p>
       </div>
-      <div id="overview" hidden>
+      <div id="overview" class="stack" hidden>
         <div class="hero">
           <button type="button" class="hero-watch" id="hero-watch" aria-label="Watch face settings"><span class="face" id="hero-face"></span></button>
           <div>
@@ -101,9 +101,11 @@
         <span class="legend"><span class="tag connect">Garmin Connect</span> settings are also managed in Connect</span>
       </div>
       <div class="chips jump" id="settings-jump" hidden></div>
-      <details class="screens" id="settings-screens"><summary>Data screens of each activity</summary><div id="settings-screens-list" aria-live="polite"></div></details>
-      <details class="screens" id="settings-verify"><summary>Saved changes: did the watch take them?</summary><div id="settings-verify-list"></div></details>
-      <details class="screens" id="settings-snapshots"><summary>Snapshots and comparison</summary><div id="settings-snapshots-list"></div></details>
+      <div class="folds">
+        <details id="settings-screens"><summary>Data screens of each activity</summary><div id="settings-screens-list" aria-live="polite"></div></details>
+        <details id="settings-verify"><summary>Saved changes: did the watch take them?</summary><div id="settings-verify-list"></div></details>
+        <details id="settings-snapshots"><summary>Snapshots and comparison</summary><div id="settings-snapshots-list"></div></details>
+      </div>
       <div id="settings-groups"><p class="muted">Connect the watch to load settings.</p></div>
     </section>
 
@@ -133,7 +135,7 @@
               <h2><span id="app-title">Select an app</span> <a id="app-store" class="store-link" target="garmin-store" rel="noopener" hidden>Open in store ↗</a></h2>
               <p class="hint" id="app-hint">Choose an installed app to edit its settings.</p>
             </div>
-            <div class="toolbar tight">
+            <div class="toolbar">
               <input id="app-filter" type="search" placeholder="Find a setting" aria-label="Find a setting" hidden>
               <button class="btn danger small" id="app-remove" type="button" hidden>Remove from watch</button>
             </div>
@@ -152,7 +154,6 @@
       <div class="toolbar">
         <input id="inst-filter" type="search" placeholder="Find an app, glance or activity" aria-label="Find an app, glance or activity">
         <div class="chips" id="inst-types"></div>
-        <span class="spacer"></span><span class="hint" id="inst-status"></span>
       </div>
       <div class="toolbar filters">
         <div class="chips" id="inst-visibility">
@@ -163,7 +164,8 @@
         </div>
         <label class="check">Order <select id="inst-sort"><option value="watch">as on the watch</option><option value="name">by name</option><option value="kind">by kind</option><option value="source">Connect IQ first</option></select></label>
       </div>
-      <div class="table-wrap tall"><table class="files" id="inst-table"><thead><tr><th>Name</th><th>Kind</th><th>Source</th><th title="Whether it is in your activity list, glance loop or app list on the watch">On watch</th><th class="num">Size</th><th class="actions"></th></tr></thead><tbody><tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr></tbody></table></div>
+      <p class="hint" id="inst-status"></p>
+      <div class="table-wrap tall"><table class="files" id="inst-table"><thead><tr><th>Name</th><th title="Whether it is in your activity list, glance loop or app list on the watch">On watch</th><th></th></tr></thead><tbody><tr><td colspan="3" class="muted">Connect the watch to list apps.</td></tr></tbody></table></div>
     </section>
 
     <section id="tab-health" class="tab">
@@ -172,38 +174,37 @@
         <p class="lede">Daily health from Garmin Connect, and activities from your watch or from Garmin Connect.</p>
       </header>
       <div class="panel">
-        <div class="toolbar tight">
-          <h2 style="margin:0">Last <select id="health-days" aria-label="Days shown"><option value="7">7</option><option value="14" selected>14</option><option value="30">30</option><option value="90">90</option><option value="180">180</option><option value="365">365</option></select> days</h2>
+        <div class="toolbar">
+          <h2>Last <select id="health-days" aria-label="Days shown"><option value="7">7</option><option value="14" selected>14</option><option value="30">30</option><option value="90">90</option><option value="180">180</option><option value="365">365</option></select> days</h2>
           <label class="check">Day <input type="date" id="health-day" min="2000-01-01"></label><span class="spacer"></span><span class="hint" id="health-status"></span>
         </div>
         <div class="charts" id="health-charts"><p class="muted">Loading…</p></div>
         <div id="day-detail" hidden></div>
       </div>
-      <div class="panel panel-gap" id="extras-panel">
-        <div class="toolbar tight"><h2 style="margin:0">More from Garmin Connect</h2><span class="spacer"></span><span class="hint" id="extras-status"></span></div>
+      <div class="panel" id="extras-panel">
+        <div class="toolbar"><h2>More from Garmin Connect</h2><span class="spacer"></span><span class="hint" id="extras-status"></span></div>
         <div class="tiles" id="extras-tiles"></div>
-        <div class="grid-2">
-          <div><h3 class="muted" style="margin-bottom:8px">Personal records</h3><div class="table-wrap"><table class="files" id="records-table"><thead><tr><th>Record</th><th class="num">Best</th><th>When</th></tr></thead><tbody></tbody></table></div></div>
-          <div>
-            <h3 class="muted" style="margin-bottom:8px">Water today</h3>
-            <form class="toolbar tight" id="water-form"><input type="number" id="water-ml" aria-label="Water in ml" step="1" min="-5000" max="5000" placeholder="ml" style="width:110px" required><button class="btn small" id="water-add" type="submit">Add water</button><span class="hint" id="water-status" role="status">A negative number takes water away.</span></form>
-            <h3 class="muted" style="margin:14px 0 8px">Weight</h3>
-            <form class="toolbar tight" id="weight-form"><input type="number" id="weight-kg" aria-label="Weight in kg" step="0.1" min="20" max="400" placeholder="kg" style="width:110px" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
-            <ul class="pending" id="weight-list"></ul>
-            <h3 class="muted" style="margin:14px 0 8px">Badges</h3>
-            <ul class="pending" id="badges-list"></ul>
-          </div>
+        <div class="columns">
+          <section><h3>Personal records</h3><div class="table-wrap"><table class="files" id="records-table"><thead><tr><th>Record</th><th class="num">Best</th><th>When</th></tr></thead><tbody></tbody></table></div></section>
+          <section><h3>Badges</h3><ul class="pending" id="badges-list"></ul></section>
+          <section><h3>Water today</h3>
+            <form class="toolbar" id="water-form"><input type="number" id="water-ml" aria-label="Water in ml" step="1" min="-5000" max="5000" placeholder="ml" required><button class="btn small" id="water-add" type="submit">Add water</button><span class="hint" id="water-status" role="status">A negative number takes water away.</span></form></section>
+          <section><h3>Weight</h3>
+            <form class="toolbar" id="weight-form"><input type="number" id="weight-kg" aria-label="Weight in kg" step="0.1" min="20" max="400" placeholder="kg" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
+            <ul class="pending" id="weight-list"></ul></section>
         </div>
-        <details class="screens" id="goals"><summary>Goals</summary>
+        <div class="folds">
+        <details id="goals"><summary>Goals</summary>
           <div class="chips"><button class="chip active" type="button" data-goals="active">Active</button><button class="chip" type="button" data-goals="future">Future</button><button class="chip" type="button" data-goals="past">Past</button></div>
           <div id="goals-list"></div></details>
-        <details class="screens" id="challenges"><summary>Challenges</summary>
+        <details id="challenges"><summary>Challenges</summary>
           <div class="chips"><button class="chip active" type="button" data-challenges="in progress">In progress</button><button class="chip" type="button" data-challenges="available">Available</button><button class="chip" type="button" data-challenges="completed">Completed</button><button class="chip" type="button" data-challenges="past">Past</button></div>
           <div id="challenges-list"></div></details>
-        <details class="screens" id="gear"><summary>Gear</summary><div id="gear-list"></div></details>
+        <details id="gear"><summary>Gear</summary><div id="gear-list"></div></details>
+        </div>
       </div>
-      <div class="panel panel-gap">
-        <div class="toolbar tight"><h2 style="margin:0">Activities</h2><div class="seg" role="group" aria-label="Where the activities are"><button class="seg-btn active" type="button" data-source="watch">On the watch</button><button class="seg-btn" type="button" data-source="connect">In Garmin Connect</button></div><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
+      <div class="panel">
+        <div class="toolbar"><h2>Activities</h2><div class="seg" role="group" aria-label="Where the activities are"><button class="seg-btn active" type="button" data-source="watch">On the watch</button><button class="seg-btn" type="button" data-source="connect">In Garmin Connect</button></div><span class="spacer"></span><span class="hint" id="acts-status"></span></div>
         <div class="toolbar filters" id="acts-filters">
           <div class="chips" id="acts-sports"></div>
           <label class="check">Order <select id="acts-sort"><option value="date">newest first</option><option value="date-asc">oldest first</option><option value="distance">longest distance</option><option value="time">longest time</option><option value="hr">highest heart rate</option><option value="kcal">most calories</option></select></label>
@@ -217,7 +218,7 @@
         </div>
         <div class="acts-layout">
           <div class="table-wrap tall" id="acts-connect" hidden><table class="files acts" id="connect-table"><thead><tr><th>Date</th><th>Name</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody></tbody></table></div>
-          <div class="table-wrap tall" id="acts-watch"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+          <div class="table-wrap tall" id="acts-watch"><table class="files acts" id="acts-table"><thead><tr><th>Date</th><th>Sport</th><th class="num">Distance</th><th class="num">Time</th><th class="num pace">Pace</th><th class="num">HR</th><th class="num">kcal</th></tr></thead><tbody><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
           <div id="act-detail" class="act-detail" tabindex="-1" hidden></div>
         </div>
       </div>
@@ -231,7 +232,13 @@
       <div class="grid-2">
         <div class="panel">
           <h2>New workout</h2>
-          <p class="hint">End each step by <b>duration</b> ("10:00", "90s"), <b>distance</b> ("400m", "2km"), <b>calories</b>, <b>reps</b> or the lap button. Targets: "hr 140-160", "hr zone 3", "pace 4:30-4:45" (min/km), "speed 10-12" (km/h), "cadence 170-180", "power 200-250". Repeat steps with {"repeat": 4, "steps": [...]}. In strength, cardio, HIIT, yoga, Pilates and mobility workouts a step can name a Garmin exercise, which titles it on the watch: "exercise": "POSE/DOWNWARD_FACING_DOG"; <code>garminctl workouts exercises</code> lists the ids.</p>
+          <div class="folds"><details><summary>What a step can have</summary>
+            <dl class="facts">
+              <dt>End</dt><dd><code>"duration": "10:00"</code> or <code>"90s"</code>, <code>"distance": "400m"</code> or <code>"2km"</code>, <code>"calories": 200</code>, <code>"reps": 12</code>. Without one the step ends with the lap button.</dd>
+              <dt>Target</dt><dd><code>"target"</code> with <code>"hr 140-160"</code>, <code>"hr zone 3"</code>, <code>"pace 4:30-4:45"</code> (min/km), <code>"speed 10-12"</code> (km/h), <code>"cadence 170-180"</code> or <code>"power 200-250"</code>.</dd>
+              <dt>Repeat</dt><dd><code>{"repeat": 4, "steps": [...]}</code> in place of a step.</dd>
+              <dt>Exercise</dt><dd><code>"exercise": "POSE/DOWNWARD_FACING_DOG"</code> titles a step of a strength, cardio, HIIT, yoga, Pilates or mobility workout on the watch. <code>garminctl workouts exercises</code> lists the ids.</dd>
+            </dl></details></div>
           <textarea id="wk-spec" aria-label="Workout as JSON" spellcheck="false" rows="16">{
   "name": "4x400 intervals",
   "sport": "running",
@@ -244,7 +251,7 @@
     {"type": "cooldown", "duration": "5:00", "target": "hr zone 2"}
   ]
 }</textarea>
-          <div class="toolbar tight">
+          <div class="toolbar">
             <button class="btn primary" id="wk-create">Save in Connect and send</button>
             <button class="btn" id="wk-local">Save to watch only</button>
             <span class="hint" id="wk-status"></span>
@@ -288,11 +295,11 @@
         <select id="music-folder" aria-label="Folder for added files"><option>Music</option><option>Podcasts</option><option>Audiobooks</option></select>
         <button class="btn" id="music-playlist" disabled>Create playlist</button>
         <button class="btn danger" id="music-delete" disabled>Delete selected</button>
-        <input id="music-q" type="search" placeholder="Filter tracks" aria-label="Filter tracks" style="width:180px">
-        <span class="spacer"></span><span class="hint" id="music-status"></span>
+        <input id="music-q" type="search" placeholder="Filter tracks" aria-label="Filter tracks">
       </div>
+      <p class="hint" id="music-status"></p>
       <div class="grid-2">
-        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Artist</th><th>Album</th><th>Title</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="5" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th class="chk"></th><th>Track</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="3" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
         <div class="stack">
           <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Connect the watch to list its playlists.</li></ul></div>
           <div class="panel" id="music-providers" hidden></div>
@@ -320,7 +327,7 @@
         <span class="spacer"></span><span class="hint" id="store-filtered"></span>
       </div>
       <div class="store-layout">
-        <div>
+        <div class="stack">
           <div class="store-grid" id="store-grid"><p class="muted">Loading…</p></div>
           <div class="toolbar"><button class="btn" id="store-more" hidden>Show more</button><span class="hint" id="store-count"></span></div>
         </div>
@@ -358,7 +365,7 @@
           <label class="btn file-btn self-start">Install a .PRG file<input type="file" id="prg-file" accept=".prg,.PRG"></label>
         </div>
       </div>
-      <div class="panel panel-gap">
+      <div class="panel">
         <h2>Installed components</h2>
         <p class="hint">Software versions reported by the watch.</p>
         <div class="inventory" id="sw-inventory"><span class="muted">Not read yet.</span></div>
@@ -398,17 +405,16 @@
           <div><button class="btn primary" type="submit">Verify</button></div>
         </form>
       </div>
-      <div id="cloud-main" hidden>
+      <div id="cloud-main" class="stack" hidden>
         <div class="toolbar">
           <span id="cloud-who"></span>
-          <span class="spacer"></span>
           <button class="btn" id="btn-logout">Sign out</button>
         </div>
         <div class="grid-2">
           <div class="panel">
             <h2>Sync</h2>
             <p class="hint">Upload activities and health files; download queued apps, settings, workouts and courses.</p>
-            <div class="toolbar tight">
+            <div class="toolbar">
               <button class="btn primary" id="btn-sync">Sync now</button>
               <label class="check"><input type="checkbox" id="sync-upload" checked> Upload</label>
               <label class="check"><input type="checkbox" id="sync-download" checked> Download</label>
@@ -422,7 +428,7 @@
             <ul class="pending" id="cloud-messages"><li class="muted">Loading…</li></ul>
           </div>
         </div>
-        <div class="panel panel-gap">
+        <div class="panel">
           <h2>Settings kept by Garmin Connect</h2>
           <p class="hint">Save these settings here so Garmin Connect uses the same values on future syncs.</p>
           <div class="rows" id="cloud-settings"><p class="muted">Loading…</p></div>
@@ -435,8 +441,10 @@
         <h1>Files</h1>
         <p class="lede">Browse watch storage or decode a FIT file.</p>
       </header>
-      <details class="screens" id="files-storage"><summary>What takes the space</summary><div id="files-storage-list"></div></details>
-      <details class="screens" id="files-crashes"><summary>Crashes the watch recorded</summary><div id="files-crashes-list"></div></details>
+      <div class="folds">
+        <details id="files-storage"><summary>What takes the space</summary><div id="files-storage-list"></div></details>
+        <details id="files-crashes"><summary>Crashes the watch recorded</summary><div id="files-crashes-list"></div></details>
+      </div>
       <div class="toolbar">
         <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
         <span class="spacer"></span>
@@ -448,7 +456,7 @@
           <tbody><tr><td colspan="4" class="muted">Connect the watch to see its files.</td></tr></tbody>
         </table>
       </div>
-      <section class="panel panel-gap decode-panel" id="decode-panel" aria-labelledby="decode-title" hidden>
+      <section class="panel decode-panel" id="decode-panel" aria-labelledby="decode-title" hidden>
         <div class="toolbar">
           <h2 id="decode-title">Decoded FIT</h2>
           <span class="spacer"></span>
@@ -475,7 +483,7 @@
         <div class="mcp-copy"><textarea id="mcp-setup" readonly rows="1" spellcheck="false"></textarea><button type="button" class="btn small" id="mcp-setup-copy" data-mcp-copy="mcp-setup">Copy command</button></div>
         <p class="hint">In other MCP clients, add the URL above as a Streamable HTTP server.</p>
       </section>
-      <section class="panel panel-gap">
+      <section class="panel">
         <h2>Open sessions</h2>
         <p class="hint">Open sessions may be idle. Last seen is the client's latest request. Clients provide their own names.</p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Open MCP sessions">
@@ -483,10 +491,10 @@
         </div>
         <details class="mcp-recent"><summary>Recent clients</summary><div id="mcp-recent" class="muted"></div></details>
       </section>
-      <section class="panel panel-gap">
+      <section class="panel">
         <h2>Recent tool calls</h2>
         <div class="table-wrap tall" tabindex="0" role="region" aria-label="Recent MCP tool calls">
-          <table class="files"><thead><tr><th scope="col">Time</th><th scope="col">Client</th><th scope="col">Tool</th><th scope="col">Result</th><th scope="col">Duration</th></tr></thead><tbody id="mcp-activity"></tbody></table>
+          <table class="files"><thead><tr><th scope="col">Tool</th><th scope="col">Result</th><th scope="col" class="num">Duration</th><th scope="col">Client</th><th scope="col">Time</th></tr></thead><tbody id="mcp-activity"></tbody></table>
         </div>
         <p class="hint">Keeps the last 100 calls until garminctl stops, without arguments or response contents.</p>
       </section>

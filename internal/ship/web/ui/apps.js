@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmtSize, hex6, humanize } from './format.js';
+import { esc, fmtSize, hex6, humanize, kindName, plural } from './format.js';
 import { appAddress, findApp, navigate, parseRoute, setRoute } from './routes.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
@@ -37,13 +37,13 @@ export async function loadApps() {
     for (const a of state.apps) {
       if (!a.fileName || seen.has(a.fileName)) continue;
       seen.add(a.fileName);
-      const b = el(`<button class="app-item" data-file="${esc(a.fileName)}"><span class="app-ico">${esc(a.name.slice(0, 2).toUpperCase())}</span><span class="body"><span class="app-name">${esc(a.name)}</span><span class="app-sub">${esc(a.typeName)} · v${a.version}</span></span></button>`);
+      const b = el(`<button class="app-item" data-file="${esc(a.fileName)}"><span class="app-ico">${esc(a.name.slice(0, 2).toUpperCase())}</span><span class="body"><span class="app-name">${esc(a.name)}</span><span class="app-sub">${esc(kindName(a.typeName))} · v${a.version}</span></span></button>`);
       b.onclick = () => selectApp(a);
       root.appendChild(b);
     }
     markAppUpdates();
     const natives = state.apps.filter((a) => !a.fileName).length;
-    const note = el(`<p class="apps-note">${natives} built-in entries in <button class="linkish" type="button">Apps &amp; glances</button>.</p>`);
+    const note = el(`<p class="apps-note">${plural(natives, 'built-in entry', 'built-in entries')} in <button class="linkish" type="button">Apps &amp; glances</button>.</p>`);
     note.querySelector('button').onclick = () => navigate('installed', '');
     root.appendChild(note);
     if (!state.app) {
@@ -63,7 +63,7 @@ export async function selectApp(app, replace) {
     if (!appDiscardPrompt) {
       appDiscardPrompt = confirmDialog({
         title: 'Discard unsaved changes?',
-        body: `<p>${state.appPending.size} changes to ${esc(current.name)} are not applied yet.</p>`,
+        body: `<p>Not applied yet: ${plural(state.appPending.size, 'change')} to ${esc(current.name)}.</p>`,
         ok: 'Discard',
       }).finally(() => { appDiscardPrompt = null; });
     }
@@ -81,7 +81,7 @@ export async function loadAppSettings(app) {
   state.app = app; state.appPending.clear(); appSchema = null; appItems = []; updateActionBar();
   $('#app-store').href = 'https://apps.garmin.com/apps/' + app.id; $('#app-store').hidden = !app.id;
   $('#app-title').textContent = app.name;
-  $('#app-hint').textContent = `${humanize(app.typeName)} · ${app.fileName}.SET`;
+  $('#app-hint').textContent = `${kindName(app.typeName)} · ${app.fileName}.SET`;
   $('#app-filter').hidden = false;
   $('#app-remove').hidden = app.native || !app.fileName || /^toystore$/i.test(app.fileName);
   $('#app-remove').onclick = () => removeApp(app);
@@ -112,7 +112,7 @@ export async function loadAppSettings(app) {
     if (e.status === 404) {
       notice.hidden = false;
       notice.textContent = `No settings file found for ${app.name}.`;
-      $('#app-hint').textContent = humanize(app.typeName);
+      $('#app-hint').textContent = kindName(app.typeName);
       $('#app-groups').replaceChildren();
       setupPreview(app);
     } else $('#app-groups').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
@@ -127,7 +127,7 @@ export async function removeApp(app) {
   if (!ok) return;
   try {
     const r = await api('DELETE', `/api/apps/${encodeURIComponent(app.fileName)}`);
-    toast(`${app.name}: ${r.removed.length} file${r.removed.length === 1 ? '' : 's'} deleted. Unplug the watch to finish.`);
+    toast(`${app.name}: ${plural(r.removed.length, 'file')} deleted. Unplug the watch to finish.`);
   } catch (e) { toast(e.message, 'bad'); }
 }
 function schemaFor(key) { return appSchema ? appSchema.settings.find((s) => s.key === key) || null : null; }
@@ -177,7 +177,7 @@ function appRow({ k, sc, v, text }) {
   } else if (t === 'boolean' || (sc && sc.type === 'toggle')) {
     control = `<input type="checkbox" class="switch" data-key="${esc(k)}" ${v ? 'checked' : ''}>`;
   } else if (t === 'string' && colorKey && /^[0-9A-Fa-f]{6}$/.test(v)) {
-    control = `<input type="color" data-color="${esc(k)}" value="#${esc(v)}"><input data-key="${esc(k)}" value="${esc(v)}" maxlength="6" style="width:110px" class="mono">`;
+    control = `<input type="color" data-color="${esc(k)}" value="#${esc(v)}"><input data-key="${esc(k)}" value="${esc(v)}" maxlength="6" class="mono">`;
   } else if (t === 'number') {
     control = `<input type="number" data-key="${esc(k)}" value="${v}" step="any">`;
   } else {
@@ -254,7 +254,7 @@ export async function applyAppChanges() {
       Object.assign(appValues, settingValues(as.items)); state.appPending.clear(); updateActionBar();
       renderAppSettings(); renderPreview();
     }
-    toast(`Saved ${list.length} setting${list.length > 1 ? 's' : ''} to ${app.name}`);
+    toast(`Saved ${plural(list.length, 'setting')} to ${app.name}`);
   } catch (e) { toast(e.message, 'bad'); }
 }
 

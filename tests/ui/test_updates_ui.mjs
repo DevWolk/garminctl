@@ -14,7 +14,7 @@ function updatesPage(answers) {
   return {
     ...page,
     status: () => page.element('#updates-status').textContent.replace(/^Checked .*? · /, ''),
-    offers: () => page.element('#sw-list').children.map(row => [row.html.match(/class="tag[^>]*>(.*?)</)[1], ...row.querySelector('.side-btns').children.map(button => button.html.replace(/<.*?>/g, ''))]),
+    offers: () => page.element('#sw-list').children.map(row => [(row.html.match(/class="tag[^>]*>(.*?)</) || row.html.match(/ · (installed)</))[1], ...row.querySelector('.side-btns').children.map(button => button.html.replace(/<.*?>/g, ''))]),
   };
 }
 
@@ -27,7 +27,7 @@ test('an update that is written waits for the unplug until the server says other
   const page = updatesPage(garmin);
   await loadUpdates();
   const waits = 'On the watch · unplug to install';
-  assert.deepEqual([page.status(), page.offers()], ['1 update available', [['Update', 'Install'], ['Installed', 'Reinstall'], [waits, 'Write again', 'Remove file']]]);
+  assert.deepEqual([page.status(), page.offers()], ['1 update available', [['Update', 'Install'], ['installed', 'Reinstall'], [waits, 'Write again', 'Remove file']]]);
 
   await installUpdate(state.updates.software[0]);
   assert.deepEqual([page.offers()[0], page.element('#badge-updates').hidden], [[waits, 'Write again', 'Remove file'], true]);
@@ -55,8 +55,26 @@ test('the status says when a part of the check failed', async () => {
 test('an app that could not be checked says why, and not that it is up to date', async () => {
   const page = updatesPage(answers({'/api/updates/apps': [app({app: {name: 'Face', typeName: 'watchface', fileName: 'A'}, error: 'store <answered> 503'}), app()]}));
   await loadUpdates();
-  const rows = page.element('#app-updates').children.map(row => [/Up to date/.test(row.html), row.html.match(/class="meta">(.*?)</)[1]]);
-  assert.deepEqual(rows, [[false, 'Watch face · store &lt;answered&gt; 503'], [true, 'Watch face']]);
+  const rows = page.element('#app-updates').children.map(row => row.html.match(/class="meta">(.*?)</)[1]);
+  assert.deepEqual(rows, ['Watch face · store &lt;answered&gt; 503', 'Watch face · up to date']);
+});
+
+test('an update says what it is, and the list of the watch software is folded after twelve', async () => {
+  const part = {partNumber: '006-B1', version: 1.5}, text = html => html.replace(/<[^>]+>/g, '|').replace(/[|\s]*\|[|\s]*/g, '|');
+  const list = async inventory => {
+    const page = updatesPage(answers({
+      '/api/updates/software': [offer('Watch', {isPrimaryFirmware: true, isRestartRequired: true, severity: 'MANDATORY', sizeBytes: 31500000, fileName: 'GUPDATE.GCD'}), offer('Voice', {isProductInstalled: true, onWatch: true, dataType: '<Language>', severity: 'OPTIONAL'})],
+      '/api/updates/apps': [app({updateAvailable: true, latestVersion: 2, latestName: '2.1'})], '/api/software': Array(inventory).fill(part),
+    }));
+    await loadUpdates();
+    return page;
+  };
+  const page = await list(13), rows = id => page.element(id).children.map(({html}) => text(html));
+  assert.deepEqual(rows('#sw-list'), ['|Watch|1|Update|Mandatory|Watch firmware · 31.5 MB · restarts the watch|GARMIN/GUPDATE.GCD|', '|Voice|1|On the watch · unplug to install|&lt;Language&gt; · 1 B|GARMIN/x|']);
+  assert.deepEqual(rows('#app-updates'), ['|Face|v1 → v2 (2.1)|Update available|Watch face|Store ↗|']);
+  const more = async inventory => { const {element} = await list(inventory), rest = element('#sw-inventory-more'); return [rest.hidden, rest.querySelector('summary').textContent, text(element('#sw-inventory-rest').innerHTML)]; };
+  assert.equal(text(page.element('#sw-inventory').innerHTML), '|006-B1|1.50'.repeat(12) + '|');
+  assert.deepEqual([(await more(12))[0], await more(13), await more(14)], [true, [false, '1 more component', '|006-B1|1.50|'], [false, '2 more components', '|006-B1|1.50|006-B1|1.50|']]);
 });
 
 // The watch is read again, or gone, while Garmin sends the file or answers the check.
@@ -82,7 +100,7 @@ test('a check that a new connection overtakes is made again', async () => {
   loadUpdates(); // refused: the first one is at work
   await check;
   await settled();
-  assert.deepEqual([state.updates.software.map(u => u.partNumber), page.offers()], [['new'], [['Installed', 'Reinstall']]]);
+  assert.deepEqual([state.updates.software.map(u => u.partNumber), page.offers()], [['new'], [['installed', 'Reinstall']]]);
 });
 
 test('an update file that stayed on the watch is removed after a yes, and is an update again', async () => {

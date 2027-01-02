@@ -1,5 +1,5 @@
-import { $, api, el, prefs, state, toast } from './page.js';
-import { esc, fmtSize, kindLabel, kindPlural } from './format.js';
+import { $, api, el, keepKeyboard, prefs, state, toast } from './page.js';
+import { esc, fmtSize, kindLabel, kindName, kindPlural, plural } from './format.js';
 import { appAddress, navigate } from './routes.js';
 import { appChangeTexts, loadNewFiles, noAppChanges, readAppChanges } from './pending.js';
 import { fetchApps, removeApp } from './apps.js';
@@ -37,22 +37,20 @@ export function appButtons(a, all, visible, movable) {
 }
 export async function loadInstalled() {
   const tb = $('#inst-table tbody');
-  if (!state.apps.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Loading installed apps…</td></tr>';
+  if (!state.apps.length) tb.innerHTML = '<tr><td colspan="3" class="muted">Loading installed apps…</td></tr>';
   try { await fetchApps(); state.installed.pending = await readAppChanges(); renderInstalled(); }
-  catch (e) { tb.innerHTML = `<tr><td colspan="6" class="muted">${esc(e.message)}</td></tr>`; }
+  catch (e) { tb.innerHTML = `<tr><td colspan="3" class="muted">${esc(e.message)}</td></tr>`; }
 }
 function renderInstalled() {
   const apps = state.apps, q = $('#inst-filter').value.trim().toLowerCase();
   const counts = {};
   for (const a of apps) counts[a.typeName] = (counts[a.typeName] || 0) + 1;
-  const chips = $('#inst-types'); chips.replaceChildren();
-  const kinds = ['all', ...kindOrder.filter((k) => counts[k])];
   if (!counts[state.installed.type] && state.installed.type !== 'all') state.installed.type = 'all';
-  for (const k of kinds) {
-    const c = el(`<button class="chip${state.installed.type === k ? ' active' : ''}" type="button">${k === 'all' ? 'All' : kindPlural[k]} <span class="muted">${k === 'all' ? apps.length : counts[k]}</span></button>`);
+  keepKeyboard(() => $('#inst-types').replaceChildren(...['all', ...kindOrder.filter((k) => counts[k])].map((k) => {
+    const c = el(`<button class="chip${state.installed.type === k ? ' active' : ''}" type="button" data-item="kind:${k}">${k === 'all' ? 'All' : kindPlural[k]} <span class="muted">${k === 'all' ? apps.length : counts[k]}</span></button>`);
     c.onclick = () => { state.installed.type = k; renderInstalled(); };
-    chips.appendChild(c);
-  }
+    return c;
+  })));
   const changes = state.installed.pending || noAppChanges, all = appsAfterUnplug(apps, changes);
   const vis = state.installed.visibility;
   const rows = all.filter((a) => (state.installed.type === 'all' || a.typeName === state.installed.type) && (!q || `${a.name} ${a.typeName} ${a.fileName || ''}`.toLowerCase().includes(q)))
@@ -65,9 +63,10 @@ function renderInstalled() {
   tb.replaceChildren();
   for (const a of rows) {
     const listed = listedKinds.includes(a.typeName);
-    const stateCell = !listed ? '' : a.change && a.change.hidden !== undefined ? `<span class="tag new" style="margin:0" title="Applied when the watch is unplugged">${a.hidden ? 'Hidden' : 'Shown'} on unplug</span>` : a.hidden ? '<span class="tag" style="margin:0">Hidden</span>' : '<span class="tag ok" style="margin:0">Shown</span>';
-    const tr = el(`<tr><td><b>${esc(a.name)}</b></td><td>${esc(kindLabel[a.typeName] || a.typeName)}</td><td>${a.native ? '<span class="muted">Built-in</span>' : `Connect IQ <span class="muted">v${a.version}</span>`}</td><td>${stateCell}</td><td class="num">${a.size ? fmtSize(a.size) : ''}</td><td class="actions"></td></tr>`);
-    const act = tr.querySelector('.actions');
+    const shown = !listed ? '' : a.change && a.change.hidden !== undefined ? `<span class="tag new" title="Applied when the watch is unplugged">${a.hidden ? 'Hidden' : 'Shown'} on unplug</span>` : a.hidden ? '<span class="tag">Hidden</span>' : '<span class="muted">Shown</span>';
+    const about = [kindName(a.typeName), a.native ? 'built in' : `Connect IQ v${a.version}`, a.size && fmtSize(a.size)].filter(Boolean).join(' · ');
+    const tr = el(`<tr><td><div class="what">${esc(a.name)}</div><div class="meta">${esc(about)}</div></td><td class="state">${shown}</td><td><div class="side-btns"></div></td></tr>`);
+    const act = tr.querySelector('.side-btns');
     if (listed) for (const b of appButtons(a, all, rows, movable)) {
       const button = el(`<button class="btn small" type="button" title="${b.title}" aria-label="${b.title}: ${esc(a.name)}"${b.pressed === undefined ? '' : ` aria-pressed="${b.pressed}"`}${b.body ? '' : ' aria-disabled="true"'}>${b.text}</button>`);
       button.dataset.ref = appRef(a); button.dataset.act = b.name;
@@ -87,7 +86,7 @@ function renderInstalled() {
     }
     tb.appendChild(tr);
   }
-  if (!rows.length) tb.innerHTML = `<tr><td colspan="6" class="muted">${apps.length ? 'No apps match these filters.' : 'Connect the watch to list apps.'}</td></tr>`;
+  if (!rows.length) tb.innerHTML = `<tr><td colspan="3" class="muted">${apps.length ? 'No apps match these filters.' : 'Connect the watch to list apps.'}</td></tr>`;
   // The rows are new elements: keep the keyboard on the button it was on, or on
   // the same button of the row that took the place of one a filter dropped.
   if (held && held.act) {
@@ -97,7 +96,7 @@ function renderInstalled() {
   }
   const ciq = rows.filter((a) => !a.native).length;
   const hidden = rows.filter((a) => a.hidden && ['activity', 'glance', 'app'].includes(a.typeName)).length, waiting = appChangeTexts(changes).length;
-  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${changes.error ? ` · ${appChangeTexts(changes)[0]}` : waiting ? ` · ${waiting} change${waiting === 1 ? '' : 's'} waiting for unplug` : ''}`;
+  $('#inst-status').textContent = `${rows.length} of ${apps.length} · ${ciq} from Connect IQ, ${rows.length - ciq} built in · ${hidden} hidden from the lists${changes.error ? ` · ${appChangeTexts(changes)[0]}` : waiting ? ` · ${plural(waiting, 'change')} waiting for unplug` : ''}`;
 }
 // Changes go one at a time: the next one starts from the list this one leaves.
 export async function queueAppChange(url, body, done) {
