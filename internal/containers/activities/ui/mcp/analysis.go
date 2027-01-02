@@ -52,7 +52,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_history",
 		Description: "Every activity garminctl has seen: files on the watch, summaries kept on this computer (source journal), and with connect=true Garmin Connect's list. Newest first. The history the other analysis tools use. Without the watch they all use the kept summaries and Garmin Connect; basedOn says so.",
-		Annotations: mcpx.ReadOnly("Activity history", true),
+		Annotations: mcpx.ReadOnly("Activity history", mcpx.Online),
 	}, func(ctx context.Context, in historyIn) (*activities.ActivityHistory, error) {
 		from, to, err := activities.DayRange(in.From, in.To)
 		if err != nil {
@@ -70,7 +70,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_compare",
 		Description: "Compare 2 to 5 activities: time, distance, pace, heart rate and ascent, with the spread of each (similar under 10 %, moderate under 25 %, large above).",
-		Annotations: mcpx.ReadOnly("Compare activities", true),
+		Annotations: mcpx.ReadOnly("Compare activities", mcpx.Online),
 	}, func(ctx context.Context, in compareIn) (*activities.Comparison, error) {
 		return t.Actions.CompareActivities.Run(ctx, in.Files)
 	})
@@ -78,7 +78,7 @@ func (t *Tools) registerAnalysis(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_similar",
 		Description: "Find activities like one: same sport, distance and duration within 20 %, ascent within 30 %, scored 0 to 1.",
-		Annotations: mcpx.ReadOnly("Similar activities", true),
+		Annotations: mcpx.ReadOnly("Similar activities", mcpx.Online),
 	}, func(ctx context.Context, in similarIn) (*activities.SimilarReport, error) {
 		return t.Actions.SimilarActivities.Run(ctx, in.File, in.Limit, in.Connect)
 	})
@@ -90,7 +90,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_volume",
 		Description: "Training volume per ISO week, calendar month or date range: count, time, distance, ascent and calories, in total and per sport, with the change from the period before.",
-		Annotations: mcpx.ReadOnly("Training volume", true),
+		Annotations: mcpx.ReadOnly("Training volume", mcpx.Online),
 	}, func(ctx context.Context, in volumeIn) (*activities.VolumeReport, error) {
 		from, to, err := activities.DayRange(in.From, in.To)
 		if err != nil {
@@ -103,7 +103,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_load",
 		Description: "Fitness (42-day load), fatigue (7-day load) and form (fitness minus fatigue) per day from heart-rate training stress (hrTSS). This is garminctl's estimate, on a different scale from Garmin's own load.",
-		Annotations: mcpx.ReadOnly("Training load", true),
+		Annotations: mcpx.ReadOnly("Training load", mcpx.Online),
 	}, func(ctx context.Context, in loadIn) (*activities.LoadModel, error) {
 		return t.Actions.TrainingLoad.Run(ctx, activities.LoadInputs{RestHR: in.RestHR, MaxHR: in.MaxHR, ThresholdHR: in.ThresholdHR}, in.Days, in.Connect)
 	})
@@ -111,7 +111,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activity_effort",
 		Description: "Cardiac drift (speed per heartbeat, first half against second, for efforts of 60 minutes or more) and climbs (3 % or steeper, at least 50 m gain) of one activity on the watch, from every record.",
-		Annotations: mcpx.ReadOnly("Effort analysis", false),
+		Annotations: mcpx.ReadOnly("Effort analysis"),
 	}, func(ctx context.Context, in effortIn) (*activities.Effort, error) {
 		return t.Actions.Effort.Run(ctx, in.File)
 	})
@@ -119,7 +119,7 @@ func (t *Tools) registerTraining(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "strength_progress",
 		Description: "Strength history per exercise from the sets the watch recorded (and Connect's edited sets with connect=true or without the watch): sets, reps, top and working weight, estimated one-rep max (Epley) and the next working weight to try.",
-		Annotations: mcpx.ReadOnly("Strength progress", true),
+		Annotations: mcpx.ReadOnly("Strength progress", mcpx.Online),
 	}, func(ctx context.Context, in strengthIn) (*activities.StrengthReport, error) {
 		return t.Actions.Strength.Run(ctx, in.Exercise, in.Connect)
 	})

@@ -8,9 +8,8 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 )
 
-// FIT set message (225) fields.
+// Fields and values of fit.MesgSet.
 const (
-	setMessage         = 225
 	setDuration        = 0
 	setRepetitions     = 3
 	setWeight          = 4
@@ -26,7 +25,7 @@ const (
 func strengthSets(p *fit.Profile, f *fit.File) []StrengthSet {
 	var out []StrengthSet
 
-	for _, m := range f.MessagesByNum(setMessage) {
+	for _, m := range f.MessagesByNum(fit.MesgSet) {
 		if t, ok := asNumber(m.Value(setType)); !ok || t != setActive {
 			continue
 		}

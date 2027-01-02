@@ -1,6 +1,7 @@
 package health
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -48,7 +48,7 @@ func (d *DailyHealth) rangeValues() []*int {
 	return []*int{d.Steps, d.DistanceM, d.RestingHR, d.AvgStress, d.BodyBatteryHigh, d.BodyBatteryLow, d.SleepSec}
 }
 
-// complete reports a day with a value in each of rangeValues, empty one with none.
+// empty reports a day without any of rangeValues.
 func (d *DailyHealth) empty() bool {
 	return !slices.ContainsFunc(d.rangeValues(), func(v *int) bool { return v != nil })
 }
@@ -430,15 +430,15 @@ func saveHistoryCache(path string, m map[string]DailyHealth) {
 // Extras is the rest of what Garmin Connect knows: fitness metrics,
 // personal records, badges and weight.
 type Extras struct {
-	VO2Max         float64          `json:"vo2max,omitempty"`
-	VO2MaxDate     string           `json:"vo2maxDate,omitempty"`
-	FitnessAge     float64          `json:"fitnessAge,omitempty"`
-	ChronologicalA int              `json:"chronologicalAge,omitempty"`
-	HRV            *HRVStatus       `json:"hrv,omitempty"`
-	Records        []PersonalRecord `json:"records,omitzero"` // missing when the part was not asked for or not read
-	Badges         []Badge          `json:"badges,omitzero"`
-	Weight         []WeightEntry    `json:"weight,omitzero"`
-	Errors         []string         `json:"errors,omitempty"`
+	VO2Max           float64          `json:"vo2max,omitempty"`
+	VO2MaxDate       string           `json:"vo2maxDate,omitempty"`
+	FitnessAge       float64          `json:"fitnessAge,omitempty"`
+	ChronologicalAge int              `json:"chronologicalAge,omitempty"`
+	HRV              *HRVStatus       `json:"hrv,omitempty"`
+	Records          []PersonalRecord `json:"records,omitzero"` // missing when the part was not asked for or not read
+	Badges           []Badge          `json:"badges,omitzero"`
+	Weight           []WeightEntry    `json:"weight,omitzero"`
+	Errors           []string         `json:"errors,omitempty"`
 }
 
 // HRVStatus is the nightly heart-rate-variability summary in ms. An average is
@@ -587,7 +587,7 @@ func (c *accountReader) fetchFitnessMetrics(ctx context.Context, x *Extras, toda
 	if err := c.gc.GetJSON(ctx, "/fitnessage-service/fitnessage/"+today, &fa); err != nil {
 		x.Errors = append(x.Errors, "fitness age: "+err.Error())
 	} else {
-		x.FitnessAge, x.ChronologicalA = fa.FitnessAge, fa.ChronologicalAge
+		x.FitnessAge, x.ChronologicalAge = fa.FitnessAge, fa.ChronologicalAge
 	}
 
 	var hrv struct {
@@ -644,7 +644,7 @@ func (c *accountReader) fetchRecords(ctx context.Context, x *Extras, dn string) 
 		x.Records = append(x.Records, PersonalRecord{TypeID: p.TypeID, Label: label, Value: p.Value, Display: formatRecord(p.TypeID, p.Value), Date: gc.Day(when), ActivityID: p.ActivityID, ActivityType: p.ActivityType})
 	}
 
-	sort.Slice(x.Records, func(i, j int) bool { return x.Records[i].TypeID < x.Records[j].TypeID })
+	slices.SortFunc(x.Records, func(a, b PersonalRecord) int { return cmp.Compare(a.TypeID, b.TypeID) })
 }
 
 // fetchBadges fills the earned badges, newest first.
@@ -668,7 +668,7 @@ func (c *accountReader) fetchBadges(ctx context.Context, x *Extras) {
 		x.Badges = append(x.Badges, Badge{Name: b.Name, Key: b.Key, Date: gc.Day(b.Earned), Points: b.Points, Count: b.Number})
 	}
 
-	sort.Slice(x.Badges, func(i, j int) bool { return x.Badges[i].Date > x.Badges[j].Date })
+	slices.SortFunc(x.Badges, func(a, b Badge) int { return strings.Compare(b.Date, a.Date) })
 }
 
 // fetchWeight fills a year of weigh-ins, oldest first.
@@ -699,22 +699,22 @@ func (c *accountReader) fetchWeight(ctx context.Context, x *Extras, today string
 		x.Weight = append(x.Weight, WeightEntry{Date: w.CalendarDate, Kg: kg, BMI: w.BMI, BodyFat: w.BodyFat, Source: w.SourceType})
 	}
 
-	sort.Slice(x.Weight, func(i, j int) bool { return x.Weight[i].Date < x.Weight[j].Date })
+	slices.SortFunc(x.Weight, func(a, b WeightEntry) int { return strings.Compare(a.Date, b.Date) })
 }
 
 // LogWeightAction records one manual weigh-in.
-type LogWeightAction struct{ account OpenAccount }
+type LogWeightAction struct {
+	account OpenAccount
+	now     func() time.Time
+}
 
-// Run takes kilograms and sends the weigh-in once.
-func (a LogWeightAction) Run(ctx context.Context, kg float64, when time.Time) error {
+// Run sends the weight of this moment once.
+func (a LogWeightAction) Run(ctx context.Context, kg float64) error {
 	if kg < 20 || kg > 400 {
 		return refusal.Invalidf("weight %.1f kg is out of range", kg)
 	}
 
-	if when.IsZero() {
-		when = time.Now()
-	}
-
+	when := a.now()
 	body := map[string]any{
 		"dateTimestamp": when.Format("2006-01-02T15:04:05.00"),
 		"gmtTimestamp":  when.UTC().Format("2006-01-02T15:04:05.00"),

@@ -62,7 +62,7 @@ func (d *diagnosticDevice) DeleteHidden(_ context.Context, dir, name string) err
 	return nil
 }
 
-func (d *diagnosticDevice) MtpRead(_ context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error) {
+func (d *diagnosticDevice) MTPRead(_ context.Context, opcode uint32, params []uint32) ([]byte, uint32, []uint32, error) {
 	d.opcode, d.params = opcode, params
 	return []byte{0xaa}, 0x2001, []uint32{7}, nil
 }

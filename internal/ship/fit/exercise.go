@@ -3,6 +3,7 @@ package fit
 import (
 	"math"
 	"strings"
+	"unicode"
 )
 
 // Exercise returns the workout_step exercise_category and exercise_name values
@@ -10,7 +11,7 @@ import (
 // constants and of Garmin Connect: ("POSE", "DOWNWARD_FACING_DOG") is pose (36)
 // and downwardFacingDog (21). A leading underscore, which Garmin Connect puts
 // before a name that starts with a digit ("_45_DEGREE_PLANK"), is ignored.
-func (p *Profile) Exercise(category, name string) (uint16, uint16, bool) {
+func (p *Profile) Exercise(category, name string) (categoryNum, nameNum uint16, ok bool) {
 	cat := camelName(category)
 
 	c, ok := p.EnumValue("exerciseCategory", cat)
@@ -39,7 +40,7 @@ func camelName(key string) string {
 
 		switch {
 		case w == "" || i == 0 || prev == "":
-		case isDigit(prev[len(prev)-1]) && isDigit(w[0]):
+		case unicode.IsDigit(rune(prev[len(prev)-1])) && unicode.IsDigit(rune(w[0])):
 			b.WriteByte('_')
 		default:
 			w = strings.ToUpper(w[:1]) + w[1:]
@@ -54,5 +55,3 @@ func camelName(key string) string {
 
 	return b.String()
 }
-
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }

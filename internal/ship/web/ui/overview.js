@@ -83,7 +83,7 @@ export async function loadRecentActs() {
   const ul = $('#recent-acts'), epoch = state.epoch;
   clearTimeout(recentTimer);
   try {
-    const list = await api('GET', '/api/health/activities');
+    const list = await api('GET', '/api/activities');
     if (epoch !== state.epoch) return;
     const acts = list.activities.slice(0, 5);
     ul.innerHTML = acts.length ? '' : `<li class="muted">${list.pending ? 'Decoding activities from the watch…' : 'No activities on the watch.'}</li>`;

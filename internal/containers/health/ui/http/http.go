@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/DevWolk/garminctl/internal/containers/health"
 	"github.com/DevWolk/garminctl/internal/ship/httpx"
@@ -59,7 +58,7 @@ func (h *Handler) healthWeight(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		if err := h.Actions.LogWeight.Run(ctx, in.Kg, time.Time{}); err != nil {
+		if err := h.Actions.LogWeight.Run(ctx, in.Kg); err != nil {
 			return nil, err
 		}
 
@@ -84,7 +83,7 @@ func (h *Handler) hydration(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
+		return h.Actions.LogHydration.Run(ctx, in.ML, in.Date)
 	})
 }
 
@@ -119,7 +118,5 @@ func (h *Handler) goals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) challenges(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Challenges.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Challenges.Run)
 }

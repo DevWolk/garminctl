@@ -18,7 +18,7 @@ type longTool struct{ started, over chan struct{} }
 func (longTool) ToolProfile() string { return "long" }
 
 func (l longTool) RegisterTools(s *mcpx.Server) {
-	mcpx.AddTool(s, &mcp.Tool{Name: "long", Annotations: mcpx.ReadOnly("Long", false)}, func(ctx context.Context, _ struct{}) (struct{}, error) {
+	mcpx.AddTool(s, &mcp.Tool{Name: "long", Annotations: mcpx.ReadOnly("Long")}, func(ctx context.Context, _ struct{}) (struct{}, error) {
 		close(l.started)
 
 		select {

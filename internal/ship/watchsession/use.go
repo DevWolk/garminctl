@@ -36,6 +36,24 @@ func (m *Manager) UseAt[T any](ctx context.Context, epoch ConnectionEpoch, body 
 	return held.use(body)
 }
 
+// Reach says which watch may add to an answer that exists without one, too.
+type Reach int
+
+// The page asks for what is at hand; a command and an assistant may open the watch.
+const (
+	AnyWatch       Reach = iota + 1 // opens one when none is open
+	ConnectedWatch                  // only the one that is open already
+)
+
+// UseWithin is Use for AnyWatch and UseCurrent for ConnectedWatch.
+func (m *Manager) UseWithin[T any](ctx context.Context, reach Reach, body func(context.Context, *Session) (T, error)) (T, error) {
+	if reach == AnyWatch {
+		return m.Use(ctx, body)
+	}
+
+	return m.UseCurrent(ctx, body)
+}
+
 // UseCurrent is Use for an answer that the watch only adds to. It opens no
 // watch: when none is open, body gets no session. It fails without body only when
 // the caller left or the application is stopping, and not with an OpenError.

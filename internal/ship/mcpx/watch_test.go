@@ -32,7 +32,7 @@ func (w waitTools) wait(ctx context.Context) error {
 }
 
 func (w waitTools) RegisterTools(s *Server) {
-	AddTool(s, &mcp.Tool{Name: waitTool, Annotations: ReadOnly("Wait", false)}, func(ctx context.Context, _ sizeIn) (sizeOut, error) {
+	AddTool(s, &mcp.Tool{Name: waitTool, Annotations: ReadOnly("Wait")}, func(ctx context.Context, _ sizeIn) (sizeOut, error) {
 		return sizeOut{}, w.wait(ctx)
 	})
 }
@@ -74,7 +74,7 @@ func TestACallBelongsToTheProcess(t *testing.T) {
 				defer end()
 
 				watch, tools, answer := watchsession.NewManager(nil), waitTools{started: make(chan struct{})}, make(chan string, 1)
-				client, gate := connectTo(t, process, watch, Policy{}, tools), watch.Gate()
+				client, gate := connectTo(process, t, watch, Policy{}, tools), watch.Gate()
 
 				go func() { answer <- call(t.Context(), client) }()
 

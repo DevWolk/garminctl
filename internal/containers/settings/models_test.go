@@ -67,7 +67,7 @@ func TestRowsNameTheValuesOfUndocumentedFields(t *testing.T) {
 		hidden         bool
 	}
 
-	rows := view.Rows()
+	rows := view.rows(fit.MustProfile())
 	got := make([]shown, len(rows))
 
 	for i, r := range rows {
@@ -111,7 +111,7 @@ func TestRowsHideUnusedEntriesOfAList(t *testing.T) {
 
 	var hidden []bool
 
-	for i, r := range view.Rows() {
+	for i, r := range view.rows(fit.MustProfile()) {
 		if i%2 == 0 { // the second field of every entry is its number
 			hidden = append(hidden, r.Hidden)
 		}

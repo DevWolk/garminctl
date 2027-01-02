@@ -52,7 +52,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plans",
 		Description: "List the Garmin Connect training plans active on a day. Works without a watch.",
-		Annotations: mcpx.ReadOnly("Active training plans", true),
+		Annotations: mcpx.ReadOnly("Active training plans", mcpx.Online),
 	}, func(ctx context.Context, in plansIn) (plansResult, error) {
 		date := in.Date
 		if date == "" {
@@ -67,7 +67,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_tasks",
 		Description: "List the workouts of a Garmin Connect training plan.",
-		Annotations: mcpx.ReadOnly("Training plan workouts", true),
+		Annotations: mcpx.ReadOnly("Training plan workouts", mcpx.Online),
 	}, func(ctx context.Context, in planIn) (planTasks, error) {
 		tasks, err := t.Actions.PlanTasks.Run(ctx, in.PlanID)
 		return planTasks{Tasks: tasks}, err
@@ -77,7 +77,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_search",
 		Description: "Browse Garmin Connect's catalogue of training plans. Changes nothing.",
-		Annotations: mcpx.ReadOnly("Find training plans", true),
+		Annotations: mcpx.ReadOnly("Find training plans", mcpx.Online),
 	}, func(ctx context.Context, in planSearchIn) (plansResult, error) {
 		limit := in.Limit
 		if limit == 0 {
@@ -93,7 +93,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_schedule",
 		Description: "Start a catalogue training plan on a day; its workouts appear in the Garmin Connect calendar. garminctl never repeats the request on its own; check training_plans before calling it again.",
-		Annotations: mcpx.Writes("Start training plan", false, true),
+		Annotations: mcpx.Writes("Start training plan", mcpx.Online),
 	}, func(ctx context.Context, in planScheduleIn) (planScheduled, error) {
 		plan, err := t.Actions.StartPlan.Run(ctx, in.PlanID, in.Date)
 		if err != nil {
@@ -106,7 +106,7 @@ func (t *Tools) registerPlans(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "training_plan_remove",
 		Description: "Remove a scheduled training plan from the Garmin Connect calendar. Without confirm it only names the plan; with confirm=true it is removed.",
-		Annotations: mcpx.Writes("Remove training plan", true, true),
+		Annotations: mcpx.Writes("Remove training plan", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in planRemoveIn) (planRemoved, error) {
 		plan, err := t.Actions.RemovePlan.Preview(ctx, in.PlanID)
 		if err != nil {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -46,12 +45,7 @@ func (c *cli) autostart(ctx context.Context, line *clix.Line) error {
 		}
 	}
 
-	script := autostartScript(mode, src)
-
-	//nolint:gosec // argv is fixed: ps is powershell.exe as found by PowerShellPath; the script is built from literals and a quoted path
-	cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", script)
-	hostexec.HideConsole(cmd)
-	out, err := cmd.CombinedOutput()
+	out, err := hostexec.PowerShell(ctx, ps, "-Command", autostartScript(mode, src)).CombinedOutput()
 	c.out.Print(strings.TrimRight(string(out), "\r\n") + "\n")
 
 	return err
@@ -74,12 +68,7 @@ func autostartSource(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("no Windows build at %s (go build with GOOS=windows first)", src)
 	}
 
-	out, err := exec.CommandContext(ctx, "wslpath", "-w", src).Output() //nolint:gosec // argv is fixed; src is our own binary's path
-	if err != nil {
-		return "", fmt.Errorf("wslpath: %w", err)
-	}
-
-	return strings.TrimSpace(string(out)), nil
+	return hostexec.WindowsPath(ctx, src)
 }
 
 // autostartScript stops at the first failed step, so a copy that could not be

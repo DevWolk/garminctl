@@ -1,4 +1,4 @@
-// Package http adapts navigation Actions to guarded HTTP routes.
+// Package http offers the navigation actions as routes.
 package http
 
 import (
@@ -11,13 +11,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions navigation.Actions
 }
 
-// RegisterRoutes adds the list, GPX upload, course and remove routes.
+// RegisterRoutes adds the routes for the courses, saved places and GPX files.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/navigation", h.list)
 	mux.HandleFunc("POST /api/navigation/gpx", httpx.Admit(h.Manager.Gate(), h.send))
@@ -27,9 +27,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.List.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.List.Run)
 }
 
 func (h *Handler) send(w http.ResponseWriter, r *http.Request) {

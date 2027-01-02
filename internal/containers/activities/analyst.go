@@ -25,12 +25,10 @@ const (
 	DefaultSimilar     = 10
 )
 
-// historyTask gathers the activity history and the inputs the analysis needs.
-// The watch's part comes from the shared ActivityCoordinator, which borrows the
-// watch itself; watch is for what an analysis reads beside it.
+// historyTask gathers the activity history. The watch's part comes from the shared
+// ActivityCoordinator, which borrows the watch itself.
 type historyTask struct {
 	jobs    *ActivityCoordinator
-	watch   *watchsession.Manager
 	account OpenAccount
 	wait    bool
 }
@@ -59,10 +57,10 @@ func (a ActivityHistoryAction) Run(ctx context.Context, q HistoryQuery) (*Activi
 }
 
 // run reads the watch history and, with connect, Garmin Connect's activities
-// between from and to as ConnectHistory takes them. A Connect failure is kept in
+// between from and to as connectHistory takes them. A Connect failure is kept in
 // Errors. Without the watch it returns what withoutWatch has.
 func (s historyTask) run(ctx context.Context, connect bool, from, to time.Time) (*ActivityHistory, error) {
-	h, err := s.jobs.History(ctx, s.wait)
+	h, err := s.jobs.history(ctx, s.wait)
 	if err != nil {
 		return s.withoutWatch(ctx, err, from, to)
 	}
@@ -89,7 +87,7 @@ func (s historyTask) withoutWatch(ctx context.Context, reason error, from, to ti
 	asking, cancel := context.WithTimeoutCause(ctx, connectLimit, fmt.Errorf("no answer within %s", connectLimit))
 	defer cancel()
 
-	h := s.jobs.Kept()
+	h := s.jobs.kept()
 	s.addConnect(asking, h, from, to)
 
 	if err := ctx.Err(); err != nil {
@@ -107,8 +105,8 @@ func (s historyTask) withoutWatch(ctx context.Context, reason error, from, to ti
 }
 
 func (s historyTask) addConnect(ctx context.Context, h *ActivityHistory, from, to time.Time) {
-	acts, err := ConnectHistory(ctx, s.account(), from, to)
-	h.MergeConnect(acts)
+	acts, err := connectHistory(ctx, s.account(), from, to)
+	h.mergeConnect(acts)
 
 	if err == nil || len(acts) > 0 {
 		h.BasedOn = append(h.BasedOn, "Garmin Connect")
@@ -128,17 +126,17 @@ func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comp
 		return nil, refusal.Invalidf("compare 2 to 5 activities")
 	}
 
-	h, err := a.history.run(ctx, HasConnect(files), time.Time{}, time.Time{})
+	h, err := a.history.run(ctx, hasConnect(files), time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 
-	acts, missing := h.Find(files)
+	acts, missing := h.find(files)
 	if len(missing) > 0 {
 		return nil, h.lacks(missing)
 	}
 
-	out := Compare(acts)
+	out := compare(acts)
 	out.Coverage = h.Coverage
 
 	return out, nil
@@ -157,12 +155,12 @@ type SimilarActivitiesAction struct{ history historyTask }
 
 // Run finds up to limit activities like file (default 10).
 func (a SimilarActivitiesAction) Run(ctx context.Context, file string, limit int, connect bool) (*SimilarReport, error) {
-	h, err := a.history.run(ctx, connect || HasConnect([]string{file}), time.Time{}, time.Time{})
+	h, err := a.history.run(ctx, connect || hasConnect([]string{file}), time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 
-	target, missing := h.Find([]string{file})
+	target, missing := h.find([]string{file})
 	if len(missing) > 0 {
 		return nil, h.lacks(missing)
 	}
@@ -171,7 +169,7 @@ func (a SimilarActivitiesAction) Run(ctx context.Context, file string, limit int
 		limit = DefaultSimilar
 	}
 
-	return &SimilarReport{Coverage: h.Coverage, Target: target[0], Similar: FindSimilar(target[0], h.Summaries(), limit)}, nil
+	return &SimilarReport{Coverage: h.Coverage, Target: target[0], Similar: findSimilar(target[0], h.summaries(), limit)}, nil
 }
 
 // VolumeReport is the training volume per period.
@@ -206,7 +204,7 @@ func (a TrainingVolumeAction) Run(ctx context.Context, period string, from, to t
 		return nil, err
 	}
 
-	periods, err := Volume(h.Summaries(), period, from, end, count)
+	periods, err := volume(h.summaries(), period, from, end, count)
 	if err != nil {
 		return nil, err
 	}
@@ -238,14 +236,14 @@ func (a TrainingLoadAction) Run(ctx context.Context, in LoadInputs, days int, co
 		return nil, err
 	}
 
-	acts := h.Summaries()
+	acts := h.summaries()
 
 	in, err = a.inputs(ctx, in, acts)
 	if err != nil {
 		return nil, err
 	}
 
-	model, err := Load(acts, in, now, days)
+	model, err := trainingLoad(acts, in, now, days)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +259,7 @@ func (a TrainingLoadAction) inputs(ctx context.Context, in LoadInputs, acts []Ac
 	in.RestSource, in.MaxSource = "given", "given"
 
 	if in.MaxHR <= 0 {
-		in.MaxHR, in.MaxSource = HighestHR(acts), "highest in an activity"
+		in.MaxHR, in.MaxSource = highestHR(acts), "highest in an activity"
 	}
 
 	if in.MaxHR <= 0 && in.ThresholdHR <= 0 {
@@ -303,6 +301,7 @@ type StrengthReport struct {
 // StrengthAction follows the strength exercises through the history.
 type StrengthAction struct {
 	history historyTask
+	watch   *watchsession.Manager // for the sets in its files
 	profile *fit.Profile
 }
 
@@ -335,7 +334,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 	connectRead := 0
 
 	for _, e := range h.Activities {
-		if !IsStrength(e.ActivitySummary) {
+		if !isStrength(e.ActivitySummary) {
 			continue
 		}
 
@@ -346,7 +345,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 		switch {
 		case e.ConnectID != 0 && connectRead < maxStrengthConnect: // Connect keeps the sets as the user edited them
 			connectRead++
-			w.Sets, unread = ConnectSets(ctx, a.history.account(), e.ConnectID)
+			w.Sets, unread = connectStrengthSets(ctx, a.history.account(), e.ConnectID)
 		case e.Source == sourceWatch:
 			var err error
 			if w.Sets, unread, err = a.watchSets(ctx, e.File); err != nil {
@@ -369,7 +368,7 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 	}
 
 	out.Workouts = len(workouts)
-	out.Exercises = StrengthProgress(workouts, exercise)
+	out.Exercises = strengthProgress(workouts, exercise)
 
 	return out, nil
 }
@@ -377,8 +376,8 @@ func (a StrengthAction) report(ctx context.Context, h *ActivityHistory, exercise
 // watchSets borrows the watch for one file. unread is about that file alone; err
 // ends the report, because the watch gives no other file either.
 func (a StrengthAction) watchSets(ctx context.Context, file string) (sets []StrengthSet, unread, err error) {
-	sets, err = a.history.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
-		d, failure := newActivityReader(a.profile, sess).Activity(ctx, file, 0)
+	sets, err = a.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) ([]StrengthSet, error) {
+		d, failure := newActivityReader(a.profile, sess).activity(ctx, file, 0)
 		if failure != nil {
 			unread = failure
 			return nil, device.Lost(ctx, failure)
@@ -409,7 +408,7 @@ type EffortAction struct {
 // Run borrows the watch to read the file and analyses it.
 func (a EffortAction) Run(ctx context.Context, file string) (*Effort, error) {
 	d, err := a.watch.Use(ctx, func(ctx context.Context, sess *watchsession.Session) (*ActivityDetail, error) {
-		d, err := newActivityReader(a.profile, sess).Activity(ctx, file, AllPoints)
+		d, err := newActivityReader(a.profile, sess).activity(ctx, file, AllPoints)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -420,9 +419,9 @@ func (a EffortAction) Run(ctx context.Context, file string) (*Effort, error) {
 		return nil, err
 	}
 
-	out := &Effort{Activity: d.ActivitySummary, Climbs: Climbs(d.Points), Points: len(d.Points)}
+	out := &Effort{Activity: d.ActivitySummary, Climbs: climbs(d.Points), Points: len(d.Points)}
 
-	if drift, err := CardiacDrift(d.Points); err != nil {
+	if drift, err := cardiacDrift(d.Points); err != nil {
 		out.DriftNote = err.Error()
 	} else {
 		out.Drift = drift

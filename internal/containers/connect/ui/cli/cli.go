@@ -245,7 +245,7 @@ func (c *Commands) status(ctx context.Context, line *clix.Line) error {
 		return err
 	}
 
-	st := c.Actions.Status.Run(ctx, true)
+	st := c.Actions.Status.Run(ctx, watchsession.AnyWatch)
 	if !c.JSON && !st.LoggedIn && st.Error != "" {
 		return fmt.Errorf("garmin connect: %s", st.Error)
 	}

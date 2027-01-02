@@ -45,9 +45,7 @@ func whole(m map[string]any, key string) *int {
 		return nil
 	}
 
-	value := int(math.Round(number))
-
-	return &value
+	return new(int(math.Round(number)))
 }
 
 // jsonNum is a number of Connect, 0 when it has none.

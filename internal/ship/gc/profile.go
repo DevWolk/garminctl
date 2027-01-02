@@ -15,8 +15,7 @@ type CloudProfile struct {
 	Name        string `json:"name"`
 }
 
-// SocialProfile fetches a fresh account profile with its human-readable label.
-// Callers own any cache and its lifetime; Client retains no profile cache.
+// SocialProfile asks for the profile of the account on every call and gives it a name to show.
 func (c *Client) SocialProfile(ctx context.Context) (*CloudProfile, error) {
 	var profile CloudProfile
 	if err := c.GetJSON(ctx, "/userprofile-service/socialProfile", &profile); err != nil {

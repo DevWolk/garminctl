@@ -44,18 +44,14 @@ func (s *Server) autoSnapshot() map[string]any {
 	return map[string]any{"enabled": s.auto.Enabled, "events": ev}
 }
 
-func (s *Server) autoNote(ctx context.Context, kind, text string, notifyUser bool) {
+// autoNote keeps an event for the page.
+func (s *Server) autoNote(kind, text string) {
 	s.auto.mu.Lock()
+	defer s.auto.mu.Unlock()
 
 	s.auto.Events = append(s.auto.Events, autoEvent{At: time.Now(), Kind: kind, Text: text})
 	if len(s.auto.Events) > maxEvents {
 		s.auto.Events = s.auto.Events[len(s.auto.Events)-maxEvents:]
-	}
-
-	s.auto.mu.Unlock()
-
-	if notifyUser && s.notify != nil {
-		s.notify(ctx, "garminctl", text)
 	}
 }
 
@@ -89,7 +85,7 @@ func (s *Server) watch(ctx context.Context) {
 			continue
 		}
 
-		s.autoNote(ctx, "plugged", name+" connected over USB", false)
+		s.autoNote("plugged", name+" connected over USB")
 
 		release, err := s.manager.Gate().EnterJob(ctx)
 		if err != nil {
@@ -109,7 +105,7 @@ func (s *Server) pollConnection(ctx context.Context, state *watchState) (watchse
 		}
 	} else {
 		if state.connected {
-			s.autoNote(ctx, "unplugged", "Watch unplugged", false)
+			s.autoNote("unplugged", "Watch unplugged")
 		}
 
 		state.connected = false
@@ -141,7 +137,7 @@ func (s *Server) probe(ctx context.Context, connected bool) bool {
 	switch observation {
 	case watchsession.ProbeDisconnected:
 		if connected {
-			s.autoNote(ctx, "unplugged", "Watch unplugged", false)
+			s.autoNote("unplugged", "Watch unplugged")
 		}
 
 		return false
@@ -202,7 +198,12 @@ func (s *Server) autoActions(ctx context.Context, epoch watchsession.ConnectionE
 		kind = "error"
 	}
 
-	s.autoNote(ctx, kind, name+": "+strings.Join(parts, "; "), true)
+	text := name + ": " + strings.Join(parts, "; ")
+	s.autoNote(kind, text)
+
+	if s.notify != nil {
+		s.notify(ctx, "garminctl", text)
+	}
 }
 
 // reason is why an update check failed, short enough for a notification: without the

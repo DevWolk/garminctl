@@ -25,7 +25,7 @@ export async function loadActivities() {
   if (!state.connected) return;
   const epoch = state.epoch;
   try {
-    const list = await api('GET', '/api/health/activities');
+    const list = await api('GET', '/api/activities');
     if (epoch !== state.epoch) return;
     state.health.acts = list;
     renderActivities();
@@ -77,7 +77,7 @@ export async function showActivity(file) {
   state.health.shown = null;
   const late = () => state.health.selAct !== file || epoch !== state.epoch; // another activity was chosen meanwhile, or the watch left
   try {
-    const d = await api('GET', '/api/health/activities/' + encodeURIComponent(file));
+    const d = await api('GET', '/api/activities/' + encodeURIComponent(file));
     if (late()) return;
     state.health.shown = file;
     const gps = d.points.filter((p) => p.lat && p.lon);
@@ -87,7 +87,7 @@ export async function showActivity(file) {
     const cad = d.points.filter((p) => p.cad > 0).map((p) => [p.t * 1000, p.cad]);
     const avgSpd = spd.length ? spd.reduce((a, p) => a + p[1], 0) / spd.length : 0;
     const fact = (name, value) => value ? `<dt>${name}</dt><dd>${value}</dd>` : ''; // what was measured
-    const exportURL = (f) => `/api/health/activities/${encodeURIComponent(file)}/export?format=${f}`;
+    const exportURL = (f) => `/api/activities/${encodeURIComponent(file)}/export?format=${f}`;
     const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download="${esc(file.replace(/\.fit$/i, '') + '.' + f)}">Download ${f.toUpperCase()}</a>`).join('');
     box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(fmtWhen(d.start))}` : ''}</h2>
       <div class="act-export">${exports}</div>

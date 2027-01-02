@@ -52,8 +52,7 @@ func TestDeviceXMLMissingAndInvalidFieldsKeepTheirContracts(t *testing.T) {
 
 	_, err = ParseDeviceXML([]byte(`<Device>`))
 
-	var syntax *xml.SyntaxError
-	if !errors.As(err, &syntax) || !strings.HasPrefix(err.Error(), "GarminDevice.xml: ") {
+	if _, syntax := errors.AsType[*xml.SyntaxError](err); !syntax || !strings.HasPrefix(err.Error(), "GarminDevice.xml: ") {
 		t.Fatalf("malformed metadata error=%v", err)
 	}
 }

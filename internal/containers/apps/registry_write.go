@@ -307,7 +307,7 @@ func isNotFound(err error) bool {
 // ReadRegistryAction reads the current installed application registry.
 type ReadRegistryAction struct{}
 
-// Run retains the existing cached raw read policy.
+// Run asks the watch again only after a write or a refresh.
 func (ReadRegistryAction) Run(ctx context.Context, sess *watchsession.Session) ([]App, error) {
 	return readRegistry(ctx, sess)
 }
@@ -318,5 +318,5 @@ func readRegistry(ctx context.Context, sess *watchsession.Session) ([]App, error
 		return nil, err
 	}
 
-	return ParseAppsConfig(b)
+	return parseAppsConfig(b)
 }

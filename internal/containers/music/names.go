@@ -32,7 +32,7 @@ func musicPath(p string) error {
 		return refusal.Invalidf("%s is not a plain path inside Music, Podcasts or Audiobooks", p)
 	}
 
-	for _, f := range MusicFolders {
+	for _, f := range Folders {
 		if strings.HasPrefix(p, f+"/") {
 			return nil
 		}

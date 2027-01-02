@@ -22,15 +22,9 @@ type ownedTask struct {
 	installed InstalledApps
 }
 
-// read borrows the watch before the store is asked, not meanwhile. open lets it open
-// a watch; else it asks the one that is open, if any.
-func (t ownedTask) read(ctx context.Context, open bool) owned {
-	borrow := t.watch.UseCurrent[owned]
-	if open {
-		borrow = t.watch.Use[owned]
-	}
-
-	mine, err := borrow(ctx, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
+// read borrows the watch before the store is asked, not meanwhile.
+func (t ownedTask) read(ctx context.Context, reach watchsession.Reach) owned {
+	mine, err := t.watch.UseWithin(ctx, reach, func(ctx context.Context, sess *watchsession.Session) (owned, error) {
 		if sess == nil {
 			return owned{}, nil
 		}
@@ -67,10 +61,10 @@ func storeApps(entries []apps.App) map[string]apps.App {
 	return m
 }
 
-func decorateStore(inst map[string]apps.App, records []ciqstore.StoreApp) []App {
+func decorateStore(inst map[string]apps.App, records []ciqstore.App) []App {
 	out := make([]App, 0, len(records))
 	for _, a := range records {
-		v := App{StoreApp: a}
+		v := App{App: a}
 		if ia, ok := inst[apps.IDKey(a.ID)]; ok {
 			v.Installed, v.InstalledVersion = true, ia.Version
 			v.UpdateAvailable = ia.UpdateAvailable(a.InternalVersion)

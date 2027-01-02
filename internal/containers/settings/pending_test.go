@@ -131,7 +131,7 @@ func TestGarminConnectNamesAnAlarmByItsCreation(t *testing.T) {
 	fields := []fit.FieldDef{{Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 0, Size: 2, BaseType: fit.BaseUint16}, {Num: 2, Size: 1, BaseType: fit.BaseUint8}, {Num: 11, Size: 4, BaseType: fit.BaseUint32}}
 
 	for _, created := range []uint32{1142530645, 1156690644, 1156690645} { // the two alarms of the watch, and a new one
-		if err := b.Write(MesgSettingsChange, fields, map[uint8]any{4: 500, 0: 222, 2: 0, 11: created}); err != nil {
+		if err := b.Write(fit.MesgSettingsChange, fields, map[uint8]any{4: 500, 0: 222, 2: 0, 11: created}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -247,7 +247,7 @@ func TestOnlyTenChangesAreNamed(t *testing.T) {
 		changes = append(changes, ResolvedChange{MesgNum: 2, FieldNum: field, Raw: 77})
 	}
 
-	data, err := BuildChangeFile(changes, 1, 1754, time.Unix(0, 0))
+	data, err := buildChangeFile(changes, 1, 1754, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

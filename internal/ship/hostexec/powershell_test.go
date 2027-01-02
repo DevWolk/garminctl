@@ -1,6 +1,9 @@
 package hostexec
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestPowerShellQuoteDoublesEverySingleQuote(t *testing.T) {
 	t.Parallel()
@@ -14,5 +17,14 @@ func TestPowerShellQuoteDoublesEverySingleQuote(t *testing.T) {
 		if got := PowerShellQuote(in); got != want {
 			t.Errorf("PowerShellQuote(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestPowerShellRunsWithoutProfileAndQuestions(t *testing.T) {
+	t.Parallel()
+
+	want := []string{"ps", "-NoProfile", "-NonInteractive", "-Command", "'a'"}
+	if got := PowerShell(t.Context(), "ps", "-Command", "'a'").Args; !slices.Equal(got, want) {
+		t.Fatalf("args = %q, want %q", got, want)
 	}
 }

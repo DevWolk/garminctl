@@ -11,7 +11,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -224,7 +223,7 @@ func checkArchitecturePackage(t *testing.T, pkg *packages.Package, typed bool) {
 		violations = append(violations, architectureRouteViolations(pkg.Syntax, pkg.TypesInfo, pkg.Fset)...)
 	}
 
-	sort.Strings(violations)
+	slices.Sort(violations)
 
 	for _, issue := range violations {
 		t.Error(issue)
@@ -248,7 +247,7 @@ func checkArchitectureTestPackage(t *testing.T, pkg *packages.Package) {
 		}
 	}
 
-	sort.Strings(violations)
+	slices.Sort(violations)
 
 	for _, issue := range violations {
 		t.Error(issue)
@@ -679,7 +678,7 @@ func architectureAction(name string) bool {
 
 // architectureLayerViolations keeps the layers under the actions apart. A
 // sub-action is a sequence of tasks that several actions share, so it holds
-// tasks and what they need; a task holds neither a sub-action nor another task.
+// what the tasks need; a task holds neither a sub-action nor another task.
 func architectureLayerViolations(core *types.Package) []string {
 	if architectureFeature(core.Path()) == "" {
 		return nil
@@ -703,8 +702,8 @@ func architectureLayerViolations(core *types.Package) []string {
 		switch {
 		case strings.HasSuffix(name, "Task") && len(tasks)+len(others) > 0:
 			violations = append(violations, fmt.Sprintf("%s.%s holds %s; a sequence of tasks is a sub-action", core.Path(), name, strings.Join(append(tasks, others...), ", ")))
-		case strings.HasSuffix(name, "SubAction") && (len(tasks) == 0 || len(others) > 0):
-			violations = append(violations, fmt.Sprintf("%s.%s holds tasks %v and %v; a sub-action holds at least one task and neither an action nor another sub-action", core.Path(), name, tasks, others))
+		case strings.HasSuffix(name, "SubAction") && len(others) > 0:
+			violations = append(violations, fmt.Sprintf("%s.%s holds %v; a sub-action holds neither an action nor another sub-action", core.Path(), name, others))
 		}
 	}
 

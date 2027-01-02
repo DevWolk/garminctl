@@ -54,7 +54,7 @@ type VerifyAction struct {
 // the one from before it (not applied), or another one that was set later (changed since).
 // A change that a newer applied plan changes again is marked replaced.
 func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*VerifyResult, error) {
-	plans, err := a.store.Plans()
+	plans, err := a.store.plans()
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (a VerifyAction) Run(ctx context.Context, sess *watchsession.Session) (*Ver
 
 	sess.Invalidate(PathSettings)
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}

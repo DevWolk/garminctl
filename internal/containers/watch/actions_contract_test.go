@@ -127,8 +127,8 @@ func TestSummaryOptionalFailuresAndReadOrder(t *testing.T) {
 				wantPending = 0
 			}
 
-			if sum.NewFiles != wantPending {
-				t.Fatalf("pending=%d want %d", sum.NewFiles, wantPending)
+			if sum.PendingNewFiles != wantPending {
+				t.Fatalf("pending=%d want %d", sum.PendingNewFiles, wantPending)
 			}
 
 			if (sum.Storage == nil) != (test.storage != nil || test.zeroStorage) {

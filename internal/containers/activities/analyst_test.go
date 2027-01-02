@@ -224,7 +224,7 @@ func TestConnectHistorySaysThatOlderActivitiesAreMissing(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 			})
 
-			got, err := ConnectHistory(t.Context(), account, time.Time{}, time.Time{})
+			got, err := connectHistory(t.Context(), account, time.Time{}, time.Time{})
 			if len(got) != tc.read || (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
 				t.Fatalf("read %d, want %d: %v", len(got), tc.read, err)
 			}
@@ -274,7 +274,7 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 		return garmin.RoundTrip(req)
 	})
 
-	history := historyTask{jobs: jobs, watch: jobs.watch, account: func() Account { return client }, wait: true}
+	history := historyTask{jobs: jobs, account: func() Account { return client }, wait: true}
 	resting := func(ctx context.Context) (float64, error) {
 		return 55, client.GetJSON(ctx, "/usersummary-service/usersummary/daily/fixture-health", new(any))
 	}
@@ -289,7 +289,7 @@ func TestNoAnalysisHoldsTheWatchWhileGarminAnswers(t *testing.T) {
 			return err
 		},
 		"strength sets": func() error {
-			report, err := (StrengthAction{history: history, profile: fit.MustProfile()}).Run(t.Context(), "", true)
+			report, err := (StrengthAction{history: history, watch: jobs.watch, profile: fit.MustProfile()}).Run(t.Context(), "", true)
 			if err == nil && report.Workouts == 0 {
 				t.Error("no sets were read")
 			}
@@ -352,7 +352,7 @@ func TestStrengthEndsWithTheWatchButNotWithAFile(t *testing.T) {
 				{File: "old.fit", Sport: sportTraining, SubSport: subStrength, Source: fromWatch},
 			}}
 
-			report, err := (StrengthAction{history: historyTask{watch: watch}, profile: fit.MustProfile()}).report(t.Context(), h, "")
+			report, err := (StrengthAction{watch: watch, profile: fit.MustProfile()}).report(t.Context(), h, "")
 			if !errors.Is(err, tt.err) || (report == nil) != (tt.err != nil) || dev.reads != tt.reads {
 				t.Fatalf("report=%+v error=%v after %d reads", report, err, dev.reads)
 			}
@@ -377,7 +377,7 @@ func TestStrengthReadsTheFileUnlessConnectHasTheSets(t *testing.T) {
 	t.Cleanup(watch.Drop)
 
 	account, _ := testdump.RecordedClient(t, "", nil)
-	action := StrengthAction{history: historyTask{watch: watch, account: func() Account { return account }}, profile: fit.MustProfile()}
+	action := StrengthAction{history: historyTask{account: func() Account { return account }}, watch: watch, profile: fit.MustProfile()}
 
 	for connectID, weight := range map[int64]float64{0: 45, 1001: 40} {
 		h := &ActivityHistory{Activities: []HistoryEntry{{File: "GYM.FIT", Sport: sportTraining, SubSport: subStrength, Source: fromWatch, ConnectID: connectID}}}

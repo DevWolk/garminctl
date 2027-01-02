@@ -148,8 +148,8 @@ func (a ActivitySummary) isSport(name string) bool {
 	return a.Sport == s.sport && (s.sub == "" || a.SubSport == s.sub)
 }
 
-// IsStrength reports whether an activity is strength training.
-func IsStrength(a ActivitySummary) bool { return a.SubSport == subStrength }
+// isStrength reports whether an activity is strength training.
+func isStrength(a ActivitySummary) bool { return a.SubSport == subStrength }
 
 // vagueSubSports do not say which sport they belong to: the FIT SDK lists some
 // under two sports, and nobody reads ice as hockey.

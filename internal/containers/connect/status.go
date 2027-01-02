@@ -29,8 +29,7 @@ type StatusAction struct {
 }
 
 // Run borrows the watch only to read its number, not while Garmin Connect answers.
-// open lets it open a watch; else it asks about the one that is open, if any.
-func (a StatusAction) Run(ctx context.Context, open bool) *CloudStatus {
+func (a StatusAction) Run(ctx context.Context, reach watchsession.Reach) *CloudStatus {
 	cloud := a.cloudFor(0)
 
 	st := cloud.identity(ctx)
@@ -46,12 +45,7 @@ func (a StatusAction) Run(ctx context.Context, open bool) *CloudStatus {
 		return sess.DeviceXML(ctx)
 	}
 
-	borrow := a.watch.UseCurrent[*deviceinfo.DeviceXML]
-	if open {
-		borrow = a.watch.Use[*deviceinfo.DeviceXML]
-	}
-
-	dx, err := borrow(ctx, read)
+	dx, err := a.watch.UseWithin(ctx, reach, read)
 	if err != nil {
 		st.Error = err.Error()
 	} else if dx != nil {

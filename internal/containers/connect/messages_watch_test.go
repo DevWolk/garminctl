@@ -79,7 +79,7 @@ func TestADeliveryEndsWithItsWatchOrItsCaller(t *testing.T) {
 			watch := &brokenWrite{Device: files, broken: func() error { return tt.broken(cancel) }}
 			cloud := cloudOn(t, watch, client, Config{CacheDir: t.TempDir()})
 
-			pulled, err := PullTask{}.Run(ctx, cloud, quiet)
+			pulled, err := pullQueued(ctx, cloud, quiet)
 			if !errors.Is(err, tt.want) || len(pulled) != 2 || pulled[0].Path == "" || pulled[0].Error != "" || pulled[1].Error == "" {
 				t.Fatalf("pulled=%+v error=%v", pulled, err)
 			}
@@ -121,7 +121,7 @@ func TestAnUnplugIsNamedAlthoughSettingsWereWrittenBefore(t *testing.T) {
 	action := ApplySettingsAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: cloud.watch}
 
 	res, err := action.Run(t.Context(), languageChange())
-	if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Press Sync to try again." || len(res.Pulled) != 2 {
+	if err != nil || res.Note != "Saved in Garmin Connect, but the delivery to the watch is not complete: watch disconnected: watch connection changed; restart the operation. Sync to try again." || len(res.Pulled) != 2 {
 		t.Fatalf("result=%+v error=%v", res, err)
 	}
 }
@@ -213,7 +213,7 @@ func TestPullNamesEachFileAsSoonAsItIsWritten(t *testing.T) {
 
 	cloud := cloudOn(t, &queueWatch{}, client, Config{})
 
-	files, err := PullTask{}.Run(t.Context(), cloud, func(line string) { log = append(log, line) })
+	files, err := pullQueued(t.Context(), cloud, func(line string) { log = append(log, line) })
 	if err != nil || len(files) != 2 || len(log) != 2 {
 		t.Fatalf("files=%+v log=%q error=%v", files, log, err)
 	}

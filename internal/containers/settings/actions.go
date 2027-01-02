@@ -52,14 +52,14 @@ type ReadAction struct{ profile *fit.Profile }
 // Run reads the cached FIT bytes and returns the rows whose names, value, units,
 // note or options contain query. Without a query it returns every row, and leaves
 // out those without a name or a value unless hidden asks for them. A message, named
-// or numbered as Resolve takes it, limits the rows to its own.
+// or numbered as resolve takes it, limits the rows to its own.
 func (a ReadAction) Run(ctx context.Context, sess *watchsession.Session, message, query string, hidden bool) ([]Row, error) {
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
 
-	rows := findRows(view.Rows(), query)
+	rows := findRows(view.rows(a.profile), query)
 
 	if message != "" {
 		num, err := names{a.profile, view.Knowledge}.message(message)
@@ -103,7 +103,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return nil, refusal.Invalidf("no changes given")
 	}
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 	var resolved []ResolvedChange
 
 	for _, c := range changes {
-		rc, err := Resolve(a.profile, c, view)
+		rc, err := resolve(a.profile, c, view)
 		if err != nil {
 			return nil, refusal.Invalidf("%w", err)
 		}
@@ -128,7 +128,7 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		resolved = append(resolved, rc)
 	}
 
-	data, err := BuildChangeFile(resolved, dx.UnitID, uint16(dx.SoftwareVersion), time.Now())
+	data, err := buildChangeFile(resolved, dx.UnitID, uint16(dx.SoftwareVersion), time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -138,14 +138,14 @@ func (a ApplyAction) run(ctx context.Context, sess *watchsession.Session, change
 		return &ApplyResult{DryRun: true, Bytes: len(data), Changes: resolved, Note: note}, nil
 	}
 
-	name := fmt.Sprintf("%s/%s.FIT", PathNewFiles, watchsession.NewFileID())
+	name := watchsession.QueuePath()
 	if err := sess.WriteFile(ctx, name, data); err != nil {
 		return nil, device.Named("write", name, err)
 	}
 
 	note := "Unplug the watch to apply the settings." + a.managedWarning(resolved)
 
-	if err := a.plans.AddPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
+	if err := a.plans.addPlan(AppliedPlan{Path: name, Applied: time.Now().UTC(), Changes: resolved}); err != nil {
 		note += " The change could not be recorded for a later check: " + err.Error()
 	}
 
@@ -160,7 +160,7 @@ func (a ApplyAction) managedWarning(resolved []ResolvedChange) string {
 	var managed []string
 
 	for _, rc := range resolved {
-		if known.notes.ManagedByConnect(rc.MesgNum, rc.FieldNum) {
+		if known.notes.managedByConnect(rc.MesgNum, rc.FieldNum) {
 			mesg, field := known.of(rc.MesgNum, rc.FieldNum)
 			managed = append(managed, mesg+"."+field)
 		}

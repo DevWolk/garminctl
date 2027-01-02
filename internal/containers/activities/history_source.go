@@ -3,9 +3,6 @@ package activities
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,26 +55,23 @@ func (h *ActivityHistory) lacks(files []string) error {
 	return refusal.Missingf("%s", strings.Join(append(reasons, h.Errors...), "; "))
 }
 
-// History returns the activities on the watch and the summaries garminctl
+// history returns the activities on the watch and the summaries garminctl
 // kept of files the watch has since deleted.
-func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*ActivityHistory, error) {
+func (c *ActivityCoordinator) history(ctx context.Context, wait bool) (*ActivityHistory, error) {
 	list, err := c.Activities(ctx, wait)
 	if err != nil {
 		return nil, err
 	}
 
-	activityCacheMu.Lock()
-	cache := loadActivityCache(list.cachePath)
-	activityCacheMu.Unlock()
-
+	kept := c.cache.read(list.unitID)
 	out := &ActivityHistory{BasedOn: []string{"the watch"}, Pending: list.Pending, Activities: []HistoryEntry{}, OnWatch: len(list.Activities)}
 
 	for _, a := range list.Activities {
-		delete(cache.Entries, a.File)
+		delete(kept.Entries, a.File)
 		out.Activities = append(out.Activities, HistoryEntry{ActivitySummary: a, Source: sourceWatch})
 	}
 
-	out.addKept(cache)
+	out.addKept(kept)
 
 	if out.Journal > 0 {
 		out.BasedOn = append(out.BasedOn, keptHere)
@@ -89,19 +83,14 @@ func (c *ActivityCoordinator) History(ctx context.Context, wait bool) (*Activity
 // keptHere names the summaries of activities whose file is not read now.
 const keptHere = "summaries kept on this computer"
 
-// Kept returns the summaries of the watch that recorded last, without asking a watch. It
+// kept returns the summaries of the watch that recorded last, without asking a watch. It
 // is based on nothing when none are kept.
-func (c *ActivityCoordinator) Kept() *ActivityHistory {
+func (c *ActivityCoordinator) kept() *ActivityHistory {
 	out := &ActivityHistory{Activities: []HistoryEntry{}}
 
-	files, _ := fs.Glob(os.DirFS(c.cache), fmt.Sprintf(cacheName, "*")) // the pattern is right
-	for _, file := range files {
-		activityCacheMu.Lock()
-		cache := loadActivityCache(filepath.Join(c.cache, file))
-		activityCacheMu.Unlock()
-
-		h := &ActivityHistory{BasedOn: []string{keptHere}, Pending: cache.Pending}
-		h.addKept(cache)
+	for _, kept := range c.cache.readAll() {
+		h := &ActivityHistory{BasedOn: []string{keptHere}, Pending: kept.Pending}
+		h.addKept(kept)
 
 		if h.Journal > 0 && (out.Journal == 0 || h.Activities[0].Start.After(out.Activities[0].Start)) {
 			out = h
@@ -116,12 +105,12 @@ func (c *ActivityCoordinator) Kept() *ActivityHistory {
 }
 
 // addKept adds what the cache holds beside the files read from the watch.
-func (h *ActivityHistory) addKept(cache activityCache) {
-	for _, a := range cache.Entries {
+func (h *ActivityHistory) addKept(kept watchSummaries) {
+	for _, a := range kept.Entries {
 		h.Activities = append(h.Activities, HistoryEntry{ActivitySummary: a.ActivitySummary, Source: sourceJournal})
 	}
 
-	h.Journal = len(cache.Entries)
+	h.Journal = len(kept.Entries)
 	sortHistory(h.Activities)
 }
 
@@ -143,16 +132,16 @@ func connectSummary(a ConnectActivity) HistoryEntry {
 
 	return HistoryEntry{
 		File: connectFile(a.ID), Sport: sport.sport, SubSport: sport.sub, Start: start,
-		Timer: a.DurationSec, Distance: a.DistanceM, Ascent: int(a.AscentM),
+		TimerSec: a.DurationSec, DistanceM: a.DistanceM, AscentM: int(a.AscentM),
 		Calories: int(a.Calories), AvgHR: int(a.AvgHR), MaxHR: int(a.MaxHR),
 		Source: sourceConnect, ConnectID: a.ID,
 	}
 }
 
-// MergeConnect adds the Connect activities that the history lacks. An activity of the watch
+// mergeConnect adds the Connect activities that the history lacks. An activity of the watch
 // and the one of Connect that started closest to it, less than two minutes away, are the
 // same; every other one of Connect stands for itself.
-func (h *ActivityHistory) MergeConnect(acts []ConnectActivity) {
+func (h *ActivityHistory) mergeConnect(acts []ConnectActivity) {
 	own := h.Activities
 	same := map[int]HistoryEntry{} // by the index of the activity of the watch
 
@@ -224,8 +213,8 @@ func (h *ActivityHistory) filter(sport string, from, to time.Time, limit int) {
 	}
 }
 
-// Summaries returns the plain summaries.
-func (h *ActivityHistory) Summaries() []ActivitySummary {
+// summaries returns the plain summaries.
+func (h *ActivityHistory) summaries() []ActivitySummary {
 	out := make([]ActivitySummary, len(h.Activities))
 	for i, a := range h.Activities {
 		out[i] = a.ActivitySummary
@@ -239,16 +228,16 @@ const ConnectPrefix = "connect:"
 
 func connectFile(id int64) string { return ConnectPrefix + strconv.FormatInt(id, 10) }
 
-// HasConnect reports whether any file names a Garmin Connect activity.
-func HasConnect(files []string) bool {
+// hasConnect reports whether any file names a Garmin Connect activity.
+func hasConnect(files []string) bool {
 	return slices.ContainsFunc(files, func(f string) bool {
 		return len(f) > len(ConnectPrefix) && strings.EqualFold(f[:len(ConnectPrefix)], ConnectPrefix)
 	})
 }
 
-// Find returns the entries named by file or connect:ID, in the given order. An activity of
+// find returns the entries named by file or connect:ID, in the given order. An activity of
 // the watch answers to both names.
-func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
+func (h *ActivityHistory) find(files []string) ([]ActivitySummary, []string) {
 	var (
 		out     []ActivitySummary
 		missing []string
@@ -269,10 +258,10 @@ func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
 	return out, missing
 }
 
-// ConnectHistory lists the Connect activities from the day of from to the day
+// connectHistory lists the Connect activities from the day of from to the day
 // before to, newest first; a zero time does not narrow. With an error it returns
 // what it had read, also when there may be more than it reads.
-func ConnectHistory(ctx context.Context, account Account, from, to time.Time) ([]ConnectActivity, error) {
+func connectHistory(ctx context.Context, account Account, from, to time.Time) ([]ConnectActivity, error) {
 	q := ConnectQuery{Limit: maxConnectActivities}
 	if !from.IsZero() {
 		q.From = from.Format(time.DateOnly)
@@ -301,9 +290,9 @@ func ConnectHistory(ctx context.Context, account Account, from, to time.Time) ([
 	return out, fmt.Errorf("only the newest %d activities were read; older ones are missing", len(out))
 }
 
-// ConnectSets reads the strength sets Connect keeps for an activity, as
+// connectStrengthSets reads the strength sets Connect keeps for an activity, as
 // CATEGORY/NAME exercises.
-func ConnectSets(ctx context.Context, account Account, id int64) ([]StrengthSet, error) {
+func connectStrengthSets(ctx context.Context, account Account, id int64) ([]StrengthSet, error) {
 	d := &ConnectActivityDetail{}
 	if err := connectSets(ctx, account, fmt.Sprintf("/activity-service/activity/%d", id), d); err != nil {
 		return nil, err
@@ -327,8 +316,8 @@ func ConnectSets(ctx context.Context, account Account, id int64) ([]StrengthSet,
 	return out, nil
 }
 
-// HighestHR is the highest maximum heart rate among the activities.
-func HighestHR(acts []ActivitySummary) float64 {
+// highestHR is the highest maximum heart rate among the activities.
+func highestHR(acts []ActivitySummary) float64 {
 	hr := 0
 
 	for _, a := range acts {
@@ -350,9 +339,7 @@ func (a ActivitySummary) within(from, to time.Time) bool {
 
 // DayRange turns from and to days into [start of from, start of the day after
 // to) in the local time zone; an empty day leaves that side open.
-func DayRange(from, to string) (time.Time, time.Time, error) {
-	var start, end time.Time
-
+func DayRange(from, to string) (start, end time.Time, err error) {
 	if from != "" {
 		d, err := time.ParseInLocation(time.DateOnly, from, time.Local)
 		if err != nil {

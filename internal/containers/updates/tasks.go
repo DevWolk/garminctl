@@ -2,6 +2,7 @@ package updates
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/md5" //nolint:gosec // Garmin's update manifest publishes MD5 checksums; integrity check only, not security
 	"encoding/hex"
@@ -11,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
@@ -32,7 +32,7 @@ type omtResponse struct {
 			Version   string   `json:"version"`
 			ChangeLog []string `json:"changeLog"`
 		} `json:"releaseNotes"`
-		EulaURL     string `json:"eulaUrl"`
+		EULAURL     string `json:"eulaUrl"`
 		Deliverable struct {
 			DownloadURL string `json:"downloadUrl"`
 			MD5         string `json:"md5"`
@@ -84,7 +84,6 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "garminctl/0.1")
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -104,11 +103,11 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 	out := make([]SoftwareUpdate, 0, len(r.Updates))
 	for _, u := range r.Updates {
 		su := SoftwareUpdate{
-			PartNumber: u.PartNumber, ProductName: u.ProductName, Version: firstNonEmpty(u.DisplayVersion, u.Version), DataType: u.DataType,
+			PartNumber: u.PartNumber, ProductName: u.ProductName, Version: cmp.Or(u.DisplayVersion, u.Version), DataType: u.DataType,
 			Description: u.Description, Severity: u.Severity, IsPrimaryFirmware: u.IsPrimaryFirmware,
 			IsRestartRequired: u.Installation.IsRestartRequired, IsProductInstalled: u.Installation.IsProductInstalled,
 			SizeBytes: u.Deliverable.SizeInBytes, DownloadURL: u.Deliverable.DownloadURL, MD5: u.Deliverable.MD5,
-			InstallPath: u.Installation.Path, FileName: u.Installation.FileName, EulaURL: u.EulaURL, ReleaseDate: u.ReleaseDate,
+			InstallPath: u.Installation.Path, FileName: u.Installation.FileName, EULAURL: u.EULAURL, ReleaseDate: u.ReleaseDate,
 		}
 		for _, rn := range u.ReleaseNotes {
 			for _, line := range rn.ChangeLog {
@@ -119,17 +118,18 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 		out = append(out, su)
 	}
 
-	sort.SliceStable(out, func(i, j int) bool { return out[i].IsPrimaryFirmware && !out[j].IsPrimaryFirmware })
+	slices.SortStableFunc(out, func(a, b SoftwareUpdate) int {
+		switch {
+		case a.IsPrimaryFirmware == b.IsPrimaryFirmware:
+			return 0
+		case a.IsPrimaryFirmware:
+			return -1
+		default:
+			return 1
+		}
+	})
 
 	return out, nil
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-
-	return b
 }
 
 // offeredPart picks the offered update with the given part number, the last one

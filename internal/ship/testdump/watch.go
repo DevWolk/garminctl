@@ -4,7 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -74,7 +75,7 @@ func (d *contractWatch) List(ctx context.Context, path string) ([]device.Entry, 
 		entries[i].Modified = "2000-01-02T03:04:05"
 	}
 
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
 
 	return entries, nil
 }

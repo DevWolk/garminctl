@@ -12,7 +12,7 @@ func TestASimilarActivityIsOneLine(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct{ name, got, want string }{
-		{name: "similar activity", got: similarLine(activities.Similar{File: "a.fit", Timer: 1800, Distance: 5000, AvgHR: 150, Score: 0.9}), want: "0.90  a.fit                        -                   5.00 km    30:00  HR 150"},
+		{name: "similar activity", got: similarLine(activities.Similar{File: "a.fit", TimerSec: 1800, DistanceM: 5000, AvgHR: 150, Score: 0.9}), want: "0.90  a.fit                        -                   5.00 km    30:00  HR 150"},
 		{name: "similar activity without a distance", got: similarLine(activities.Similar{File: "b.fit", Score: 0.8}), want: "0.80  b.fit                        -                         -        -  HR   -"},
 	} {
 		if tt.got != tt.want {

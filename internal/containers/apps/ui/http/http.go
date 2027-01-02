@@ -1,4 +1,4 @@
-// Package http adapts installed-app Actions to the local HTTP API.
+// Package http offers the apps actions as routes.
 package http
 
 import (
@@ -12,14 +12,13 @@ import (
 
 const noteKey = "note"
 
-// Handler uses the backend's existing watch owner.
-// The HTTP shell applies origin guards/logging to the assembled mux.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions apps.Actions
 }
 
-// RegisterRoutes preserves the existing apps API paths and mutating admission.
+// RegisterRoutes adds the routes for the installed apps.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/apps", h.apps)
 	mux.HandleFunc("GET /api/apps/{ref}/settings", h.appSettings)
@@ -34,9 +33,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) apps(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Registry.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Registry.Run)
 }
 
 func (h *Handler) appSettings(w http.ResponseWriter, r *http.Request) {
@@ -89,9 +86,7 @@ func (h *Handler) appArrangement(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) appPending(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Pending.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Pending.Run)
 }
 
 func (h *Handler) appPendingCancel(w http.ResponseWriter, r *http.Request) {

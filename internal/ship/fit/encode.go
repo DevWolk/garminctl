@@ -20,10 +20,10 @@ func (f *File) Encode() []byte {
 	le.PutUint16(out[2:4], f.ProfileVersion)
 	le.PutUint32(out[4:8], uint32(len(body))) //nolint:gosec // the header stores the data size as uint32; Decode and Builder never produce more
 	copy(out[8:12], ".FIT")
-	le.PutUint16(out[12:14], CRC(out[:12]))
+	le.PutUint16(out[12:14], crc(out[:12]))
 	out = append(out, body...)
-	crc := CRC(out)
-	out = append(out, byte(crc), byte(crc>>8)) //nolint:gosec // the two CRC bytes, little-endian
+	sum := crc(out)
+	out = append(out, byte(sum), byte(sum>>8)) //nolint:gosec // the two CRC bytes, little-endian
 
 	return out
 }

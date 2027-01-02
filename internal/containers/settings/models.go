@@ -9,11 +9,8 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Settings paths on the watch.
-const (
-	PathSettings = watchsession.PathSettings
-	PathNewFiles = watchsession.PathNewFiles
-)
+// PathSettings is the settings file of the watch.
+const PathSettings = watchsession.PathSettings
 
 // fieldMessageIndex numbers the entries of a repeated message in every FIT file.
 const fieldMessageIndex = 254
@@ -25,8 +22,8 @@ type View struct {
 	Knowledge *Knowledge         `json:"knowledge"`
 }
 
-// Message returns the message with the given name or number and index.
-func (v *View) Message(nameOrNum string, index int) (*fit.NamedMessage, bool) {
+// message returns the message with the given name or number and index.
+func (v *View) message(nameOrNum string, index int) (*fit.NamedMessage, bool) {
 	for i := range v.Messages {
 		m := &v.Messages[i]
 		if m.Index != index {
@@ -73,20 +70,20 @@ type ApplyResult struct {
 
 // Row is one field of the flattened view, with notes merged in.
 type Row struct {
-	Mesg      string   `json:"mesg"`
-	MesgNum   uint16   `json:"mesgNum"`
-	Index     int      `json:"index"`
-	Field     string   `json:"field"`
-	FieldNum  uint8    `json:"fieldNum"`
-	Type      string   `json:"type,omitempty"`
-	Units     string   `json:"units,omitempty"`
-	Known     bool     `json:"known"`
-	Value     any      `json:"value"`
-	Raw       any      `json:"raw"`
-	Meaning   string   `json:"meaning,omitempty"` // of Raw, for an undocumented field whose values have names
-	Note      string   `json:"note,omitempty"`
-	Confident string   `json:"confidence,omitempty"`
-	Options   []string `json:"options,omitempty"` // enum names when the field type is an enum
+	Mesg       string   `json:"mesg"`
+	MesgNum    uint16   `json:"mesgNum"`
+	Index      int      `json:"index"`
+	Field      string   `json:"field"`
+	FieldNum   uint8    `json:"fieldNum"`
+	Type       string   `json:"type,omitempty"`
+	Units      string   `json:"units,omitempty"`
+	Known      bool     `json:"known"`
+	Value      any      `json:"value"`
+	Raw        any      `json:"raw"`
+	Meaning    string   `json:"meaning,omitempty"` // of Raw, for an undocumented field whose values have names
+	Note       string   `json:"note,omitempty"`
+	Confidence string   `json:"confidence,omitempty"`
+	Options    []string `json:"options,omitempty"` // enum names when the field type is an enum
 	// ManagedByConnect marks fields that Garmin Connect may overwrite during sync.
 	ManagedByConnect bool `json:"managedByConnect,omitempty"`
 	// Hidden marks an undocumented field without a name or a value. The watch
@@ -100,9 +97,9 @@ type Row struct {
 func (k *Knowledge) annotate(r *Row) {
 	n := k.field(r.MesgNum, r.FieldNum)
 	r.Field = cmp.Or(r.Field, n.Name, "field"+strconv.Itoa(int(r.FieldNum)))
-	r.Meaning, r.Note, r.Confident = n.meaning(r.Raw), n.Note, n.Confidence
+	r.Meaning, r.Note, r.Confidence = n.meaning(r.Raw), n.Note, n.Confidence
 	r.Hidden = !r.Known && (n.Confidence == "" || n.Confidence == "unknown" || unset(r.Raw))
-	r.ManagedByConnect = k.ManagedByConnect(r.MesgNum, r.FieldNum)
+	r.ManagedByConnect = k.managedByConnect(r.MesgNum, r.FieldNum)
 }
 
 // unusedEntry reports whether a message is an empty place in an undocumented
@@ -119,11 +116,7 @@ func unset(raw any) bool {
 	return !slices.ContainsFunc(elements(raw), func(e any) bool { return e != nil })
 }
 
-// Rows returns the flattened settings with notes merged in.
-func (v *View) Rows() []Row {
-	return v.rows(fit.MustProfile())
-}
-
+// rows returns the flattened settings with notes merged in.
 func (v *View) rows(p *fit.Profile) []Row {
 	var rows []Row
 

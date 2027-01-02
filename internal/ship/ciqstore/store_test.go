@@ -73,7 +73,7 @@ func TestStoreRejectsInvalidPartNumbersBeforeHTTP(t *testing.T) {
 		{name: "DeviceTypeID", call: func(ctx context.Context, part string) error { _, err := c.DeviceTypeID(ctx, part); return err }},
 		{name: "Detail", call: func(ctx context.Context, part string) error { _, err := c.Detail(ctx, testAppID, part, ""); return err }},
 		{name: "Browse", call: func(ctx context.Context, part string) error {
-			_, err := c.Browse(ctx, StoreQuery{PartNumber: part})
+			_, err := c.Browse(ctx, Query{PartNumber: part})
 			return err
 		}},
 	}
@@ -110,7 +110,7 @@ func assertStoreRequest(t *testing.T, req *http.Request, path, query string) {
 
 	if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "apps.garmin.com" ||
 		req.URL.Path != "/api/appsLibraryExternalServices/api/asw"+path || req.URL.RawQuery != query ||
-		req.Header.Get("User-Agent") != "Mozilla/5.0 garminctl" || req.Header.Get("Accept") != "application/json" {
+		req.Header.Get("Accept") != "application/json" {
 		t.Fatalf("unexpected store request: %s %s, headers %v", req.Method, req.URL, req.Header)
 	}
 }
@@ -156,7 +156,7 @@ func TestBrowseWithoutDevice(t *testing.T) {
 		return storeResponse(req, http.StatusOK, "[]"), nil
 	}), t.TempDir())
 
-	page, err := c.Browse(t.Context(), StoreQuery{})
+	page, err := c.Browse(t.Context(), Query{})
 	if err != nil || page.Apps == nil || page.Total != -1 {
 		t.Fatalf("Browse = %+v, %v", page, err)
 	}
@@ -169,14 +169,14 @@ func TestBrowseSaysWhetherTheStoreFilledThePage(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, answer string
-		query        StoreQuery
+		query        Query
 		more         bool
 		apps         int
 	}{
-		{"full search page with one app of the type", `{"totalCount":9,"apps":[` + two + `]}`, StoreQuery{Keywords: "sun", Type: "watchface", PageSize: 2}, true, 1},
-		{"last search page", `{"totalCount":2,"apps":[` + two + `]}`, StoreQuery{Keywords: "sun", PageSize: 3}, false, 2},
-		{"full listing page", "[" + two + "]", StoreQuery{PageSize: 2}, true, 2},
-		{"last listing page", "[" + two + "]", StoreQuery{PageSize: 3}, false, 2},
+		{"full search page with one app of the type", `{"totalCount":9,"apps":[` + two + `]}`, Query{Keywords: "sun", Type: "watchface", PageSize: 2}, true, 1},
+		{"last search page", `{"totalCount":2,"apps":[` + two + `]}`, Query{Keywords: "sun", PageSize: 3}, false, 2},
+		{"full listing page", "[" + two + "]", Query{PageSize: 2}, true, 2},
+		{"last listing page", "[" + two + "]", Query{PageSize: 3}, false, 2},
 	} {
 		c := New(storeTransport(func(req *http.Request) (*http.Response, error) {
 			return storeResponse(req, http.StatusOK, tc.answer), nil

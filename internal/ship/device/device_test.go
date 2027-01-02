@@ -35,7 +35,7 @@ func TestDetachedOutlivesCallerButStaysBounded(t *testing.T) {
 	}
 
 	deadline, ok := ctx.Deadline()
-	if want := TransferTimeout(300 << 20); !ok || time.Until(deadline) > want || time.Until(deadline) < want-time.Minute {
+	if want := transferTimeout(300 << 20); !ok || time.Until(deadline) > want || time.Until(deadline) < want-time.Minute {
 		t.Fatalf("deadline in %v, want about %v", time.Until(deadline), want)
 	}
 
@@ -93,11 +93,11 @@ func TestLingeringKeepsTheCallersDeadline(t *testing.T) {
 func TestTransferTimeoutScalesWithSize(t *testing.T) {
 	t.Parallel()
 
-	if got := TransferTimeout(-1); got != 2*time.Minute {
+	if got := transferTimeout(-1); got != 2*time.Minute {
 		t.Fatalf("negative size = %v", got)
 	}
 
-	if got := TransferTimeout(300 << 20); got != 2*time.Minute+1200*time.Second {
+	if got := transferTimeout(300 << 20); got != 2*time.Minute+1200*time.Second {
 		t.Fatalf("300 MiB = %v", got)
 	}
 }

@@ -44,7 +44,7 @@ func TestAnalysesPrintWhatTheyCouldNotUse(t *testing.T) {
 	})
 	t.Cleanup(watch.Drop)
 
-	actions := activities.New(fit.MustProfile(), activities.NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir()), activities.Ports{
+	actions := activities.New(fit.MustProfile(), watch, activities.NewActivityCoordinator(t.Context(), watch, fit.MustProfile(), t.TempDir()), activities.Ports{
 		Account:     func() activities.Account { return testdump.HealthClient(t, "connect error") },
 		DecodeFirst: true,
 	})

@@ -17,14 +17,14 @@ type ReadSettingsAction struct{ store *ciqstore.Client }
 
 // Run reads the app's settings with the labels of the store's form.
 func (a ReadSettingsAction) Run(ctx context.Context, sess *watchsession.Session, ref string) (*AppSettings, error) {
-	as, err := readSettings(ctx, sess, ref)
+	settings, err := readSettings(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	as.describe(loadSchema(ctx, a.store, sess, &as.App))
+	settings.describe(loadSchema(ctx, a.store, sess, &settings.App))
 
-	return as, nil
+	return settings, nil
 }
 
 // ApplySettingsAction changes settings of one app.
@@ -67,49 +67,49 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 		return nil, refusal.Invalidf("no values given")
 	}
 
-	as, err := readSettings(ctx, sess, ref)
+	settings, err := readSettings(ctx, sess, ref)
 	if err != nil {
 		return nil, err
 	}
 
-	sc, schemaErr := loadSchema(ctx, a.store, sess, &as.App)
+	schema, schemaErr := loadSchema(ctx, a.store, sess, &settings.App)
 	for k, v := range updates {
-		cur, ok := as.values.Get(k)
+		cur, ok := settings.values.Get(k)
 		if !ok {
-			return nil, refusal.Invalidf("%s has no setting %q", as.App.Name, k)
+			return nil, refusal.Invalidf("%s has no setting %q", settings.App.Name, k)
 		}
 
 		var (
-			nv  any
-			err error
+			converted any
+			err       error
 		)
-		if st, found := schemaSetting(sc, k); found {
-			nv, err = convertWithSchema(st, cur, v)
+		if st, found := schemaSetting(schema, k); found {
+			converted, err = convertWithSchema(st, cur, v)
 		} else {
-			nv, err = ciq.Coerce(cur, v)
+			converted, err = ciq.Coerce(cur, v)
 		}
 
 		if err != nil {
 			return nil, refusal.Invalidf("%s: %w", k, err)
 		}
 
-		as.values.Set(k, nv)
+		settings.values.Set(k, converted)
 	}
 
-	data, err := ciq.Encode(as.values)
+	data, err := ciq.Encode(settings.values)
 	if err != nil {
 		return nil, err
 	}
 
 	// The watch replaces the file in place, so a failed transfer can leave
 	// the app without settings; the private copy is the only recovery path.
-	backup, err := a.backups.settings(path.Base(as.Path), as.raw)
+	backup, err := a.backups.saveSettings(path.Base(settings.Path), settings.raw)
 	if err != nil {
-		return nil, fmt.Errorf("back up %s before writing: %w", as.Path, err)
+		return nil, fmt.Errorf("back up %s before writing: %w", settings.Path, err)
 	}
 
-	if err := sess.WriteFile(ctx, as.Path, data); err != nil {
-		return nil, fmt.Errorf("write %s (backup %s): %w", as.Path, backup, err)
+	if err := sess.WriteFile(ctx, settings.Path, data); err != nil {
+		return nil, fmt.Errorf("write %s (backup %s): %w", settings.Path, backup, err)
 	}
 
 	saved, err := readSettings(ctx, sess, ref)
@@ -117,7 +117,7 @@ func (a ApplySettingsAction) Run(ctx context.Context, sess *watchsession.Session
 		return nil, err
 	}
 
-	saved.describe(sc, schemaErr)
+	saved.describe(schema, schemaErr)
 	saved.Items = slices.DeleteFunc(saved.Items, func(i AppSettingItem) bool {
 		_, changed := updates[i.Key]
 		return !changed

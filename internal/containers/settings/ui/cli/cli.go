@@ -100,7 +100,7 @@ func valueText(r settings.Row) string {
 
 func noteText(r settings.Row) string {
 	note := strings.TrimSpace(r.Units + " " + r.Note)
-	if r.Confident == "guess" {
+	if r.Confidence == "guess" {
 		note = strings.TrimSpace("guess " + note)
 	}
 
@@ -262,7 +262,7 @@ func (c *Commands) printDiff(diff *settings.SnapshotDiff) {
 	}
 
 	for _, f := range diff.Files {
-		c.Out.Printf("%s %s (%d -> %d bytes)\n", f.Change, f.Path, f.Before, f.After)
+		c.Out.Printf("%s %s (%d -> %d bytes)\n", f.Change, f.Path, f.BeforeBytes, f.AfterBytes)
 	}
 
 	tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)

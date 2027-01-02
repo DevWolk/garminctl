@@ -105,10 +105,10 @@ const CurrentWatch = "watch"
 
 // FileDiff is a file that was added, removed or changed.
 type FileDiff struct {
-	Path   string `json:"path"`
-	Change string `json:"change"`
-	Before int    `json:"beforeBytes"`
-	After  int    `json:"afterBytes"`
+	Path        string `json:"path"`
+	Change      string `json:"change"`
+	BeforeBytes int    `json:"beforeBytes"`
+	AfterBytes  int    `json:"afterBytes"`
 }
 
 // FieldDiff is one value of a FIT file that was added, removed or changed.
@@ -177,7 +177,7 @@ func (a DiffAction) side(ctx context.Context, id string) (map[string][]byte, err
 		return a.watch.Use(ctx, readSettingsFiles)
 	}
 
-	_, files, err := a.store.Load(id)
+	_, files, err := a.store.load(id)
 
 	return files, err
 }
@@ -203,11 +203,11 @@ func (a DiffAction) compare(diff *SnapshotDiff, before, after map[string][]byte)
 
 		switch {
 		case !inAfter:
-			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "removed", Before: len(b)})
+			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "removed", BeforeBytes: len(b)})
 		case !inBefore:
-			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "added", After: len(c)})
+			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "added", AfterBytes: len(c)})
 		case digest(b) != digest(c):
-			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "changed", Before: len(b), After: len(c)})
+			diff.Files = append(diff.Files, FileDiff{Path: p, Change: "changed", BeforeBytes: len(b), AfterBytes: len(c)})
 		default:
 			continue
 		}

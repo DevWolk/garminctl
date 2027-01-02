@@ -14,7 +14,7 @@ type RestoreRegistryAction struct{ backups BackupDir }
 // Run borrows the caller's Session. Source names the input in validation errors;
 // the caller reads that source, and this Action performs no host file access.
 func (a RestoreRegistryAction) Run(ctx context.Context, sess *watchsession.Session, source string, data []byte) (backup string, err error) {
-	if _, err := ParseAppsConfig(data); err != nil {
+	if _, err := parseAppsConfig(data); err != nil {
 		return "", refusal.Invalidf("%s is not an app registry: %w", source, err)
 	}
 

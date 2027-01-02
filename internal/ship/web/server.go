@@ -69,7 +69,7 @@ type Runtime interface {
 	Close(context.Context) error
 }
 
-// Server holds the lazily connected device service.
+// Server serves the page, the API and the assistant over one watch, and follows its plugging in.
 type Server struct {
 	options    Options
 	features   Features
@@ -257,7 +257,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/server", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{
 			"application": "garminctl", "version": s.options.Version, "source": s.options.Source,
-			"desktopAPI": "3", // goes up when the page and the window can no longer work with an older other side
+			"desktopAPI": httpx.DesktopAPI,
 		})
 	})
 	mux.HandleFunc("GET /api/status", s.status)

@@ -7,8 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Protect restricts an existing real directory/file to the current owner.
-func Protect(path string, directory bool) error {
+func protect(path string, directory bool) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err

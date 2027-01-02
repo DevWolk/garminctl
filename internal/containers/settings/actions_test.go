@@ -35,7 +35,7 @@ func actionFixture(t *testing.T) (*watchsession.Session, *actionDevice) {
 
 	t.Cleanup(func() { _ = d.Close() })
 
-	if err := d.Mkdir(t.Context(), PathNewFiles); err != nil {
+	if err := d.Mkdir(t.Context(), watchsession.PathNewFiles); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,7 +88,7 @@ func TestApplyPreservesRequiredXMLAndExistingNewFiles(t *testing.T) {
 
 	for _, test := range []struct{ name, missing string }{
 		{name: "metadata", missing: watchsession.PathDeviceXML},
-		{name: "queue directory", missing: PathNewFiles},
+		{name: "queue directory", missing: watchsession.PathNewFiles},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -112,7 +112,7 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 	sess, d := actionFixture(t)
 	profile := fit.MustProfile()
 
-	view, err := loadSettingsTask(t.Context(), sess, profile)
+	view, err := loadSettings(t.Context(), sess, profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,13 +135,13 @@ func TestPlanWritesNothingAndMarksValuesAlreadySet(t *testing.T) {
 		t.Fatalf("alreadySet = %v, %v; want true, false", result.Changes[0].AlreadySet, result.Changes[1].AlreadySet)
 	}
 
-	entries, err := d.List(t.Context(), PathNewFiles)
+	entries, err := d.List(t.Context(), watchsession.PathNewFiles)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if len(entries) != 0 {
-		t.Fatalf("dry run wrote %d files to %s", len(entries), PathNewFiles)
+		t.Fatalf("dry run wrote %d files to %s", len(entries), watchsession.PathNewFiles)
 	}
 }
 
@@ -178,7 +178,7 @@ func undocumentedScalars(t *testing.T, view *View, n int) []scalarField {
 
 	var out []scalarField
 
-	for _, r := range view.Rows() {
+	for _, r := range view.rows(fit.MustProfile()) {
 		raw, ok := r.Raw.(int64)
 		if !ok {
 			if u, isUint := r.Raw.(uint64); isUint && u < 200 {

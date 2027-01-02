@@ -1,7 +1,6 @@
 package gc
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -67,23 +66,23 @@ func TestRetryWait(t *testing.T) {
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	resp := &http.Response{Header: http.Header{}}
 
-	if d, ok := retryWait(context.Background(), resp.Header, 1, now); !ok || d != 4*time.Second {
+	if d, ok := retryWait(t.Context(), resp.Header, 1, now); !ok || d != 4*time.Second {
 		t.Fatalf("default = %v %v", d, ok)
 	}
 
 	resp.Header.Set("Retry-After", now.Add(30*time.Second).Format(http.TimeFormat))
 
-	if d, ok := retryWait(context.Background(), resp.Header, 0, now); !ok || d != 30*time.Second {
+	if d, ok := retryWait(t.Context(), resp.Header, 0, now); !ok || d != 30*time.Second {
 		t.Fatalf("date = %v %v", d, ok)
 	}
 
 	resp.Header.Set("Retry-After", "3600")
 
-	if _, ok := retryWait(context.Background(), resp.Header, 0, now); ok {
+	if _, ok := retryWait(t.Context(), resp.Header, 0, now); ok {
 		t.Fatal("an hour's wait was retried")
 	}
 
-	if _, ok := retryWait(context.Background(), http.Header{}, maxRetries, now); ok {
+	if _, ok := retryWait(t.Context(), http.Header{}, maxRetries, now); ok {
 		t.Fatal("retried past the limit")
 	}
 }

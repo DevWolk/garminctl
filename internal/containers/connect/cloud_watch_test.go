@@ -190,7 +190,7 @@ func TestManagedSyncReleasesLeaseForNetworkAndWritesBeforeAck(t *testing.T) {
 		t.Fatalf("managed delivery: result=%+v err=%v acks=%d", result, err, transport.acks.Load())
 	}
 
-	if log := job.Snapshot().Log; len(log) != 1 || !strings.Contains(log[0], result.Pulled[0].Path) {
+	if log := job.snapshot().Log; len(log) != 1 || !strings.Contains(log[0], result.Pulled[0].Path) {
 		t.Fatalf("job log=%q", log)
 	}
 }
@@ -395,7 +395,7 @@ func TestPullLeavesTheRestOfTheQueueWhenTheJobEnds(t *testing.T) {
 		return nil, req.Context().Err()
 	})
 
-	pulled, err := PullTask{}.Run(ctx, c, quiet)
+	pulled, err := pullQueued(ctx, c, quiet)
 	if !errors.Is(err, context.Canceled) || len(pulled) != 1 || len(downloads) != 1 {
 		t.Fatalf("pulled %+v after downloading %v: %v", pulled, downloads, err)
 	}

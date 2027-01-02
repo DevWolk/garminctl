@@ -20,3 +20,22 @@ func Measured(value float64, unit string) string {
 
 	return fmt.Sprintf("%.0f%s", value, unit)
 }
+
+// Either is yes when cond holds, else no.
+func Either(cond bool, yes, no string) string {
+	if cond {
+		return yes
+	}
+
+	return no
+}
+
+// Cut shortens a text to n characters, the last of them an ellipsis.
+func Cut(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+
+	return string(r[:n-1]) + "…"
+}

@@ -110,8 +110,8 @@ func readWorkout(ctx context.Context, client Account, id int64) (*rawWorkout, er
 	return &raw, nil
 }
 
-func (r *rawWorkout) short() *CloudWorkout {
-	return &CloudWorkout{ID: r.ID, Name: r.Name, Sport: specSport(r.Sport.Key), Duration: int(math.Round(r.Duration)), Updated: gc.Day(cmp.Or(r.Updated, r.ListUpdated))}
+func (r *rawWorkout) summary() *CloudWorkout {
+	return &CloudWorkout{ID: r.ID, Name: r.Name, Sport: specSport(r.Sport.Key), EstimatedSec: int(math.Round(r.Duration)), Updated: gc.Day(cmp.Or(r.Updated, r.ListUpdated))}
 }
 
 func (r *rawWorkout) record() *WorkoutRecord {

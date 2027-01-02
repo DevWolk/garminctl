@@ -14,12 +14,12 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Account is the workout API protocol supplied by the shared Connect client.
+// Account sends requests to Garmin Connect.
 type Account interface {
-	GetJSON(context.Context, string, any) error
-	SendJSON(context.Context, string, string, any, any) error
-	// PostForm posts an empty form and decodes the JSON answer.
-	PostForm(context.Context, string, any) error
+	GetJSON(ctx context.Context, path string, out any) error
+	SendJSON(ctx context.Context, method, path string, body, out any) error
+	// PostForm posts an empty form.
+	PostForm(ctx context.Context, path string, out any) error
 }
 
 // Delivery pulls workout messages to one connection of the watch, which it borrows
@@ -90,19 +90,19 @@ func New(account Account, watch *watchsession.Manager, deliveryFor DeliveryFor) 
 // WriteLocalAction stages a type-5 workout without using Connect.
 type WriteLocalAction struct{}
 
-// Run retains required XML metadata and one unique NewFiles path per workout.
+// Run writes the workout into a file of its own in GARMIN/NewFiles and returns its path.
 func (WriteLocalAction) Run(ctx context.Context, sess *watchsession.Session, spec *WorkoutSpec) (string, error) {
 	dx, err := sess.DeviceXML(ctx)
 	if err != nil {
 		return "", err
 	}
 
-	data, err := spec.FIT(dx.UnitID, time.Now())
+	data, err := spec.fit(dx.UnitID, time.Now())
 	if err != nil {
 		return "", err
 	}
 
-	p := watchsession.PathNewFiles + "/" + watchsession.NewFileID() + ".FIT"
+	p := watchsession.QueuePath()
 	if err := sess.WriteFile(ctx, p, data); err != nil {
 		return "", err
 	}
@@ -126,7 +126,7 @@ func (a ListAction) Run(ctx context.Context, limit int) ([]CloudWorkout, error) 
 
 	out := make([]CloudWorkout, 0, len(raw))
 	for _, w := range raw {
-		out = append(out, *w.short())
+		out = append(out, *w.summary())
 	}
 
 	return out, nil
@@ -146,7 +146,7 @@ type Preview struct {
 
 // Preview checks the workout for Garmin Connect without creating it.
 func (CreateAction) Preview(spec WorkoutSpec) (*Preview, error) {
-	_, seconds, err := spec.ConnectJSON()
+	_, seconds, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (CreateAction) Preview(spec WorkoutSpec) (*Preview, error) {
 
 // Run creates the workout and returns its id.
 func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, _, err := spec.ConnectJSON()
+	doc, _, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (a CreateAction) Run(ctx context.Context, spec *WorkoutSpec) (*CloudWorkout
 		return nil, errors.New("no workout id in the Garmin Connect answer")
 	}
 
-	return &CloudWorkout{ID: saved.ID, Name: spec.Name, Sport: spec.Sport, Duration: int(math.Round(saved.Duration))}, nil
+	return &CloudWorkout{ID: saved.ID, Name: spec.Name, Sport: spec.Sport, EstimatedSec: int(math.Round(saved.Duration))}, nil
 }
 
 // SendAction puts a Connect workout on the watch.
@@ -236,7 +236,7 @@ func (a DeleteAction) Preview(ctx context.Context, id int64) (*CloudWorkout, err
 		return nil, err
 	}
 
-	return raw.short(), nil
+	return raw.summary(), nil
 }
 
 // Run deletes the workout. A copy on the watch stays until the watch syncs.
@@ -268,7 +268,7 @@ type UpdateAction struct{ client Account }
 
 // Run sends the whole workout built from spec under the existing id.
 func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*CloudWorkout, error) {
-	doc, seconds, err := spec.ConnectJSON()
+	doc, seconds, err := spec.connectJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -279,5 +279,5 @@ func (a UpdateAction) Run(ctx context.Context, id int64, spec *WorkoutSpec) (*Cl
 		return nil, err
 	}
 
-	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, Duration: seconds}, nil
+	return &CloudWorkout{ID: id, Name: spec.Name, Sport: spec.Sport, EstimatedSec: seconds}, nil
 }

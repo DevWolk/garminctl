@@ -40,7 +40,7 @@ func TestProxyNativeScriptPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	proxy := Proxy(target, nil)
+	proxy := newProxy(target, nil, nil)
 	previous := ""
 
 	for range 2 {
@@ -118,7 +118,7 @@ func TestProxyRefusesUnmarkedBackendHTML(t *testing.T) {
 
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+windowsDesktopHost+"/", nil)
 			response := httptest.NewRecorder()
-			Proxy(target, nil).ServeHTTP(response, request)
+			newProxy(target, nil, nil).ServeHTTP(response, request)
 
 			if response.Code != http.StatusBadGateway || !strings.Contains(strings.ToLower(response.Body.String()), "restart") {
 				t.Fatalf("old or mismatched backend needs an actionable error: status=%d, body=%s", response.Code, response.Body)

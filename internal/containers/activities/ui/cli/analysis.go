@@ -36,7 +36,7 @@ func (c *Commands) analyzeHistory(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(h, func() {
 		for _, e := range h.Activities {
-			c.Out.Printf("%-28s %-8s %-16s %-14s %10s %8s  HR %3s/%3s\n", e.File, e.Source, startText(e.ActivitySummary), activities.SportName(e.ActivitySummary), km(e.Distance), duration(e.Timer), beats(e.AvgHR), beats(e.MaxHR))
+			c.Out.Printf("%-28s %-8s %-16s %-14s %10s %8s  HR %3s/%3s\n", e.File, e.Source, startText(e.ActivitySummary), activities.SportName(e.ActivitySummary), km(e.DistanceM), duration(e.TimerSec), beats(e.AvgHR), beats(e.MaxHR))
 		}
 
 		c.Out.Printf("%d of %d activities: %d on the watch, %d kept on this computer, %d from Garmin Connect\n", len(h.Activities), h.Total, h.OnWatch, h.Journal, h.Connect)
@@ -263,7 +263,7 @@ func (c *Commands) notes(from activities.Coverage) {
 }
 
 func similarLine(s activities.Similar) string {
-	return fmt.Sprintf("%.2f  %-28s %-16s %10s %8s  HR %3s", s.Score, s.File, startText(s.ActivitySummary), km(s.Distance), duration(s.Timer), beats(s.AvgHR))
+	return fmt.Sprintf("%.2f  %-28s %-16s %10s %8s  HR %3s", s.Score, s.File, startText(s.ActivitySummary), km(s.DistanceM), duration(s.TimerSec), beats(s.AvgHR))
 }
 
 func startText(a activities.ActivitySummary) string {

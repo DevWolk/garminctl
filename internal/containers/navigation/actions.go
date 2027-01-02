@@ -7,11 +7,11 @@ import (
 	"math"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
+	"github.com/DevWolk/garminctl/internal/ship/deviceinfo"
 	"github.com/DevWolk/garminctl/internal/ship/fit"
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
@@ -26,30 +26,20 @@ const (
 	fitExt           = "fit"
 )
 
-// FIT messages and fields read here.
 const (
-	fileIDMesg      = 0
-	courseMesg      = 31
-	locationMesg    = 29
-	fieldFileType   = 0
-	fieldMfr        = 1
-	fieldProduct    = 2
-	fieldCourseName = 5
-	fieldLocName    = 0
-	garminMfr       = 1
-	connectProduct  = 65534
-	gpxProduct      = 20119
+	fieldCourseName = 5     // of a course message
+	fieldLocName    = 0     // of a location message
+	gpxProduct      = 20119 // the importer of GPX files in Garmin's programs
 	maxCopies       = 99
-	courseFileType  = 6
-	locationsType   = 8
 )
 
 // Origins of a course or locations file.
 const (
-	OriginConnect = "connect"
-	OriginGPX     = "gpx"
-	OriginWatch   = "watch"
-	OriginOther   = "other"
+	OriginGarminctl = "garminctl"
+	OriginConnect   = "connect"
+	OriginGPX       = "gpx"
+	OriginWatch     = "watch"
+	OriginOther     = "other"
 )
 
 // Actions are the operations of the navigation feature, ready to call.
@@ -116,7 +106,7 @@ type SendGPXAction struct{}
 
 // Run validates data and writes it as name, or name_2 … on a clash.
 func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name string, data []byte) (*SentGPX, error) {
-	sum, err := ValidateGPX(data)
+	sum, err := validateGPX(data)
 	if err != nil {
 		return nil, refusal.Invalidf("%w", err)
 	}
@@ -131,7 +121,7 @@ func (SendGPXAction) Run(ctx context.Context, sess *watchsession.Session, name s
 		return nil, ErrNoGPXInput
 	}
 
-	target, err := freeName(ctx, sess, folder, SafeName(name, gpxExt))
+	target, err := freeName(ctx, sess, folder, safeName(name, gpxExt))
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +178,7 @@ func (SendCourseAction) Run(ctx context.Context, sess *watchsession.Session, nam
 		return nil, err
 	}
 
-	target, err := freeName(ctx, sess, folder, SafeName(name, fitExt))
+	target, err := freeName(ctx, sess, folder, safeName(name, fitExt))
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +246,7 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		return nil, err
 	}
 
-	lib := &Library{Waiting: []File{}, Courses: []Course{}, Locations: []Locations{}}
+	lib := &Library{Waiting: []File{}, Courses: []Course{}}
 
 	if folder, ok := dx.InputFolder(gpxDataType, gpxExt); ok {
 		lib.GPXInput = folder
@@ -287,24 +277,43 @@ func listLibrary(ctx context.Context, sess *watchsession.Session) (*Library, err
 		}
 	}
 
-	locations, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
+	lib.Locations, err = savedPlaces(ctx, sess, dx)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, f := range locations {
+	return lib, nil
+}
+
+// savedPlaces lists the saved-locations files, with those that still wait for the watch.
+func savedPlaces(ctx context.Context, sess *watchsession.Session, dx *deviceinfo.DeviceXML) ([]Locations, error) {
+	files, err := listFiles(ctx, sess, dx.Folders(locationDataType), "."+fitExt)
+	if err != nil {
+		return nil, err
+	}
+
+	out := []Locations{}
+
+	for _, f := range files {
 		content, err := decodeAt(ctx, sess, f.Path)
 		if err != nil {
 			return nil, err
 		}
 
-		if l, ok := readLocations(f, content); ok {
-			l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
-			lib.Locations = append(lib.Locations, l)
+		l, ok := readLocations(f, content)
+		if !ok {
+			continue
 		}
+
+		l.Waiting = dx.InputOnly(locationDataType, path.Dir(f.Path))
+		if l.Waiting && l.Origin == OriginConnect && !watchsession.NamedLikeQueued(path.Base(f.Path)) {
+			l.Origin = OriginGarminctl // placesFile follows Garmin Connect, only the name differs
+		}
+
+		out = append(out, l)
 	}
 
-	return lib, nil
+	return out, nil
 }
 
 // listFiles lists the files with extension ext in folders, sorted by path.
@@ -328,7 +337,7 @@ func listFiles(ctx context.Context, sess *watchsession.Session, folders []string
 		}
 	}
 
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	slices.SortFunc(out, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 
 	return out, nil
 }
@@ -353,7 +362,7 @@ func decodeAt(ctx context.Context, sess *watchsession.Session, p string) (*fit.F
 // otherType reports a file_id that names a file type other than want. Input
 // folders such as NewFiles also hold settings and Connect files.
 func otherType(m *fit.Message, want uint64) bool {
-	v := m.Value(fieldFileType)
+	v := m.Value(fit.FileType)
 
 	return v != nil && asUint(v) != want
 }
@@ -369,13 +378,13 @@ func readCourse(file File, f *fit.File) (Course, bool) {
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
-		case fileIDMesg:
-			if otherType(m, courseFileType) {
+		case fit.MesgFileID:
+			if otherType(m, fit.TypeCourse) {
 				return c, false
 			}
 
 			c.Origin = origin(m)
-		case courseMesg:
+		case fit.MesgCourse:
 			if s, ok := m.Value(fieldCourseName).(string); ok {
 				c.Name = s
 			}
@@ -396,13 +405,13 @@ func readLocations(file File, f *fit.File) (Locations, bool) {
 
 	for _, m := range f.Messages() {
 		switch m.Def.GlobalNum {
-		case fileIDMesg:
-			if otherType(m, locationsType) {
+		case fit.MesgFileID:
+			if otherType(m, fit.TypeLocations) {
 				return l, false
 			}
 
 			l.Origin = origin(m)
-		case locationMesg:
+		case fit.MesgLocation:
 			name, _ := m.Value(fieldLocName).(string)
 			l.Names = append(l.Names, name)
 		}
@@ -413,12 +422,12 @@ func readLocations(file File, f *fit.File) (Locations, bool) {
 
 // origin names who made a file from its file_id manufacturer and product.
 func origin(m *fit.Message) string {
-	if asUint(m.Value(fieldMfr)) != garminMfr {
+	if asUint(m.Value(fit.FileManufacturer)) != fit.ManufacturerGarmin {
 		return OriginOther
 	}
 
-	switch asUint(m.Value(fieldProduct)) {
-	case connectProduct:
+	switch asUint(m.Value(fit.FileProduct)) {
+	case fit.ProductConnect:
 		return OriginConnect
 	case gpxProduct:
 		return OriginGPX

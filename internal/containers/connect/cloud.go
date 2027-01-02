@@ -44,17 +44,12 @@ func NewCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, c
 	return &Cloud{gc: client, watch: watch, epoch: epoch, cacheDir: config.CacheDir, deliveries: config.Deliveries}
 }
 
-// CacheDirectory reports the existing caller-scoped history/upload cache path.
+// CacheDirectory is the folder for what garminctl keeps on this computer.
 func (c *Cloud) CacheDirectory() string { return c.cacheDir }
 
-// DeviceXML supplies scoped watch metadata to feature consumers.
+// DeviceXML describes the watch of the connection.
 func (c *Cloud) DeviceXML(ctx context.Context) (*deviceinfo.DeviceXML, error) {
 	return c.deviceXML(ctx)
-}
-
-// Deliver is PullTask.Deliver for what another feature asks Connect to queue.
-func (c *Cloud) Deliver(ctx context.Context, messageType string, request func() error) (pulled []PulledFile, queued bool, err error) {
-	return PullTask{}.Deliver(ctx, c, messageType, request)
 }
 
 // DisplayName is the name that Garmin Connect addresses the account by.
@@ -74,7 +69,7 @@ func (c *Cloud) DisplayName(ctx context.Context) (string, error) {
 // Client is the account the cloud works with; health is read through it.
 func (c *Cloud) Client() *gc.Client { return c.gc }
 
-// CloudProfile preserves the public account profile type.
+// CloudProfile is the profile of the account.
 type CloudProfile = gc.CloudProfile
 
 // identity reads the account and its profile without asking about the watch.
@@ -128,7 +123,7 @@ func (c *Cloud) cachedProfile(ctx context.Context) (*CloudProfile, error) {
 	return sp, nil
 }
 
-func (c *Cloud) deviceID(ctx context.Context) (uint64, error) {
+func (c *Cloud) unitID(ctx context.Context) (uint64, error) {
 	dx, err := c.deviceXML(ctx)
 	if err != nil {
 		return 0, err

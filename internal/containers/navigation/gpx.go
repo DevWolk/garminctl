@@ -32,10 +32,10 @@ type gpxCheck struct {
 	open   string // the open trk or rte element
 }
 
-// ValidateGPX checks a GPX file before it goes to the watch: size, no DOCTYPE,
+// validateGPX checks a GPX file before it goes to the watch: size, no DOCTYPE,
 // a gpx root, coordinates in range and at least two points in every track and
 // route. The bytes are not changed.
-func ValidateGPX(data []byte) (*GPXSummary, error) {
+func validateGPX(data []byte) (*GPXSummary, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the GPX file is empty")
 	}
@@ -176,10 +176,10 @@ const (
 // maxNameLen bounds a file name on the watch, extension included.
 const maxNameLen = 64
 
-// SafeName turns a file name into one the watch accepts: ASCII letters,
+// safeName turns a file name into one the watch accepts: ASCII letters,
 // digits and ._-() only, other characters as _, at most 64 characters with
 // the extension ext.
-func SafeName(name, ext string) string {
+func safeName(name, ext string) string {
 	base := name
 	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
 		base = base[i+1:]

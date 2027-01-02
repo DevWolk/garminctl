@@ -108,7 +108,7 @@ func (a InfoAction) Run(ctx context.Context, sess *watchsession.Session) (*Info,
 		return nil, err
 	}
 
-	sum.NewFiles = len(files)
+	sum.PendingNewFiles = len(files)
 
 	return &Info{Summary: sum, Pending: files}, nil
 }
@@ -127,7 +127,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 		return nil, err
 	}
 
-	sum := &Summary{Device: sess.Info(), Model: dx.Description, PartNumber: dx.PartNumber, UnitID: dx.UnitID, Software: dx.SoftwareVersionString(), ProfileVers: a.profile.Version}
+	sum := &Summary{Device: sess.Info(), Model: dx.Description, PartNumber: dx.PartNumber, UnitID: dx.UnitID, Software: dx.SoftwareVersionString(), FITProfile: a.profile.Version}
 
 	count, appsErr := a.apps(ctx, sess)
 	if appsErr == nil {
@@ -136,7 +136,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 
 	entries, listErr := sess.List(ctx, watchsession.PathNewFiles)
 	if listErr == nil {
-		sum.NewFiles = len(entries)
+		sum.PendingNewFiles = len(entries)
 	}
 
 	st, storageErr := sess.StorageInfo(ctx)
@@ -154,7 +154,7 @@ func (a summaryTask) run(ctx context.Context, sess *watchsession.Session) (*Summ
 // DecodeAction names FIT records through the supplied profile.
 type DecodeAction struct{ profile *fit.Profile }
 
-// Run reads fresh FIT bytes while retaining the existing cache-population policy.
+// Run reads the file from the watch again, not from the cache.
 func (a DecodeAction) Run(ctx context.Context, sess *watchsession.Session, p string) ([]fit.NamedMessage, error) {
 	b, err := sess.ReadFresh(ctx, p)
 	if err != nil {

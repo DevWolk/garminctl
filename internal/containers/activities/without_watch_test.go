@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -76,7 +77,7 @@ func keptSummaries(t *testing.T, root string) (cache string) {
 	cache = t.TempDir()
 
 	c := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-	if _, err := c.History(t.Context(), true); err != nil {
+	if _, err := c.history(t.Context(), true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -189,8 +190,8 @@ func TestTheSummariesSayHowManyFilesTheyLack(t *testing.T) {
 	}
 
 	c := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) })
-	if _, err := c.Activities(t.Context(), false); err != nil || c.Kept().Pending != 0 {
-		t.Fatalf("%+v %v", c.Kept(), err)
+	if _, err := c.Activities(t.Context(), false); err != nil || c.kept().Pending != 0 {
+		t.Fatalf("%+v %v", c.kept(), err)
 	}
 }
 
@@ -205,7 +206,7 @@ func TestTheHistoryOfTheWatchNamesTheSummariesItAdds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h, err := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }).History(t.Context(), true)
+	h, err := keptCoordinator(t, cache, func(context.Context) (device.Device, error) { return device.NewDirFS(root) }).history(t.Context(), true)
 	if want := []string{"the watch", "summaries kept on this computer"}; err != nil || h.Journal != 1 || !slices.Equal(h.BasedOn, want) {
 		t.Fatalf("%+v %v", h, err)
 	}
@@ -316,20 +317,20 @@ func TestAPartOfGarminConnectIsNamedAsASource(t *testing.T) {
 func TestTheSummariesOfTheWatchThatRecordedLastAreKept(t *testing.T) {
 	t.Parallel()
 
-	cache := t.TempDir()
+	summaries := &summaryCache{folder: t.TempDir()}
 	newest := time.Date(2026, time.December, 11, 8, 0, 0, 0, time.Local)
 
-	for unit, start := range map[string]time.Time{"1": newest.AddDate(0, 0, -1), "42": newest, "9": {}} {
-		if err := saveActivityCache(filepath.Join(cache, "activities-"+unit+".json"), activityCache{Entries: map[string]cachedActivity{unit: {ActivitySummary: ActivitySummary{File: unit, Start: start}}}}); err != nil {
+	for unitID, start := range map[uint64]time.Time{1: newest.AddDate(0, 0, -1), 42: newest, 9: {}} {
+		if err := summaries.add(unitID, keptSummary{File: strconv.FormatUint(unitID, 10), Start: start}); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := os.WriteFile(filepath.Join(cache, "activities-50.json"), []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(summaries.path(50), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got := (&ActivityCoordinator{cache: cache}).Kept()
+	got := (&ActivityCoordinator{cache: summaries}).kept()
 	if want := []string{"summaries kept on this computer, the newest of 2026-12-11 08:00"}; got.Journal != 1 || got.Activities[0].File != "42" || !slices.Equal(got.BasedOn, want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -339,13 +340,13 @@ func TestTheSummariesOfTheWatchThatRecordedLastAreKept(t *testing.T) {
 func TestSummariesWithoutATimeAreKept(t *testing.T) {
 	t.Parallel()
 
-	cache := t.TempDir()
-	if err := saveActivityCache(filepath.Join(cache, "activities-1.json"), activityCache{Entries: map[string]cachedActivity{"untimed.fit": {ActivitySummary: ActivitySummary{File: "untimed.fit"}}}}); err != nil {
+	summaries := &summaryCache{folder: t.TempDir()}
+	if err := summaries.add(1, keptSummary{File: "untimed.fit"}); err != nil {
 		t.Fatal(err)
 	}
 
 	want := &ActivityHistory{BasedOn: []string{"summaries kept on this computer"}, Activities: []HistoryEntry{{File: "untimed.fit", Source: sourceJournal}}, Journal: 1}
-	if got := (&ActivityCoordinator{cache: cache}).Kept(); !reflect.DeepEqual(got, want) {
+	if got := (&ActivityCoordinator{cache: summaries}).kept(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -361,15 +362,15 @@ func TestTheReportThatLosesTheWatchStartsAgainWithoutIt(t *testing.T) {
 	}
 	// The activity 1001 of the account starts at the same time.
 	gym := ActivitySummary{File: "GYM.FIT", Sport: sportTraining, SubSport: subStrength, Start: time.Date(2000, time.January, 2, 12, 0, 0, 0, time.UTC)}
-	if err := saveActivityCache(filepath.Join(cache, "activities-1234567890.json"), activityCache{Entries: map[string]cachedActivity{"GYM.FIT": {ActivitySummary: gym, Size: int64(len(data))}}}); err != nil {
+	if err := (&summaryCache{folder: cache}).add(1234567890, keptSummary{ActivitySummary: gym, Size: int64(len(data))}); err != nil {
 		t.Fatal(err)
 	}
 
 	account := testdump.HealthClient(t, "")
 	jobs := keptCoordinator(t, cache, losing(root, "GARMIN/Activity/GYM.FIT"))
-	s := historyTask{jobs: jobs, watch: jobs.watch, wait: true, account: func() Account { return account }}
+	s := historyTask{jobs: jobs, wait: true, account: func() Account { return account }}
 
-	got, err := (StrengthAction{history: s, profile: fit.MustProfile()}).Run(t.Context(), "", false)
+	got, err := (StrengthAction{history: s, watch: jobs.watch, profile: fit.MustProfile()}).Run(t.Context(), "", false)
 	if err != nil || got.Workouts != 1 || got.Exercises[0].Sessions[0].TopKg != 40 || got.Errors[0] != "the watch was not read: watch disconnected" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -401,7 +402,7 @@ func TestActivitiesCloseTogetherStaySeparate(t *testing.T) {
 				t.Parallel()
 
 				h := &ActivityHistory{Activities: slices.Clone(tt.watch)}
-				h.MergeConnect(acts)
+				h.mergeConnect(acts)
 
 				var got []string
 				for _, a := range h.Activities {
@@ -420,7 +421,7 @@ func TestAnActivityOfTheWatchAnswersToItsConnectName(t *testing.T) {
 	t.Parallel()
 
 	h := &ActivityHistory{Activities: []HistoryEntry{{File: "ride.fit", ConnectID: 17}}}
-	if got, missing := h.Find([]string{"connect:17", "connect:18"}); len(got) != 1 || got[0].File != "ride.fit" || !slices.Equal(missing, []string{"connect:18"}) {
+	if got, missing := h.find([]string{"connect:17", "connect:18"}); len(got) != 1 || got[0].File != "ride.fit" || !slices.Equal(missing, []string{"connect:18"}) {
 		t.Fatalf("found %+v, missing %q", got, missing)
 	}
 }

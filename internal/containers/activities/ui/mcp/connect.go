@@ -72,7 +72,7 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activities",
 		Description: "List activities stored in Garmin Connect, newest first, including ones the watch has already deleted. Filter by day range, type key or words in the name. Use id with connect_activity. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Connect activities", true),
+		Annotations: mcpx.ReadOnly("Connect activities", mcpx.Online),
 	}, func(ctx context.Context, in connectListIn) (connectListResult, error) {
 		list, err := t.Actions.ConnectActivities.Run(ctx, activities.ConnectQuery(in))
 
@@ -83,7 +83,7 @@ func (t *Tools) registerConnectActivities(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity",
 		Description: "One Garmin Connect activity: training effect, load, perceived effort (1-10) and feel, laps, heart rate zones, weather (°C, km/h), strength sets (weight in kg) and gear (its id is for gear_link). Sign-in required.",
-		Annotations: mcpx.ReadOnly("Connect activity", true),
+		Annotations: mcpx.ReadOnly("Connect activity", mcpx.Online),
 	}, func(ctx context.Context, in connectIDIn) (*activities.ConnectActivityDetail, error) {
 		return t.Actions.ConnectActivity.Run(ctx, in.ID)
 	})
@@ -93,7 +93,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity_update",
 		Description: "Change a Garmin Connect activity's name, description, type key, perceived effort (rpe 1-10) or feel (normal, weak, very weak, strong or very strong). Only the given fields change.",
-		Annotations: mcpx.Writes("Edit activity", false, true),
+		Annotations: mcpx.Writes("Edit activity", mcpx.Online),
 	}, func(ctx context.Context, in connectUpdateIn) (*activities.ConnectActivityDetail, error) {
 		return t.Actions.UpdateActivity.Run(ctx, in.ID, in.ActivityChange)
 	})
@@ -101,7 +101,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity_sets",
 		Description: "Replace the strength sets of a Garmin Connect activity: exercise (category and name from workout_exercises), reps, weight in kg and rest sets. Pass every set; sets left out are removed.",
-		Annotations: mcpx.Writes("Edit strength sets", true, true),
+		Annotations: mcpx.Writes("Edit strength sets", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in connectSetsIn) (*activities.ConnectActivityDetail, error) {
 		return t.Actions.SetExercises.Run(ctx, in.ID, in.Sets)
 	})
@@ -109,7 +109,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_activity_delete",
 		Description: "Delete an activity from Garmin Connect. Without confirm it only names the activity; with confirm=true it is deleted and cannot be restored. The file on the watch is not touched.",
-		Annotations: mcpx.Writes("Delete activity", true, true),
+		Annotations: mcpx.Writes("Delete activity", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in connectDeleteIn) (connectDeleteResult, error) {
 		if !in.Confirm {
 			act, err := t.Actions.DeleteActivity.Preview(ctx, in.ID)
@@ -131,7 +131,7 @@ func (t *Tools) registerConnectWrites(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "connect_import",
 		Description: "Import a FIT, GPX or TCX activity that did not come from the watch into Garmin Connect. duplicate=true means Connect already has it.",
-		Annotations: mcpx.Writes("Import activity", false, true),
+		Annotations: mcpx.Writes("Import activity", mcpx.Online),
 	}, func(ctx context.Context, in importIn) (*activities.Imported, error) {
 		data, err := mcpx.DecodeFile(in.Data)
 		if err != nil {
@@ -146,7 +146,7 @@ func (t *Tools) registerGear(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "gear_list",
 		Description: "List gear in Garmin Connect, such as shoes, with total distance, activity count and the distance at which to retire it. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Gear", true),
+		Annotations: mcpx.ReadOnly("Gear", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (gearResult, error) {
 		gear, err := t.Actions.Gear.Run(ctx)
 
@@ -156,7 +156,7 @@ func (t *Tools) registerGear(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "gear_link",
 		Description: "Add gear to a Garmin Connect activity so its distance counts toward the gear, or remove it with unlink=true.",
-		Annotations: mcpx.Writes("Link gear", false, true),
+		Annotations: mcpx.Writes("Link gear", mcpx.Online),
 	}, func(ctx context.Context, in gearLinkIn) (gearLinkResult, error) {
 		if err := t.Actions.LinkGear.Run(ctx, in.Gear, in.Activity, in.Unlink); err != nil {
 			return gearLinkResult{}, err

@@ -1,4 +1,4 @@
-// Package mcp adapts Connect Actions to typed MCP tools.
+// Package mcp offers the Garmin Connect actions as tools.
 package mcp
 
 import (
@@ -7,6 +7,7 @@ import (
 
 	"github.com/DevWolk/garminctl/internal/containers/connect"
 	"github.com/DevWolk/garminctl/internal/ship/mcpx"
+	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -56,21 +57,21 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_status",
 		Description: "Read Garmin Connect sign-in and account status, plus watch registration when connected. Works without a watch.",
-		Annotations: mcpx.ReadOnly("Garmin Connect status", true),
+		Annotations: mcpx.ReadOnly("Garmin Connect status", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (*connect.CloudStatus, error) {
-		return t.Actions.Status.Run(ctx, true), nil
+		return t.Actions.Status.Run(ctx, watchsession.AnyWatch), nil
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_sync",
 		Description: "Upload recorded files to Garmin Connect, then download queued apps, settings, workouts and courses to the watch. Recognizes duplicate uploads.",
-		Annotations: mcpx.Writes("Sync with Garmin Connect", false, true),
+		Annotations: mcpx.Writes("Sync with Garmin Connect", mcpx.Online),
 	}, t.sync)
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_settings",
 		Description: "Read watch settings saved in Garmin Connect. Use cloud_set_settings to keep Connect's values consistent with local changes.",
-		Annotations: mcpx.ReadOnly("Garmin Connect settings", true),
+		Annotations: mcpx.ReadOnly("Garmin Connect settings", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (cloudSettingsResult, error) {
 		items, err := t.Actions.Settings.Run(ctx)
 		return cloudSettingsResult{Settings: items}, err
@@ -79,7 +80,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_set_settings",
 		Description: "Save Garmin Connect settings and fetch any settings file it queues. Unplug to apply downloaded changes. Use for fields marked managedByConnect.",
-		Annotations: mcpx.Writes("Change Connect settings", false, true),
+		Annotations: mcpx.Writes("Change Connect settings", mcpx.Online),
 	}, func(ctx context.Context, in cloudSetIn) (*connect.CloudApplyResult, error) {
 		return t.Actions.ApplySettings.Run(ctx, in.Changes)
 	})
@@ -93,7 +94,7 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_messages",
 		Description: "List what Garmin Connect has queued for the watch: workouts, courses, settings and apps that cloud_sync downloads. Delivers nothing.",
-		Annotations: mcpx.ReadOnly("Queued for the watch", true),
+		Annotations: mcpx.ReadOnly("Queued for the watch", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (messagesResult, error) {
 		msgs, err := t.Actions.Messages.Run(ctx)
 		if err != nil {
@@ -111,7 +112,7 @@ func (t *Tools) registerQueue(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "cloud_sync_status",
 		Description: "Report the running or last Garmin Connect sync of this session: its log, result and error. Starts nothing.",
-		Annotations: mcpx.ReadOnly("Sync status", false),
+		Annotations: mcpx.ReadOnly("Sync status"),
 	}, func(context.Context, empty) (syncStatusResult, error) {
 		state := t.Actions.SyncState.Run()
 		out := syncStatusResult{Running: state.Running, Log: state.Log, Result: state.Result, Error: state.Error}

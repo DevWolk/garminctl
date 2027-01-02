@@ -32,7 +32,7 @@ test('without the watch the tabs that do not need it fill themselves, the others
     ['updates', [], ['GET /api/upkeep/satellite', 'GET /api/updates/software', 'GET /api/updates/apps', 'GET /api/software']], ['music', [], ['GET /api/music']],
     ['navigation', [], ['GET /api/navigation']],
     ['cloud', cloud, cloud], ['store', store, store], ['training', workouts, workouts],
-    ['health', ['GET ' + daily], ['GET /api/health/activities', 'GET ' + daily]],
+    ['health', ['GET ' + daily], ['GET /api/activities', 'GET ' + daily]],
   ]) assert.deepEqual([asks(tab, false), asks(tab, true)], [without, connected], tab);
 });
 
@@ -90,10 +90,10 @@ test('health comes without the watch, its activities with it, and nothing is ask
   // The watch is found while Garmin Connect still answers.
   state.connected = true;
   loadHealth();
-  assert.deepEqual(page.open(), ['GET ' + daily, 'GET /api/health/activities']);
+  assert.deepEqual(page.open(), ['GET ' + daily, 'GET /api/activities']);
   assert.match(table.innerHTML, /Loading…/);
   await page.answer(daily, [{date: '2026-12-01', steps: 100}]);
-  assert.deepEqual(page.open(), ['GET /api/health/activities', 'GET ' + extras]);
+  assert.deepEqual(page.open(), ['GET /api/activities', 'GET ' + extras]);
   assert.match(page.element('#health-charts').innerHTML, /today 100/);
 
   // Unplugged, the list goes: its links would lead nowhere.
@@ -265,7 +265,7 @@ test('a sign-in and a sign-out forget the health of the account before', async (
 
 test('a lost request does not end the reading of the activities, a refusal does', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
-  const activities = '/api/health/activities';
+  const activities = '/api/activities';
   for (const load of [loadActivities, loadRecentActs]) {
     const page = openAnswers();
     state.connected = true;
@@ -340,7 +340,7 @@ test('a refused Disconnect says so and changes nothing', async () => {
 test('nothing that the page shows of a watch stays when it leaves', async () => {
   const activity = {file: 'a.fit', sport: 'running'}, track = {title: 'Song', path: 'GARMIN/Music/a.mp3', folder: 'Music', size: 1};
   const answers = {
-    '/api/health/activities': {total: 10, pending: 3, activities: [activity]}, '/api/health/activities/a.fit': {sport: 'running', points: []},
+    '/api/activities': {total: 10, pending: 3, activities: [activity]}, '/api/activities/a.fit': {sport: 'running', points: []},
     '/api/files?path=GARMIN': [{name: 'Activity', dir: true}], '/api/decode?path=GARMIN%2Fa.fit': [], '/api/music': {tracks: [track], playlists: [], providers: [{name: 'App', version: 1, cacheBytes: 1}], bytes: 1},
     [newFiles]: [{path: 'GARMIN/NewFiles/a.FIT', size: 1, what: 'Course'}], '/api/apps/pending': {entries: [], order: []},
   };
@@ -363,7 +363,7 @@ test('nothing that the page shows of a watch stays when it leaves', async () => 
   const asked = page.asked().length;
   readFolderAgain(); // no folder is open yet
   await loadActivities(); await loadFiles('GARMIN', 'GARMIN/a.fit'); await settled();
-  assert.deepEqual([page.element('#act-detail').hidden, page.asked().slice(asked)], [false, ['GET /api/health/activities', 'GET /api/health/activities/a.fit', 'GET /api/decode?path=GARMIN%2Fa.fit', 'GET /api/files?path=GARMIN']]);
+  assert.deepEqual([page.element('#act-detail').hidden, page.asked().slice(asked)], [false, ['GET /api/activities', 'GET /api/activities/a.fit', 'GET /api/decode?path=GARMIN%2Fa.fit', 'GET /api/files?path=GARMIN']]);
   start();
   navigate('health', 'a.fit'); await settled(); // it is open already
   assert.equal(page.asked().filter(text => text.endsWith('/a.fit')).length, 2);
@@ -385,7 +385,7 @@ test('an address that names an activity of the watch waits for the watch', async
 
 for (const how of ['answer', 'fail']) {
   test(`what comes after the watch left is not shown: ${how}`, async () => {
-    const page = openAnswers(), text = id => page.element(id).innerHTML.replace(/<[^>]+>/g, ''), activities = '/api/health/activities';
+    const page = openAnswers(), text = id => page.element(id).innerHTML.replace(/<[^>]+>/g, ''), activities = '/api/activities';
     state.connected = true;
     for (const load of [loadActivities, loadRecentActs, loadNewFiles, loadMusic, () => loadFiles('GARMIN'), () => showActivity('a.fit')]) load();
     Object.assign(state, {connected: false});

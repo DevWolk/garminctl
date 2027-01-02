@@ -38,7 +38,7 @@ func TestProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	proxy := Proxy(u, []byte("// native bridge"))
+	proxy := newProxy(u, []byte("// native bridge"), nil)
 
 	for _, test := range []struct {
 		name, host, origin string
@@ -125,7 +125,7 @@ func TestProxyPreservesNativeBodiesWithoutAdvertisedLength(t *testing.T) {
 			}
 
 			response := httptest.NewRecorder()
-			Proxy(target, nil).ServeHTTP(response, req)
+			newProxy(target, nil, nil).ServeHTTP(response, req)
 
 			wantBody, wantStatus := body, http.StatusOK
 			if native.bounded {
@@ -150,8 +150,8 @@ func TestDownloadURL(t *testing.T) {
 	}{
 		{"watch file", "/api/file?path=GARMIN%2FSettings%2FSettings.fit", true},
 		{"decoded file", "/api/decode?path=GARMIN%2FActivity%2Frun.fit", true},
-		{"exported activity", "/api/health/activities/run.fit/export?format=gpx", true},
-		{"activity", "/api/health/activities/run.fit", false},
+		{"exported activity", "/api/activities/run.fit/export?format=gpx", true},
+		{"activity", "/api/activities/run.fit", false},
 		{"remote host", "https://example.com/api/file", false},
 		{"protocol relative", "//example.com/api/file", false},
 		{"other endpoint", "/api/settings/apply", false},
@@ -160,7 +160,7 @@ func TestDownloadURL(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := DownloadURL(base, test.path)
+			got, err := exportURL(base, test.path)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid=%v, error=%v", test.valid, err)
 			}

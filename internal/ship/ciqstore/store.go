@@ -19,21 +19,21 @@ import (
 // The Connect IQ store website's own JSON API. It answers without a login.
 const storeAPI = "https://apps.garmin.com/api/appsLibraryExternalServices/api/asw"
 
-// StoreTypes maps the website's appType query values to labels; the
+// Types maps the website's appType query values to labels; the
 // numeric typeId in records uses the same order (1..5).
-var StoreTypes = []StoreTypeInfo{
+var Types = []Choice{
 	{"watchface", "Watch faces"}, {"watch-app", "Apps"}, {"widget", "Widgets"}, {"datafield", "Data fields"}, {"audio-content-provider-app", "Music"},
 }
 
 var storeTypeByID = map[string]string{"1": "watchface", "2": "watch-app", "3": "widget", "4": "datafield", "5": "audio-content-provider-app"}
 
-// StoreSorts are the accepted sortType values (empty = most relevant).
-var StoreSorts = []StoreTypeInfo{
+// Sorts are the accepted sortType values (empty = most relevant).
+var Sorts = []Choice{
 	{"mostPopular", "Most popular"}, {"highestRated", "Highest rated"}, {"mostRecent", "Newest"}, {"trending", "Trending"},
 }
 
-// StoreApp is a store record trimmed for display.
-type StoreApp struct {
+// App is a store record trimmed for display.
+type App struct {
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
 	Type            string   `json:"type"`
@@ -56,14 +56,14 @@ type StoreApp struct {
 	HasSettings     *bool    `json:"hasSettings,omitempty"`
 }
 
-// StoreTypeInfo is a key/label pair for the UI.
-type StoreTypeInfo struct {
+// Choice is a key/label pair for the UI.
+type Choice struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 }
 
-// StoreReview is one user review.
-type StoreReview struct {
+// Review is one user review.
+type Review struct {
 	Reviewer string `json:"reviewer"`
 	Rating   int    `json:"rating"`
 	Text     string `json:"text"`
@@ -71,11 +71,11 @@ type StoreReview struct {
 	Version  string `json:"version,omitempty"`
 }
 
-// StorePage is a page of results.
-type StorePage struct {
-	Total int        `json:"total"`
-	More  bool       `json:"more"` // the store filled the page, so another may follow
-	Apps  []StoreApp `json:"apps"`
+// Page is a page of results.
+type Page struct {
+	Total int   `json:"total"`
+	More  bool  `json:"more"` // the store filled the page, so another may follow
+	Apps  []App `json:"apps"`
 }
 
 type rawApp struct {
@@ -113,8 +113,8 @@ type rawApp struct {
 	} `json:"settingsAvailabilityInfo"`
 }
 
-func (r *rawApp) toApp(partNumber, deviceTypeID string) StoreApp {
-	a := StoreApp{
+func (r *rawApp) toApp(partNumber, deviceTypeID string) App {
+	a := App{
 		ID: r.ID, Type: storeTypeByID[r.TypeID], Developer: r.Developer.DeveloperDisplayName, Rating: r.AverageRating, ReviewCount: r.ReviewCount, Downloads: r.DownloadCount,
 		Version: r.LatestExternalVersion, InternalVersion: r.LatestInternalVersion, TrialMode: r.HasTrialMode, StoreURL: "https://apps.garmin.com/apps/" + r.ID, Permissions: r.Permissions,
 	}
@@ -213,7 +213,6 @@ func (c *Client) get(ctx context.Context, p string, q url.Values, out any) error
 		return err
 	}
 
-	req.Header.Set("User-Agent", "Mozilla/5.0 garminctl")
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(req)
@@ -284,11 +283,11 @@ func (c *Client) DeviceTypeID(ctx context.Context, partNumber string) (string, e
 	return id, nil
 }
 
-// StoreQuery selects a page of the store.
-type StoreQuery struct {
+// Query selects a page of the store.
+type Query struct {
 	Keywords     string
-	Type         string // StoreTypes key or empty
-	Sort         string // StoreSorts key or empty
+	Type         string // a key of Types or empty
+	Sort         string // a key of Sorts or empty
 	Page         int
 	PageSize     int
 	PartNumber   string
@@ -297,8 +296,8 @@ type StoreQuery struct {
 
 // Check refuses a type, sort or page that the store does not have. A search would
 // ignore a wrong sort and find nothing of a wrong type.
-func (q StoreQuery) Check() error {
-	names := func(info []StoreTypeInfo) string {
+func (q Query) Check() error {
+	names := func(info []Choice) string {
 		keys := make([]string, len(info))
 		for i, known := range info {
 			keys[i] = known.Key
@@ -307,15 +306,15 @@ func (q StoreQuery) Check() error {
 		return strings.Join(keys, ", ")
 	}
 
-	is := func(key string) func(StoreTypeInfo) bool {
-		return func(known StoreTypeInfo) bool { return known.Key == key }
+	is := func(key string) func(Choice) bool {
+		return func(known Choice) bool { return known.Key == key }
 	}
 
 	switch {
-	case q.Type != "" && !slices.ContainsFunc(StoreTypes, is(q.Type)):
-		return refusal.Invalidf("type is one of %s", names(StoreTypes))
-	case q.Sort != "" && !slices.ContainsFunc(StoreSorts, is(q.Sort)):
-		return refusal.Invalidf("sort is one of %s", names(StoreSorts))
+	case q.Type != "" && !slices.ContainsFunc(Types, is(q.Type)):
+		return refusal.Invalidf("type is one of %s", names(Types))
+	case q.Sort != "" && !slices.ContainsFunc(Sorts, is(q.Sort)):
+		return refusal.Invalidf("sort is one of %s", names(Sorts))
 	case q.Page < 0:
 		return refusal.Invalidf("page counts from 0")
 	}
@@ -324,7 +323,7 @@ func (q StoreQuery) Check() error {
 }
 
 // Browse lists or searches the store for a query that Check accepts.
-func (c *Client) Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
+func (c *Client) Browse(ctx context.Context, q Query) (*Page, error) {
 	if q.PartNumber != "" {
 		if err := checkPartNumber(q.PartNumber); err != nil {
 			return nil, err
@@ -336,7 +335,7 @@ func (c *Client) Browse(ctx context.Context, q StoreQuery) (*StorePage, error) {
 	}
 
 	vals := url.Values{"startPageIndex": {strconv.Itoa(q.Page * q.PageSize)}, "pageSize": {strconv.Itoa(q.PageSize)}, "countryCode": {"US"}}
-	page := &StorePage{Apps: []StoreApp{}}
+	page := &Page{Apps: []App{}}
 
 	if strings.TrimSpace(q.Keywords) != "" {
 		vals.Set("keywords", strings.TrimSpace(q.Keywords))
@@ -420,7 +419,7 @@ func (c *Client) Latest(ctx context.Context, appID string) (Release, error) {
 }
 
 // Detail fetches one app with its description.
-func (c *Client) Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*StoreApp, error) {
+func (c *Client) Detail(ctx context.Context, appID, partNumber, deviceTypeID string) (*App, error) {
 	if err := checkAppID(appID); err != nil {
 		return nil, err
 	}
@@ -436,13 +435,11 @@ func (c *Client) Detail(ctx context.Context, appID, partNumber, deviceTypeID str
 		return nil, err
 	}
 
-	a := r.toApp(partNumber, deviceTypeID)
-
-	return &a, nil
+	return new(r.toApp(partNumber, deviceTypeID)), nil
 }
 
 // Reviews fetches the newest reviews of an app.
-func (c *Client) Reviews(ctx context.Context, appID string, n int) ([]StoreReview, error) {
+func (c *Client) Reviews(ctx context.Context, appID string, n int) ([]Review, error) {
 	if err := checkAppID(appID); err != nil {
 		return nil, err
 	}
@@ -462,9 +459,9 @@ func (c *Client) Reviews(ctx context.Context, appID string, n int) ([]StoreRevie
 		return nil, err
 	}
 
-	out := make([]StoreReview, 0, len(list))
+	out := make([]Review, 0, len(list))
 	for _, r := range list {
-		rv := StoreReview{Reviewer: r.ReviewerFullName, Rating: r.Rating, Text: strings.TrimSpace(r.Text), Version: r.AppVersion}
+		rv := Review{Reviewer: r.ReviewerFullName, Rating: r.Rating, Text: strings.TrimSpace(r.Text), Version: r.AppVersion}
 		if r.CreatedDate > 0 {
 			rv.Date = time.UnixMilli(r.CreatedDate).UTC().Format(time.DateOnly)
 		}

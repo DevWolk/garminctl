@@ -17,7 +17,7 @@ const syncJobTimeout = 2 * time.Hour
 // ErrSyncBusy means that another sync owns the runtime's slot.
 var ErrSyncBusy = refusal.Conflictf("a sync is already running")
 
-// SyncOptions identify compatible requests, including their watch connection.
+// SyncOptions say what a sync does and for which connection of the watch.
 type SyncOptions struct {
 	Upload   bool
 	Download bool
@@ -28,8 +28,7 @@ type SyncOptions struct {
 // ownership of its result on return and must join any work it starts.
 type SyncRunner func(context.Context, Progress) (*SyncResult, error)
 
-// SyncSnapshot copies one job's progress and final result. Adapters retain their
-// existing transport wrappers; this is not a new HTTP or MCP schema.
+// SyncSnapshot is a copy of a job's progress and final result.
 type SyncSnapshot struct {
 	Running   bool
 	StartedAt time.Time
@@ -65,8 +64,8 @@ func (j *SyncJob) Wait(ctx context.Context) (*SyncResult, error) {
 	}
 }
 
-// Snapshot returns independent slices/results for UI progress consumers.
-func (j *SyncJob) Snapshot() SyncSnapshot {
+// snapshot returns independent slices/results for UI progress consumers.
+func (j *SyncJob) snapshot() SyncSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 
@@ -144,14 +143,14 @@ func NewSyncCoordinator(parent context.Context, gate *lifecycle.Gate) *SyncCoord
 	return &SyncCoordinator{ctx: ctx, cancel: cancel, gate: gate}
 }
 
-// Start never joins a running job, preserving HTTP start's conflict behavior.
+// Start runs a job of its own; while another one runs it returns ErrSyncBusy.
 func (c *SyncCoordinator) Start(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
 	return c.start(ctx, options, run, false)
 }
 
-// JoinOrStart joins compatible work for synchronous clients. Conflicting
+// joinOrStart joins compatible work for synchronous clients. Conflicting
 // parameters or connection epochs return ErrSyncBusy without a second runner.
-func (c *SyncCoordinator) JoinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
+func (c *SyncCoordinator) joinOrStart(ctx context.Context, options SyncOptions, run SyncRunner) (*SyncJob, error) {
 	return c.start(ctx, options, run, true)
 }
 
@@ -224,7 +223,7 @@ func (c *SyncCoordinator) Snapshot() SyncSnapshot {
 		return SyncSnapshot{}
 	}
 
-	return job.Snapshot()
+	return job.snapshot()
 }
 
 // Close rejects starts, cancels runtime-owned sync and joins its completion.

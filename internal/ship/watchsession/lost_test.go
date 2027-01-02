@@ -43,7 +43,7 @@ func (goneDevice) DeleteHidden(context.Context, string, string) error {
 	return device.ErrDisconnected
 }
 
-func (goneDevice) MtpRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
+func (goneDevice) MTPRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
 	return nil, 0, nil, device.ErrDisconnected
 }
 

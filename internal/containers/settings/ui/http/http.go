@@ -1,4 +1,4 @@
-// Package http adapts settings Actions to the existing local JSON API.
+// Package http offers the settings actions as routes.
 package http
 
 import (
@@ -10,14 +10,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing Manager. The server shell
-// applies Host/Origin guards, logging and static routing around these handlers.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions settings.Actions
 }
 
-// RegisterRoutes preserves the current settings read, apply and schema paths.
+// RegisterRoutes adds the routes for the settings, their snapshots and their check.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", h.read)
 	mux.HandleFunc("POST /api/settings/apply", httpx.Admit(h.Manager.Gate(), h.apply))
@@ -91,9 +90,7 @@ func (h *Handler) snapshots(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Snapshot.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Snapshot.Run)
 }
 
 func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +106,5 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.Verify.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.Verify.Run)
 }

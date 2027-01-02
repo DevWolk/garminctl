@@ -88,7 +88,7 @@ func TestGetReadsBackWhatCreateWrites(t *testing.T) {
 			sent := spec
 			sent.Steps = slices.Clone(spec.Steps)
 
-			doc, _, err := sent.ConnectJSON()
+			doc, _, err := sent.connectJSON()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,7 +256,7 @@ func TestDeletePreviewNamesTheWorkout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := (CloudWorkout{ID: 42, Name: "Fixture", Sport: cardio, Duration: 2400, Updated: "2026-07-22"}); *got != want {
+	if want := (CloudWorkout{ID: 42, Name: "Fixture", Sport: cardio, EstimatedSec: 2400, Updated: "2026-07-22"}); *got != want {
 		t.Fatalf("preview = %+v, want %+v", *got, want)
 	}
 }

@@ -1,7 +1,6 @@
 package gc
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -100,7 +99,7 @@ func TestSessionStoreReportsErrors(t *testing.T) {
 				t.Fatal("ResumeMFA ignored the store error")
 			}
 
-			if _, err := c.bearer(context.Background()); err == nil || errors.Is(err, ErrNotLoggedIn) {
+			if _, err := c.bearer(t.Context()); err == nil || errors.Is(err, ErrNotLoggedIn) {
 				t.Fatal("bearer hid the store error")
 			}
 		})

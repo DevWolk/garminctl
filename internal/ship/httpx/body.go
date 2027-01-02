@@ -16,13 +16,11 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
+// The largest bodies that a request may have.
 const (
-	// MaxJSONBody retains the existing JSON request limit.
-	MaxJSONBody = 1 << 20
-	// MaxUploadBytes retains the ordinary file upload limit.
-	MaxUploadBytes = 64 << 20
-	// MaxTrackBytes retains the audio upload limit.
-	MaxTrackBytes = 512 << 20
+	MaxJSONBody    = 1 << 20
+	MaxUploadBytes = 64 << 20  // a file for the watch
+	MaxTrackBytes  = 512 << 20 // an audio file
 )
 
 // WriteJSON answers with v as JSON, indented by one space. A value that has no

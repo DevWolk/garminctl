@@ -3,6 +3,7 @@ package navigation
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -56,7 +57,7 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 	}
 
 	// The fixture watch has software 17.05.
-	if f, err := fit.Decode(written); err != nil || f.MessagesByNum(fileCreatorMesg)[0].Value(0) != uint64(1705) {
+	if f, err := fit.Decode(written); err != nil || f.MessagesByNum(fit.MesgFileCreator)[0].Value(0) != uint64(1705) {
 		t.Fatalf("software version of the file: %v", err)
 	}
 
@@ -67,7 +68,7 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 
 	listed := []Locations{
 		{Path: "Garmin/Location/" + testdump.NavigationLocations, Size: int64(len(before)), Origin: OriginWatch, Names: []string{"Fixture home", "Fixture trailhead"}},
-		{Path: sent.Path, Size: int64(sent.Bytes), Origin: OriginConnect, Names: names, Waiting: true},
+		{Path: sent.Path, Size: int64(sent.Bytes), Origin: OriginGarminctl, Names: names, Waiting: true},
 	}
 	if !reflect.DeepEqual(lib.Locations, listed) {
 		t.Fatalf("listed = %+v\nwant     %+v", lib.Locations, listed)
@@ -75,6 +76,40 @@ func TestSendPlacesAddsToTheSavedLocations(t *testing.T) {
 
 	if r, err := New().Remove.Preview(t.Context(), sess, sent.Path); err != nil || !strings.Contains(r.What, "the saved ones stay") {
 		t.Fatalf("removing the waiting file: %+v, %v", r, err)
+	}
+}
+
+// garminctl writes its places as Garmin Connect does: only the name of a file that waits
+// tells them apart.
+func TestTheListNamesWhoMadeTheSavedPlaces(t *testing.T) {
+	t.Parallel()
+
+	root, synced := testdump.NavigationRoot(t), "00000000-0000-4000-8000-000000000001.FIT"
+	for file, product := range map[string]int{
+		"NewFiles/Trip.fit": fit.ProductConnect, "NewFiles/" + synced: fit.ProductConnect, "NewFiles/Import.fit": gpxProduct, "Location/Old.fit": fit.ProductConnect,
+	} {
+		data := testdump.NavigationFIT(t, fit.TypeLocations, fit.ManufacturerGarmin, product, fit.MesgLocation, []string{"Spring"})
+		if err := os.WriteFile(filepath.Join(root, "GARMIN", file), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	lib, err := New().List.Run(t.Context(), session(t, root))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]string{}
+	for _, l := range lib.Locations {
+		got[l.Path] = l.Origin
+	}
+
+	want := map[string]string{
+		"Garmin/NewFiles/Trip.fit": OriginGarminctl, "Garmin/NewFiles/" + synced: OriginConnect, "Garmin/NewFiles/Import.fit": OriginGPX,
+		"Garmin/Location/Old.fit": OriginConnect, "Garmin/Location/" + testdump.NavigationLocations: OriginWatch,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
 	}
 }
 
@@ -141,7 +176,7 @@ func TestPlacesFileLayout(t *testing.T) {
 
 	places[2].Name = "Mill"
 
-	data, err := placesFile(places, fit.FITEpoch.Add(1000*time.Second), 7, 1705)
+	data, err := placesFile(places, fit.Epoch.Add(1000*time.Second), 7, 1705)
 	if err != nil {
 		t.Fatal(err)
 	}

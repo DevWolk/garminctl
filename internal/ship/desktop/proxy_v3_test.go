@@ -29,7 +29,7 @@ func TestNativeV3ProxyKeepsStrictOrigins(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	proxy := Proxy(target, nil)
+	proxy := newProxy(target, nil, nil)
 
 	t.Run("origins", func(t *testing.T) {
 		for _, tc := range []struct {

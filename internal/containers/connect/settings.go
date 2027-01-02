@@ -3,8 +3,9 @@ package connect
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
@@ -59,28 +60,21 @@ type SettingsAction struct{ cloudFor CloudFor }
 func (a SettingsAction) Run(ctx context.Context) ([]CloudSetting, error) {
 	cloud := a.cloudFor(0)
 
-	id, err := cloud.deviceID(ctx)
+	unitID, err := cloud.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var raw map[string]any
-	if err := cloud.gc.GetJSON(ctx, fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", id), &raw); err != nil {
+	if err := cloud.gc.GetJSON(ctx, fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID), &raw); err != nil {
 		return nil, err
 	}
 
 	langs := languageOptions(raw["supportedLanguages"])
 
-	keys := make([]string, 0, len(raw))
-	for k := range raw {
-		keys = append(keys, k)
-	}
-
-	sort.Strings(keys)
-
 	var out []CloudSetting
 
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
 		v := raw[k]
 		if skipCloudSetting(k, v) {
 			continue
@@ -173,7 +167,6 @@ type CloudApplyResult struct {
 type ApplySettingsAction struct {
 	cloudFor CloudFor
 	watch    *watchsession.Manager
-	pull     PullTask
 }
 
 // Run sends a sparse PUT to Connect, then pulls the generated settings-change
@@ -189,14 +182,12 @@ func (a ApplySettingsAction) Run(ctx context.Context, changes map[string]any) (*
 }
 
 func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes map[string]any) (*CloudApplyResult, error) {
-	id, err := cloud.deviceID(ctx)
+	unitID, err := cloud.unitID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	body := map[string]any{"deviceId": id}
-
-	var keys []string
+	body := map[string]any{"deviceId": unitID}
 
 	for k, v := range changes {
 		if cloudSettingSkip[k] {
@@ -204,14 +195,11 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 		}
 
 		body[k] = v
-		keys = append(keys, k)
 	}
 
-	sort.Strings(keys)
+	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", unitID)
 
-	p := fmt.Sprintf("/device-service/deviceservice/device-info/settings/%d", id)
-
-	pulled, saved, err := a.pull.Deliver(ctx, cloud, "settings-change", func() error {
+	pulled, saved, err := cloud.Deliver(ctx, "settings-change", func() error {
 		return cloud.gc.SendJSON(ctx, http.MethodPut, p, body, nil)
 	})
 	if !saved {
@@ -219,7 +207,7 @@ func (a ApplySettingsAction) apply(ctx context.Context, cloud *Cloud, changes ma
 	}
 
 	// Connect saved the settings; a pull problem is reported in Note.
-	return &CloudApplyResult{Applied: keys, Pulled: pulled, Note: applyNote(OutcomeOf(pulled), err)}, nil
+	return &CloudApplyResult{Applied: slices.Sorted(maps.Keys(changes)), Pulled: pulled, Note: applyNote(OutcomeOf(pulled), err)}, nil
 }
 
 // applyNote tells what became of the settings file; err is what ended its delivery.
@@ -229,10 +217,10 @@ func applyNote(file Outcome, err error) string {
 	}
 
 	if file.Failure != "" {
-		return "Saved in Garmin Connect, but the delivery to the watch is not complete: " + file.Failure + ". Press Sync to try again."
+		return "Saved in Garmin Connect, but the delivery to the watch is not complete: " + file.Failure + ". Sync to try again."
 	}
 
-	note := "Saved in Garmin Connect. Connect has not queued a settings file yet; press Sync later or let the phone sync."
+	note := "Saved in Garmin Connect. Connect has not queued a settings file yet; sync later or let the phone sync."
 	if file.Written {
 		note = "Saved in Garmin Connect and written to GARMIN/NewFiles; unplug the watch to apply."
 	}

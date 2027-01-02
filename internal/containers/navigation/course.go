@@ -34,16 +34,12 @@ const (
 	maxCourse = math.MaxUint32 / 1000 * courseSpeed
 )
 
-// FIT messages and codes of a course file.
+// FIT fields and codes of a course file.
 const (
-	lapMesg         = 19
-	recordMesg      = 20
-	eventMesg       = 21
-	coursePointMesg = 32
-	fieldTimestamp  = 253
-	fieldIndex      = 254
-	eventStart      = 0
-	eventStopAll    = 4
+	fieldTimestamp = 253
+	fieldIndex     = 254
+	eventStart     = 0
+	eventStopAll   = 4
 )
 
 // gpxDoc is what a course takes from a GPX file.
@@ -103,7 +99,7 @@ type coursePoint struct {
 // within coursePointReach become course points. fallback names a course whose
 // file does not.
 func parseCourse(ctx context.Context, data []byte, fallback string) (*course, error) {
-	if _, err := ValidateGPX(data); err != nil {
+	if _, err := validateGPX(data); err != nil {
 		return nil, err
 	}
 
@@ -203,7 +199,7 @@ func (d *gpxDoc) path() (*course, error) {
 	return nil, fmt.Errorf("the GPX file has %d %s (%s) and a course holds one; send one file for each", len(names), kind, strings.Join(names, ", "))
 }
 
-// check refuses values ValidateGPX does not look at: the points of a route's
+// check refuses values validateGPX does not look at: the points of a route's
 // shape and elevations.
 func (p gpxPoint) check() error {
 	if math.IsNaN(p.Lat) || math.IsNaN(p.Lon) || math.Abs(p.Lat) > 90 || math.Abs(p.Lon) > 180 {
@@ -313,10 +309,9 @@ func semicircles(deg float64) int64 {
 
 // FIT layout of a course file, message by message.
 var (
-	courseFileIDDefs = []fit.FieldDef{{Num: fieldFileType, Size: 1, BaseType: fit.BaseEnum}, {Num: fieldMfr, Size: 2, BaseType: fit.BaseUint16}, {Num: fieldProduct, Size: 2, BaseType: fit.BaseUint16}, {Num: 3, Size: 4, BaseType: fit.BaseUint32z}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}}
-	lapDefs          = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseSint32}, {Num: 4, Size: 4, BaseType: fit.BaseSint32}, {Num: 5, Size: 4, BaseType: fit.BaseSint32}, {Num: 6, Size: 4, BaseType: fit.BaseSint32}, {Num: 7, Size: 4, BaseType: fit.BaseUint32}, {Num: 8, Size: 4, BaseType: fit.BaseUint32}, {Num: 9, Size: 4, BaseType: fit.BaseUint32}}
-	eventDefs        = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}}
-	recordDefs       = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 0, Size: 4, BaseType: fit.BaseSint32}, {Num: 1, Size: 4, BaseType: fit.BaseSint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}}
+	lapDefs    = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 2, Size: 4, BaseType: fit.BaseUint32}, {Num: 3, Size: 4, BaseType: fit.BaseSint32}, {Num: 4, Size: 4, BaseType: fit.BaseSint32}, {Num: 5, Size: 4, BaseType: fit.BaseSint32}, {Num: 6, Size: 4, BaseType: fit.BaseSint32}, {Num: 7, Size: 4, BaseType: fit.BaseUint32}, {Num: 8, Size: 4, BaseType: fit.BaseUint32}, {Num: 9, Size: 4, BaseType: fit.BaseUint32}}
+	eventDefs  = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 0, Size: 1, BaseType: fit.BaseEnum}, {Num: 1, Size: 1, BaseType: fit.BaseEnum}}
+	recordDefs = []fit.FieldDef{{Num: fieldTimestamp, Size: 4, BaseType: fit.BaseUint32}, {Num: 0, Size: 4, BaseType: fit.BaseSint32}, {Num: 1, Size: 4, BaseType: fit.BaseSint32}, {Num: 5, Size: 4, BaseType: fit.BaseUint32}, {Num: 2, Size: 2, BaseType: fit.BaseUint16}}
 )
 
 // fit renders the course in the message order Garmin's FIT documentation asks
@@ -330,21 +325,21 @@ func (c *course) fit(now time.Time, serial uint32) ([]byte, error) {
 	first, last, end := c.points[0], c.points[len(c.points)-1], at(c.length())
 	name := fit.CutString(c.name, fit.MaxString)
 
-	b := fit.NewBuilder(21217, true)
+	b := fit.NewBuilder(fit.ProfileVersion, true)
 
 	messages := []struct {
 		num    uint16
 		defs   []fit.FieldDef
 		values map[uint8]any
 	}{
-		{fileIDMesg, courseFileIDDefs, map[uint8]any{fieldFileType: courseFileType, fieldMfr: courseMfr, fieldProduct: 0, 3: serial, 4: start}},
-		{courseMesg, []fit.FieldDef{stringDef(fieldCourseName, len(name))}, map[uint8]any{fieldCourseName: name}},
-		{lapMesg, lapDefs, map[uint8]any{
+		{fit.MesgFileID, fit.FileIDDefs(fit.FileType, fit.FileManufacturer, fit.FileProduct, fit.FileSerial, fit.FileCreated), map[uint8]any{fit.FileType: fit.TypeCourse, fit.FileManufacturer: courseMfr, fit.FileProduct: 0, fit.FileSerial: serial, fit.FileCreated: start}},
+		{fit.MesgCourse, []fit.FieldDef{stringDef(fieldCourseName, len(name))}, map[uint8]any{fieldCourseName: name}},
+		{fit.MesgLap, lapDefs, map[uint8]any{
 			fieldTimestamp: start, 2: start,
 			3: semicircles(first.Lat), 4: semicircles(first.Lon), 5: semicircles(last.Lat), 6: semicircles(last.Lon),
 			7: (end - start) * 1000, 8: (end - start) * 1000, 9: int64(math.Round(c.length() * 100)),
 		}},
-		{eventMesg, eventDefs, map[uint8]any{fieldTimestamp: start, 0: 0, 1: eventStart}},
+		{fit.MesgEvent, eventDefs, map[uint8]any{fieldTimestamp: start, 0: 0, 1: eventStart}},
 	}
 	for _, m := range messages {
 		if err := b.Write(m.num, m.defs, m.values); err != nil {
@@ -358,7 +353,7 @@ func (c *course) fit(now time.Time, serial uint32) ([]byte, error) {
 			values[2] = a
 		}
 
-		if err := b.Write(recordMesg, recordDefs, values); err != nil {
+		if err := b.Write(fit.MesgRecord, recordDefs, values); err != nil {
 			return nil, err
 		}
 	}
@@ -367,7 +362,7 @@ func (c *course) fit(now time.Time, serial uint32) ([]byte, error) {
 		return nil, err
 	}
 
-	if err := b.Write(eventMesg, eventDefs, map[uint8]any{fieldTimestamp: end, 0: 0, 1: eventStopAll}); err != nil {
+	if err := b.Write(fit.MesgEvent, eventDefs, map[uint8]any{fieldTimestamp: end, 0: 0, 1: eventStopAll}); err != nil {
 		return nil, err
 	}
 
@@ -385,7 +380,7 @@ func (c *course) writeStops(b *fit.Builder, at func(float64) int64) error {
 	defs := []fit.FieldDef{{Num: fieldIndex, Size: 2, BaseType: fit.BaseUint16}, {Num: 1, Size: 4, BaseType: fit.BaseUint32}, {Num: 2, Size: 4, BaseType: fit.BaseSint32}, {Num: 3, Size: 4, BaseType: fit.BaseSint32}, {Num: 4, Size: 4, BaseType: fit.BaseUint32}, {Num: 5, Size: 1, BaseType: fit.BaseEnum}, stringDef(6, longest)}
 
 	for i, s := range c.stops {
-		if err := b.Write(coursePointMesg, defs, map[uint8]any{
+		if err := b.Write(fit.MesgCoursePoint, defs, map[uint8]any{
 			fieldIndex: i, 1: at(s.distance), 2: semicircles(s.Lat), 3: semicircles(s.Lon),
 			4: int64(math.Round(s.distance * 100)), 5: 0, 6: fit.CutString(s.Name, fit.MaxString),
 		}); err != nil {

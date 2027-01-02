@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +37,7 @@ type activityBarrierDevice struct {
 func (d *activityBarrierDevice) List(ctx context.Context, path string) ([]device.Entry, error) {
 	entries, err := d.Device.List(ctx, path)
 	if path == "GARMIN/Activity" {
-		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+		slices.SortFunc(entries, func(a, b device.Entry) int { return strings.Compare(a.Name, b.Name) })
 	}
 
 	return entries, err
@@ -143,26 +145,59 @@ func TestActivityCacheMergeRetainsConcurrentIndependentEntries(t *testing.T) {
 
 	dev.gate, dev.blocked = gate, "GARMIN/Activity/"+entries[0].Name
 	svc := newActivityReader(fit.MustProfile(), watchsession.New(dev))
-	cp := filepath.Join(t.TempDir(), "activities.json")
+	cache := &summaryCache{folder: t.TempDir()}
 
 	done := make(chan error, 1)
-	go func() { done <- svc.decodeInto(t.Context(), cp, entries[0]) }()
+	go func() { done <- svc.decodeInto(t.Context(), cache, 1, entries[0]) }()
 
 	waitActivityBarrier(t, dev.entered)
 
-	if err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).decodeInto(t.Context(), cp, entries[1]); err != nil {
+	if err := newActivityReader(fit.MustProfile(), watchsession.New(dev)).decodeInto(t.Context(), cache, 1, entries[1]); err != nil {
 		t.Fatal(err)
 	}
 
 	gate <- struct{}{}
 
 	awaitActivityResult(t, done)
-	activityCacheMu.Lock()
-	cache := loadActivityCache(cp)
-	activityCacheMu.Unlock()
 
-	if len(cache.Entries) != 2 {
-		t.Fatalf("independent cache entry lost: %v", cache.Entries)
+	if kept := cache.read(1); len(kept.Entries) != 2 {
+		t.Fatalf("independent cache entry lost: %v", kept.Entries)
+	}
+}
+
+func TestSummariesAddedAtOnceAreAllKept(t *testing.T) {
+	t.Parallel()
+
+	cache := &summaryCache{folder: t.TempDir()}
+
+	var adding sync.WaitGroup
+
+	for i := range 50 {
+		adding.Go(func() {
+			if err := cache.add(1, keptSummary{File: strconv.Itoa(i)}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	adding.Wait()
+
+	if kept := cache.read(1); len(kept.Entries) != 50 {
+		t.Fatalf("%d of 50 summaries are kept", len(kept.Entries))
+	}
+}
+
+// A page that waits for the decoding lists the activities every few seconds.
+func TestAListingThatChangesNothingWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	cache := &summaryCache{folder: t.TempDir()}
+	if err := cache.notePending(1, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(cache.path(1)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the file was written: %v", err)
 	}
 }
 
@@ -171,10 +206,10 @@ func TestDecodingSkipsAFileThatIsInTheCache(t *testing.T) {
 	dev, entries := activityTestDevice(t, 1)
 
 	reader := newActivityReader(fit.MustProfile(), watchsession.New(dev))
-	cp := filepath.Join(t.TempDir(), "activities.json")
+	cache := &summaryCache{folder: t.TempDir()}
 
 	for range 2 {
-		if err := reader.decodeInto(t.Context(), cp, entries[0]); err != nil {
+		if err := reader.decodeInto(t.Context(), cache, 1, entries[0]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,7 +220,7 @@ func TestDecodingSkipsAFileThatIsInTheCache(t *testing.T) {
 
 	entries[0].Size++ // another recording under the same name
 
-	if err := reader.decodeInto(t.Context(), cp, entries[0]); err != nil {
+	if err := reader.decodeInto(t.Context(), cache, 1, entries[0]); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,7 +233,7 @@ func TestActivityCacheReplacementFailureCleansTemporaryFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	cp := filepath.Join(dir, "activities.json")
+	cp := filepath.Join(dir, "activities-1.json")
 	if err := os.Mkdir(cp, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +242,7 @@ func TestActivityCacheReplacementFailureCleansTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := addToActivityCache(cp, cachedActivity{File: "new.fit"}); err == nil {
+	if err := (&summaryCache{folder: dir}).add(1, keptSummary{File: "new.fit"}); err == nil {
 		t.Fatal("failed cache replacement reported success")
 	}
 
@@ -216,7 +251,7 @@ func TestActivityCacheReplacementFailureCleansTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(entries) != 1 || entries[0].Name() != "activities.json" {
+	if len(entries) != 1 || entries[0].Name() != "activities-1.json" {
 		t.Fatalf("temporary file leaked: %v", entries)
 	}
 

@@ -20,7 +20,7 @@ func loadSettingsPage(t *testing.T) *Schema {
 		t.Fatal(err)
 	}
 
-	s, err := Parse(b)
+	s, err := parse(b)
 	if err != nil {
 		t.Fatal(err)
 	}

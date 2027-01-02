@@ -14,7 +14,7 @@ func TestSettingsBuildChecksRawBeforeNarrowing(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []int64{math.MinInt32 - 1, math.MaxUint32 + 1, math.MaxInt64} {
-		data, err := BuildChangeFile([]ResolvedChange{{MesgNum: 2, FieldNum: 58, Raw: raw}}, 1, 1, time.Unix(1700000000, 0))
+		data, err := buildChangeFile([]ResolvedChange{{MesgNum: 2, FieldNum: 58, Raw: raw}}, 1, 1, time.Unix(1700000000, 0))
 		if err == nil || data != nil {
 			t.Fatalf("raw %d produced partial file: %d bytes, %v", raw, len(data), err)
 		}
@@ -36,8 +36,8 @@ func TestGeneratedSettingsFITPreservesExistingBytes(t *testing.T) {
 		{Index: 5, ArrayIndex: &index, MesgNum: 2, FieldNum: 9, Raw: -123},
 	}
 
-	// Captured from the parent implementation before changing error handling.
-	data, err := BuildChangeFile(changes, 1234567890, 1705, time.Unix(1700000000, 0))
+	// The watch reads these bytes: they change only on purpose.
+	data, err := buildChangeFile(changes, 1234567890, 1705, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestBuildChangeFilePropagatesEncodingFailure(t *testing.T) {
 		{Index: math.MaxUint16 + 1, MesgNum: 2, FieldNum: 58, Raw: 1500},
 		{ArrayIndex: &arrayIndex, MesgNum: 2, FieldNum: 58, Raw: 1500},
 	} {
-		data, err := BuildChangeFile([]ResolvedChange{change}, 1, 1, time.Unix(1700000000, 0))
+		data, err := buildChangeFile([]ResolvedChange{change}, 1, 1, time.Unix(1700000000, 0))
 		if err == nil || data != nil {
 			t.Fatalf("invalid field produced a partial FIT: %x, %v", data, err)
 		}
@@ -71,12 +71,12 @@ func TestGeneratedSettingsFITUsesLow32SerialBits(t *testing.T) {
 
 	const unit = uint64(0xfedcba9876543210)
 
-	data, err := BuildChangeFile(nil, unit, 1705, now)
+	data, err := buildChangeFile(nil, unit, 1705, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	low, err := BuildChangeFile(nil, 0x76543210, 1705, now)
+	low, err := buildChangeFile(nil, 0x76543210, 1705, now)
 	if err != nil || !bytes.Equal(data, low) {
 		t.Fatalf("settings serial boundary changed: %v", err)
 	}

@@ -177,59 +177,59 @@ func registryEntries(out []byte) ([]registryEntry, error) {
 // arrange returns the entries of the kind with the named ones first, or right
 // before a.Before, in the given order; the rest keep their current order.
 func arrange(entries []registryEntry, a Arrangement) ([]registryEntry, error) {
-	var of []registryEntry
+	var ofKind []registryEntry
 
 	for _, e := range entries {
 		if strings.EqualFold(e.app.TypeName, a.Kind) {
-			of = append(of, e)
+			ofKind = append(ofKind, e)
 		}
 	}
 
-	if len(of) == 0 {
+	if len(ofKind) == 0 {
 		return nil, refusal.Invalidf("the app list has no %q entries", a.Kind)
 	}
 
 	var named []registryEntry
 
-	is := func(e registryEntry) func(registryEntry) bool {
+	sameAs := func(e registryEntry) func(registryEntry) bool {
 		return func(o registryEntry) bool { return o.slot == e.slot }
 	}
 
 	for _, ref := range a.Order {
-		e, err := findEntry(of, ref)
+		e, err := findEntry(ofKind, ref)
 		if err != nil {
 			return nil, err
 		}
 
-		if slices.ContainsFunc(named, is(e)) {
+		if slices.ContainsFunc(named, sameAs(e)) {
 			return nil, refusal.Invalidf("%q is named twice", ref)
 		}
 
 		named = append(named, e)
 	}
 
-	rest := slices.DeleteFunc(slices.Clone(of), func(e registryEntry) bool { return slices.ContainsFunc(named, is(e)) })
-	at := 0
+	rest := slices.DeleteFunc(slices.Clone(ofKind), func(e registryEntry) bool { return slices.ContainsFunc(named, sameAs(e)) })
+	position := 0
 
 	if a.Before != "" {
-		e, err := findEntry(of, a.Before)
+		e, err := findEntry(ofKind, a.Before)
 		if err != nil {
 			return nil, err
 		}
 
-		if at = slices.IndexFunc(rest, is(e)); at < 0 {
+		if position = slices.IndexFunc(rest, sameAs(e)); position < 0 {
 			return nil, refusal.Invalidf("%q cannot go before itself", a.Before)
 		}
 	}
 
-	return slices.Insert(rest, at, named...), nil
+	return slices.Insert(rest, position, named...), nil
 }
 
 // findEntry finds the one entry ref names among entries of one kind.
-func findEntry(of []registryEntry, ref string) (registryEntry, error) {
+func findEntry(entries []registryEntry, ref string) (registryEntry, error) {
 	var found []registryEntry
 
-	for _, e := range of {
+	for _, e := range entries {
 		if matchesApp(e.app, ref) {
 			found = append(found, e)
 		}
@@ -237,7 +237,7 @@ func findEntry(of []registryEntry, ref string) (registryEntry, error) {
 
 	switch len(found) {
 	case 0:
-		return registryEntry{}, refusal.Missingf("the app list has no %s entry %q", of[0].app.TypeName, ref)
+		return registryEntry{}, refusal.Missingf("the app list has no %s entry %q", entries[0].app.TypeName, ref)
 	case 1:
 		return found[0], nil
 	}

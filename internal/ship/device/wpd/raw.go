@@ -22,9 +22,9 @@ var (
 	_ device.RawMTPReader    = (*Device)(nil)
 )
 
-// MtpRead runs a raw operation that may answer with data. An answer other than OK
+// MTPRead runs a raw operation that may answer with data. An answer other than OK
 // is no error here.
-func (d *Device) MtpRead(ctx context.Context, opcode uint32, params []uint32) (data []byte, code uint32, results []uint32, err error) {
+func (d *Device) MTPRead(ctx context.Context, opcode uint32, params []uint32) (data []byte, code uint32, results []uint32, err error) {
 	return d.operation(ctx, "mtpread", opcode, params, nil)
 }
 

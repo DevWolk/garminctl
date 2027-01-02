@@ -41,6 +41,16 @@ func (m *NamedMessage) FieldByName(name string) (*NamedField, bool) {
 	return nil, false
 }
 
+// Text is the value of a field as text, "" when the message leaves it out.
+func (m *NamedMessage) Text(name string) string {
+	f, ok := m.FieldByName(name)
+	if !ok || f.Value == nil {
+		return ""
+	}
+
+	return fmt.Sprint(f.Value)
+}
+
 // Describe decodes every data record of f with the profile.
 func (p *Profile) Describe(f *File) []NamedMessage {
 	counts := map[uint16]int{}

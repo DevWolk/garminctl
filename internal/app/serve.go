@@ -134,8 +134,20 @@ func ThisComputer() container.Host {
 	return container.Host{
 		Account:   func() *gc.Client { return gc.New(gc.DefaultStorePath()) },
 		Cache:     paths.Cache(),
-		Transport: http.DefaultTransport,
+		Transport: named{http.DefaultTransport},
 	}
+}
+
+// named says in the requests to services without a sign-in that garminctl sends them.
+// Garmin Connect has to be asked as Garmin's own app.
+type named struct{ http.RoundTripper }
+
+// RoundTrip leaves the request of the caller as it is, as a transport has to.
+func (n named) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", "garminctl")
+
+	return n.RoundTripper.RoundTrip(req)
 }
 
 // closeUnserved ends a runtime that no shell took over.
@@ -203,7 +215,7 @@ func softwareUpdateNames(actions updates.Actions) func(context.Context, watchses
 		var names []string
 
 		for _, u := range offered {
-			if !u.IsProductInstalled && !u.OnWatch {
+			if u.ToInstall() {
 				names = append(names, u.ProductName+" "+u.Version)
 			}
 		}

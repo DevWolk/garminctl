@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
+func loadSettings(ctx context.Context, sess *watchsession.Session, profile *fit.Profile) (*View, error) {
 	b, err := sess.ReadCached(ctx, PathSettings)
 	if err != nil {
 		return nil, err
@@ -30,9 +31,9 @@ func loadSettingsTask(ctx context.Context, sess *watchsession.Session, profile *
 
 var errDataScreens = refusal.Invalidf("data screens belong to an activity profile; change them on the watch or in Garmin Connect")
 
-// Resolve maps a change onto message and field numbers using the profile
+// resolve maps a change onto message and field numbers using the profile
 // and, when available, the current settings for the previous value.
-func Resolve(profile *fit.Profile, c Change, view *View) (ResolvedChange, error) {
+func resolve(profile *fit.Profile, c Change, view *View) (ResolvedChange, error) {
 	rc := ResolvedChange{Change: c}
 	if err := validateChangeIndices(c); err != nil {
 		return rc, err
@@ -163,7 +164,7 @@ func viewField(view *View, rc ResolvedChange) *fit.NamedField {
 		return nil
 	}
 
-	m, ok := view.Message(strconv.Itoa(int(rc.MesgNum)), rc.Index)
+	m, ok := view.message(strconv.Itoa(int(rc.MesgNum)), rc.Index)
 	if !ok {
 		return nil
 	}
@@ -315,21 +316,9 @@ func enumOptions(p *fit.Profile, typeName string) []string {
 		return nil
 	}
 
-	type kv struct {
-		v int64
-		n string
-	}
-
-	var list []kv
-	for v, n := range vals {
-		list = append(list, kv{v, n})
-	}
-
-	sort.Slice(list, func(i, j int) bool { return list[i].v < list[j].v })
-
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = e.n
+	out := make([]string, 0, len(vals))
+	for _, value := range slices.Sorted(maps.Keys(vals)) {
+		out = append(out, vals[value])
 	}
 
 	return out

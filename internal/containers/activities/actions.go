@@ -63,10 +63,10 @@ type Ports struct {
 }
 
 // New builds the actions. profile decodes FIT files, jobs decodes the activities of
-// the watch in the background.
-func New(profile *fit.Profile, jobs *ActivityCoordinator, ports Ports) Actions {
+// the watch in the background, and watch is for what an analysis reads beside it.
+func New(profile *fit.Profile, watch *watchsession.Manager, jobs *ActivityCoordinator, ports Ports) Actions {
 	account := ports.Account
-	history := historyTask{jobs: jobs, watch: jobs.watch, account: account, wait: bool(ports.DecodeFirst)}
+	history := historyTask{jobs: jobs, account: account, wait: bool(ports.DecodeFirst)}
 
 	return Actions{
 		ListActivities: ListActivitiesAction{jobs},
@@ -88,8 +88,8 @@ func New(profile *fit.Profile, jobs *ActivityCoordinator, ports Ports) Actions {
 		SimilarActivities: SimilarActivitiesAction{history},
 		TrainingVolume:    TrainingVolumeAction{history},
 		TrainingLoad:      TrainingLoadAction{history: history, restingHR: ports.RestingHR},
-		Effort:            EffortAction{profile: profile, watch: jobs.watch},
-		Strength:          StrengthAction{history: history, profile: profile},
+		Effort:            EffortAction{profile: profile, watch: watch},
+		Strength:          StrengthAction{history: history, watch: watch, profile: profile},
 	}
 }
 
@@ -98,7 +98,7 @@ type ReadActivityAction struct{ profile *fit.Profile }
 
 // Run returns laps and sets with at most points of the track.
 func (a ReadActivityAction) Run(ctx context.Context, sess *watchsession.Session, name string, points int) (*ActivityDetail, error) {
-	return newActivityReader(a.profile, sess).Activity(ctx, name, points)
+	return newActivityReader(a.profile, sess).activity(ctx, name, points)
 }
 
 // ListQuery narrows the activities on the watch; an empty field does not narrow.

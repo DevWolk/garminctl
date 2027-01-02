@@ -100,9 +100,8 @@ func (a BackupToCacheAction) Run(ctx context.Context, skip []string) (*CacheBack
 	return out, nil
 }
 
-// copyStorage copies files beneath an os.Root, preserving the existing
-// best-effort read policy. It borrows the watch for one file at a time: a full copy
-// may take longer than one lease lasts.
+// copyStorage copies the files beneath an os.Root and names those that cannot be read. It
+// borrows the watch for one file at a time: a full copy may take longer than one lease lasts.
 func copyStorage(ctx context.Context, watch *watchsession.Manager, request BackupRequest, observer BackupObserver) (*BackupResult, error) {
 	return watch.Job(ctx, func(ctx context.Context, epoch watchsession.ConnectionEpoch) (*BackupResult, error) {
 		if err := os.MkdirAll(request.Destination, 0o750); err != nil {

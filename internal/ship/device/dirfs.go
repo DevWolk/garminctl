@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-const timeLayout = "2006-01-02T15:04:05"
+// ModifiedLayout is the form of Entry.Modified.
+const ModifiedLayout = "2006-01-02T15:04:05"
 
 // DirFS serves a directory as a device. It is used for mass-storage mounts,
 // dumps of a watch and tests. Every access goes through an os.Root, so a
@@ -154,7 +155,7 @@ func (d *DirFS) List(_ context.Context, path string) ([]Entry, error) {
 			continue
 		}
 
-		en := Entry{Name: e.Name(), Dir: e.IsDir(), Modified: st.ModTime().UTC().Format(timeLayout)}
+		en := Entry{Name: e.Name(), Dir: e.IsDir(), Modified: st.ModTime().UTC().Format(ModifiedLayout)}
 		if !e.IsDir() {
 			en.Size = st.Size()
 		}
@@ -181,7 +182,7 @@ func (d *DirFS) Stat(_ context.Context, path string) (Entry, error) {
 		return Entry{}, err
 	}
 
-	en := Entry{Name: st.Name(), Dir: st.IsDir(), Modified: st.ModTime().UTC().Format(timeLayout)}
+	en := Entry{Name: st.Name(), Dir: st.IsDir(), Modified: st.ModTime().UTC().Format(ModifiedLayout)}
 	if !st.IsDir() {
 		en.Size = st.Size()
 	}

@@ -30,7 +30,7 @@ func TestAbortInterruptsMTPWithoutTransactionLockOrHandleClose(t *testing.T) {
 
 	w := &abortWire{entered: make(chan struct{}), exited: make(chan struct{})}
 
-	lifetime, cancel := context.WithCancel(context.Background())
+	lifetime, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	d := &Device{protocol: protocol{wire: w, lifetime: lifetime}, abort: cancel}

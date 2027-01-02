@@ -346,7 +346,7 @@ func TestInfoReadsFilesOnlyWhenSomeWait(t *testing.T) {
 			sess, dev := failingSession(t, waiting(t, tt.files), "", nil)
 
 			got, err := pendingActions(nil).Info.Run(t.Context(), sess)
-			if err != nil || got.NewFiles != len(tt.want) || !slices.Equal(kinds(got.Pending), tt.want) || dev.reads != tt.reads {
+			if err != nil || got.PendingNewFiles != len(tt.want) || !slices.Equal(kinds(got.Pending), tt.want) || dev.reads != tt.reads {
 				t.Fatalf("%+v after %d reads, %v", got, dev.reads, err)
 			}
 		})
@@ -375,7 +375,7 @@ func TestInfoCountsTheFilesItShows(t *testing.T) {
 	sess, dev := failingSession(t, waiting(t, map[string][]byte{"goals.fit": fitFile(t, 11, 1)}), "GARMIN/NewFiles", device.ErrBusy)
 	dev.once = true
 
-	if got, err := pendingActions(nil).Info.Run(t.Context(), sess); err != nil || got.NewFiles != 1 || len(got.Pending) != 1 {
+	if got, err := pendingActions(nil).Info.Run(t.Context(), sess); err != nil || got.PendingNewFiles != 1 || len(got.Pending) != 1 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 }

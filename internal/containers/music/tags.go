@@ -57,8 +57,8 @@ func decodeID3Text(b []byte) string {
 	return strings.TrimRight(s, "\x00")
 }
 
-// ReadTags reads ID3v2 (2.3/2.4) or ID3v1 title/artist/album.
-func ReadTags(data []byte) Tags {
+// readTags reads ID3v2 (2.3/2.4) or ID3v1 title/artist/album.
+func readTags(data []byte) Tags {
 	var t Tags
 
 	if len(data) > 10 && string(data[:3]) == "ID3" {

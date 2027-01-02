@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/device"
@@ -46,7 +45,7 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 		return nil, err
 	}
 
-	sort.Slice(lib.Tracks, func(i, j int) bool { return lib.Tracks[i].Path < lib.Tracks[j].Path })
+	slices.SortFunc(lib.Tracks, func(a, b Track) int { return strings.Compare(a.Path, b.Path) })
 
 	for _, pf := range playlistFiles {
 		pl, err := readPlaylist(ctx, sess, pf)
@@ -75,19 +74,19 @@ func (ListAction) Run(ctx context.Context, sess *watchsession.Session) (*Library
 // a location that already holds a file.
 type AddTrackAction struct{}
 
-// Run validates the extension, resolves tags/folders and writes unchanged bytes.
+// Run refuses what the watch does not play and writes the bytes as they are.
 func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folder, filename string, data []byte) (*Track, error) {
 	ext := strings.ToLower(path.Ext(filename))
 	if !audioExt[ext] {
 		return nil, refusal.Invalidf("%s is not an audio format the watch plays (mp3, m4a, aac, wav, flac)", filename)
 	}
 
-	folder = titleCase(cmp.Or(folder, MusicFolders[0]))
-	if !slices.Contains(MusicFolders, folder) {
-		return nil, refusal.Invalidf("folder is one of %s", strings.Join(MusicFolders, ", "))
+	folder = titleCase(cmp.Or(folder, Folders[0]))
+	if !slices.Contains(Folders, folder) {
+		return nil, refusal.Invalidf("folder is one of %s", strings.Join(Folders, ", "))
 	}
 
-	tags := ReadTags(data)
+	tags := readTags(data)
 	base := strings.TrimSuffix(path.Base(filename), path.Ext(filename))
 	title := safeName(tags.Title, safeName(base, "track"))
 
@@ -121,7 +120,7 @@ func (AddTrackAction) Run(ctx context.Context, sess *watchsession.Session, folde
 // RemoveTrackAction removes an audio file or playlist within a media root.
 type RemoveTrackAction struct{}
 
-// Run retains the existing media-path check before deletion.
+// Run deletes only inside the media folders.
 func (RemoveTrackAction) Run(ctx context.Context, sess *watchsession.Session, p string) error {
 	if err := musicPath(p); err != nil {
 		return err
@@ -139,10 +138,11 @@ func (RemoveTrackAction) Preview(ctx context.Context, sess *watchsession.Session
 	return sess.DeletableFile(ctx, p)
 }
 
-// WritePlaylistAction writes an M3U file from existing watch paths.
+// WritePlaylistAction writes an M3U file with audio files of the watch.
 type WritePlaylistAction struct{}
 
-// Run preserves sanitization, relative Music paths and caller track order.
+// Run keeps the order of the tracks. It names those in Music without their folder, in which
+// the playlist lies too.
 func (WritePlaylistAction) Run(ctx context.Context, sess *watchsession.Session, name string, tracks []string) (*Playlist, error) {
 	name = safeName(name, "")
 	if name == "" {

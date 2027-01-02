@@ -54,8 +54,8 @@ func TestPostFormPostsAnEmptyFormAndReadsJSON(t *testing.T) {
 
 	tr.status = http.StatusBadRequest
 
-	var httpErr *gc.HTTPError
-	if err := client.PostForm(t.Context(), "/x", nil); !errors.As(err, &httpErr) || httpErr.Status != http.StatusBadRequest {
+	err := client.PostForm(t.Context(), "/x", nil)
+	if httpErr, ok := errors.AsType[*gc.HTTPError](err); !ok || httpErr.Status != http.StatusBadRequest {
 		t.Fatalf("error = %v, want an HTTPError 400", err)
 	}
 }

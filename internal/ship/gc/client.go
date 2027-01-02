@@ -236,8 +236,8 @@ type ssoResponse struct {
 		Message string `json:"message"`
 	} `json:"responseStatus"`
 	ServiceTicketID string `json:"serviceTicketId"`
-	CustomerMfaInfo struct {
-		MfaLastMethodUsed string `json:"mfaLastMethodUsed"`
+	CustomerMFAInfo struct {
+		LastMFAMethod string `json:"mfaLastMethodUsed"`
 	} `json:"customerMfaInfo"`
 }
 
@@ -274,7 +274,7 @@ func (c *Client) Login(ctx context.Context, email, password string) (*LoginResul
 	case "SUCCESSFUL":
 		return &LoginResult{}, c.complete(ctx, hc, email, r.ServiceTicketID)
 	case "MFA_REQUIRED":
-		method := r.CustomerMfaInfo.MfaLastMethodUsed
+		method := r.CustomerMFAInfo.LastMFAMethod
 		if method == "" {
 			method = "email"
 		}
@@ -412,6 +412,8 @@ func (c *Client) loadConsumer(ctx context.Context) (*consumer, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Set("User-Agent", "garminctl")
 
 	_, b, _, err := send(c.HTTP, req)
 	if err != nil {

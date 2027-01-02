@@ -1,8 +1,8 @@
 // Package music owns local audio, playlists, tags and provider cache metadata.
 package music
 
-// MusicFolders are the media folders the watch declares.
-var MusicFolders = []string{"Music", "Podcasts", "Audiobooks"}
+// Folders are the media folders the watch declares.
+var Folders = []string{"Music", "Podcasts", "Audiobooks"}
 
 // Track is one audio file on the watch.
 type Track struct {

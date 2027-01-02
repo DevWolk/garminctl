@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,10 +14,18 @@ import (
 func TestMuscleSchemaListsTheCatalogMuscles(t *testing.T) {
 	t.Parallel()
 
-	muscles, err := workouts.Muscles()
+	exercises, err := workouts.FindExercisesAction{}.Run(workouts.ExerciseQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	var muscles []string
+	for _, e := range exercises {
+		muscles = append(muscles, workouts.MuscleNames(e.Muscles)...)
+	}
+
+	slices.Sort(muscles)
+	muscles = slices.Compact(muscles)
 
 	field, ok := reflect.TypeFor[exercisesIn]().FieldByName("Muscle")
 	if !ok {

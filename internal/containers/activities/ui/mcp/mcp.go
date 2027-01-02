@@ -21,14 +21,14 @@ type Tools struct {
 
 type (
 	empty  struct{}
-	actsIn struct {
+	listIn struct {
 		Limit int    `json:"limit,omitempty" jsonschema:"how many of the newest matching activities to return (default 30)"`
 		From  string `json:"from,omitempty" jsonschema:"first day to include, YYYY-MM-DD in the computer's time zone"`
 		To    string `json:"to,omitempty" jsonschema:"last day to include, YYYY-MM-DD in the computer's time zone"`
 	}
 )
 
-type actIn struct {
+type detailIn struct {
 	File   string `json:"file" jsonschema:"activity file name from activities_list"`
 	Points int    `json:"points,omitempty" jsonschema:"also return at most this many points of the track, e.g. 200"`
 }
@@ -38,7 +38,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "activities_list",
 		Description: "List recorded activities, newest first, with time, sport, distance, calories and heart rate. from and to limit the days; total counts every match, also beyond limit. Call again while pending > 0. Use file with activity_detail.",
-		Annotations: mcpx.ReadOnly("List activities", false),
+		Annotations: mcpx.ReadOnly("List activities"),
 	}, t.activities)
 	srv.Narrow("activities_list", "Pass a smaller limit or a from/to day range.")
 	srv.Narrow("activity_detail", "Pass fewer points.")
@@ -46,8 +46,8 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddWatchTool(srv, &mcp.Tool{
 		Name:        "activity_detail",
 		Description: "One activity with its laps and strength sets; points adds the track (seconds, lat/lon, heart rate, speed, altitude).",
-		Annotations: mcpx.ReadOnly("Activity detail", false),
-	}, func(ctx context.Context, sess *watchsession.Session, in actIn) (*activities.ActivityDetail, error) {
+		Annotations: mcpx.ReadOnly("Activity detail"),
+	}, func(ctx context.Context, sess *watchsession.Session, in detailIn) (*activities.ActivityDetail, error) {
 		return t.Actions.ReadActivity.Run(ctx, sess, in.File, in.Points)
 	})
 
@@ -56,7 +56,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	t.registerAnalysis(srv)
 }
 
-func (t *Tools) activities(ctx context.Context, in actsIn) (*activities.ActivityList, error) {
+func (t *Tools) activities(ctx context.Context, in listIn) (*activities.ActivityList, error) {
 	from, to, err := activities.DayRange(in.From, in.To)
 	if err != nil {
 		return nil, err

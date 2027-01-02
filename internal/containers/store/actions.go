@@ -8,7 +8,7 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// InstalledApps reads registry entries within the caller's existing watch lease.
+// InstalledApps reads the installed apps of the watch that is lent.
 type InstalledApps func(context.Context, *watchsession.Session) ([]apps.App, error)
 
 // Actions are the operations of the store feature, ready to call.
@@ -43,13 +43,13 @@ type BrowseAction struct {
 }
 
 // Run searches or lists the store: the apps for the watch, or for any watch when
-// there is none. open is as in ownedTask.
-func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery) (*View, error) {
+// there is none.
+func (a BrowseAction) Run(ctx context.Context, reach watchsession.Reach, q ciqstore.Query) (*View, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
 
-	mine := a.owned.read(ctx, open)
+	mine := a.owned.read(ctx, reach)
 	q.PartNumber = mine.part
 	q.DeviceTypeID = deviceType(ctx, a.catalog, mine.part)
 
@@ -58,7 +58,7 @@ func (a BrowseAction) Run(ctx context.Context, open bool, q ciqstore.StoreQuery)
 		return nil, err
 	}
 
-	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.StoreTypes, Sorts: ciqstore.StoreSorts}, nil
+	return &View{Total: page.Total, More: page.More, WatchError: mine.failure, Apps: decorateStore(mine.apps, page.Apps), Types: ciqstore.Types, Sorts: ciqstore.Sorts}, nil
 }
 
 // DetailAction reads one catalog record with optional reviews and install state.
@@ -67,10 +67,9 @@ type DetailAction struct {
 	owned   ownedTask
 }
 
-// Run retains an app's details when its separate review request fails. open is as in
-// ownedTask.
-func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, error) {
-	mine := a.owned.read(ctx, open)
+// Run returns the app without reviews when only these cannot be read.
+func (a DetailAction) Run(ctx context.Context, reach watchsession.Reach, id string) (*Detail, error) {
+	mine := a.owned.read(ctx, reach)
 
 	d, err := a.catalog.Detail(ctx, id, mine.part, deviceType(ctx, a.catalog, mine.part))
 	if err != nil {
@@ -78,7 +77,7 @@ func (a DetailAction) Run(ctx context.Context, open bool, id string) (*Detail, e
 	}
 
 	rv, _ := a.catalog.Reviews(ctx, id, 8)
-	v := decorateStore(mine.apps, []ciqstore.StoreApp{*d})[0]
+	v := decorateStore(mine.apps, []ciqstore.App{*d})[0]
 
 	return &Detail{App: v, Reviews: rv, WatchError: mine.failure}, nil
 }

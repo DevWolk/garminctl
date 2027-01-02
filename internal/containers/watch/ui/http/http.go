@@ -1,4 +1,4 @@
-// Package http adapts watch file operations and FIT decoding to the local API.
+// Package http offers the watch actions as routes.
 package http
 
 import (
@@ -11,13 +11,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the existing Manager; the shell applies origin guards and logging.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions watch.Actions
 }
 
-// RegisterRoutes retains the existing file and decode paths.
+// RegisterRoutes adds the routes for the files of the watch.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/files", h.files)
 	mux.HandleFunc("GET /api/files/pending", h.pending)
@@ -34,9 +34,7 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) pending(w http.ResponseWriter, r *http.Request) {
-	httpx.WithWatch(w, r, h.Manager, func(ctx context.Context, sess *watchsession.Session) (any, error) {
-		return h.Actions.PendingFiles.Run(ctx, sess)
-	})
+	httpx.WithWatch(w, r, h.Manager, h.Actions.PendingFiles.Run)
 }
 
 func (h *Handler) fileGet(w http.ResponseWriter, r *http.Request) {

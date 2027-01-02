@@ -1,4 +1,4 @@
-// Package http adapts Connect Actions to the existing account and sync API.
+// Package http offers the Garmin Connect actions as routes.
 package http
 
 import (
@@ -14,13 +14,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler uses the backend's existing watch Manager.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions connect.Actions
 }
 
-// RegisterRoutes preserves nine account/settings/queue/sync routes and admission.
+// RegisterRoutes adds the routes for the account, its settings, the queue and the sync.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/cloud/status", h.cloudStatus)
 	mux.HandleFunc("POST /api/cloud/login", httpx.Admit(h.Manager.Gate(), h.cloudLogin))
@@ -33,14 +33,14 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/cloud/settings", httpx.Admit(h.Manager.Gate(), h.cloudSettingsPut))
 }
 
-// Snapshot preserves the shared web sync-state response shape.
-func Snapshot(state connect.SyncSnapshot) map[string]any {
+// snapshot is the state of the sync as the page reads it.
+func snapshot(state connect.SyncSnapshot) map[string]any {
 	return map[string]any{"running": state.Running, "startedAt": state.StartedAt, "endedAt": state.EndedAt, "log": state.Log, "result": state.Result, "error": state.Error}
 }
 
 func (h *Handler) cloudStatus(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Status.Run(ctx, false), nil
+		return h.Actions.Status.Run(ctx, watchsession.ConnectedWatch), nil
 	})
 }
 
@@ -120,23 +120,19 @@ func (h *Handler) cloudSyncStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusAccepted, Snapshot(h.Actions.SyncState.Run()))
+	httpx.WriteJSON(w, http.StatusAccepted, snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudSyncState(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, Snapshot(h.Actions.SyncState.Run()))
+	httpx.WriteJSON(w, http.StatusOK, snapshot(h.Actions.SyncState.Run()))
 }
 
 func (h *Handler) cloudMessages(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Messages.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Messages.Run)
 }
 
 func (h *Handler) cloudSettings(w http.ResponseWriter, r *http.Request) {
-	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Settings.Run(ctx)
-	})
+	httpx.WithAccount(w, r, h.Manager.Gate(), h.Actions.Settings.Run)
 }
 
 func (h *Handler) cloudSettingsPut(w http.ResponseWriter, r *http.Request) {

@@ -40,7 +40,6 @@ func (s *Session) Stat(ctx context.Context, p string) (device.Entry, error) {
 }
 
 // ReadFile returns fresh bytes without looking up or populating the raw cache.
-// It preserves the policy of former direct Device.Read callers.
 func (s *Session) ReadFile(ctx context.Context, p string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -64,9 +63,9 @@ func (s *Session) mutate(ctx context.Context, run func() error) error {
 
 // WriteFile invalidates raw caches before and after a write attempt, including
 // failures that may have changed storage or deleted the prior object.
-// A file the watch maintains itself (see Protected) is refused.
+// A file the watch maintains itself (see protected) is refused.
 func (s *Session) WriteFile(ctx context.Context, p string, data []byte) error {
-	if Protected(p) {
+	if protected(p) {
 		return fmt.Errorf("%w: %s is maintained by the watch and is never overwritten; settings changes go through %s", device.ErrInvalidArgument, p, PathNewFiles)
 	}
 
@@ -75,9 +74,9 @@ func (s *Session) WriteFile(ctx context.Context, p string, data []byte) error {
 
 // DeletableFile returns the file DeleteFile would delete. It refuses a folder,
 // which some transports delete with everything in it, and a file the watch
-// maintains itself (see Protected).
+// maintains itself (see protected).
 func (s *Session) DeletableFile(ctx context.Context, p string) (device.Entry, error) {
-	if Protected(p) {
+	if protected(p) {
 		return device.Entry{}, fmt.Errorf("%w: %s is maintained by the watch and is never deleted", device.ErrInvalidArgument, p)
 	}
 
@@ -127,7 +126,7 @@ func (s *Session) StorageInfo(ctx context.Context) (*device.Storage, error) {
 	return &storage, nil
 }
 
-// ListHidden uses the existing optional hidden filesystem capability.
+// ListHidden lists a folder with the files that the watch hides; not every connection can.
 func (s *Session) ListHidden(ctx context.Context, dir string) ([]device.Entry, error) {
 	hidden, ok := s.dev.(device.HiddenFS)
 	if !ok {
@@ -195,7 +194,7 @@ func (s *Session) RawMTPRead(ctx context.Context, opcode uint32, params []uint32
 	s.Refresh()
 	defer s.Refresh()
 
-	data, code, answer, err := raw.MtpRead(ctx, opcode, params)
+	data, code, answer, err := raw.MTPRead(ctx, opcode, params)
 
 	return data, code, answer, s.notice(err)
 }

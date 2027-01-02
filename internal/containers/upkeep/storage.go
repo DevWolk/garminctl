@@ -1,11 +1,12 @@
 package upkeep
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -159,8 +160,8 @@ func sumKinds(ctx context.Context, sess *watchsession.Session, dx *deviceinfo.De
 		out = append(out, *u)
 	}
 
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].Bytes > out[j].Bytes || out[i].Bytes == out[j].Bytes && out[i].Kind < out[j].Kind
+	slices.SortFunc(out, func(a, b KindUsage) int {
+		return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Kind, b.Kind))
 	})
 
 	return out, nil
@@ -206,11 +207,8 @@ var dumpName = regexp.MustCompile(`(?i)^(ram\.zip|ram_bak\d+\.zip|ramdump.*\.(zi
 
 func isDump(p string) bool { return dumpName.MatchString(path.Base(p)) }
 
-// Dates a watch can have written a dump on.
-var (
-	earliestDump = time.Date(2015, 1, 1, 0, 0, 0, 0, time.UTC)
-	dumpTime     = "2006-01-02T15:04:05"
-)
+// No watch can have written a dump before this day.
+var earliestDump = time.Date(2015, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // listDumps finds memory dumps in Garmin/Debug and its dump folder. The
 // newest is always kept; when the watch's file times cannot tell which one is
@@ -233,7 +231,7 @@ func listDumps(ctx context.Context, sess *watchsession.Session) (*Dumps, error) 
 
 		out.Dumps = append(out.Dumps, Dump{Path: f.path, Size: f.Size, Modified: f.Modified})
 
-		t, err := time.Parse(dumpTime, f.Modified)
+		t, err := time.Parse(device.ModifiedLayout, f.Modified)
 		if err != nil || t.Before(earliestDump) || t.After(time.Now().Add(24*time.Hour)) {
 			reliable = false
 			continue
@@ -257,7 +255,7 @@ func listDumps(ctx context.Context, sess *watchsession.Session) (*Dumps, error) 
 		return out, nil
 	}
 
-	sort.Slice(out.Dumps, func(i, j int) bool { return times[out.Dumps[i].Path].After(times[out.Dumps[j].Path]) })
+	slices.SortFunc(out.Dumps, func(a, b Dump) int { return times[b.Path].Compare(times[a.Path]) })
 	out.Dumps[0].Newest = true
 
 	for i := 1; i < len(out.Dumps); i++ {

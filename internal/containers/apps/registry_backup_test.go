@@ -52,7 +52,7 @@ func registryFixture(t *testing.T) (*registryWriteDevice, []byte, []App) {
 		t.Fatal(err)
 	}
 
-	apps, err := ParseAppsConfig(out)
+	apps, err := parseAppsConfig(out)
 	if err != nil {
 		t.Fatal(err)
 	}

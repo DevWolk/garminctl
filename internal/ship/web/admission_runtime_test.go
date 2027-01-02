@@ -84,7 +84,7 @@ func TestActivitiesInitialOpenFailureRetainsStatusShape(t *testing.T) {
 		registrar.RegisterRoutes(mux)
 	}
 
-	mux.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/health/activities", nil))
+	mux.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/activities", nil))
 
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d, body=%s", response.Code, response.Body)

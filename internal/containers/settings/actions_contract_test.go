@@ -106,7 +106,7 @@ func TestSettingsQueuesTwoChangesWithoutRewritingSource(t *testing.T) {
 		t.Fatal("successive apply replaced one pending file")
 	}
 
-	entries, err := d.List(t.Context(), PathNewFiles)
+	entries, err := d.List(t.Context(), watchsession.PathNewFiles)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("pending=%v error=%v", entries, err)
 	}

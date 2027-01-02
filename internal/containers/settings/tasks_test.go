@@ -38,7 +38,7 @@ func TestResolveParsesTextForUndocumentedField(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rc, err := Resolve(fit.MustProfile(), change, rangeView())
+	rc, err := resolve(fit.MustProfile(), change, rangeView())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestResolveParsesTextForUndocumentedField(t *testing.T) {
 		t.Fatalf("resolved %+v", rc)
 	}
 
-	if _, err := Resolve(fit.MustProfile(), Change{Mesg: "2", Field: "104", ArrayIndex: new(4), Value: "eight"}, rangeView()); err == nil {
+	if _, err := resolve(fit.MustProfile(), Change{Mesg: "2", Field: "104", ArrayIndex: new(4), Value: "eight"}, rangeView()); err == nil {
 		t.Fatal("non-numeric text accepted for an undocumented field")
 	}
 }
@@ -66,7 +66,7 @@ func TestResolveTakesTheNamesReadingShows(t *testing.T) {
 		{change: Change{Mesg: "mesg222", Field: "field2", Value: "1"}, mesg: 222, field: 2, raw: 1},
 		{change: Change{Mesg: deviceSettings, Field: "controlsMenu", ArrayIndex: new(4), Value: "Music"}, mesg: 2, field: 104, raw: 4},
 	} {
-		rc, err := Resolve(fit.MustProfile(), tt.change, rangeView())
+		rc, err := resolve(fit.MustProfile(), tt.change, rangeView())
 		if err != nil || rc.MesgNum != tt.mesg || rc.FieldNum != tt.field || rc.Raw != tt.raw {
 			t.Errorf("%+v: %d.%d raw %d, %v", tt.change, rc.MesgNum, rc.FieldNum, rc.Raw, err)
 		}
@@ -85,7 +85,7 @@ func TestResolveTakesTheNamesReadingShows(t *testing.T) {
 		{Mesg: "dataScreen", Field: enabledField, Value: 1}:                               "data screens belong to an activity profile; change them on the watch or in Garmin Connect",
 		{Mesg: "14", Field: "1", Value: 1}:                                                "data screens belong to an activity profile; change them on the watch or in Garmin Connect",
 	} {
-		if _, err := Resolve(fit.MustProfile(), change, rangeView()); err == nil || err.Error() != want {
+		if _, err := resolve(fit.MustProfile(), change, rangeView()); err == nil || err.Error() != want {
 			t.Errorf("%+v: %v", change, err)
 		}
 	}
@@ -97,12 +97,12 @@ func TestReadNamesLeadBackToTheirNumbers(t *testing.T) {
 
 	sess, _ := actionFixture(t)
 
-	view, err := loadSettingsTask(t.Context(), sess, fit.MustProfile())
+	view, err := loadSettings(t.Context(), sess, fit.MustProfile())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	rows := view.Rows()
+	rows := view.rows(fit.MustProfile())
 	for key, note := range view.Knowledge.Fields {
 		var r Row
 		if _, err := fmt.Sscanf(key, "%d.%d", &r.MesgNum, &r.FieldNum); err != nil {
@@ -128,7 +128,7 @@ func TestReadNamesLeadBackToTheirNumbers(t *testing.T) {
 func TestResolveRoundsNegativeScaledValue(t *testing.T) {
 	t.Parallel()
 
-	rc, err := Resolve(fit.MustProfile(), Change{Mesg: deviceSettings, Field: timeZoneOffset, Value: "-5"}, rangeView())
+	rc, err := resolve(fit.MustProfile(), Change{Mesg: deviceSettings, Field: timeZoneOffset, Value: "-5"}, rangeView())
 	if err != nil || rc.Raw != -20 {
 		t.Fatalf("timeZoneOffset -5 h: raw %d, %v, want -20", rc.Raw, err)
 	}
@@ -148,7 +148,7 @@ func TestResolveRefusesValuesOutsideBaseType(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		if rc, err := Resolve(fit.MustProfile(), c, view); err == nil {
+		if rc, err := resolve(fit.MustProfile(), c, view); err == nil {
 			t.Fatalf("%+v accepted as raw %d", c, rc.Raw)
 		}
 	}
@@ -158,7 +158,7 @@ func TestResolveRefusesValuesOutsideBaseType(t *testing.T) {
 		{Mesg: deviceSettings, Field: timeZoneOffset, Value: "-32"},
 		{Mesg: "65000", Field: "1", Value: -5}, // no definition to check against
 	} {
-		if _, err := Resolve(fit.MustProfile(), c, view); err != nil {
+		if _, err := resolve(fit.MustProfile(), c, view); err != nil {
 			t.Fatalf("%+v refused: %v", c, err)
 		}
 	}

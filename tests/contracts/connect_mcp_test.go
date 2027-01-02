@@ -37,7 +37,7 @@ func TestConnectMCPContracts(t *testing.T) {
 		{name: "cloud settings read", tool: "cloud_settings", args: `{}`, hash: "13ba5ae5297ad6ef6937fd232763b3c9246f3cadf67b8c34318f2463df0a7534"},
 		{name: "cloud settings failure", tool: "cloud_settings", args: `{}`, mode: "settings read failure", hash: "1c33bc9c57fd13f2cb55ba08992a71002a03fc96cbbf4b05ced07e6762e6282d"},
 		{name: "cloud settings apply", tool: connectSetTool, args: connectLanguageChangeJSON, normalize: true, hash: "ffc3fba7df3dd882f55b1806b2199984eb5b49999542bb565de9238c1a95543e"},
-		{name: "cloud settings partial", tool: connectSetTool, args: connectLanguageChangeJSON, mode: "download failure", hash: "777ddf9fae32738288b6265bc1f076d6ba567793199f81a076e946492632f703"},
+		{name: "cloud settings partial", tool: connectSetTool, args: connectLanguageChangeJSON, mode: "download failure", hash: "b3629493d87c33a517a7a0bef08da3e3530fb0078225f293c3c14573612aef12"},
 		{name: "cloud changes empty", tool: connectSetTool, args: `{"changes":{}}`, hash: "944d1aef574f21cd5be8c86cce1d180128e357b13fae78f9de676d4cc54ba70b"},
 		{name: "cloud changes forbidden", tool: connectSetTool, args: `{"changes":{"deviceId":9}}`, hash: "c34da262f929e1ae14da0a7f67d94d6fccb2afc3623a9d364539528e71c774a0"},
 		{name: "full sync", tool: connectSyncTool, args: `{}`, normalize: true, hash: "27f8452c340e448acc97865285dfc23e5d96e9bbe7be492ba0b854159a8d817e"},

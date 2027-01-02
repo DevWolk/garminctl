@@ -32,12 +32,12 @@ type PendingChangesAction struct {
 // Run reads what the files are compared with: Settings.fit and garminctl's record of its
 // own changes.
 func (a PendingChangesAction) Run(ctx context.Context, sess *watchsession.Session) (*PendingChanges, error) {
-	plans, err := a.store.Plans()
+	plans, err := a.store.plans()
 	if err != nil {
 		return nil, fmt.Errorf("garminctl's record of its changes: %w", err)
 	}
 
-	view, err := loadSettingsTask(ctx, sess, a.profile)
+	view, err := loadSettings(ctx, sess, a.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +70,9 @@ func (p *PendingChanges) File(path string, file *fit.File) (lines []string, own 
 
 	for _, m := range file.Messages() {
 		switch m.Def.GlobalNum {
-		case 0, 49: // file_id and file_creator
+		case fit.MesgFileID, fit.MesgFileCreator:
 			continue
-		case MesgSettingsChange:
+		case fit.MesgSettingsChange:
 		default:
 			other++
 			continue

@@ -11,7 +11,7 @@ const (
 // isCheckBack reports a FIT file of type 39 holding message 197: Connect's
 // TrueUp request to align several devices, which garminctl does not write.
 func isCheckBack(data []byte) bool {
-	if !fit.IsFIT(data) {
+	if !fit.HasHeader(data) {
 		return false
 	}
 

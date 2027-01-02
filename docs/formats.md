@@ -131,7 +131,7 @@ under `14.7` and `14.10`. garminctl reads these files and does not write them.
 session and check the setting on the watch; a directory dump only records the
 pending file.
 
-`BuildChangeFile` uses big-endian FIT profile 21.217 and writes:
+`buildChangeFile` uses big-endian FIT profile 21.217 and writes:
 
 - `file_id` (message 0): type 41, manufacturer 1, product 65534, creation
   timestamp, device serial number and file number 1.
@@ -204,7 +204,7 @@ imply a missing `.SET` file.
 
 ## App registry and binaries
 
-[`ParseAppsConfig`](../internal/containers/apps/registry.go) reads protobuf nesting
+[`parseAppsConfig`](../internal/containers/apps/registry.go) reads protobuf nesting
 `root.3 -> config.2 -> repeated list.3`. Each app contains:
 
 | Field | Encoding | Meaning |
@@ -342,7 +342,7 @@ writes it as the first one. Connect has no workout sport type for walking or hik
 workouts can only be written to the watch as FIT.
 
 Workout validation checks duration, distance and target units before converting
-them to unsigned FIT slots; existing fractional-unit truncation is retained.
+them to unsigned FIT slots; a fraction of the unit of a slot is cut off.
 It also checks repeat counts, flattened step counts and the Connect duration
 estimate. Duration text must match complete decimal/unit groups or colon
 components, so unmatched signs/text cannot be silently discarded. Invalid input
@@ -388,7 +388,8 @@ locations it has: 0 keeps them, 1 replaces them, 2 deletes them.
 
 The origin comes from `file_id`: manufacturer 1 with product 65534 is Garmin
 Connect, product 20119 a file made from GPX, any other Garmin product the watch
-itself.
+itself. garminctl's own saved places have product 65534 too; while they wait,
+their name tells them apart, because the sync names its files by UUID.
 
 ## Watch upkeep
 

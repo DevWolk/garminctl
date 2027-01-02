@@ -45,7 +45,7 @@ func TestSnapshotStoreSavesLoadsAndListsNewestFirst(t *testing.T) {
 		t.Fatalf("snapshots = %+v, error = %v", snaps, err)
 	}
 
-	snap, files, err := store.Load(newer.ID)
+	snap, files, err := store.load(newer.ID)
 	if err != nil || len(snap.Files) != 2 || string(files[sportsFile]) != "run" || string(files[PathSettings]) != "two" {
 		t.Fatalf("load = %+v %q, error = %v", snap, files, err)
 	}
@@ -55,11 +55,11 @@ func TestSnapshotStoreSavesLoadsAndListsNewestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := store.Load(newer.ID); err == nil {
+	if _, _, err := store.load(newer.ID); err == nil {
 		t.Fatal("a changed snapshot file was loaded")
 	}
 
-	if _, _, err := store.Load("missing"); err == nil || err.Error() != `no snapshot "missing"` {
+	if _, _, err := store.load("missing"); err == nil || err.Error() != `no snapshot "missing"` {
 		t.Fatalf("missing snapshot: %v", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestSnapshotStoreLoadsOnlyItsOwnFolders(t *testing.T) {
 	}
 
 	for _, id := range []string{"", ".", "..", "../x", "a/b", "/a/b", `a\b`, "C:a"} {
-		if _, _, err := store.Load(id); err == nil || err.Error() != fmt.Sprintf("invalid snapshot id %q", id) {
+		if _, _, err := store.load(id); err == nil || err.Error() != fmt.Sprintf("invalid snapshot id %q", id) {
 			t.Errorf("Load(%q): %v", id, err)
 		}
 	}
@@ -304,7 +304,7 @@ func TestVerifyReportsPendingAppliedNotAppliedAndReplaced(t *testing.T) {
 	profile := fit.MustProfile()
 	store := &SnapshotStore{Dir: t.TempDir()}
 
-	view, err := loadSettingsTask(t.Context(), sess, profile)
+	view, err := loadSettings(t.Context(), sess, profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestVerifyTellsARefusalFromALaterChange(t *testing.T) {
 			sess, d := actionFixture(t)
 			profile := fit.MustProfile()
 
-			view, err := loadSettingsTask(t.Context(), sess, profile)
+			view, err := loadSettings(t.Context(), sess, profile)
 			if err != nil {
 				t.Fatal(err)
 			}

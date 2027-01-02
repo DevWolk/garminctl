@@ -64,7 +64,7 @@ func (c *Commands) activities(ctx context.Context, line *clix.Line) error {
 				break
 			}
 
-			c.Out.Printf("%-28s %-16s %-10s %10s %8s %9s  HR %3s/%3s\n", a.File, startText(a), a.Sport, km(a.Distance), duration(a.Timer), clix.Measured(float64(a.Calories), " kcal"), beats(a.AvgHR), beats(a.MaxHR))
+			c.Out.Printf("%-28s %-16s %-10s %10s %8s %9s  HR %3s/%3s\n", a.File, startText(a), a.Sport, km(a.DistanceM), duration(a.TimerSec), clix.Measured(float64(a.Calories), " kcal"), beats(a.AvgHR), beats(a.MaxHR))
 		}
 
 		if list.Pending > 0 {
@@ -99,10 +99,10 @@ func (c *Commands) activity(ctx context.Context, line *clix.Line) error {
 
 	return c.Print(d, func() {
 		c.Out.Printf("%s %s %s: %s in %s, %s, HR %s avg / %s max, %s up, %d points, %d laps\n",
-			d.File, startText(d.ActivitySummary), d.Sport, km(d.Distance), duration(d.Timer), clix.Measured(float64(d.Calories), " kcal"), beats(d.AvgHR), beats(d.MaxHR), clix.Measured(float64(d.Ascent), " m"), len(d.Points), len(d.Laps))
+			d.File, startText(d.ActivitySummary), d.Sport, km(d.DistanceM), duration(d.TimerSec), clix.Measured(float64(d.Calories), " kcal"), beats(d.AvgHR), beats(d.MaxHR), clix.Measured(float64(d.AscentM), " m"), len(d.Points), len(d.Laps))
 
 		for i, l := range d.Laps {
-			c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", i+1, duration(l.Elapsed), km(l.Distance), beats(l.AvgHR))
+			c.Out.Printf("  lap %2d  %8s  %9s  HR %3s\n", i+1, duration(l.ElapsedSec), km(l.DistanceM), beats(l.AvgHR))
 		}
 	})
 }

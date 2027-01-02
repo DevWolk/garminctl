@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"sync"
 	"time"
+
+	"github.com/DevWolk/garminctl/internal/ship/httpx"
 )
 
 const applicationName = "garminctl"
@@ -111,7 +113,7 @@ func existingBackend(ctx context.Context, addr string, listenErr error) (*runnin
 		DesktopAPI  string `json:"desktopAPI"`
 		Source      string `json:"source"`
 	}
-	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&info) != nil || info.Application != applicationName || info.DesktopAPI != "3" {
+	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&info) != nil || info.Application != applicationName || info.DesktopAPI != httpx.DesktopAPI {
 		return nil, fmt.Errorf("%s is occupied by another program or an older garminctl; stop it before opening the desktop app: %w", addr, listenErr)
 	}
 

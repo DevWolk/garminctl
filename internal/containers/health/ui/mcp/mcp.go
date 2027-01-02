@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -69,7 +68,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_daily",
 		Description: "Read daily health from Garmin Connect, including steps, heart rate, stress, sleep and calories. Makes one request per day; use health_history for longer ranges. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Daily health", true),
+		Annotations: mcpx.ReadOnly("Daily health", mcpx.Online),
 	}, func(ctx context.Context, in daysIn) (daysResult, error) {
 		days, err := t.Actions.Daily.Run(ctx, in.Days)
 		return daysResult{Days: days}, err
@@ -78,7 +77,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_history",
 		Description: "Read up to a year of daily steps, distance, resting heart rate, stress, body battery and sleep from Garmin Connect. Excludes calories and intensity minutes. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Health history", true),
+		Annotations: mcpx.ReadOnly("Health history", mcpx.Online),
 	}, func(ctx context.Context, in daysIn) (daysResult, error) {
 		days, err := t.Actions.History.Run(ctx, in.Days)
 		return daysResult{Days: days}, err
@@ -87,7 +86,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_extras",
 		Description: "Read VO2 max, fitness age and HRV from Garmin Connect; parts asks for records, badges or a year of weigh-ins instead. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Fitness metrics", true),
+		Annotations: mcpx.ReadOnly("Fitness metrics", mcpx.Online),
 	}, func(ctx context.Context, in extrasIn) (*health.Extras, error) {
 		if len(in.Parts) == 0 {
 			in.Parts = []string{health.ExtrasFitness}
@@ -99,9 +98,9 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_log_weight",
 		Description: "Record a manual weigh-in (kg, now) in Garmin Connect. Each call adds one entry.",
-		Annotations: mcpx.Writes("Log weight", false, true),
+		Annotations: mcpx.Writes("Log weight", mcpx.Online),
 	}, func(ctx context.Context, in weightIn) (weightResult, error) {
-		if err := t.Actions.LogWeight.Run(ctx, in.Kg, time.Time{}); err != nil {
+		if err := t.Actions.LogWeight.Run(ctx, in.Kg); err != nil {
 			return weightResult{}, err
 		}
 
@@ -111,7 +110,7 @@ func (t *Tools) RegisterTools(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_day",
 		Description: "Read one day from Garmin Connect: lowest, highest and average heart rate, stress and body battery, SpO2, respiration, steps, sleep stages and score, and water. samples adds the readings of a measure. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Intraday health", true),
+		Annotations: mcpx.ReadOnly("Intraday health", mcpx.Online),
 	}, func(ctx context.Context, in dayIn) (*health.Day, error) {
 		return t.Actions.Day.Run(ctx, in.Date, in.Samples...)
 	})
@@ -125,15 +124,15 @@ func (t *Tools) registerAccount(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_log_hydration",
 		Description: "Add water (ml) to a day's intake in Garmin Connect; a negative amount takes it away. Returns the day's new total.",
-		Annotations: mcpx.Writes("Log water", false, true),
+		Annotations: mcpx.Writes("Log water", mcpx.Online),
 	}, func(ctx context.Context, in hydrationIn) (*health.Hydration, error) {
-		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date, time.Time{})
+		return t.Actions.LogHydration.Run(ctx, in.ML, in.Date)
 	})
 
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_delete_weight",
 		Description: "Delete a weight entry from Garmin Connect, such as one health_log_weight added by mistake. Without confirm it lists the day's entries; with confirm=true it deletes the one named by id.",
-		Annotations: mcpx.Writes("Delete weight entry", true, true),
+		Annotations: mcpx.Writes("Delete weight entry", mcpx.Destructive, mcpx.Online),
 	}, func(ctx context.Context, in weightDeleteIn) (weightDeleteResult, error) {
 		if !in.Confirm {
 			w, list, err := t.Actions.DeleteWeighIn.Preview(ctx, in.Date, in.ID)
@@ -160,7 +159,7 @@ func (t *Tools) registerAccount(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_goals",
 		Description: "List Garmin Connect goals that are active, future or past, with Connect's own fields. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Goals", true),
+		Annotations: mcpx.ReadOnly("Goals", mcpx.Online),
 	}, func(ctx context.Context, in goalsIn) (goalsResult, error) {
 		goals, err := t.Actions.Goals.Run(ctx, in.Status)
 
@@ -170,7 +169,7 @@ func (t *Tools) registerAccount(srv *mcpx.Server) {
 	mcpx.AddTool(srv, &mcp.Tool{
 		Name:        "health_challenges",
 		Description: "List Garmin Connect badge challenges (in progress, available, completed), ad hoc challenges (in progress, past) and virtual challenges in progress. unit applies to progress and target; premium needs Garmin Connect+. Sign-in required.",
-		Annotations: mcpx.ReadOnly("Challenges", true),
+		Annotations: mcpx.ReadOnly("Challenges", mcpx.Online),
 	}, func(ctx context.Context, _ empty) (*health.Challenges, error) {
 		return t.Actions.Challenges.Run(ctx)
 	})

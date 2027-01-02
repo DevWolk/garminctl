@@ -1,4 +1,4 @@
-// Package http adapts catalog Actions to the local HTTP API.
+// Package http offers the store actions as routes.
 package http
 
 import (
@@ -12,13 +12,13 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Handler decorates network results only when the shared Manager is connected.
+// Handler has the watch and the actions of the feature.
 type Handler struct {
 	Manager *watchsession.Manager
 	Actions store.Actions
 }
 
-// RegisterRoutes mounts the two existing read-only catalog endpoints.
+// RegisterRoutes adds the routes for the store.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/store", h.browse)
 	mux.HandleFunc("GET /api/store/apps/{id}", h.detail)
@@ -27,15 +27,15 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 func (h *Handler) browse(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
-	query := ciqstore.StoreQuery{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
+	query := ciqstore.Query{Keywords: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Page: page, PageSize: 0}
 
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Browse.Run(ctx, false, query)
+		return h.Actions.Browse.Run(ctx, watchsession.ConnectedWatch, query)
 	})
 }
 
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 	httpx.WithAccount(w, r, h.Manager.Gate(), func(ctx context.Context) (any, error) {
-		return h.Actions.Detail.Run(ctx, false, r.PathValue("id"))
+		return h.Actions.Detail.Run(ctx, watchsession.ConnectedWatch, r.PathValue("id"))
 	})
 }

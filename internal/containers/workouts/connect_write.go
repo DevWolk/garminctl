@@ -24,10 +24,10 @@ func targetType(id int, key string) map[string]any {
 // connectSteps numbers the steps of a workout and estimates its duration
 // while rendering Connect's JSON.
 type connectSteps struct {
-	sport string
-	order int
-	est   float64 // seconds
-	began float64 // est when the step before the current one began
+	sport        string
+	order        int
+	estimatedSec float64
+	began        float64 // estimatedSec when the step before the current one began
 }
 
 func (b *connectSteps) convert(steps []step) []map[string]any {
@@ -57,10 +57,10 @@ func (b *connectSteps) repeat(st step) map[string]any {
 		"endCondition": ec, "endConditionValue": float64(st.Repeat),
 	}
 
-	before := b.est
+	before := b.estimatedSec
 	g["workoutSteps"] = b.convert(st.steps)
-	others := (b.est - before) * float64(st.Repeat-1) // the rounds after the first
-	b.est += others
+	others := (b.estimatedSec - before) * float64(st.Repeat-1) // the rounds after the first
+	b.estimatedSec += others
 	b.began += others
 
 	return g
@@ -82,7 +82,7 @@ func (b *connectSteps) step(st step) map[string]any {
 
 	connectSwim(e, st)
 
-	before := b.est
+	before := b.estimatedSec
 	b.end(e, st)
 	b.began = before
 
@@ -100,17 +100,17 @@ func (b *connectSteps) end(e map[string]any, st step) {
 
 	switch st.end.connectKey {
 	case "time":
-		b.est += st.end.value
+		b.estimatedSec += st.end.value
 	case "distance":
-		b.est += travelSeconds(st.end.value, b.sport, st.target)
+		b.estimatedSec += travelSeconds(st.end.value, b.sport, st.target)
 	case "calories":
-		b.est += st.end.value * 6
+		b.estimatedSec += st.end.value * 6
 	case "reps":
-		b.est += st.end.value * 3
+		b.estimatedSec += st.end.value * 3
 	case endSendOff:
-		b.est = max(b.est, b.began+st.end.value)
+		b.estimatedSec = max(b.estimatedSec, b.began+st.end.value)
 	case endLap:
-		b.est += 300
+		b.estimatedSec += 300
 	}
 }
 
@@ -158,9 +158,9 @@ func connectTarget(e map[string]any, t target) {
 	e["targetType"] = targetType(kind.connectID, kind.connectKey)
 }
 
-// ConnectJSON renders the spec in Garmin Connect's workout format and estimates how
+// connectJSON renders the spec in Garmin Connect's workout format and estimates how
 // long the workout takes.
-func (w *WorkoutSpec) ConnectJSON() (doc map[string]any, seconds int, err error) {
+func (w *WorkoutSpec) connectJSON() (doc map[string]any, seconds int, err error) {
 	parsed, err := w.parse()
 	if err != nil {
 		return nil, 0, refusal.Invalidf("%w", err)
@@ -175,11 +175,11 @@ func (w *WorkoutSpec) ConnectJSON() (doc map[string]any, seconds int, err error)
 	b := &connectSteps{sport: w.Sport}
 
 	steps := b.convert(parsed)
-	if math.IsNaN(b.est) || b.est < 0 || b.est >= float64(math.MaxInt) {
+	if math.IsNaN(b.estimatedSec) || b.estimatedSec < 0 || b.estimatedSec >= float64(math.MaxInt) {
 		return nil, 0, refusal.Invalidf("estimated workout duration is outside the host integer range")
 	}
 
-	seconds = int(b.est)
+	seconds = int(b.estimatedSec)
 
 	doc = map[string]any{
 		"workoutName": w.Name, "sportType": sport, "estimatedDurationInSecs": seconds,

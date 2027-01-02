@@ -137,7 +137,7 @@ type listedActivity struct {
 	} `json:"activityType"`
 }
 
-func (a listedActivity) short() ConnectActivity {
+func (a listedActivity) summary() ConnectActivity {
 	return ConnectActivity{
 		ID: a.ActivityID, Name: a.ActivityName, Type: a.ActivityType.TypeKey, Start: connectTime(a.Start), StartGMT: connectTime(a.StartGMT), DurationSec: a.Duration,
 		DistanceM: a.Distance, AscentM: a.Elevation, Calories: a.Calories, AvgHR: a.AverageHR, MaxHR: a.MaxHR, Steps: a.Steps,
@@ -212,7 +212,7 @@ func connectActivities(ctx context.Context, account Account, q ConnectQuery) ([]
 
 	out := make([]ConnectActivity, 0, len(raw))
 	for _, r := range raw {
-		out = append(out, r.short())
+		out = append(out, r.summary())
 	}
 
 	return out, nil
@@ -239,7 +239,7 @@ type activityRecord struct {
 		AnaerobicTrainingEffect float64  `json:"anaerobicTrainingEffect"`
 		TrainingEffectLabel     string   `json:"trainingEffectLabel"`
 		ActivityTrainingLoad    float64  `json:"activityTrainingLoad"`
-		DirectWorkoutRpe        *float64 `json:"directWorkoutRpe"`
+		DirectWorkoutRPE        *float64 `json:"directWorkoutRpe"`
 		DirectWorkoutFeel       *float64 `json:"directWorkoutFeel"`
 		ModerateIntensityMin    int      `json:"moderateIntensityMinutes"`
 		VigorousIntensityMin    int      `json:"vigorousIntensityMinutes"`
@@ -284,8 +284,8 @@ func connectActivity(ctx context.Context, account Account, id int64) (*ConnectAc
 		Laps: []ConnectLap{}, HRZones: []HRZone{},
 	}
 
-	if s.DirectWorkoutRpe != nil {
-		d.RPE = int(math.Round(*s.DirectWorkoutRpe / 10))
+	if s.DirectWorkoutRPE != nil {
+		d.RPE = int(math.Round(*s.DirectWorkoutRPE / 10))
 	}
 
 	if s.DirectWorkoutFeel != nil {

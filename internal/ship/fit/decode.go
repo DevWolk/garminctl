@@ -5,19 +5,19 @@ import (
 	"fmt"
 )
 
-// ErrNotFIT is returned when the data does not start with a FIT header.
-var ErrNotFIT = errors.New("fit: not a FIT file")
+// ErrNoHeader is returned when the data does not start with a FIT header.
+var ErrNoHeader = errors.New("fit: not a FIT file")
 
-// IsFIT reports whether data looks like a FIT file.
-func IsFIT(data []byte) bool {
+// HasHeader reports whether data looks like a FIT file.
+func HasHeader(data []byte) bool {
 	return len(data) >= 12 && (data[0] == 12 || data[0] == 14) && string(data[8:12]) == ".FIT"
 }
 
 // Decode parses a FIT file. CRC mismatches are reported as errors; the
 // decoded file is still returned so callers can inspect damaged files.
 func Decode(data []byte) (*File, error) {
-	if !IsFIT(data) {
-		return nil, ErrNotFIT
+	if !HasHeader(data) {
+		return nil, ErrNoHeader
 	}
 
 	hdrSize := int(data[0])
@@ -50,12 +50,12 @@ func Decode(data []byte) (*File, error) {
 func checkCRCs(data []byte, hdrSize, end int) error {
 	if hdrSize == 14 {
 		want := le.Uint16(data[12:14])
-		if want != 0 && CRC(data[:12]) != want {
+		if want != 0 && crc(data[:12]) != want {
 			return errors.New("fit: header CRC mismatch")
 		}
 	}
 
-	if end+2 <= len(data) && CRC(data[:end]) != le.Uint16(data[end:end+2]) {
+	if end+2 <= len(data) && crc(data[:end]) != le.Uint16(data[end:end+2]) {
 		return errors.New("fit: file CRC mismatch")
 	}
 
@@ -159,7 +159,7 @@ func decodeDefinition(local uint8, hasDev bool, b []byte) (*Definition, int, err
 }
 
 func decodeData(def *Definition, b []byte) (*Message, int, error) {
-	size := def.DataSize()
+	size := def.dataSize()
 	if len(b) < size {
 		return nil, 0, errors.New("truncated data record")
 	}

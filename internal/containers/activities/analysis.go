@@ -37,18 +37,18 @@ type Comparison struct {
 	Metrics    []MetricSpread    `json:"metrics"`
 }
 
-// Compare compares time, pace, distance and heart rate of 2 to 5 activities.
-func Compare(acts []ActivitySummary) *Comparison {
+// compare compares time, pace, distance and heart rate of 2 to 5 activities.
+func compare(acts []ActivitySummary) *Comparison {
 	metrics := []struct {
 		name, unit string
 		value      func(ActivitySummary) float64
 	}{
-		{"time", "s", func(a ActivitySummary) float64 { return a.Timer }},
-		{"distance", "m", func(a ActivitySummary) float64 { return a.Distance }},
+		{"time", "s", func(a ActivitySummary) float64 { return a.TimerSec }},
+		{"distance", "m", func(a ActivitySummary) float64 { return a.DistanceM }},
 		{"pace", "s/km", pace},
 		{"avgHr", "bpm", func(a ActivitySummary) float64 { return float64(a.AvgHR) }},
 		{"maxHr", "bpm", func(a ActivitySummary) float64 { return float64(a.MaxHR) }},
-		{"ascent", "m", func(a ActivitySummary) float64 { return float64(a.Ascent) }},
+		{"ascent", "m", func(a ActivitySummary) float64 { return float64(a.AscentM) }},
 	}
 
 	out := &Comparison{Activities: acts}
@@ -76,11 +76,11 @@ func Compare(acts []ActivitySummary) *Comparison {
 }
 
 func pace(a ActivitySummary) float64 {
-	if a.Distance < 1 || a.Timer <= 0 {
+	if a.DistanceM < 1 || a.TimerSec <= 0 {
 		return 0
 	}
 
-	return a.Timer / (a.Distance / 1000)
+	return a.TimerSec / (a.DistanceM / 1000)
 }
 
 // spreadPct is (max - min) / mean of the values, in percent.
@@ -113,16 +113,16 @@ type Similar struct {
 	Score float64 `json:"score"`
 }
 
-// Tolerances of FindSimilar.
+// Tolerances of findSimilar.
 const (
 	similarSpan   = 0.20 // distance and duration
 	similarAscent = 0.30
 	similarMin    = 0.3 // lowest score kept
 )
 
-// FindSimilar returns activities of the same sport whose distance and
+// findSimilar returns activities of the same sport whose distance and
 // duration are within 20 % of the target and ascent within 30 %, best first.
-func FindSimilar(target ActivitySummary, pool []ActivitySummary, limit int) []Similar {
+func findSimilar(target ActivitySummary, pool []ActivitySummary, limit int) []Similar {
 	out := []Similar{}
 
 	for _, a := range pool {
@@ -150,9 +150,9 @@ func similarity(t, a ActivitySummary) (float64, bool) {
 	checks := []struct {
 		want, got, tol float64
 	}{
-		{t.Timer, a.Timer, similarSpan},
-		{t.Distance, a.Distance, similarSpan},
-		{float64(t.Ascent), float64(a.Ascent), similarAscent},
+		{t.TimerSec, a.TimerSec, similarSpan},
+		{t.DistanceM, a.DistanceM, similarSpan},
+		{float64(t.AscentM), float64(a.AscentM), similarAscent},
 	}
 
 	used, n := 0.0, 0
@@ -199,9 +199,9 @@ type VolumeTotals struct {
 
 func (v *VolumeTotals) add(a ActivitySummary) {
 	v.Count++
-	v.DurationSec += a.Timer
-	v.DistanceM += a.Distance
-	v.AscentM += a.Ascent
+	v.DurationSec += a.TimerSec
+	v.DistanceM += a.DistanceM
+	v.AscentM += a.AscentM
 	v.Calories += a.Calories
 }
 
@@ -230,11 +230,11 @@ const (
 	PeriodRange = "range"
 )
 
-// Volume sums activities per ISO week (Monday to Sunday), calendar month or
+// volume sums activities per ISO week (Monday to Sunday), calendar month or
 // a date range, newest first. count is how many weeks or months end with the
 // one holding to; a range compares from..to with the same number of days
 // before it.
-func Volume(acts []ActivitySummary, period string, from, to time.Time, count int) ([]VolumePeriod, error) {
+func volume(acts []ActivitySummary, period string, from, to time.Time, count int) ([]VolumePeriod, error) {
 	bounds, err := volumeBounds(period, from, to, count)
 	if err != nil {
 		return nil, err
@@ -270,7 +270,7 @@ func Volume(acts []ActivitySummary, period string, from, to time.Time, count int
 	return periods[:len(periods)-1], nil
 }
 
-// volumeBounds returns the start and end of each period Volume sums, newest
+// volumeBounds returns the start and end of each period volume sums, newest
 // first, and one more to compare the last with.
 func volumeBounds(period string, from, to time.Time, count int) ([][2]time.Time, error) {
 	to = day(to)
@@ -324,9 +324,7 @@ func change(now, before VolumeTotals) VolumeChange {
 			return nil
 		}
 
-		v := round2((a - b) / b * 100)
-
-		return &v
+		return new(round2((a - b) / b * 100))
 	}
 
 	return VolumeChange{DurationPct: pct(now.DurationSec, before.DurationSec), DistancePct: pct(now.DistanceM, before.DistanceM), CountPct: pct(float64(now.Count), float64(before.Count))}
@@ -375,22 +373,22 @@ type LoadModel struct {
 	WithoutHR int `json:"activitiesWithoutHr"`
 }
 
-// HRTSS is the heart-rate training stress of one activity: hours x IF^2 x
+// hrTSS is the heart-rate training stress of one activity: hours x IF^2 x
 // 100, with IF = (avgHR - rest) / (threshold - rest), at most 1.5.
-func HRTSS(a ActivitySummary, in LoadInputs) float64 {
-	if a.AvgHR <= 0 || a.Timer <= 0 || in.ThresholdHR <= in.RestHR {
+func hrTSS(a ActivitySummary, in LoadInputs) float64 {
+	if a.AvgHR <= 0 || a.TimerSec <= 0 || in.ThresholdHR <= in.RestHR {
 		return 0
 	}
 
 	intensity := (float64(a.AvgHR) - in.RestHR) / (in.ThresholdHR - in.RestHR)
 	intensity = min(max(intensity, 0), maxIntensity)
 
-	return a.Timer / 3600 * intensity * intensity * 100
+	return a.TimerSec / 3600 * intensity * intensity * 100
 }
 
-// Load runs the model from the first activity through the day of to and
+// trainingLoad runs the model from the first activity through the day of to and
 // returns the last days. ThresholdHR falls back to 90 % of MaxHR.
-func Load(acts []ActivitySummary, in LoadInputs, to time.Time, days int) (*LoadModel, error) {
+func trainingLoad(acts []ActivitySummary, in LoadInputs, to time.Time, days int) (*LoadModel, error) {
 	if in.ThresholdHR <= 0 {
 		in.ThresholdHR = math.Round(in.MaxHR * thresholdOfMaxHR)
 	}
@@ -417,7 +415,7 @@ func Load(acts []ActivitySummary, in LoadInputs, to time.Time, days int) (*LoadM
 			continue
 		}
 
-		daily[t.Format(time.DateOnly)] += HRTSS(a, in)
+		daily[t.Format(time.DateOnly)] += hrTSS(a, in)
 
 		if t.Before(first) {
 			first = t
@@ -457,28 +455,28 @@ type Drift struct {
 	Level      string  `json:"level"`      // low (<5 %), moderate (<10 %) or high
 }
 
-// CardiacDrift measures how much less speed each heartbeat buys in the
+// cardiacDrift measures how much less speed each heartbeat buys in the
 // second half of an effort of at least 60 minutes.
-func CardiacDrift(points []TrackPoint) (*Drift, error) {
-	var use []TrackPoint
+func cardiacDrift(points []TrackPoint) (*Drift, error) {
+	var moving []TrackPoint
 
 	for _, p := range points {
-		if p.HR > 0 && p.Spd != nil && *p.Spd > 0 {
-			use = append(use, p)
+		if p.HR > 0 && p.Speed != nil && *p.Speed > 0 {
+			moving = append(moving, p)
 		}
 	}
 
-	if len(use) < 2 || use[len(use)-1].T-use[0].T < driftMinEffort {
+	if len(moving) < 2 || moving[len(moving)-1].Sec-moving[0].Sec < driftMinEffort {
 		return nil, errors.New("cardiac drift needs at least 60 minutes with heart rate and speed")
 	}
 
-	mid := use[0].T + (use[len(use)-1].T-use[0].T)/2
+	mid := moving[0].Sec + (moving[len(moving)-1].Sec-moving[0].Sec)/2
 	ratio := func(first bool) float64 {
 		spd, hr := 0.0, 0.0
 
-		for _, p := range use {
-			if (p.T < mid) == first {
-				spd += *p.Spd
+		for _, p := range moving {
+			if (p.Sec < mid) == first {
+				spd += *p.Speed
 				hr += float64(p.HR)
 			}
 		}
@@ -523,18 +521,18 @@ type Climb struct {
 // climbPoint is a point of the track with a distance and an altitude.
 type climbPoint struct{ t, dist, alt float64 }
 
-// Climbs finds stretches where the grade over 100 m stays at 3 % or more,
+// climbs finds stretches where the grade over 100 m stays at 3 % or more,
 // ending after 30 s below it, with at least 50 m gain and 120 s.
-func Climbs(points []TrackPoint) []Climb {
+func climbs(points []TrackPoint) []Climb {
 	var pts []climbPoint
 
 	for _, p := range points {
-		if p.Dist == nil || p.Alt == nil {
+		if p.Distance == nil || p.Altitude == nil {
 			continue
 		}
 
-		if *p.Dist > 0 || len(pts) > 0 {
-			pts = append(pts, climbPoint{p.T, *p.Dist, *p.Alt})
+		if *p.Distance > 0 || len(pts) > 0 {
+			pts = append(pts, climbPoint{p.Sec, *p.Distance, *p.Altitude})
 		}
 	}
 
@@ -608,8 +606,8 @@ type StrengthSet struct {
 	DurationSec float64 `json:"durationSec,omitempty"`
 }
 
-// E1RM is the Epley estimate of the one-repetition maximum: kg x (1 + reps/30).
-func E1RM(kg float64, reps int) float64 {
+// e1RM is the Epley estimate of the one-repetition maximum: kg x (1 + reps/30).
+func e1RM(kg float64, reps int) float64 {
 	if kg <= 0 || reps <= 0 {
 		return 0
 	}
@@ -657,9 +655,9 @@ const (
 	minWorkReps = 5
 )
 
-// StrengthProgress groups sets by exercise, oldest session first, and
+// strengthProgress groups sets by exercise, oldest session first, and
 // suggests the next working weight.
-func StrengthProgress(workouts []StrengthWorkout, exercise string) []ExerciseProgress {
+func strengthProgress(workouts []StrengthWorkout, exercise string) []ExerciseProgress {
 	byExercise := map[string][]StrengthSession{}
 
 	for _, w := range workouts {
@@ -679,7 +677,7 @@ func StrengthProgress(workouts []StrengthWorkout, exercise string) []ExercisePro
 			ss.Sets++
 			ss.Reps += s.Reps
 			ss.TopKg = max(ss.TopKg, s.WeightKg)
-			ss.BestE1RM = max(ss.BestE1RM, round2(E1RM(s.WeightKg, s.Reps)))
+			ss.BestE1RM = max(ss.BestE1RM, round2(e1RM(s.WeightKg, s.Reps)))
 
 			if s.Reps >= minWorkReps {
 				ss.WorkingKg = max(ss.WorkingKg, s.WeightKg)
@@ -703,11 +701,10 @@ func StrengthProgress(workouts []StrengthWorkout, exercise string) []ExercisePro
 
 		first, last := sessions[0], sessions[len(sessions)-1]
 		if len(sessions) > 1 && first.BestE1RM > 0 {
-			v := round2((last.BestE1RM - first.BestE1RM) / first.BestE1RM * 100)
-			p.TrendPct = &v
+			p.TrendPct = new(round2((last.BestE1RM - first.BestE1RM) / first.BestE1RM * 100))
 		}
 
-		p.NextKg, p.Advice = nextLoad(workouts, name, last)
+		p.NextKg, p.Advice = nextWeight(workouts, name, last)
 		out = append(out, p)
 	}
 
@@ -716,9 +713,9 @@ func StrengthProgress(workouts []StrengthWorkout, exercise string) []ExercisePro
 	return out
 }
 
-// nextLoad suggests the next working weight from the last session: more
+// nextWeight suggests the next working weight from the last session: more
 // weight when every working set reached 8 reps, the same weight otherwise.
-func nextLoad(workouts []StrengthWorkout, exercise string, last StrengthSession) (float64, string) {
+func nextWeight(workouts []StrengthWorkout, exercise string, last StrengthSession) (float64, string) {
 	if last.WorkingKg <= 0 {
 		return 0, "no working set of 5 or more reps with weight; log weights to get a suggestion"
 	}

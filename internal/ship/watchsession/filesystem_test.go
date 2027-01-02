@@ -47,7 +47,7 @@ func (d *mutationTestDevice) DeleteHidden(ctx context.Context, dir, name string)
 	return d.Delete(ctx, dir+"/"+name)
 }
 
-func (d *mutationTestDevice) MtpRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
+func (d *mutationTestDevice) MTPRead(context.Context, uint32, []uint32) ([]byte, uint32, []uint32, error) {
 	d.replace("changed")
 	return nil, 0x2001, nil, d.failure
 }
@@ -255,8 +255,8 @@ func TestProtectedPaths(t *testing.T) {
 		"GARMIN/Settings/other.fit":    false,
 		"Music/Settings.fit":           false,
 	} {
-		if got := Protected(p); got != want {
-			t.Errorf("Protected(%q)=%v want %v", p, got, want)
+		if got := protected(p); got != want {
+			t.Errorf("protected(%q)=%v want %v", p, got, want)
 		}
 	}
 }

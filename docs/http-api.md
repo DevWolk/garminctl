@@ -34,7 +34,7 @@ send none of these browser headers and are accepted.
 ## Requests and responses
 
 - Responses are JSON, except the two downloads: `GET /api/file` and
-  `GET /api/health/activities/{name}/export`.
+  `GET /api/activities/{name}/export`.
 - An error is `{"error": "message"}`. Without a watch, or when it is unplugged
   meanwhile, a route that needs it answers
   `{"connected": false, "error": "message"}`.
@@ -120,14 +120,14 @@ accepts `KIND:ID` for one entry of an app, as in the
 
 ## Health and activities
 
-Activities under `/api/health/activities` come from the watch. The other
-routes use Garmin Connect: they need sign-in, but no watch.
+Activities under `/api/activities` come from the watch. The other routes use
+Garmin Connect: they need sign-in, but no watch.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/health/activities` | List decoded activities. `?wait=1` waits until every file is decoded. |
-| `GET /api/health/activities/{name}` | One activity with laps and a GPS track. |
-| `GET /api/health/activities/{name}/export?format=gpx\|tcx\|csv` | Every record of one activity as a file download; `gpx` is the default. 400 for an unknown format, 422 for GPX of an activity without GPS positions. |
+| `GET /api/activities` | List decoded activities. `?wait=1` waits until every file is decoded. |
+| `GET /api/activities/{name}` | One activity with laps and a GPS track. |
+| `GET /api/activities/{name}/export?format=gpx\|tcx\|csv` | Every record of one activity as a file download; `gpx` is the default. 400 for an unknown format, 422 for GPX of an activity without GPS positions. |
 | `GET /api/health/daily?days=N` | Daily health. A field is missing when Garmin Connect has no value for it; `error` names a request that failed. More than 14 days uses the history data, up to 366 days. |
 | `GET /api/health/day?date=YYYY-MM-DD` | One day: `lowest`, `highest` and `average` heart rate, stress and body battery, SpO2, respiration, steps, sleep and water. `samples` has the series of each measure as `[Unix ms, value]`. |
 | `GET /api/health/extras` | Fitness metrics, records, badges and weight history. What could not be read is missing, and `errors` names it. |
