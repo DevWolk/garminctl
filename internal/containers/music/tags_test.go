@@ -7,7 +7,10 @@ import (
 	"testing"
 )
 
-const artistFrame = "TPE1"
+const (
+	titleFrame  = "TIT2"
+	artistFrame = "TPE1"
+)
 
 // id3v2 is a tag of version 2.3 with these frames, each an ID and the bytes of its text.
 func id3v2(frames ...[2]string) []byte { return id3(3, "", frames...) }
@@ -57,7 +60,7 @@ func TestReadTags(t *testing.T) {
 		data []byte
 		want Tags
 	}{
-		"ISO 8859-1":              {id3v2([2]string{"TIT2", "\x00Caf\xe9"}, [2]string{artistFrame, "\x00Artist/Name"}, [2]string{"TALB", "\x00Album"}), Tags{"Café", "Artist/Name", "Album"}},
+		"ISO 8859-1":              {id3v2([2]string{titleFrame, "\x00Caf\xe9"}, [2]string{artistFrame, "\x00Artist/Name"}, [2]string{"TALB", "\x00Album"}), Tags{"Café", "Artist/Name", "Album"}},
 		"UTF-16, low byte first":  {id3v2([2]string{artistFrame, "\x01\xff\xfe\x1f\x04\x35\x04\x00\x00"}), Tags{Artist: "Пе"}},
 		"UTF-16, high byte first": {id3v2([2]string{artistFrame, "\x01\xfe\xff\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
 		"UTF-16 without a mark":   {id3v2([2]string{artistFrame, "\x02\x04\x1f\x04\x35"}), Tags{Artist: "Пе"}},
@@ -67,11 +70,11 @@ func TestReadTags(t *testing.T) {
 		"at the end, UTF-8":       {id3v1("Пе", "Artist", ""), Tags{Title: "Пе", Artist: "Artist"}},
 		"at the end, a UTF-8 text that is cut inside a letter":   {id3v1("Song", "Океан Ельзи на лінії вогню", ""), Tags{Title: "Song", Artist: "Океан Ельзи на л"}},
 		"at the end, an ISO 8859-1 text with a last accent":      {id3v1("Song", "The artists of the small caf\xe9", ""), Tags{Title: "Song", Artist: "The artists of the small café"}},
-		"version 2.4, a text longer than seven bits of size say": {id3(4, "", [2]string{"TIT2", "\x03" + strings.Repeat("a", 200)}, [2]string{artistFrame, "\x03Пе"}), Tags{Title: strings.Repeat("a", 200), Artist: "Пе"}},
+		"version 2.4, a text longer than seven bits of size say": {id3(4, "", [2]string{titleFrame, "\x03" + strings.Repeat("a", 200)}, [2]string{artistFrame, "\x03Пе"}), Tags{Title: strings.Repeat("a", 200), Artist: "Пе"}},
 		"version 2.4 with an extended header":                    {id3(4, "\x00\x00\x00\x06\x01\x00", [2]string{artistFrame, "\x03Пе"}), Tags{Artist: "Пе"}},
-		"version 2.3 with an extended header":                    {id3(3, "\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00", [2]string{artistFrame, "\x00Artist"}), Tags{Artist: "Artist"}},
-		"the end fills what lacks":                               {append(id3v2([2]string{"TIT2", "\x00Song"}), id3v1("Other", "Artist", "Album")...), Tags{"Song", "Artist", "Album"}},
-		"a text without its length":                              {id3v2([2]string{"TIT2", ""}), Tags{}},
+		"version 2.3 with an extended header":                    {id3(3, "\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00", [2]string{artistFrame, "\x00Name"}), Tags{Artist: "Name"}},
+		"the end fills what lacks":                               {append(id3v2([2]string{titleFrame, "\x00Song"}), id3v1("Other", "Artist", "Album")...), Tags{"Song", "Artist", "Album"}},
+		"a text without its length":                              {id3v2([2]string{titleFrame, ""}), Tags{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
