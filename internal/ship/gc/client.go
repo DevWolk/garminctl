@@ -413,6 +413,8 @@ func (c *Client) loadConsumer(ctx context.Context) (*consumer, error) {
 		return nil, err
 	}
 
+	req.Header.Set("User-Agent", "garminctl")
+
 	_, b, _, err := send(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("oauth consumer: %w", err)

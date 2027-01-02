@@ -36,7 +36,7 @@ func TestGeneratedSettingsFITPreservesExistingBytes(t *testing.T) {
 		{Index: 5, ArrayIndex: &index, MesgNum: 2, FieldNum: 9, Raw: -123},
 	}
 
-	// Captured from the parent implementation before changing error handling.
+	// The watch reads these bytes: they change only on purpose.
 	data, err := buildChangeFile(changes, 1234567890, 1705, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)

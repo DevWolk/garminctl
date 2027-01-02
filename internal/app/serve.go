@@ -138,7 +138,8 @@ func ThisComputer() container.Host {
 	}
 }
 
-// named says in every request that garminctl sends it.
+// named says in the requests to services without a sign-in that garminctl sends them.
+// Garmin Connect has to be asked as Garmin's own app.
 type named struct{ http.RoundTripper }
 
 // RoundTrip leaves the request of the caller as it is, as a transport has to.

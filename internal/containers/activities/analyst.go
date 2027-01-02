@@ -131,7 +131,7 @@ func (a CompareActivitiesAction) Run(ctx context.Context, files []string) (*Comp
 		return nil, err
 	}
 
-	acts, missing := h.Find(files)
+	acts, missing := h.find(files)
 	if len(missing) > 0 {
 		return nil, h.lacks(missing)
 	}
@@ -160,7 +160,7 @@ func (a SimilarActivitiesAction) Run(ctx context.Context, file string, limit int
 		return nil, err
 	}
 
-	target, missing := h.Find([]string{file})
+	target, missing := h.find([]string{file})
 	if len(missing) > 0 {
 		return nil, h.lacks(missing)
 	}

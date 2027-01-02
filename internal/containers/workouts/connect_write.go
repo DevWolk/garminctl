@@ -26,8 +26,8 @@ func targetType(id int, key string) map[string]any {
 type connectSteps struct {
 	sport        string
 	order        int
-	estimatedSec float64 // seconds
-	began        float64 // est when the step before the current one began
+	estimatedSec float64
+	began        float64 // estimatedSec when the step before the current one began
 }
 
 func (b *connectSteps) convert(steps []step) []map[string]any {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -97,12 +97,16 @@ func (c *Commands) list(ctx context.Context, line *clix.Line) error {
 // printEntries sorts what it prints; JSON keeps the order of the watch.
 func (c *Commands) printEntries(entries []device.Entry) error {
 	return c.Print(entries, func() {
-		sort.Slice(entries, func(i, j int) bool {
-			if entries[i].Dir != entries[j].Dir {
-				return entries[i].Dir
+		slices.SortFunc(entries, func(a, b device.Entry) int {
+			if a.Dir == b.Dir {
+				return strings.Compare(a.Name, b.Name)
 			}
 
-			return entries[i].Name < entries[j].Name
+			if a.Dir {
+				return -1
+			}
+
+			return 1
 		})
 
 		tw := tabwriter.NewWriter(c.Out, 0, 4, 2, ' ', 0)

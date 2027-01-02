@@ -421,7 +421,7 @@ func TestAnActivityOfTheWatchAnswersToItsConnectName(t *testing.T) {
 	t.Parallel()
 
 	h := &ActivityHistory{Activities: []HistoryEntry{{File: "ride.fit", ConnectID: 17}}}
-	if got, missing := h.Find([]string{"connect:17", "connect:18"}); len(got) != 1 || got[0].File != "ride.fit" || !slices.Equal(missing, []string{"connect:18"}) {
+	if got, missing := h.find([]string{"connect:17", "connect:18"}); len(got) != 1 || got[0].File != "ride.fit" || !slices.Equal(missing, []string{"connect:18"}) {
 		t.Fatalf("found %+v, missing %q", got, missing)
 	}
 }

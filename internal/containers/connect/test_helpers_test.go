@@ -24,7 +24,7 @@ func statusOf(t *testing.T, cloud *Cloud, dev device.Device) *CloudStatus {
 		}
 	}
 
-	return StatusAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: manager}.Run(t.Context(), watchsession.OpenWatch)
+	return StatusAction{cloudFor: func(watchsession.ConnectionEpoch) *Cloud { return cloud }, watch: manager}.Run(t.Context(), watchsession.ConnectedWatch)
 }
 
 // connected opens dev as the watch of a test.

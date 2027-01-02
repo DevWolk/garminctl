@@ -175,11 +175,11 @@ func TestWorkoutWalkingStaysOffConnect(t *testing.T) {
 		w := specFrom(t, `{"name":"x","sport":"`+sport+`","steps":[{"duration":"30m"}]}`)
 
 		if _, _, err := w.connectJSON(); err == nil || !strings.Contains(err.Error(), "save it only to the watch") {
-			t.Errorf("%s ConnectJSON() = %v, want it refused", sport, err)
+			t.Errorf("%s connectJSON() = %v, want it refused", sport, err)
 		}
 
 		if _, err := w.fit(1234567890, time.Unix(1700000000, 0)); err != nil {
-			t.Errorf("%s FIT() = %v", sport, err)
+			t.Errorf("%s fit() = %v", sport, err)
 		}
 	}
 }

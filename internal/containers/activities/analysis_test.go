@@ -407,7 +407,7 @@ func TestHistoryMergeAndFilter(t *testing.T) {
 		t.Fatalf("history = %+v", h)
 	}
 
-	if got, missing := h.Find([]string{"CONNECT:8", "x.fit"}); len(got) != 1 || len(missing) != 1 {
+	if got, missing := h.find([]string{"CONNECT:8", "x.fit"}); len(got) != 1 || len(missing) != 1 {
 		t.Fatalf("find = %v %v", got, missing)
 	}
 

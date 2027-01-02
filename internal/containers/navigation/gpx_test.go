@@ -64,7 +64,7 @@ func TestSafeName(t *testing.T) {
 		strings.Repeat("a", 100): strings.Repeat("a", 60) + ".gpx",
 	} {
 		if got := safeName(in, "gpx"); got != want {
-			t.Errorf("SafeName(%q) = %q, want %q", in, got, want)
+			t.Errorf("safeName(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

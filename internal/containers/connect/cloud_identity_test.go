@@ -318,7 +318,7 @@ func TestCloudStatusHoldsNoWatchWhileGarminAnswers(t *testing.T) {
 	}{
 		{name: "opened", reach: watchsession.AnyWatch, opens: 1, requests: 2, registered: new(true)},
 		{name: "none to open", reach: watchsession.AnyWatch, opened: missing, opens: 1, requests: 1, want: missing.Error()},
-		{name: "none open", reach: watchsession.OpenWatch, opened: missing, requests: 1},
+		{name: "none open", reach: watchsession.ConnectedWatch, opened: missing, requests: 1},
 		{name: "signed out", signedOut: true, reach: watchsession.AnyWatch, opened: missing},
 	} {
 		opens := 0

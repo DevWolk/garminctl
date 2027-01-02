@@ -342,7 +342,7 @@ writes it as the first one. Connect has no workout sport type for walking or hik
 workouts can only be written to the watch as FIT.
 
 Workout validation checks duration, distance and target units before converting
-them to unsigned FIT slots; existing fractional-unit truncation is retained.
+them to unsigned FIT slots; a fraction of the unit of a slot is cut off.
 It also checks repeat counts, flattened step counts and the Connect duration
 estimate. Duration text must match complete decimal/unit groups or colon
 components, so unmatched signs/text cannot be silently discarded. Invalid input

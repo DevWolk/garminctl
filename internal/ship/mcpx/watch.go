@@ -9,7 +9,7 @@ import (
 // Trait is what an assistant should know about a tool before it calls it.
 type Trait int
 
-// A tool without them works on the watch and this computer and loses nothing.
+// A tool without them works on the watch and this computer only.
 const (
 	Online      Trait = iota + 1 // asks Garmin, not only the watch and this computer
 	Destructive                  // what it changes or deletes does not come back by itself

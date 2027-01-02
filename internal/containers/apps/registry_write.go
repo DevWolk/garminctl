@@ -307,7 +307,7 @@ func isNotFound(err error) bool {
 // ReadRegistryAction reads the current installed application registry.
 type ReadRegistryAction struct{}
 
-// Run reads the list once for a connection.
+// Run asks the watch again only after a write or a refresh.
 func (ReadRegistryAction) Run(ctx context.Context, sess *watchsession.Session) ([]App, error) {
 	return readRegistry(ctx, sess)
 }

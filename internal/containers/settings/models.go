@@ -9,10 +9,8 @@ import (
 	"github.com/DevWolk/garminctl/internal/ship/watchsession"
 )
 
-// Settings paths on the watch.
-const (
-	PathSettings = watchsession.PathSettings
-)
+// PathSettings is the settings file of the watch.
+const PathSettings = watchsession.PathSettings
 
 // fieldMessageIndex numbers the entries of a repeated message in every FIT file.
 const fieldMessageIndex = 254

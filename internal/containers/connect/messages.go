@@ -209,7 +209,7 @@ func (d *delivery) markWaited() {
 	}
 }
 
-// waiting lists the messages that Connect has for the watch device and keep takes.
+// waiting lists the messages that Connect has for the watch and keep takes.
 func waiting(ctx context.Context, c *Cloud, unitID uint64, keep func(DeviceMessage) bool) ([]DeviceMessage, error) {
 	messages, err := queuedMessages(ctx, c, unitID)
 	if err != nil {

@@ -49,8 +49,8 @@ func TestCloudsOfAProcessDeliverAQueuedMessageOnce(t *testing.T) {
 
 		<-job.Done()
 
-		if state := actions.SyncState.Run(); state.Error != "" {
-			t.Fatalf("sync %d: %s", i, state.Error)
+		if state := actions.SyncState.Run(); state.Error != "" || len(state.Result.Errors) > 0 {
+			t.Fatalf("sync %d: %s %q", i, state.Error, state.Result.Errors)
 		}
 	}
 
