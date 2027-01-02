@@ -55,12 +55,12 @@ func TestLoadConsumerDownloadsOnceUnderItsOwnName(t *testing.T) {
 	client.HTTP.Transport = profileTransport(func(req *http.Request) (*http.Response, error) {
 		agents = append(agents, req.Method+" "+req.URL.String()+" "+req.UserAgent())
 
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"consumer_key":"key","consumer_secret":"secret"}`)), Request: req}, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"consumer_key":"k","consumer_secret":"s"}`)), Request: req}, nil
 	})
 
 	for range 2 {
 		got, err := client.loadConsumer(t.Context())
-		if err != nil || got.Key != "key" || got.Secret != "secret" {
+		if err != nil || got.Key != "k" || got.Secret != "s" {
 			t.Fatalf("loadConsumer = %+v, %v", got, err)
 		}
 	}
