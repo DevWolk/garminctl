@@ -79,10 +79,11 @@ test('an undocumented field with named values opens its list once it is asked fo
   const field = {mesg: 'deviceSettings', mesgNum: 2, index: 0, field: 'alertTones', fieldNum: 11, known: false, confidence: 'inferred', raw: 0, value: 0, meaning: 'off'};
   const row = settingRow(field);
   assert.match(row.html, /off<\/span><button[^>]*aria-label="Change Alert tones"/);
+  assert.match(settingRow({...field, note: 'A <tone> for alerts.'}).html, /<div class="meta">Undocumented\. A &lt;tone&gt; for alerts\.<\/div>/);
   for (const more of [{meaning: undefined}, {raw: [0, 0]}]) assert.doesNotMatch(settingRow({...field, ...more}).html, /<button/);
   await row.querySelector('button').onclick();
   assert.deepEqual(page.asked(), ['GET /api/schema?mesg=2']);
-  assert.match(row.replaced.html, /undocumented.*<select[^>]*aria-label="Alert tones">.*<option value="off" selected>Off<\/option><option value="tone" >Tone</s);
+  assert.match(row.replaced.html, /<select[^>]*aria-label="Alert tones">.*<option value="off" selected>Off<\/option><option value="tone" >Tone<.*Undocumented\./s);
   assert.equal(Element.focused, row.replaced.querySelector('select'));
   const list = row.replaced.querySelector('[data-key]');
   Object.assign(list, {tagName: 'SELECT', value: 'tone'}).dispatch('change');

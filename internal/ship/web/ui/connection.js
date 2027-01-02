@@ -111,7 +111,7 @@ export function resetWatchData() {
   $('#settings-groups').innerHTML = '<p class="muted">Connect the watch to load settings.</p>';
   for (const forget of [forgetWatchSections, forgetNewFiles, forgetRecentActs, forgetNavigation, forgetActivities, forgetFiles, forgetMusic, forgetSatellite]) forget();
   $('#apps-list').innerHTML = '<p class="muted">Connect the watch to list apps.</p>';
-  $('#inst-table tbody').innerHTML = '<tr><td colspan="6" class="muted">Connect the watch to list apps.</td></tr>';
+  $('#inst-table tbody').innerHTML = '<tr><td colspan="3" class="muted">Connect the watch to list apps.</td></tr>';
   $('#inst-status').textContent = '';
   $('#app-title').textContent = 'Select an app';
   $('#app-hint').textContent = 'Choose an installed app to edit its settings.';

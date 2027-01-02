@@ -1,5 +1,5 @@
 import { $, api, busy, el, prefs, state, toast } from './page.js';
-import { accountError, esc, fmtDur, humanize, humanizeEnum, pace, plural } from './format.js';
+import { accountError, esc, fmtDate, fmtDur, fmtSize, fmtWhen, humanize, humanizeEnum, pace, plural } from './format.js';
 import { navigate, routePath } from './routes.js';
 import { focusRow, hideActivity, markActivity } from './activities.js';
 import { confirmDialog } from './dialog.js';
@@ -10,7 +10,6 @@ import { readAgain, readWhenOpened } from './sections.js';
 const pageSize = 40;
 const found = { list: null, more: false, types: new Set(), asked: null }; // asked is the newest request that runs
 const query = () => ({ search: $('#connect-q').value.trim(), type: $('#connect-type').value, to: $('#connect-to').value });
-const when = (text) => new Date(text.replace(' ', 'T')).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const km = (m) => `${(m / 1000).toFixed(2)} km`;
 export async function loadConnectActivities(more) {
   const tb = $('#connect-table tbody'), asked = found.asked = {};
@@ -35,7 +34,7 @@ function renderConnectActivities() {
   const tb = $('#connect-table tbody'), select = $('#connect-type'), chosen = select.value;
   for (const a of found.list) found.types.add(a.type);
   select.innerHTML = '<option value="">any</option>' + [...found.types].sort().map((t) => `<option value="${esc(t)}"${t === chosen ? ' selected' : ''}>${esc(humanize(t))}</option>`).join('');
-  tb.replaceChildren(...found.list.map((a) => el(`<tr class="act" data-item="connect:${a.id}"><td><a href="${routePath('health', 'connect:' + a.id)}">${esc(when(a.start))}</a></td><td>${esc(a.name)}</td><td>${esc(humanize(a.type))}</td><td class="num">${a.distanceM ? km(a.distanceM) : ''}</td><td class="num">${fmtDur(a.durationSec)}</td><td class="num">${Math.round(a.avgHr) || ''}</td><td class="num">${Math.round(a.calories) || ''}</td></tr>`)));
+  tb.replaceChildren(...found.list.map((a) => el(`<tr class="act" data-item="connect:${a.id}"><td class="line"><a href="${routePath('health', 'connect:' + a.id)}">${esc(fmtWhen(a.start))}</a></td><td class="long">${esc(a.name)}</td><td>${esc(humanize(a.type))}</td><td class="num">${a.distanceM ? km(a.distanceM) : ''}</td><td class="num">${fmtDur(a.durationSec)}</td><td class="num">${Math.round(a.avgHr) || ''}</td><td class="num">${Math.round(a.calories) || ''}</td></tr>`)));
   if (!found.list.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No activities found in Garmin Connect.</td></tr>';
   markActivity();
   if (!found.more) return;
@@ -78,11 +77,11 @@ function renderDetail(d) {
   const box = $('#act-detail'), w = d.weather || {}, item = 'connect:' + d.id;
   state.health.shown = item; state.health.edited = false;
   box.innerHTML = `<h2>${esc(d.name)}</h2>
-    <p class="hint">${esc(humanize(d.type))} · ${esc(when(d.start))}</p>
+    <p class="hint">${esc(humanize(d.type))} · ${esc(fmtWhen(d.start))}</p>
     <div class="act-export"><button class="btn small" id="connect-edit" type="button">Edit</button>${d.sets ? '<button class="btn small" id="connect-sets" type="button">Change sets</button>' : ''}<a class="btn small" href="https://connect.garmin.com/modern/activity/${d.id}" target="garmin-connect" rel="noopener">Garmin Connect ↗</a><button class="btn small danger" id="connect-delete" type="button">Delete</button></div>
     ${d.description ? `<p class="text">${esc(d.description)}</p>` : ''}
     <dl class="facts">${fact('Distance', d.distanceM && km(d.distanceM))}${fact('Time', fmtDur(d.durationSec))}${fact('Pace', d.distanceM && /run|walk|hik/.test(d.type) && pace(d.distanceM / d.durationSec))}${fact('Heart rate', some(d.avgHr && `${Math.round(d.avgHr)} avg`, d.maxHr && `${Math.round(d.maxHr)} max`))}${fact('Calories', Math.round(d.calories))}${fact('Ascent', d.ascentM && `${Math.round(d.ascentM)} m`)}${fact('Training effect', some(d.aerobicEffect && `${d.aerobicEffect.toFixed(1)} aerobic`, d.anaerobicEffect && `${d.anaerobicEffect.toFixed(1)} anaerobic`, d.effectLabel && humanize(d.effectLabel)))}${fact('Training load', Math.round(d.trainingLoad))}${fact('Effort', some(d.rpe && `${d.rpe} of 10`, d.feel && `felt ${d.feel}`))}${fact('Weather', some(w.description, w.tempC !== undefined && `${w.tempC} °C`, w.windKmh !== undefined && `wind ${w.windKmh} km/h`))}${fact('Heart rate zones', d.hrZones.some((z) => z.sec) && d.hrZones.map((z) => `${z.zone}: ${fmtDur(z.sec)}`).join(' · '))}</dl>
-    <div class="toolbar tight" id="connect-gear"></div>
+    <div class="toolbar" id="connect-gear"></div>
     ${d.sets ? `<table class="files"><thead><tr><th>Set</th><th>Exercise</th><th class="num">Reps</th><th class="num">Weight</th><th class="num">Time</th></tr></thead><tbody>${d.sets.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(exerciseText(s))}</td><td class="num">${s.reps || ''}</td><td class="num">${s.weightKg ? s.weightKg + ' kg' : ''}</td><td class="num">${s.durationSec ? fmtDur(s.durationSec) : ''}</td></tr>`).join('')}</tbody></table>` : ''}
     ${d.laps.length > 1 ? `<table class="files"><thead><tr><th>Lap</th><th class="num">Time</th><th class="num">Distance</th><th class="num">HR</th></tr></thead><tbody>${d.laps.map((l) => `<tr><td>${l.index}</td><td class="num">${fmtDur(l.durationSec)}</td><td class="num">${l.distanceM ? km(l.distanceM) : ''}</td><td class="num">${Math.round(l.avgHr) || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     ${d.errors ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
@@ -90,7 +89,7 @@ function renderDetail(d) {
   $('#connect-edit').onclick = () => editActivity(d);
   if (d.sets) $('#connect-sets').onclick = () => editSets(d);
   $('#connect-delete').onclick = async () => {
-    if (!await confirmDialog({ title: `Delete “${d.name}” from Garmin Connect?`, body: `<p>The activity of ${esc(when(d.start))}. Garmin Connect cannot restore it. The file on the watch stays.</p>`, ok: 'Delete' })) return;
+    if (!await confirmDialog({ title: `Delete “${d.name}” from Garmin Connect?`, body: `<p>The activity of ${esc(fmtWhen(d.start))}. Garmin Connect cannot restore it. The file on the watch stays.</p>`, ok: 'Delete' })) return;
     try { await api('DELETE', '/api/connect/activities/' + d.id); } catch (e) { toast(accountError(e), 'bad'); return; }
     toast('Deleted ' + d.name);
     const at = (found.list || []).findIndex((a) => a.id === d.id);
@@ -181,7 +180,7 @@ function editSets(d) {
 
 function showGear({ gear }, list) {
   if (!gear.length) { list.innerHTML = '<p class="muted">No gear in Garmin Connect.</p>'; return; }
-  list.append(el(`<ul class="pending">${gear.map((g) => `<li><div><div class="what">${esc(g.name)}${g.status === 'retired' ? '<span class="tag">Retired</span>' : ''}</div><div class="meta">${esc(some(g.type, g.name === `${g.make} ${g.model}` ? '' : [g.make, g.model].filter(Boolean).join(' '), g.since && `since ${g.since}`))}</div></div><span class="num">${g.statsMissing ? 'totals could not be read' : `${g.distanceKm.toFixed(0)}${g.maxKm ? ` of ${g.maxKm.toFixed(0)}` : ''} km · ${plural(g.activities, 'activity', 'activities')}`}</span></li>`).join('')}</ul>`));
+  list.append(el(`<ul class="pending">${gear.map((g) => `<li><div><div class="what">${esc(g.name)}${g.status === 'retired' ? '<span class="tag">Retired</span>' : ''}</div><div class="meta">${esc(some(g.type, g.name === `${g.make} ${g.model}` ? '' : [g.make, g.model].filter(Boolean).join(' '), g.since && `since ${fmtDate(g.since)}`))}</div></div><span class="num">${g.statsMissing ? 'totals could not be read' : `${g.distanceKm.toFixed(0)}${g.maxKm ? ` of ${g.maxKm.toFixed(0)}` : ''} km · ${plural(g.activities, 'activity', 'activities')}`}</span></li>`).join('')}</ul>`));
 }
 function renderGear(d) {
   const box = $('#connect-gear'), on = d.gear || [];
@@ -223,7 +222,7 @@ export function start() {
     const f = $('#connect-file').files[0];
     if (!f) return;
     const before = state.health.selAct;
-    const ok = await confirmDialog({ title: 'Import into Garmin Connect?', body: `<p>${esc(f.name)} (${f.size.toLocaleString()} bytes) becomes a new activity of your account.</p>`, ok: 'Import' });
+    const ok = await confirmDialog({ title: 'Import into Garmin Connect?', body: `<p>${esc(f.name)} (${fmtSize(f.size)}) becomes a new activity of your account.</p>`, ok: 'Import' });
     try {
       if (ok) {
         toast(`Importing ${f.name}…`);

@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, fmt, humanize, humanizeEnum } from './format.js';
+import { esc, fmt, humanize, humanizeEnum, plural } from './format.js';
 import { updateActionBar } from './actionbar.js';
 import { loadNewFiles } from './pending.js';
 import { confirmDialog } from './dialog.js';
@@ -61,7 +61,7 @@ export function renderSettings() {
     const title = groupTitles[name] || (name.startsWith('mesg') || name.startsWith('unknown') ? `Undocumented message ${rows[0].mesgNum}` : humanize(name));
     const chip = el(`<button class="chip" type="button">${esc(title)} <span class="muted">${rows.length}</span></button>`);
     jump.appendChild(chip);
-    const g = el(`<section class="group" aria-label="${esc(title)}"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${rows.length} field${rows.length > 1 ? 's' : ''}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
+    const g = el(`<section class="group" aria-label="${esc(title)}"><div class="group-head"><h2>${esc(title)}</h2><span class="count">${plural(rows.length, 'field')}${counts[name] > 1 ? ` · ${counts[name]} entries` : ''}</span></div><div class="rows"></div></section>`);
     const list = g.querySelector('.rows');
     for (const r of rows) list.appendChild(settingRow(r, counts[name] > 1));
     root.appendChild(g);
@@ -73,9 +73,8 @@ export function settingRow(r, repeated) {
   const label = (repeated ? `${r.index + 1}. ` : '') + humanize(r.field);
   const tags = [];
   if (r.managedByConnect) tags.push('<span class="tag connect" title="Also update this setting in Garmin Connect">Garmin Connect</span>');
-  if (!r.known) tags.push('<span class="tag">undocumented</span>');
   if (r.confidence && (r.known || r.confidence === 'guess')) tags.push(`<span class="tag guess">${esc(r.confidence)}</span>`);
-  const meta = [r.units, r.note].filter(Boolean).join(' · ');
+  const meta = r.known ? [r.units, r.note].filter(Boolean).join(' · ') : ['Undocumented.', r.note].filter(Boolean).join(' ');
   let control;
   const isBool = isEditable(r) && r.type === 'bool';
   if (isEditable(r) && r.options && r.options.length) {
@@ -90,8 +89,8 @@ export function settingRow(r, repeated) {
   } else if (isEditable(r)) {
     control = `<input type="number" step="any" data-key="${esc(key)}" aria-label="${esc(label)}" value="${esc(fmt(r.value))}">`;
   } else {
-    control = r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="mono">${esc(fmt(r.value)) || '–'}</span>`;
-    if (r.meaning && !Array.isArray(r.raw)) control += `<button class="btn small" type="button" aria-label="Change ${esc(label)}">Change</button>`;
+    const change = r.meaning && !Array.isArray(r.raw) ? `<button class="btn small" type="button" aria-label="Change ${esc(label)}">Change</button>` : '';
+    control = `<div class="fixed">${r.meaning ? `<span title="${esc(fmt(r.value))}">${esc(r.meaning)}</span>` : `<span class="num">${esc(fmt(r.value)) || '–'}</span>`}${change}</div>`;
   }
   const row = el(`<div class="row ${isEditable(r) ? '' : 'readonly'}"><div><div class="label">${esc(label)}${tags.join('')}</div><div class="key">${esc(r.mesg)}.${esc(r.field)}${r.known ? '' : ` · ${r.mesgNum}.${r.fieldNum}`}</div></div><div class="control">${control}</div><div class="meta">${esc(meta)}</div></div>`);
   const change = row.querySelector('button'), ctl = row.querySelector('[data-key]');
