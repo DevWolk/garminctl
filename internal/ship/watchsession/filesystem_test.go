@@ -256,7 +256,7 @@ func TestProtectedPaths(t *testing.T) {
 		"Music/Settings.fit":           false,
 	} {
 		if got := protected(p); got != want {
-			t.Errorf("Protected(%q)=%v want %v", p, got, want)
+			t.Errorf("protected(%q)=%v want %v", p, got, want)
 		}
 	}
 }

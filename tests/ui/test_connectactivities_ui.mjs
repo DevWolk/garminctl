@@ -52,7 +52,7 @@ test('the list of Garmin Connect is read in parts, and the newest search wins', 
   assert.equal(rows(), '|No activities found in Garmin Connect.|');
   loadConnectActivities();
   await page.fail('/api/connect/activities?limit=40&search=lake&type=yoga&to=2026-12-01', 'not signed in to Garmin Connect', 401);
-  assert.equal(rows(), '|not signed in to Garmin Connect (sign in on the Garmin Connect tab)|');
+  assert.equal(rows(), '|Sign in on the Garmin Connect tab first.|');
 });
 
 test('a refused further part leaves the list, and a shown one takes the keyboard', async () => {
@@ -382,6 +382,7 @@ test('a file is imported after a yes, and the page says what became of it', asyn
     Object.assign(page.element('#connect-file'), {files: [{name: 'a b.tcx', size: 1000, arrayBuffer: async () => '{}'}], value: 'a b.tcx'});
     await page.element('#connect-file').dispatch('change');
     assert.equal(page.element('#connect-file').value, '');
+    assert.equal(page.element('#dlg-body').innerHTML, '<p>a b.tcx (1 kB) becomes a new activity of your account.</p>');
     return [page.asked(), page.toasts(), location.pathname];
   };
   const asked = ['POST /api/connect/import?name=a%20b.tcx'], started = ['Importing a b.tcx…', ''], reads = [...asked, 'GET ' + list], stays = '/';
@@ -410,7 +411,11 @@ test('the row that is open adds nothing to the history, and a link from elsewher
   const follow = async (href, list = null) => { clickLink(href, {list}); await settled(); return [pushed, Element.scrolled, Element.focused]; };
   assert.deepEqual(await follow('/health/connect:7', {}), [[], null, null]);
   assert.deepEqual(await follow('/health/connect:8', {}), [['/health/connect:8'], null, null]);
-  assert.deepEqual(await follow('/health/connect:6'), [['/health/connect:8', '/health/connect:6'], page.box, page.box]);
+  Element.narrow = true; // then it is below the list
+  assert.deepEqual(await follow('/health/connect:7', {}), [['/health/connect:8', '/health/connect:7'], page.box, page.box]);
+  Element.narrow = false;
+  Element.scrolled = Element.focused = null;
+  assert.deepEqual(await follow('/health/connect:6'), [['/health/connect:8', '/health/connect:7', '/health/connect:6'], page.box, page.box]);
   Element.scrolled = null;
   await follow('/files');
   assert.equal(Element.scrolled, null);

@@ -44,7 +44,7 @@ func NewCloud(watch *watchsession.Manager, epoch watchsession.ConnectionEpoch, c
 	return &Cloud{gc: client, watch: watch, epoch: epoch, cacheDir: config.CacheDir, deliveries: config.Deliveries}
 }
 
-// CacheDirectory is the folder for what was read of the account.
+// CacheDirectory is the folder for what garminctl keeps on this computer.
 func (c *Cloud) CacheDirectory() string { return c.cacheDir }
 
 // DeviceXML describes the watch of the connection.

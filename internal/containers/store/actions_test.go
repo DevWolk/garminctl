@@ -52,7 +52,7 @@ func TestBrowseSaysThatTheStoreHasAnotherPage(t *testing.T) {
 	noWatch := watchsession.NewManager(nil)
 
 	for size, more := range map[int]bool{2: true, 3: false} {
-		view, err := New(catalog, noWatch, nil).Browse.Run(t.Context(), watchsession.OpenWatch, ciqstore.Query{PageSize: size})
+		view, err := New(catalog, noWatch, nil).Browse.Run(t.Context(), watchsession.ConnectedWatch, ciqstore.Query{PageSize: size})
 		if err != nil || len(view.Apps) != 2 || view.More != more {
 			t.Errorf("two apps on a page of %d: %+v, %v", size, view, err)
 		}
@@ -83,7 +83,7 @@ func TestTheStoreIsAskedWithoutHoldingTheWatch(t *testing.T) {
 	}{
 		{name: "opened", reach: watchsession.AnyWatch, installed: true},
 		{name: "none to open", reach: watchsession.AnyWatch, opened: missing, failure: missing.Error()},
-		{name: "none open", reach: watchsession.OpenWatch, opened: missing},
+		{name: "none open", reach: watchsession.ConnectedWatch, opened: missing},
 		{name: "unknown model", reach: watchsession.AnyWatch, withoutXML: true, installed: true, failure: "GARMIN/GarminDevice.xml"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

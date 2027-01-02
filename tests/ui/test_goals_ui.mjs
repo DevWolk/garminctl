@@ -26,7 +26,7 @@ test('a goal says how much of its measure is done, and a shape the page does not
     {name: 'Burn', caloriesInKiloCalories: 5000, progress: {caloriesInKiloCalories: 1200}}, {name: 'Twelve', numberOfActivities: 12, progress: {numberOfActivities: 5, percent: 41}}, {goalType: 'STEPS', startDate: '2026-12-01'}, {},
   ];
   const page = openPage((method, url) => ({goals: url.endsWith('active') ? goals : []})), section = await open(page, '#goals');
-  assert.equal(section.shown(), '|Ride|28.1 of 160.9 km · 2026-12-01 to 2026-12-31|17%|&lt;Hours&gt;|10h 00m|0%|Burn|1,200 of 5,000 kcal|Twelve|5 of 12 activities|41%|STEPS|2026-12-01|Goal|');
+  assert.equal(section.shown(), '|Ride|28.1 of 160.9 km · Dec 1, 2026 to Dec 31, 2026|17%|&lt;Hours&gt;|10h 00m|0%|Burn|1,200 of 5,000 kcal|Twelve|5 of 12 activities|41%|Steps|Dec 1, 2026|Goal|');
   const chosen = () => document.querySelectorAll('[data-goals]').map(chip => [chip.dataset.goals, chip.classes.has('active'), chip.attributes.at(-1)]);
   assert.deepEqual(chosen(), [['active', true, 'aria-pressed=true'], ['future', false, 'aria-pressed=false'], ['past', false, 'aria-pressed=false']]);
   await section.pick('goals', 'past');
@@ -50,8 +50,8 @@ test('challenges are read once and shown by status, with what could not be read'
     {status: 'available', name: 'Steps', target: 10000, unit: 'steps', points: 1, premium: true}, {status: 'completed', name: 'Climb', earned: '2026-11-02', points: 4}, {status: 'past', name: 'Duel', rank: 1, players: 2},
   ]}));
   const section = await open(page, '#challenges'), rest = 'Not read: badge completed: HTTP 502|', head = '|Challenge|Dates|Progress|Points|';
-  assert.equal(section.shown(), `${head}&lt;Streak&gt;|2026-12-01 to 2026-12-31|21 of 50 km|2|${rest}`);
-  const rows = {available: 'Steps|Connect+|10,000 steps|1|', completed: 'Climb|earned 2026-11-02|4|', past: 'Duel|rank 1 of 2|'};
+  assert.equal(section.shown(), `${head}&lt;Streak&gt;|Dec 1, 2026 to Dec 31, 2026|21 of 50 km|2|${rest}`);
+  const rows = {available: 'Steps|Connect+|10,000 steps|1|', completed: 'Climb|earned Nov 2, 2026|4|', past: 'Duel|rank 1 of 2|'};
   for (const [status, row] of Object.entries(rows)) { await section.pick('challenges', status); assert.equal(section.shown(), head + row + rest); }
   assert.equal(page.requests.length, 1);
 });

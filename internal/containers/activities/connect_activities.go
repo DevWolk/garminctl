@@ -50,7 +50,7 @@ type ConnectQuery struct {
 	Limit  int    // default 20, at most 100
 	From   string // YYYY-MM-DD
 	To     string // YYYY-MM-DD
-	Type   string // Connect type key, e.g. running
+	Type   string // Connect type key; a main type, e.g. running, also finds its sub types
 	Search string // words in the name
 }
 
@@ -188,7 +188,17 @@ func connectActivities(ctx context.Context, account Account, q ConnectQuery) ([]
 	}
 
 	if q.Type != "" {
-		v.Set("activityType", q.Type)
+		typ, err := connectActivityType(ctx, account, q.Type)
+		if err != nil {
+			return nil, err
+		}
+
+		// Connect refuses a sub type where it expects a main one, and the other way round.
+		if typ.ParentTypeID == allActivityTypes {
+			v.Set("activityType", typ.TypeKey)
+		} else {
+			v.Set("activitySubType", typ.TypeKey)
+		}
 	}
 
 	if q.Search != "" {
@@ -506,25 +516,28 @@ func activityChangeBody(ctx context.Context, account Account, id int64, ch Activ
 	return body, nil
 }
 
-// connectActivityType finds a type key in Connect's list of activity types.
-func connectActivityType(ctx context.Context, account Account, key string) (map[string]any, error) {
-	var types []struct {
-		TypeID       int    `json:"typeId"`
-		TypeKey      string `json:"typeKey"`
-		ParentTypeID int    `json:"parentTypeId"`
-	}
+// allActivityTypes is the typeId of "all", the parent of main types such as running.
+const allActivityTypes = 17
 
+type activityType struct {
+	TypeID       int    `json:"typeId"`
+	TypeKey      string `json:"typeKey"`
+	ParentTypeID int    `json:"parentTypeId"`
+}
+
+// connectActivityType finds a type key in Connect's list of activity types.
+func connectActivityType(ctx context.Context, account Account, key string) (*activityType, error) {
+	var types []activityType
 	if err := account.GetJSON(ctx, "/activity-service/activity/activityTypes", &types); err != nil {
 		return nil, err
 	}
 
-	for _, t := range types {
-		if t.TypeKey == key {
-			return map[string]any{"typeId": t.TypeID, "typeKey": t.TypeKey, "parentTypeId": t.ParentTypeID}, nil
-		}
+	i := slices.IndexFunc(types, func(t activityType) bool { return t.TypeKey == key })
+	if i < 0 {
+		return nil, refusal.Invalidf("garmin Connect has no activity type %q", key)
 	}
 
-	return nil, refusal.Invalidf("garmin Connect has no activity type %q", key)
+	return &types[i], nil
 }
 
 // SetSpec is one exercise set to store on a Connect activity.

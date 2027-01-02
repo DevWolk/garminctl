@@ -41,6 +41,16 @@ export async function busy(button, work) {
   button.disabled = true;
   try { return await work(); } finally { button.disabled = false; }
 }
+// Draws a part of the page again. The keyboard stays on the link or button it was on, named by the data-item around it.
+export function keepKeyboard(draw) {
+  const itemOf = (e) => e?.closest('[data-item]')?.dataset.item, held = itemOf(document.activeElement);
+  draw();
+  if (itemOf(document.activeElement) === held) return;
+  const again = [...document.querySelectorAll('[data-item]')].find((e) => e.dataset.item === held);
+  (again?.querySelector('a, button') || again)?.focus({ preventScroll: true }); // the reader may be somewhere else
+}
+// In a narrow window a detail is not beside its list but below it, out of sight of a click there.
+export const isBelowList = (detail) => getComputedStyle(detail).position !== 'sticky';
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 export function toast(msg, kind) {

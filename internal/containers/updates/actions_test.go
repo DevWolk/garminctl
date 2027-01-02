@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -83,6 +84,30 @@ func TestInstallValidatesBeforeDeviceMutation(t *testing.T) {
 				t.Fatalf("staging=%+v error=%v writes=%d", result, err, tracked.writes)
 			}
 		})
+	}
+}
+
+type answered string
+
+func (a answered) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(a))), Request: req}, nil
+}
+
+func TestTheFirmwareComesBeforeTheOtherSoftwareInTheOrderOfTheService(t *testing.T) {
+	t.Parallel()
+
+	offered, err := offeredUpdates(t.Context(), &http.Client{Transport: answered(`{"updates":[{"partNumber":"a"},{"partNumber":"b","isPrimaryFirmware":true},{"partNumber":"c"},{"partNumber":"d","isPrimaryFirmware":true}]}`)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var parts []string
+	for _, u := range offered {
+		parts = append(parts, u.PartNumber)
+	}
+
+	if want := []string{"b", "d", "a", "c"}; !slices.Equal(parts, want) {
+		t.Errorf("order = %q, want %q", parts, want)
 	}
 }
 

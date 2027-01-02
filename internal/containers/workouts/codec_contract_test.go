@@ -132,8 +132,7 @@ func TestWorkoutCodecContracts(t *testing.T) {
 func TestGeneratedWorkoutFITPreservesExistingBytes(t *testing.T) {
 	t.Parallel()
 
-	// Captured from the parent implementation before changing error handling;
-	// pace targets now round to the nearest mm/s.
+	// The watch reads these bytes: they change only on purpose.
 	data, err := sampleSpec().fit(1234567890, time.Unix(1700000000, 0))
 	if err != nil {
 		t.Fatal(err)

@@ -258,7 +258,7 @@ type ActivityDetail struct {
 	Sets   []StrengthSet `json:"sets,omitempty"`
 }
 
-// How much of the track activity returns.
+// How much of the track a decoded activity has.
 const (
 	PagePoints = 1500 // enough for a chart and a map on a screen
 	AllPoints  = math.MaxInt

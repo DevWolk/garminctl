@@ -207,7 +207,7 @@ var dumpName = regexp.MustCompile(`(?i)^(ram\.zip|ram_bak\d+\.zip|ramdump.*\.(zi
 
 func isDump(p string) bool { return dumpName.MatchString(path.Base(p)) }
 
-// A watch cannot have written a dump before.
+// No watch can have written a dump before this day.
 var earliestDump = time.Date(2015, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // listDumps finds memory dumps in Garmin/Debug and its dump folder. The

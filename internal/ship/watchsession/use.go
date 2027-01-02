@@ -41,11 +41,11 @@ type Reach int
 
 // The page asks for what is at hand; a command and an assistant may open the watch.
 const (
-	AnyWatch  Reach = iota + 1 // opens one when none is open
-	OpenWatch                  // only the one that is open already
+	AnyWatch       Reach = iota + 1 // opens one when none is open
+	ConnectedWatch                  // only the one that is open already
 )
 
-// UseWithin is Use for AnyWatch and UseCurrent for OpenWatch.
+// UseWithin is Use for AnyWatch and UseCurrent for ConnectedWatch.
 func (m *Manager) UseWithin[T any](ctx context.Context, reach Reach, body func(context.Context, *Session) (T, error)) (T, error) {
 	if reach == AnyWatch {
 		return m.Use(ctx, body)

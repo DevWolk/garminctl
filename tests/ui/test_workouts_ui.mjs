@@ -34,7 +34,13 @@ test('the list of workouts says what each one is', async () => {
   await loadWorkouts();
   assert.deepEqual(page.asked(), ['GET /api/workouts']);
   assert.deepEqual(page.element('#wk-list').children.map(({html}) => html.match(/<div class="what">(.*?)<\/div><div class="meta">(.*?)<\/div>/).slice(1)), [
-    ['Fixture &lt;b&gt;', 'Strength · 15:05 · 2000-01-02'],
+    ['Fixture &lt;b&gt;', 'Strength · 15:05 · Jan 2, 2000'],
     ['', 'Open water · 0:00'],
   ]);
+});
+
+test('without an account the list of workouts says where to sign in', async () => {
+  const page = openPage(() => { throw Object.assign(new Error('not signed in to Garmin Connect'), {status: 401}); });
+  await loadWorkouts();
+  assert.equal(page.element('#wk-list').innerHTML, '<li class="muted">Sign in on the Garmin Connect tab first.</li>');
 });

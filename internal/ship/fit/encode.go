@@ -22,8 +22,8 @@ func (f *File) Encode() []byte {
 	copy(out[8:12], ".FIT")
 	le.PutUint16(out[12:14], crc(out[:12]))
 	out = append(out, body...)
-	crc := crc(out)
-	out = append(out, byte(crc), byte(crc>>8)) //nolint:gosec // the two CRC bytes, little-endian
+	sum := crc(out)
+	out = append(out, byte(sum), byte(sum>>8)) //nolint:gosec // the two CRC bytes, little-endian
 
 	return out
 }

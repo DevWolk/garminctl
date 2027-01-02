@@ -58,8 +58,8 @@ export class Element {
   removeAttribute(name) { this.attributes.push(`no ${name}`); }
   contains() { return false; }
   select() { this.selected = true; }
-  focus() { Element.focused = this; }
-  scrollIntoView() { Element.scrolled = this; }
+  focus(options) { Element.focused = this; Element.focusOptions = options; }
+  scrollIntoView(options) { Element.scrolled = this; Element.scrollOptions = options; }
   setCustomValidity(text) { this.problem = text; this.validity = {valid: !text}; }
   reportValidity() { Element.reported = this; return this.validity.valid; }
   closest() { return this.parent ??= new Element(); }
@@ -127,6 +127,9 @@ export function openPage(answer = () => ({})) {
   goTo('/');
   for (const name of ['addEventListener', 'dispatchEvent']) globalThis[name] = events[name].bind(events);
   globalThis.history = {pushState: (data, title, address) => goTo(address), replaceState: (data, title, address) => goTo(address)};
+  // In a narrow window a detail is below its list instead of beside it.
+  Element.narrow = false;
+  globalThis.getComputedStyle = () => ({position: Element.narrow ? 'static' : 'sticky'});
   globalThis.document = {
     querySelector: element, getElementById: id => element('#' + id), createElement: () => new Element(),
     querySelectorAll: selector => selector === '.nav-item[data-tab]' ? tabs : marked(selector),

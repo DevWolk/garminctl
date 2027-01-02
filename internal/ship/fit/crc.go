@@ -5,14 +5,14 @@ var crcTable = [16]uint16{
 	0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
 }
 
-// crc computes the FIT crc-16 of data.
+// crc computes the FIT CRC-16 of data.
 func crc(data []byte) uint16 {
-	var crc uint16
+	var sum uint16
 	for _, b := range data {
-		crc = crcByte(crc, b)
+		sum = crcByte(sum, b)
 	}
 
-	return crc
+	return sum
 }
 
 func crcByte(crc uint16, b byte) uint16 {

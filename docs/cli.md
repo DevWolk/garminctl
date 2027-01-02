@@ -468,7 +468,8 @@ gpx rm PATH SIZE                Delete a file gpx ls listed.
   it; deleting one that is still waiting leaves the saved ones alone.
 - Courses are listed from the folders the watch declares for course files
   (`FIT_TYPE_6`), saved locations from `FIT_TYPE_8`. The origin is `connect`,
-  `gpx` (made from a GPX file by a Garmin program), `watch` or `other`.
+  `garminctl` (from `gpx places`, while the file waits), `gpx` (made from a GPX
+  file by a Garmin program), `watch` or `other`.
 
 ## Upkeep
 

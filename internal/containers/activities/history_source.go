@@ -235,9 +235,9 @@ func hasConnect(files []string) bool {
 	})
 }
 
-// Find returns the entries named by file or connect:ID, in the given order. An activity of
+// find returns the entries named by file or connect:ID, in the given order. An activity of
 // the watch answers to both names.
-func (h *ActivityHistory) Find(files []string) ([]ActivitySummary, []string) {
+func (h *ActivityHistory) find(files []string) ([]ActivitySummary, []string) {
 	var (
 		out     []ActivitySummary
 		missing []string

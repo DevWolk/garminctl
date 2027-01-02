@@ -164,7 +164,7 @@ func (r *uploadRun) uploadFolder(ctx context.Context, dtName string, t uploadTar
 	return nil
 }
 
-// uploadFile uploads one uploadFile and records the outcome. It returns an error only when
+// uploadFile uploads one file and records the outcome. It returns an error only when
 // nothing more can be uploaded.
 func (r *uploadRun) uploadFile(ctx context.Context, dtName string, t uploadTarget, p, name, stamp string) error {
 	uf := UploadedFile{Path: p, Kind: t.What}

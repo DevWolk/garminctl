@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/DevWolk/garminctl/internal/ship/refusal"
@@ -119,7 +118,16 @@ func offeredUpdates(ctx context.Context, client *http.Client, xmlBytes []byte) (
 		out = append(out, su)
 	}
 
-	sort.SliceStable(out, func(i, j int) bool { return out[i].IsPrimaryFirmware && !out[j].IsPrimaryFirmware })
+	slices.SortStableFunc(out, func(a, b SoftwareUpdate) int {
+		switch {
+		case a.IsPrimaryFirmware == b.IsPrimaryFirmware:
+			return 0
+		case a.IsPrimaryFirmware:
+			return -1
+		default:
+			return 1
+		}
+	})
 
 	return out, nil
 }

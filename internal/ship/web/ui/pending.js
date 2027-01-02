@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { esc, kindPlural } from './format.js';
+import { esc, fmtSize, fmtWhen, kindPlural, plural } from './format.js';
 import { navigate } from './routes.js';
 import { confirmDialog } from './dialog.js';
 
@@ -20,7 +20,7 @@ export async function loadNewFiles() {
     if (!total) { ul.innerHTML = '<li class="muted">No pending changes.</li>'; return; }
     ul.replaceChildren();
     if (changes.length) {
-      const li = el(`<li><div><div class="what">App list${queued.error ? '' : `: ${changes.length} change${changes.length === 1 ? '' : 's'}`}</div><div class="meta">${esc(changes.join('; '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
+      const li = el(`<li><div><div class="what">App list${queued.error ? '' : `: ${plural(changes.length, 'change')}`}</div><div class="meta">${esc(changes.join('; '))} · <span class="mono">GARMIN/Apps/IN.BIN</span></div></div><button class="btn small danger">Cancel</button></li>`);
       li.querySelector('button').onclick = async () => {
         if (!await confirmDialog({ title: 'Cancel the app-list changes?', body: '<p>The watch keeps its current lists, their order and favourites.</p>', ok: 'Cancel changes' })) return;
         try { await api('DELETE', '/api/apps/pending'); toast('App-list changes cancelled'); state.installed.pending = noAppChanges; loadNewFiles(); if (state.tab === 'installed') navigate('installed', ''); } catch (err) { toast(err.message, 'bad'); }
@@ -29,7 +29,7 @@ export async function loadNewFiles() {
     }
     for (const f of files) {
       const name = f.path.split('/').pop(), changes = (f.changes || []).map((c) => `<div class="meta">${esc(c)}</div>`).join('');
-      const li = el(`<li><div><div class="what">${esc(f.what)}${f.from ? `, from ${esc(f.from)}` : ''}</div>${changes}<div class="meta">${esc((f.modified || '').replace('T', ' '))} · ${f.size.toLocaleString()} B · <span class="mono">${esc(name)}</span></div></div><button class="btn small danger">Remove</button></li>`);
+      const li = el(`<li><div><div class="what">${esc(f.what)}${f.from ? `, from ${esc(f.from)}` : ''}</div>${changes}<div class="meta">${f.modified ? esc(fmtWhen(f.modified)) + ' · ' : ''}${fmtSize(f.size)} · <span class="mono">${esc(name)}</span></div></div><button class="btn small danger">Remove</button></li>`);
       li.querySelector('button').onclick = async () => {
         if (!await confirmDialog({ title: 'Remove pending file?', body: `<p>${esc(name)} will not be applied to the watch.</p>`, ok: 'Remove' })) return;
         try { await api('DELETE', '/api/file?path=' + encodeURIComponent(f.path)); toast('Removed ' + name); loadNewFiles(); } catch (err) { toast(err.message, 'bad'); }

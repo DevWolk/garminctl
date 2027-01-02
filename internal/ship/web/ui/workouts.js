@@ -1,5 +1,5 @@
 import { $, api, el, state, toast } from './page.js';
-import { delivered, esc, fmtDur, humanize } from './format.js';
+import { accountError, delivered, esc, fmtDate, fmtDur, humanize } from './format.js';
 import { loadNewFiles } from './pending.js';
 import { connect } from './connection.js';
 import { confirmDialog } from './dialog.js';
@@ -11,13 +11,13 @@ export async function loadWorkouts() {
     const list = await api('GET', '/api/workouts');
     ul.innerHTML = list.length ? '' : '<li class="muted">No workouts in Garmin Connect yet.</li>';
     for (const w of list) {
-      const li = el(`<li><div><div class="what">${esc(w.name)}</div><div class="meta">${esc(humanize(w.sport))} · ${fmtDur(w.estimatedSec)}${w.updated ? ' · ' + esc(w.updated) : ''}</div></div><div class="side-btns"><button class="btn small">Send to watch</button><button class="btn small danger">Delete</button></div></li>`);
+      const li = el(`<li><div><div class="what">${esc(w.name)}</div><div class="meta">${esc(humanize(w.sport))} · ${fmtDur(w.estimatedSec)}${w.updated ? ' · ' + esc(fmtDate(w.updated)) : ''}</div></div><div class="side-btns"><button class="btn small">Send to watch</button><button class="btn small danger">Delete</button></div></li>`);
       const [send, del] = li.querySelectorAll('button');
       send.onclick = async () => { send.disabled = true; try { const r = await api('POST', `/api/workouts/${w.id}/send?name=${encodeURIComponent(w.name)}`); toast(r.note, delivered(r.pulled) ? '' : 'warn'); loadNewFiles(); } catch (e) { toast(e.message, 'bad'); } finally { send.disabled = false; } };
       del.onclick = async () => { if (!await confirmDialog({ title: `Delete “${w.name}” from Garmin Connect?`, body: '<p>The workout stays on the watch if it was sent already.</p>', ok: 'Delete' })) return; try { await api('DELETE', '/api/workouts/' + w.id); loadWorkouts(); } catch (e) { toast(e.message, 'bad'); } };
       ul.appendChild(li);
     }
-  } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+  } catch (e) { ul.innerHTML = `<li class="muted">${esc(accountError(e))}</li>`; }
 }
 function wkSpec() { try { return JSON.parse($('#wk-spec').value); } catch (e) { toast('Check the workout JSON: ' + e.message, 'bad'); return null; } }
 let wkTimer = null;
