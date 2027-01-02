@@ -5,7 +5,7 @@ const acronyms = new Set(['utc', 'hr', 'ble', 'gps', 'id', 'bpm', 'ant', 'lte', 
 const enumLabels = { hour12: '12-hour', hour24: '24-hour', hour12WithSeconds: '12-hour with seconds', hour24WithSeconds: '24-hour with seconds' };
 export function humanize(s) {
   if (!s) return '';
-  const words = String(s).replace(/^unknown(\d+)$/, 'Field $1').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_]+/).filter(Boolean)
+  const words = String(s).replace(/^unknown(\d+)$/, 'Field $1').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_-]+/).filter(Boolean)
     .map((w) => (acronyms.has(w.toLowerCase()) ? w.toUpperCase() : w.toLowerCase()));
   if (!words.length) return '';
   words[0] = words[0][0].toUpperCase() + words[0].slice(1);
@@ -14,8 +14,12 @@ export function humanize(s) {
 // A name such as autoBrightness becomes words. What garminctl's notes call a value is written for people already.
 export function humanizeEnum(s) { return typeof s === 'string' ? enumLabels[s] || (/^\w+$/.test(s) ? humanize(s) : s) : fmt(s); }
 export const plural = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-// What the page says when Garmin Connect is not signed in, and any other error as it is.
-export function accountError(e) { return e.status === 401 ? 'Sign in on the Garmin Connect tab first.' : e.message; }
+// What the page says when Garmin Connect is not signed in, or why the sign-in did not count, and any other error as it is.
+export function accountError(e) {
+  if (e.status !== 401) return e.message;
+  const [, reason] = e.message.split(/: (.*)/s);
+  return reason ? `Garmin Connect: ${reason}.` : 'Sign in on the Garmin Connect tab first.';
+}
 export function hex6(n) { return (Number(n) >>> 0 & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }
 export function writtenCount(files) { return (files || []).filter((f) => !f.error && f.path).length; }
 // Whether the file that was asked for arrived and nothing failed.

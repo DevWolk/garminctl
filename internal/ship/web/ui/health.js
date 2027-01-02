@@ -67,7 +67,7 @@ export function renderDaily() {
     <div class="chart"><h3>Stress (avg) · ${latest(['avgStress'], (r) => r.avgStress)}</h3>${barChart(rows, 'avgStress', { max: 100 })}</div>
     <div class="chart"><h3>Body battery · ${latest(['bodyBatteryLow', 'bodyBatteryHigh'], (r) => `${r.bodyBatteryLow}–${r.bodyBatteryHigh}`)}</h3>${barChart(rows, 'bodyBatteryHigh', { low: 'bodyBatteryLow', max: 100 })}</div>
     ${rows.some((r) => r.calories) ? `<div class="chart"><h3>Calories · ${latest(['calories'], (r) => `${r.calories.toLocaleString()} kcal`)}</h3>${barChart(rows, 'calories', { unit: ' kcal' })}</div>` : ''}`;
-  document.querySelectorAll('#health-charts .day').forEach((day) => { day.onclick = () => showDay(day.dataset.date); });
+  document.querySelectorAll('#health-charts .day').forEach((day) => { day.onclick = () => openDay(day.dataset.date); });
 }
 async function loadExtras() {
   if (state.health.extras) return;
@@ -117,6 +117,8 @@ async function deleteWeighIn({ date, kg }) {
   } catch (e) { toast(accountError(e), 'bad'); return; }
   state.health.extras = null; loadExtras();
 }
+// The day is below the charts, which may fill the window.
+async function openDay(date) { await showDay(date); $('#day-detail').scrollIntoView({ block: 'nearest' }); }
 export async function showDay(date) {
   state.health.selDay = date; $('#health-day').value = date;
   if (state.health.daily) renderDaily(); // else it is being read again
@@ -131,7 +133,7 @@ export async function showDay(date) {
       <div class="chart"><h3>Heart rate</h3>${seriesChart(samples.heartRate, {})}</div>
       <div class="chart"><h3>Stress</h3>${seriesChart(samples.stress, { max: 100, zero: true, area: true, teal: true })}</div>
       <div class="chart"><h3>Body battery</h3>${seriesChart(samples.bodyBattery, { max: 100, zero: true, teal: true })}</div>${sl}</div>${d.errors && d.errors.length ? `<p class="hint">${esc(d.errors.join(' · '))}</p>` : ''}`;
-  } catch (e) { if (state.health.selDay === date) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  } catch (e) { if (state.health.selDay === date) box.innerHTML = `<p class="muted">${esc(accountError(e))}</p>`; }
 }
 
 // The stages of a night, each drawn from its time on, and how long they lasted.
@@ -142,7 +144,7 @@ function nightChart(night, levels) {
     return `<rect class="${['sleep-deep', 'sleep-light', 'sleep-rem', 'sleep-awake'][stage]}" x="${x(from).toFixed(1)}" y="${y}" width="${(x(levels[i + 1]?.[0] ?? end) - x(from)).toFixed(1)}" height="${40 - y}"/>`;
   }).join('') : '';
   const stages = [['deep', night.deepSec], ['light', night.lightSec], ['rem', night.remSec], ['awake', night.awakeSec]].filter(([, sec]) => sec !== undefined).map(([name, sec]) => `<span><i class="sleep-${name}"></i>${name === 'rem' ? 'REM' : name} ${fmtHM(sec)}</span>`);
-  return `<div class="chart"><h3>Sleep · ${fmtHM(night.totalSec)}${lacks(night, 'score') ? '' : ` · score ${night.score}`} ${esc(night.quality || '')}</h3>
+  return `<div class="chart"><h3>Sleep · ${fmtHM(night.totalSec)}${lacks(night, 'score') ? '' : ` · score ${night.score}`}${night.quality ? ` · ${esc(humanize(night.quality.toLowerCase()))}` : ''}</h3>
     ${bars ? `<svg viewBox="0 0 800 40" preserveAspectRatio="none">${bars}</svg>` : '<p class="muted">No data.</p>'}<div class="hint stages">${stages.join('')}</div></div>`;
 }
 
@@ -167,10 +169,10 @@ export function start() {
       await api('POST', '/api/health/weight', { kg });
       toast(`Logged ${kg.toFixed(1)} kg`);
       $('#weight-kg').value = ''; state.health.extras = null; loadExtras();
-    } catch (e) { toast(e.message, 'bad'); }
+    } catch (e) { toast(accountError(e), 'bad'); }
   });
   // While a year is typed, the field has dates of the first centuries; its min refuses them.
-  $('#health-day').addEventListener('change', () => { const day = $('#health-day'); if (day.value && day.validity.valid) showDay(day.value); });
+  $('#health-day').addEventListener('change', () => { const day = $('#health-day'); if (day.value && day.validity.valid) openDay(day.value); });
   $('#health-days').value = prefs.get('healthDays', '14');
   $('#health-days').addEventListener('change', () => { prefs.set('healthDays', $('#health-days').value); state.health.daily = null; loadHealth(); });
 }

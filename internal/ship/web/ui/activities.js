@@ -58,7 +58,7 @@ function drawActivities() {
   const time = (a) => a.start ? new Date(a.start).getTime() : 0; // a file that cannot be read has none
   all.sort((a, b) => key === 'date-asc' ? time(a) - time(b) : key === 'distance' ? num(b.distanceM) - num(a.distanceM) : key === 'time' ? num(b.timerSec) - num(a.timerSec) : key === 'hr' ? num(b.avgHr) - num(a.avgHr) : key === 'kcal' ? num(b.calories) - num(a.calories) : time(b) - time(a));
   for (const a of all.slice(0, state.health.actsShown)) {
-    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}" data-item="${esc(a.file)}"><td class="line"><a href="${esc(routePath('health', a.file))}">${esc(a.start ? fmtWhen(a.start) : a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num pace">${a.sport === 'running' || a.sport === 'walking' || a.sport === 'hiking' ? pace(a.avgSpeedMs) : a.avgSpeedMs ? (a.avgSpeedMs * 3.6).toFixed(1) + ' km/h' : ''}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
+    const tr = el(`<tr class="act${state.health.selAct === a.file ? ' sel' : ''}" data-item="${esc(a.file)}"><td class="line"><a href="${esc(routePath('health', a.file))}">${esc(a.start ? fmtWhen(a.start) : a.file)}</a></td><td>${esc(humanize(a.sport))}${a.subSport ? ' · ' + esc(humanize(a.subSport)) : ''}</td><td class="num">${a.distanceM ? (a.distanceM / 1000).toFixed(2) + ' km' : ''}</td><td class="num">${a.timerSec ? fmtDur(a.timerSec) : ''}</td><td class="num pace">${speed(a)}</td><td class="num">${a.avgHr || ''}</td><td class="num">${a.calories || ''}</td></tr>`);
     tb.appendChild(tr);
   }
   if (!all.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No activities available in this view.</td></tr>';
@@ -68,6 +68,8 @@ function drawActivities() {
     tb.appendChild(tr);
   }
 }
+const onFoot = (a) => /^(running|walking|hiking)$/.test(a.sport);
+const speed = (a) => (!a.avgSpeedMs ? '' : onFoot(a) ? pace(a.avgSpeedMs) : `${(a.avgSpeedMs * 3.6).toFixed(1)} km/h`);
 export async function showActivity(file) {
   state.health.selAct = file; markActivity();
   setRoute('health', file);
@@ -89,7 +91,7 @@ export async function showActivity(file) {
     const exports = (gps.length ? ['gpx', 'tcx', 'csv'] : ['tcx', 'csv']).map((f) => `<a class="btn small" href="${exportURL(f)}" download="${esc(file.replace(/\.fit$/i, '') + '.' + f)}">Download ${f.toUpperCase()}</a>`).join('');
     box.innerHTML = `<h2>${esc(humanize(d.sport))}${d.start ? ` · ${esc(fmtWhen(d.start))}` : ''}</h2>
       <div class="act-export">${exports}</div>
-      <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>
+      <dl class="facts">${fact('Distance', d.distanceM && `${(d.distanceM / 1000).toFixed(2)} km`)}${fact('Time', [d.timerSec && fmtDur(d.timerSec), d.elapsedSec && `(${fmtDur(d.elapsedSec)} elapsed)`].filter(Boolean).join(' '))}${fact(onFoot(d) ? 'Pace' : 'Speed', speed(d))}${fact('Heart rate', [d.avgHr && `${d.avgHr} avg`, d.maxHr && `${d.maxHr} max`].filter(Boolean).join(' · '))}${fact('Calories', d.calories)}${fact('Ascent', d.ascentM && `${d.ascentM} m`)}</dl>
       ${gps.length ? '<div class="map" id="act-map"></div>' : ''}
       ${hr.length ? `<div class="chart"><h3>Heart rate</h3>${seriesChartT(hr)}</div>` : ''}
       ${alt.length && d.ascentM ? `<div class="chart"><h3>Elevation</h3>${seriesChartT(alt, true)}</div>` : ''}

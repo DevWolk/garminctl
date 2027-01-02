@@ -31,7 +31,7 @@ async function loadCloudMessages() {
     const fresh = msgs.filter((m) => m.messageStatus === 'new');
     $('#badge-cloud').hidden = fresh.length === 0; $('#badge-cloud').textContent = fresh.length;
     if (!msgs.length) { ul.innerHTML = '<li class="muted">No items queued.</li>'; return; }
-    ul.innerHTML = msgs.map((m) => `<li><div><div class="what">${esc(m.metaData.messageName || humanize(m.messageType))}<span class="tag${m.messageStatus === 'new' ? ' new' : ''}">${esc(humanize(m.messageStatus))}</span></div><div class="meta">${esc([humanize(m.messageType), m.metaData.fileType].filter(Boolean).join(' · '))}</div></div></li>`).join('');
+    ul.innerHTML = msgs.map((m) => `<li><div><div class="what">${esc(m.metaData.messageName || humanize(m.messageType))}<span class="tag${m.messageStatus === 'new' ? ' new' : ''}">${esc(humanize(m.messageStatus))}</span></div><div class="meta">${esc([m.metaData.messageName && humanize(m.messageType), m.metaData.fileType].filter(Boolean).join(' · '))}</div></div></li>`).join('');
   } catch (e) { ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 async function loadCloudSettings() {

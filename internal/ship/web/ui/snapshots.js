@@ -1,5 +1,5 @@
 import { $, api, busy, el, toast } from './page.js';
-import { esc, fmtSize, fmtWhen, humanize, humanizeEnum, plural } from './format.js';
+import { esc, fmtWhen, humanize, humanizeEnum, plural } from './format.js';
 import { settingName } from './settings.js';
 import { readWhenOpened } from './sections.js';
 

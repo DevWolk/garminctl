@@ -114,7 +114,7 @@ a:hover { text-decoration: underline; }
 .page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 24px; margin-bottom: 4px; }
 .page-head > .lede { grid-column: 1; }
 .lede { color: var(--muted); max-width: 72ch; }
-h1 + .lede { margin-top: 2px; }
+.page-head > div { display: grid; gap: 4px; }
 /* The parts of a page keep one distance, and so do those of a panel. Nothing else sets a margin between them. */
 .tab { display: none; }
 .tab.active, .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -162,6 +162,7 @@ th > button:hover { color: var(--fg); }
 .chip { background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--fg-2); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .chip.active { background: var(--picked); border-color: var(--accent); color: var(--fg); font-weight: 700; }
 .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+.what, .label { overflow-wrap: anywhere; }
 /* After a name the gap keeps a tag apart, so one that wraps starts where the name does. */
 :is(.what, .label):has(> .tag, > .ver) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 :is(.what, .label, .legend, .state) > .tag { margin-left: 0; }
@@ -172,12 +173,14 @@ th > button:hover { color: var(--fg); }
 .tag.crit { border-color: var(--bad); color: var(--bad); }
 
 /* ---------- panels ---------- */
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
+/* Parts of any length, one after the other, in columns of about the same height. */
+.columns { columns: 2 320px; column-gap: 16px; margin-bottom: -16px; }
+.columns > section { break-inside: avoid; padding-bottom: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* Empty status lines would still take a gap of the column; buttons keep their own width. */
 .panel > p:empty { display: none; }
 .panel > .btn { align-self: flex-start; }
-.panel > label:has(+ select) { margin-bottom: -6px; font-weight: 600; }
 .panel section > h3 { margin-bottom: 8px; }
 .panel section > .toolbar + ul { margin-top: 14px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 7px 18px; margin: 0; }
@@ -271,6 +274,7 @@ th > button:hover { color: var(--fg); }
 .row.cloud-row .control > :not(.switch) { max-width: none; }
 .row textarea { width: 100%; min-height: 96px; font-family: var(--mono); font-size: 12px; line-height: 1.45; }
 .row .control input[type=color] { width: 42px; flex: none; }
+.row .control input[type=color] + input { width: 110px; flex: none; }
 .swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-strong); flex: none; }
 input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); cursor: pointer; }
 
@@ -289,6 +293,7 @@ input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid v
 .app-sub { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apps-note { color: var(--muted); font-size: 12.5px; padding: 8px 4px; }
 .apps-editor { min-width: 0; }
+.apps-editor .notice { margin-bottom: 16px; }
 .editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
 .store-link { font-size: 12.5px; font-weight: 600; color: var(--accent-text); margin-left: 10px; text-decoration: none; vertical-align: middle; }
 .store-link:hover { text-decoration: underline; }
@@ -325,17 +330,20 @@ table.files tr.dir:hover td, table.files tr.act:hover td, table.files tr.act.sel
 table.files tr:is(.dir, .act) { position: relative; }
 table.files tr:is(.dir, .act) a, .acts-mini .sport { color: inherit; }
 table.files tr:is(.dir, .act) a::after, .acts-mini .sport::after { content: ""; position: absolute; inset: 0; }
-table.files td.chk { width: 28px; padding-right: 0; }
+table.files .chk { width: 28px; padding-right: 0; }
 /* What a narrow list of activities leaves out is in the activity itself. */
 @container (width < 620px) { .acts tr > :nth-child(n + 6), .acts .pace { display: none; } }
+@container (width < 660px) { table.files :is(th, td) { padding-inline: 8px; } }
+#files-table .when { display: none; }
+@container (width >= 600px) { #files-table .side-btns { flex-wrap: nowrap; } }
 @container (width < 440px) {
-  table.files :is(th, td) { padding-inline: 8px; }
   table.acts .line { white-space: normal; min-width: 108px; }
   #connect-table tr > :nth-child(3) { display: none; }
 }
 @container (width < 520px) {
   #connect-table tr > :nth-child(4) { display: none; }
   #files-table :is(th, td):nth-child(3) { display: none; }
+  #files-table .when { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
   /* A row of buttons does not fit beside a name: it goes under it. */
   #inst-table thead { display: none; }
   #inst-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
@@ -350,7 +358,7 @@ table.files td.chk { width: 28px; padding-right: 0; }
 .decode-groups details[open] > summary { border-bottom: 1px solid var(--line); }
 .decode-groups .table-wrap { border: 0; border-radius: 0; }
 .decode-table caption { padding: 8px 14px; text-align: left; color: var(--muted); font-size: 12px; }
-.decode-table td { font-family: var(--mono); font-size: 12px; }
+.decode-table td { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .decode-table tbody th, .decode-table thead th:first-child { position: sticky; inset-inline-start: 0; background: var(--surface); }
 .decode-table thead th:first-child { z-index: 2; }
 .decode-pager { margin: 10px 14px; }
@@ -379,6 +387,7 @@ table.files td.chk { width: 28px; padding-right: 0; }
 .chart .day:hover .place { fill: var(--line); }
 .chart .day:is(:hover, .sel) .bar { fill: var(--teal); }
 .chart .day.sel .place { fill: var(--teal-soft); }
+.chart :is(.line, .goal) { pointer-events: none; }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .chart .line.teal { stroke: var(--teal); }
 .chart .base { stroke: var(--line-strong); vector-effect: non-scaling-stroke; }
@@ -397,7 +406,7 @@ table.files td.chk { width: 28px; padding-right: 0; }
 .act-detail table { font-size: 12.5px; }
 .sets { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; counter-reset: set; }
 .sets li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.sets li::before { counter-increment: set; content: counter(set) "."; color: var(--muted); }
+.sets li::before { counter-increment: set; content: counter(set) "."; color: var(--muted); min-width: 2ch; }
 .sets [type=text] { flex: 1 1 80%; }
 .sets [type=number] { width: 68px; }
 .sets .btn { margin-left: auto; }
@@ -446,6 +455,7 @@ table.files td.chk { width: 28px; padding-right: 0; }
 #sw-inventory-more summary { cursor: pointer; }
 #sw-inventory-more[open] summary { margin-bottom: 8px; }
 .panel.login { max-width: 440px; }
+#cloud-who { flex: 1 1 0; min-width: 200px; }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form label:not(.check) { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--fg-2); font-weight: 600; }
 .form input { width: 100%; }
@@ -462,6 +472,7 @@ table.files td.chk { width: 28px; padding-right: 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .changes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.changes li > span { min-width: 0; overflow-wrap: anywhere; }
 .changes .from { color: var(--muted); text-decoration: line-through; margin-right: 8px; }
 .changes .to { font-weight: 700; }
 .dialog .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
@@ -479,13 +490,15 @@ table.files td.chk { width: 28px; padding-right: 0; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; gap: 10px 16px; }
   .brand { padding: 0; }
   .nav { order: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); inline-size: 100%; }
-  .nav-item { padding: 5px 8px; gap: 6px; font-size: 13.5px; }
+  .nav-item { padding: 5px; gap: 6px; font-size: 13.5px; }
   .nav-group { display: none; }
   .side-foot { margin: 0 0 0 auto; gap: 6px; border-top: 0; padding-top: 0; }
   .side-actions .btn { padding: 4px 9px; font-size: 12.5px; }
   .conn { padding: 0; }
   .main { padding: 20px 16px 32px; }
-  .row, .row.app-row, .row.cloud-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .main:has(~ .actionbar:not([hidden])) { padding-bottom: 140px; }
+  .row, .row.app-row, .row.cloud-row { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 6px 16px; }
+  .row > :first-child, .row > .control:last-child { grid-column: 1 / -1; }
   .apps-layout { grid-template-columns: minmax(0, 1fr); }
   .apps-side { position: static; }
   .bezel { max-width: 300px; margin: 0 auto; }
@@ -498,3 +511,4 @@ table.files td.chk { width: 28px; padding-right: 0; }
   .app:has(.actionbar:not([hidden])) ~ .toasts { bottom: 130px; }
   .toast { max-width: none; }
 }
+@media (max-width: 560px) { .row, .row.app-row, .row.cloud-row { grid-template-columns: minmax(0, 1fr); } }

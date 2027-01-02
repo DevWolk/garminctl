@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadActivities, renderActivities, showActivity} from '../../internal/ship/web/ui/activities.js';
-import {fmtDate, fmtDay, fmtHM, fmtTime, fmtWhen, humanizeEnum, pace, plural} from '../../internal/ship/web/ui/format.js';
+import {accountError, fmtDate, fmtDay, fmtHM, fmtTime, fmtWhen, humanizeEnum, pace, plural} from '../../internal/ship/web/ui/format.js';
 import {healthChanged, loadHealth, renderDaily, renderExtras, showDay, start} from '../../internal/ship/web/ui/health.js';
 import {loadRecentActs, loadToday} from '../../internal/ship/web/ui/overview.js';
 import {seriesChart, seriesChartT} from '../../internal/ship/web/ui/charts.js';
@@ -109,7 +109,7 @@ test('a day shows the curves, the night and the score that the server sends', as
   const html = page.element('#day-detail').innerHTML;
   assert.equal(count(html, '<polyline'), 3);
   assert.equal(count(html, '<rect class="sleep-'), 3);
-  assert.match(html, /Sleep · 7h 00m · score 85 GOOD/);
+  assert.match(html, /Sleep · 7h 00m · score 85 · Good<\/h3>/);
   assert.match(html, /<span><i class="sleep-deep"><\/i>deep 1h 00m<\/span><span><i class="sleep-light"><\/i>light 4h 00m<\/span><span><i class="sleep-rem"><\/i>REM 2h 00m<\/span><span><i class="sleep-awake"><\/i>awake 5m<\/span>/);
   nothingMadeUp(html);
 });
@@ -120,7 +120,7 @@ test('a day without samples and a night without a score say so', async () => {
   await page.answer(day('2000-01-02'), {date: '2000-01-02', sleep: {endMs: 946789200000, totalSec: 25200, lightSec: 25000, awakeSec: 0}});
   const html = page.element('#day-detail').innerHTML;
   assert.equal(count(html, 'No data.'), 4);
-  assert.match(html, /Sleep · 7h 00m </);
+  assert.match(html, /Sleep · 7h 00m<\/h3>/);
   assert.match(html, /<\/i>light 6h 57m<\/span><span><i class="sleep-awake"><\/i>awake 0m<\/span><\/div>/);
   nothingMadeUp(html);
 });
@@ -144,13 +144,14 @@ test('an activity shows what its file has', async () => {
     return [...html.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value]) => `${name}: ${value}`);
   };
   const run = recorded('activity');
-  assert.deepEqual(await facts(run), ['Distance: 0.18 km', 'Time: 0:55 (1:00 elapsed)', 'Heart rate: 110 avg · 120 max', 'Calories: 42', 'Ascent: 12 m']);
+  assert.deepEqual(await facts(run), ['Distance: 0.18 km', 'Time: 0:55 (1:00 elapsed)', 'Pace: 5:33 /km', 'Heart rate: 110 avg · 120 max', 'Calories: 42', 'Ascent: 12 m']);
   assert.equal(count(page.element('#act-detail').innerHTML, '<polyline'), 4);
 
   const bare = {...activity('training'), elapsedSec: 60, timerSec: 55, laps: [{startSec: 0}, {startSec: 30, elapsedSec: 30, distanceM: 1000, avgHr: 90}]};
   assert.deepEqual(await facts(bare), ['Time: 0:55 (1:00 elapsed)']);
   assert.deepEqual([...page.element('#act-detail').innerHTML.matchAll(/<td class="num">(.*?)<\/td>/g)].map(m => m[1]), ['', '', '', '0:30', '1.00 km', '90']);
   assert.deepEqual((await facts({...bare, avgHr: 100})).slice(1), ['Heart rate: 100 avg']);
+  assert.deepEqual((await facts({...bare, sport: 'swimming', avgSpeedMs: .6})).slice(1), ['Speed: 2.2 km/h']);
   assert.deepEqual((await facts({...bare, maxHr: 150})).slice(1), ['Heart rate: 150 max']);
   assert.deepEqual(await facts({sport: 'training', timerSec: 55, points: [], laps: []}), ['Time: 0:55']);
   assert.match(page.element('#act-detail').innerHTML, /<h2>Training<\/h2>/);
@@ -177,6 +178,14 @@ test('the charts of a range keep the place of a day without a value', () => {
   nothingMadeUp(Object.values(charts).join(''));
   const written = [...page.element('#health-charts').innerHTML.matchAll(/<svg.*?>(.*?)<\/svg>/gs)].map(([, marks]) => marks.replace(/<title>.*?<\/title>|<[^>]*>/g, ''));
   assert.deepEqual(written, Array(written.length).fill('')); // stretched with the field, a text would be spoiled
+});
+
+test('the line of the resting heart rate lies over the days, and a day without it says so', () => {
+  const page = openAnswers();
+  state.health.daily = [{date: '2026-12-01', restingHr: 50}, {date: '2026-12-02'}, {date: '2026-12-03', restingHr: 52}];
+  renderDaily();
+  const chart = page.element('#health-charts').innerHTML.split('<div class="chart">')[2];
+  assert.deepEqual([...chart.matchAll(/<title>(.*?)<|class="(line|base)"/g)].map(m => m[1] || m[2]), ['base', 'Dec 1: 50 bpm', 'Dec 2: no data', 'Dec 3: 52 bpm', 'line']);
 });
 
 test('a range that ends with a day without values does not call an earlier day today', () => {
@@ -225,6 +234,9 @@ test('a day and an activity name their hours and minutes, and equal values start
   const minute = 60000;
   assert.deepEqual(around(seriesChartT([[minute, 5], [10 * minute, 8]])), ['8 5', '0.0 0 min', '50.0 5 min', '100.0 10 min']);
   assert.deepEqual(around(seriesChartT([[0, 5], [61 * minute, 8]])).slice(1), ['0.0 0 min', '24.6 15 min', '49.2 30 min', '73.8 45 min', '98.4 60 min']);
+  assert.deepEqual(around(seriesChartT([[0, -4], [minute, -1]])).slice(0, 1), ['-1 -4']);
+  assert.deepEqual(around(seriesChartT([[0, -4], [minute, -4]])).slice(0, 1), ['1 -4']);
+  assert.deepEqual(around(seriesChartT([[0, 0], [minute, 0]])).slice(0, 1), ['1 0']);
   assert.match(seriesChartT([[0, 5], [10 * minute, 10]], true), /<polygon class="area" points="0\.0,100 0\.0,100\.0 1000\.0,0\.0 1000\.0,100"/);
 });
 
@@ -233,9 +245,11 @@ test('a click on a day of a chart opens it, and the day is marked', async () => 
   document.querySelectorAll = selector => (selector === '#health-charts .day' ? marks : []);
   state.health.daily = [{date: '2026-12-01', steps: 1}, {date: '2026-12-02', steps: 2}];
   renderDaily();
+  Element.scrolled = null;
   marks[1].onclick();
   await settled();
   assert.deepEqual(page.asked(), ['GET ' + day('2026-12-02')]);
+  assert.deepEqual([Element.scrolled, Element.scrollOptions], [page.element('#day-detail'), {block: 'nearest'}]);
   assert.match(page.element('#health-charts').innerHTML, /class="day" data-date="2026-12-01".*class="day sel" data-date="2026-12-02"/);
 });
 
@@ -311,6 +325,13 @@ test('nothing of the account before stays when its health cannot be read again',
   assert.equal(page.element('#extras-status').textContent, 'Sign in on the Garmin Connect tab first.');
 });
 
+test('a missing sign-in says where to sign in, or why the one there was did not count', () => {
+  const told = (message, status) => accountError({message, status});
+  assert.equal(told('not signed in to Garmin Connect', 401), 'Sign in on the Garmin Connect tab first.');
+  assert.equal(told('not signed in to Garmin Connect: the saved session was rejected, sign in again', 401), 'Garmin Connect: the saved session was rejected, sign in again.');
+  assert.equal(told('download: HTTP 502', 502), 'download: HTTP 502');
+});
+
 test('a file that cannot be read has no date and no time, and comes last', async () => {
   const page = openAnswers();
   state.connected = true;
@@ -318,7 +339,7 @@ test('a file that cannot be read has no date and no time, and comes last', async
   state.health.acts = {activities: [...activities]};
   renderActivities();
   const table = page.element('#acts-table tbody').innerHTML;
-  assert.ok(table.indexOf('Running') < table.indexOf('Unreadable'));
+  assert.deepEqual([...table.matchAll(/<a href=.*?>(.*?)<\/a><\/td><td>(.*?)</g)].map(m => m.slice(1)), [[fmtWhen('2026-12-01T10:00:00Z'), 'Running'], ['broken.fit', 'Unreadable']]);
   loadRecentActs();
   await page.answer('/api/health/activities', {activities, pending: 0});
   for (const html of [table, page.element('#recent-acts').innerHTML]) {
@@ -363,6 +384,7 @@ test('a list that is drawn again keeps the keyboard on its item', () => {
   const after = (before, at, drawn) => { items = before; keyboardOn(at); Element.focused = null; keepKeyboard(() => { items = drawn; if (drawn !== before) keyboardOn(null); }); return Element.focused; };
   const rows = [row('a'), row('b')], more = [row('new'), row('a'), row('b')], chips = [chip('a')];
   assert.equal(after(rows, rows[1], more), more[2].querySelector('a, button'));
+  assert.deepEqual(Element.focusOptions, {preventScroll: true});
   assert.equal(after(rows, rows[0], chips), chips[0]);
   assert.deepEqual([after(rows, rows[1], chips), after(rows, rows[1], rows), after(rows, null, more)], [null, null, null]); // gone, not drawn again, elsewhere
 });

@@ -184,18 +184,14 @@
       <div class="panel" id="extras-panel">
         <div class="toolbar"><h2>More from Garmin Connect</h2><span class="spacer"></span><span class="hint" id="extras-status"></span></div>
         <div class="tiles" id="extras-tiles"></div>
-        <div class="grid-2">
-          <div class="stack">
-            <section><h3>Personal records</h3><div class="table-wrap"><table class="files" id="records-table"><thead><tr><th>Record</th><th class="num">Best</th><th>When</th></tr></thead><tbody></tbody></table></div></section>
-            <section><h3>Badges</h3><ul class="pending" id="badges-list"></ul></section>
-          </div>
-          <div class="stack">
-            <section><h3>Water today</h3>
-              <form class="toolbar" id="water-form"><input type="number" id="water-ml" aria-label="Water in ml" step="1" min="-5000" max="5000" placeholder="ml" required><button class="btn small" id="water-add" type="submit">Add water</button><span class="hint" id="water-status" role="status">A negative number takes water away.</span></form></section>
-            <section><h3>Weight</h3>
-              <form class="toolbar" id="weight-form"><input type="number" id="weight-kg" aria-label="Weight in kg" step="0.1" min="20" max="400" placeholder="kg" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
-              <ul class="pending" id="weight-list"></ul></section>
-          </div>
+        <div class="columns">
+          <section><h3>Personal records</h3><div class="table-wrap"><table class="files" id="records-table"><thead><tr><th>Record</th><th class="num">Best</th><th>When</th></tr></thead><tbody></tbody></table></div></section>
+          <section><h3>Badges</h3><ul class="pending" id="badges-list"></ul></section>
+          <section><h3>Water today</h3>
+            <form class="toolbar" id="water-form"><input type="number" id="water-ml" aria-label="Water in ml" step="1" min="-5000" max="5000" placeholder="ml" required><button class="btn small" id="water-add" type="submit">Add water</button><span class="hint" id="water-status" role="status">A negative number takes water away.</span></form></section>
+          <section><h3>Weight</h3>
+            <form class="toolbar" id="weight-form"><input type="number" id="weight-kg" aria-label="Weight in kg" step="0.1" min="20" max="400" placeholder="kg" required><button class="btn small" type="submit">Log weigh-in</button><span class="hint" id="weight-status"></span></form>
+            <ul class="pending" id="weight-list"></ul></section>
         </div>
         <div class="folds">
         <details id="goals"><summary>Goals</summary>
@@ -303,7 +299,7 @@
       </div>
       <p class="hint" id="music-status"></p>
       <div class="grid-2">
-        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th></th><th>Track</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="3" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="files" id="music-table"><thead><tr><th class="chk"></th><th>Track</th><th class="num">Size</th></tr></thead><tbody><tr><td colspan="3" class="muted">Connect the watch to list its music.</td></tr></tbody></table></div>
         <div class="stack">
           <div class="panel"><h2>Playlists</h2><ul class="pending" id="music-playlists"><li class="muted">Connect the watch to list its playlists.</li></ul></div>
           <div class="panel" id="music-providers" hidden></div>
@@ -412,7 +408,6 @@
       <div id="cloud-main" class="stack" hidden>
         <div class="toolbar">
           <span id="cloud-who"></span>
-          <span class="spacer"></span>
           <button class="btn" id="btn-logout">Sign out</button>
         </div>
         <div class="grid-2">

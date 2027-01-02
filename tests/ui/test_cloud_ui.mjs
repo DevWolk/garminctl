@@ -15,7 +15,7 @@ test('what waits in Garmin Connect is named by its name, or by what it is', asyn
   const page = openPage((method, url) => ({'/api/cloud/status': {loggedIn: true}, '/api/cloud/messages': messages})[url] ?? []);
   state.connected = true;
   await loadCloud(); await settled();
-  assert.equal(text(page.element('#cloud-messages').innerHTML), '|&lt;Intervals&gt;|New|Workouts · FIT|Settings-change|Acknowledged|Settings-change|');
+  assert.equal(text(page.element('#cloud-messages').innerHTML), '|&lt;Intervals&gt;|New|Workouts · FIT|Settings change|Acknowledged|');
   assert.deepEqual([page.element('#badge-cloud').textContent, page.element('#badge-cloud').hidden], [1, false]);
 });
 

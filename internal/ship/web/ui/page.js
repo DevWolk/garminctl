@@ -47,8 +47,10 @@ export function keepKeyboard(draw) {
   draw();
   if (itemOf(document.activeElement) === held) return;
   const again = [...document.querySelectorAll('[data-item]')].find((e) => e.dataset.item === held);
-  (again?.querySelector('a, button') || again)?.focus();
+  (again?.querySelector('a, button') || again)?.focus({ preventScroll: true }); // the reader may be somewhere else
 }
+// In a narrow window a detail is not beside its list but below it, out of sight of a click there.
+export const isBelowList = (detail) => getComputedStyle(detail).position !== 'sticky';
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 export function toast(msg, kind) {

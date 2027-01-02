@@ -411,7 +411,11 @@ test('the row that is open adds nothing to the history, and a link from elsewher
   const follow = async (href, list = null) => { clickLink(href, {list}); await settled(); return [pushed, Element.scrolled, Element.focused]; };
   assert.deepEqual(await follow('/health/connect:7', {}), [[], null, null]);
   assert.deepEqual(await follow('/health/connect:8', {}), [['/health/connect:8'], null, null]);
-  assert.deepEqual(await follow('/health/connect:6'), [['/health/connect:8', '/health/connect:6'], page.box, page.box]);
+  Element.narrow = true; // then it is below the list
+  assert.deepEqual(await follow('/health/connect:7', {}), [['/health/connect:8', '/health/connect:7'], page.box, page.box]);
+  Element.narrow = false;
+  Element.scrolled = Element.focused = null;
+  assert.deepEqual(await follow('/health/connect:6'), [['/health/connect:8', '/health/connect:7', '/health/connect:6'], page.box, page.box]);
   Element.scrolled = null;
   await follow('/files');
   assert.equal(Element.scrolled, null);

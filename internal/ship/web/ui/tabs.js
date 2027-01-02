@@ -1,4 +1,4 @@
-import { $, state, unsaved } from './page.js';
+import { $, isBelowList, state, unsaved } from './page.js';
 import { appAddress, findApp, navigate, parseRoute, setRoute, storeParams } from './routes.js';
 import { updateActionBar } from './actionbar.js';
 import { applySettings, loadSettings, renderSettings } from './settings.js';
@@ -94,7 +94,7 @@ async function openActivity(item, late) {
   else { hideActivity(); markActivity(); }
   return true;
 }
-// An activity opens beside or below its list, out of sight of a link from another place of the page.
+// An activity opens beside or below its list, which can be out of sight of the link that was clicked.
 async function bringActivity(address) {
   const open = () => state.tab === 'health' && state.health.selAct && location.pathname === address, box = $('#act-detail');
   if (!open()) return;
@@ -116,7 +116,7 @@ export function start() {
     const address = a.pathname + a.search;
     if (address !== location.pathname + location.search) history.pushState(null, '', address);
     await applyRoute();
-    if (!a.closest('.acts')) bringActivity(a.pathname);
+    if (!a.closest('.acts') || isBelowList($('#act-detail'))) bringActivity(a.pathname);
   });
   window.addEventListener('reload-tab', () => loadTab(state.tab));
   // Ask before reloading or closing with unsaved edits.

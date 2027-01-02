@@ -9,10 +9,10 @@ const noData = '<p class="muted">No data.</p>';
 function plot(marks, [min, max], times) {
   return `<div class="plot"><div class="scale"><span>${max.toLocaleString()}</span><span>${min.toLocaleString()}</span></div><svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path class="base" d="M0 100H1000"/>${marks}</svg><div class="times">${times.map(([x, text]) => `<span style="left:${(x / 10).toFixed(1)}%">${text}</span>`).join('')}</div></div>`;
 }
-// Values that are all the same need a scale too: it starts at zero.
+// Values that are all the same need a scale too: it reaches from zero to them.
 function scaleOf(values, { max, zero } = {}) {
-  const top = max || Math.max(...values, 1), low = zero ? 0 : Math.min(...values);
-  return [low === top ? 0 : low, top];
+  const top = max || Math.max(...values), low = zero ? 0 : Math.min(...values);
+  return low === top ? [Math.min(0, top), Math.max(1, top)] : [low, top];
 }
 const heightOn = ([min, max]) => (v) => 100 - (v - min) / (max - min) * 100;
 const path = (points, kind) => `<polyline class="line${kind}" points="${points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>`;
@@ -22,7 +22,7 @@ const middle = (rows, i) => (i + .5) / rows.length * 1000;
 function dayChart(rows, scale, textOf, { line = '', barOf = () => '', goal = '' }) {
   const wide = 1000 / rows.length, every = Math.ceil(rows.length / 5);
   const days = rows.map((r, i) => `<g class="day${state.health.selDay === r.date ? ' sel' : ''}" data-date="${r.date}"><title>${fmtDay(r.date)}: ${textOf(r)}</title><rect class="place" x="${(i * wide).toFixed(1)}" width="${wide.toFixed(1)}" height="100"/>${barOf(r, middle(rows, i) - wide * .35, wide * .7)}</g>`);
-  return plot(line + days.join('') + goal, scale, rows.flatMap((r, i) => (i % every ? [] : [[middle(rows, i), fmtDay(r.date)]])));
+  return plot(days.join('') + line + goal, scale, rows.flatMap((r, i) => (i % every ? [] : [[middle(rows, i), fmtDay(r.date)]])));
 }
 // Bars from zero, or from what the field low has of the same day.
 export function barChart(rows, key, { max = 0, goal = 0, low, unit = '' } = {}) {

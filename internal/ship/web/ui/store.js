@@ -1,4 +1,4 @@
-import { $, api, el, prefs, state, toast } from './page.js';
+import { $, api, el, isBelowList, prefs, state, toast } from './page.js';
 import { esc, fmtCount, fmtDate, fmtSize, humanize, plural, stars } from './format.js';
 import { appAddress, navigate, setRoute, storeParams } from './routes.js';
 import { fetchApps } from './apps.js';
@@ -81,7 +81,7 @@ export async function showStoreApp(id) {
   state.store.selected = id;
   if (state.tab === 'store') setRoute('store', id, storeParams());
   document.querySelectorAll('.store-card').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
-  const box = $('#store-detail'); box.hidden = false; box.innerHTML = '<p class="muted">Loading…</p>';
+  const box = $('#store-detail'); box.hidden = false; box.innerHTML = '<p class="muted">Loading…</p>'; if (isBelowList(box)) box.scrollIntoView();
   try {
     const d = await api('GET', '/api/store/apps/' + encodeURIComponent(id));
     if (generation !== state.store.generation || state.store.selected !== id) return;
@@ -103,6 +103,7 @@ export async function showStoreApp(id) {
       ${d.description ? `<h3>About</h3><div class="text">${esc(d.description)}</div>` : ''}
       ${d.whatsNew ? `<h3>What's new</h3><div class="text">${esc(d.whatsNew)}</div>` : ''}
       ${d.reviews && d.reviews.length ? `<h3>Reviews</h3>${d.reviews.filter((r) => r.text).slice(0, 6).map((r) => `<div class="review"><b>${'★'.repeat(r.rating)}</b> ${esc(r.reviewer)}${r.version ? ' · v' + esc(r.version) : ''}<div>${esc(r.text)}</div></div>`).join('')}` : ''}`;
+    if (isBelowList(box)) box.scrollIntoView(); // the page is longer now
     const edit = $('#store-edit');
     if (edit) edit.onclick = async () => { const apps = await fetchApps().catch(() => []); const a = apps.find((x) => x.fileName && x.name.toLowerCase().startsWith(d.name.toLowerCase().slice(0, 4))); navigate('apps', a ? appAddress(a) : ''); };
   } catch (e) { if (generation === state.store.generation && state.store.selected === id) box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
