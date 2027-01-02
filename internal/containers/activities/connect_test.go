@@ -51,6 +51,34 @@ func TestConnectActivitiesQuery(t *testing.T) {
 	}
 }
 
+// Connect has one filter for main types and one for sub types, and refuses a type in the wrong one.
+func TestConnectActivitiesOfOneType(t *testing.T) {
+	t.Parallel()
+
+	for key, want := range map[string]string{
+		runningKey: "activityType=running&limit=20&start=0",
+		gymKey:     "activitySubType=strength_training&limit=20&start=0",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+
+			account, sent := testdump.RecordedClient(t, "", nil)
+			if _, err := accountActions(account).ConnectActivities.Run(t.Context(), ConnectQuery{Type: key}); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := testdump.LastRequest(t, *sent, http.MethodGet, "/activitylist-service/").Query; got != want {
+				t.Errorf("query = %q, want %q", got, want)
+			}
+		})
+	}
+
+	account, _ := testdump.RecordedClient(t, "", nil)
+	if _, err := accountActions(account).ConnectActivities.Run(t.Context(), ConnectQuery{Type: "no_such_type"}); refusal.KindOf(err) != refusal.Invalid {
+		t.Errorf("an unknown type: %v", err)
+	}
+}
+
 func TestConnectActivityDetail(t *testing.T) {
 	t.Parallel()
 
