@@ -1,4 +1,4 @@
-.PHONY: test race cover test-ui test-package-runner test-windows lint lint-windows lint-scripts lint-fix fmt vet vuln vuln-windows tidy check quality ci tools-update
+.PHONY: test race cover fuzz test-ui test-package-runner test-windows lint lint-windows lint-scripts lint-fix fmt vet vuln vuln-windows tidy check quality ci tools-update
 
 test: up ## Run all Go tests, including the desktop packages
 	$(GO) test -tags $(DESKTOP_TAGS) ./...
@@ -10,6 +10,10 @@ race: up ## Run all Go tests with race detection
 cover: up ## Measure how much of the code all tests together run
 	$(GO) test -tags $(DESKTOP_TAGS) -coverpkg=github.com/DevWolk/garminctl/... -coverprofile=.cache/cover.out ./...
 	$(GO) tool cover -func=.cache/cover.out | tail -n 1
+
+FUZZTIME ?= 20s
+fuzz: up ## Give every parser damaged and random input, for FUZZTIME each
+	$(DOCKER_EXEC) bash scripts/fuzz.sh $(FUZZTIME)
 
 test-windows: up ## Compile in Docker and execute all test packages on the Windows host
 	$(DOCKER_EXEC) bash scripts/build-windows-tests.sh

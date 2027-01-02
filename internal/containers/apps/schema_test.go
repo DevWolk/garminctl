@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,58 @@ func (f storeTransport) RoundTrip(req *http.Request) (*http.Response, error) { r
 
 func storeAnswer(req *http.Request, status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader([]byte(body))), Request: req}
+}
+
+// What a person or an assistant gives becomes the type that the settings file has.
+func TestAValueTakesTheTypeOfTheSetting(t *testing.T) {
+	t.Parallel()
+
+	mode := ciqstore.Setting{Type: "select", Options: []ciqstore.Option{{Value: "0", Label: "Day"}, {Value: "1", Label: "Night"}}}
+	number := ciqstore.Setting{Type: "number", Min: "-5", Max: "10.5"}
+	toggle, text := ciqstore.Setting{Type: "toggle"}, ciqstore.Setting{Type: "text"}
+	short, informs := text, text
+	short.MaxLength, informs.ReadOnly = 4, true
+
+	for name, tt := range map[string]struct {
+		setting         ciqstore.Setting
+		existing, input any
+		want            any // an error is its text
+	}{
+		"label":                       {mode, int32(0), "night", int32(1)},
+		"value of an option":          {mode, int32(0), "1", int32(1)},
+		"number of an option":         {mode, int32(0), 1.0, int32(1)},
+		"number of no option":         {mode, int32(0), 2.0, errors.New("2 is not one of the allowed values")},
+		"on":                          {toggle, false, "On", true},
+		"true":                        {toggle, false, true, true},
+		"no":                          {toggle, true, "no", false},
+		"0":                           {toggle, true, 0.0, false},
+		"a switch kept as a number":   {toggle, int32(0), "enabled", int32(1)},
+		"no word for a switch":        {toggle, true, "maybe", errors.New(`expected on/off, got "maybe"`)},
+		"lowest number":               {number, int32(0), -5.0, int32(-5)},
+		"highest number":              {number, float32(0), "10.5", float32(10.5)},
+		"too low":                     {number, int32(0), -6.0, errors.New("-6 is below the minimum -5")},
+		"too high":                    {number, float32(0), "10.6", errors.New("10.6 is above the maximum 10.5")},
+		"part of a whole number":      {number, int32(0), "2.5", errors.New("whole number expected")},
+		"no number":                   {number, int32(0), "ten", errors.New(`number expected, got "ten"`)},
+		"number without limits":       {ciqstore.Setting{Type: "number"}, int32(0), 1e6, int32(1_000_000)},
+		"text":                        {short, "", "Київ", "Київ"},
+		"text that is too long":       {short, "", "Львів", errors.New("longer than 4 characters")},
+		"text without a limit":        {text, "", 123456.0, "123456"},
+		"a setting that only informs": {informs, "", "new", errors.New("read-only (informational)")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := convertWithSchema(&tt.setting, tt.existing, tt.input)
+			if err != nil {
+				got = errors.New(err.Error())
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("%v (%T), want %v (%T)", got, got, tt.want, tt.want)
+			}
+		})
+	}
 }
 
 // The form of a version is read from the store once. Only when the installed

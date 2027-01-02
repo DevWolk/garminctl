@@ -1,11 +1,13 @@
 package architecture
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -23,8 +25,10 @@ const (
 	architectureCGODisabled = "CGO_ENABLED=0"
 	architectureLinux       = "GOOS=linux"
 	architectureContainer   = "github.com/samber/do"
+	architectureMCP         = "github.com/modelcontextprotocol/go-sdk/mcp"
 	architectureNew         = "New"
 	architectureGraph       = "ship/di"
+	architectureHTML        = "golang.org/x/net/html"
 	architectureWindows     = "golang.org/x/sys/windows"
 	architectureRegistry    = "golang.org/x/sys/windows/registry"
 )
@@ -152,8 +156,23 @@ func loadArchitecture(ctx context.Context, t *testing.T, view architectureView, 
 	return loaded
 }
 
+// architectureReadsTree makes the files of the tree inputs of this test. Another process,
+// go list, reads them, so go test would answer from its cache after a file was added.
+func architectureReadsTree(t *testing.T) {
+	t.Helper()
+
+	for _, dir := range []string{"cmd", "internal", "tests", "tools"} {
+		err := filepath.WalkDir(filepath.Join(architectureRoot(t), dir), func(_ string, _ fs.DirEntry, err error) error { return err })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestArchitecture(t *testing.T) {
 	t.Parallel()
+	architectureReadsTree(t)
+
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel)
 
@@ -360,7 +379,7 @@ func architectureImportViolation(from, to string) string {
 	}
 
 	if architectureShell(from) {
-		return architectureShellImportViolation(from, to)
+		return cmp.Or(architectureShellImportViolation(from, to), architectureLibraryViolation(from, to))
 	}
 
 	if architectureProvider(from) {
@@ -373,6 +392,10 @@ func architectureImportViolation(from, to string) string {
 
 	if architectureFeatureUI(from) {
 		return architectureFeatureUIImportViolation(from, to)
+	}
+
+	if architectureInfrastructure(from) { // the helpers of the interfaces
+		return architectureLibraryViolation(from, to)
 	}
 
 	return ""
@@ -479,15 +502,18 @@ func architectureCoreImportViolation(from, to string) string {
 	return architectureLibraryViolation(from, to)
 }
 
-// architectureLibraries are the third-party packages that a core package may
-// import: exactly these, not what lies below them.
+// architectureLibraries are the third-party packages that a core, a provider or a
+// package of the ship may import: exactly these, not what lies below them.
 var architectureLibraries = map[string][]string{
 	architectureGraph:        {architectureContainer + "/v2"},
 	"ship/device/mtp":        {"github.com/google/gousb"},
-	"ship/ciqstore":          {"golang.org/x/net/html"},
+	"ship/ciqstore":          {architectureHTML},
 	"ship/gc":                {"golang.org/x/net/publicsuffix"},
-	"ship/hostfile":          {architectureWindows},       // file protection
-	"ship/hostexec":          {architectureWindows},       // console hiding
+	"ship/hostfile":          {architectureWindows}, // file protection
+	"ship/hostexec":          {architectureWindows}, // console hiding
+	"ship/mcpx":              {architectureMCP},
+	"ship/mcpserver":         {architectureMCP},
+	"ship/desktop":           {"github.com/wailsapp/wails/v3/pkg/application", "github.com/wailsapp/wails/v3/pkg/events", architectureHTML, "golang.org/x/net/html/atom"},
 	"containers/application": {"golang.org/x/mod/semver"}, // which release is newer
 }
 
@@ -570,13 +596,10 @@ func architectureTypeName(typ types.Type) string {
 	return path.Base(named.Obj().Pkg().Path()) + "." + named.Obj().Name()
 }
 
-// architectureProtocol has the constructor of an MCP server.
-const architectureProtocol = "github.com/modelcontextprotocol/go-sdk/mcp"
-
 // architectureOwnerViolation reports a call to an owner constructor outside
 // the packages allowed to build that owner.
 func architectureOwnerViolation(caller, pkg, name string) string {
-	if pkg == architectureProtocol && name == "NewServer" && architectureInternal(caller) != "ship/mcpx" {
+	if pkg == architectureMCP && name == "NewServer" && architectureInternal(caller) != "ship/mcpx" {
 		return "only ship/mcpx builds a protocol server; it admits every call"
 	}
 

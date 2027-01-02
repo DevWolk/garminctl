@@ -130,7 +130,7 @@ func TestSettingsAdapterAdmitsBeforeReadingBody(t *testing.T) {
 func closeSettingsTestRuntime(t *testing.T, s *Server) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), testdump.Patience)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), testdump.Patience)
 	defer cancel()
 
 	if err := s.runtime.Close(ctx); err != nil {

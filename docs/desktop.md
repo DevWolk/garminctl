@@ -159,7 +159,7 @@ To run the app without automatic sync, see
 | --- | --- | --- |
 | Configuration directory, `<config>` | `%APPDATA%\garminctl` | `~/.config/garminctl` |
 | Garmin Connect sign-in | `<config>\garmin-connect.json` | `<config>/garmin-connect.json` |
-| Cache directory, `<cache>`: caches and safety copies | `%LOCALAPPDATA%\garminctl` | `~/.cache/garminctl` |
+| Cache directory, `<cache>`: caches, safety copies and the summaries of activities that the watch has deleted | `%LOCALAPPDATA%\garminctl` | `~/.cache/garminctl` |
 | The window's browser profile | `<config>\desktop` | Not used |
 
 - On Windows, paste a path such as `%APPDATA%\garminctl` into File Explorer's

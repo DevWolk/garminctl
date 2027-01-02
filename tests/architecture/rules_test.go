@@ -61,8 +61,11 @@ func TestArchitectureImportRules(t *testing.T) {
 		{name: "MCP SDK forbidden in core", from: architectureSettings, to: "github.com/modelcontextprotocol/go-sdk/mcp", forbidden: true},
 		{name: "Wails forbidden in core", from: architectureSettings, to: "github.com/wailsapp/wails/v3/pkg/application", forbidden: true},
 		{name: "MCP helper allowed", from: architectureModule + "/internal/ship/mcpx", to: "github.com/modelcontextprotocol/go-sdk/mcp"},
-		{name: "reviewed HTML parser", from: architectureModule + "/internal/ship/ciqstore", to: "golang.org/x/net/html"},
+		{name: "reviewed HTML parser", from: architectureModule + "/internal/ship/ciqstore", to: architectureHTML},
 		{name: "reviewed USB library", from: architectureModule + "/internal/ship/device/mtp", to: "github.com/google/gousb"},
+		{name: "unreviewed library of an interface helper", from: architectureModule + "/internal/ship/httpx", to: architectureHTML, forbidden: true},
+		{name: "unreviewed library of a shell", from: architectureModule + "/internal/ship/web", to: architectureHTML, forbidden: true},
+		{name: "reviewed library of a shell", from: architectureModule + "/internal/ship/desktop", to: architectureHTML},
 		{name: "unreviewed feature library", from: architectureSettings, to: "example.com/new/library", forbidden: true},
 		{name: "application SemVer allowance", from: architectureModule + "/internal/containers/application", to: "golang.org/x/mod/semver"},
 		{name: "application allowance is package specific", from: architectureModule + "/internal/containers/application", to: "golang.org/x/mod/module", forbidden: true},
@@ -149,7 +152,7 @@ func TestArchitectureTypedRules(t *testing.T) {
 	imports := architectureFixtureImporter{}
 	for _, pkg := range loadArchitecture(t.Context(), t, architectureView{name: "typed fixtures"}, packages.LoadTypes, "context", "net/http",
 		architectureProcess, architectureModule+"/internal/ship/watchsession", architectureModule+"/internal/containers/connect", architectureGC,
-		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI, architectureProtocol) {
+		architectureSettings, architectureWorkouts, architectureModule+"/internal/ship/httpx", architectureDI, architectureMCP) {
 		imports[pkg.PkgPath] = pkg.Types
 	}
 

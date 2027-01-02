@@ -53,7 +53,7 @@ func TestHealthAccessNeedsNoWatchAndKeepsIdentityPerCaller(t *testing.T) {
 		t.Error("the account asked for a watch")
 		return nil, device.ErrDisconnected
 	}, testHost(t))
-	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
+	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
 	client := testdump.HealthClient(t, "")
 	delegate := client.HTTP.Transport
@@ -100,7 +100,7 @@ func TestWorkoutDeliveryUsesTheOpenWatchAndTheSharedAccount(t *testing.T) {
 		opens.Add(1)
 		return device.NewDirFS(root)
 	}, testHost(t))
-	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
+	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
 	ctx, cancel := context.WithTimeout(t.Context(), testdump.Patience)
 	defer cancel()
@@ -200,7 +200,7 @@ func checkWorkoutDelivery(t *testing.T, mode string, fail bool) {
 
 		return deliveryWriteDevice{Device: fs, fail: fail}, err
 	}, testHost(t))
-	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
+	t.Cleanup(func() { _ = runtime.Close(context.WithoutCancel(t.Context())) })
 
 	pulled, err := resolve[workouts.Actions](t, testServices(t, runtime, client)).Send.Run(t.Context(), 42, "Fixture workout")
 	if err != nil || len(pulled) != 1 || pulled[0].MessageID != 42 || queued.Load() != 1 || downloads.Load() != 1 || opens.Load() != 1 {

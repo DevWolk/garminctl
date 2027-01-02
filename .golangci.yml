@@ -57,15 +57,12 @@ linters:
     - noctx # HTTP requests missing context.Context
     - containedctx # context.Context stored in struct fields instead of passed as parameter
     - fatcontext # context.WithValue/WithCancel in loops (unbounded context chain, memory leak)
-    - sqlclosecheck # unclosed sql.Rows and sql.Stmt
-    - rowserrcheck # unchecked sql.Rows.Err() after iteration
     # logging
     - sloglint # consistent log/slog code style
     - loggercheck # key-value pair validation for structured loggers (zap, slog, logr)
     # testing
-    - testifylint # testify best practices
     - thelper # test helpers missing t.Helper()
-    - usetesting # use t.Setenv/t.TempDir instead of os equivalents in tests
+    - usetesting # t.Setenv, t.TempDir and t.Context instead of the general forms in tests
     - paralleltest # tests and subtests missing t.Parallel()
     # modernization & meta
     - modernize # old patterns replaceable with newer Go features
@@ -73,11 +70,14 @@ linters:
     - intrange # range over integer instead of C-style loop (Go 1.22+)
     - usestdlibvars # use stdlib constants instead of hardcoded values
     - exhaustive # switch statements not covering all enum values
-    - exhaustruct_v5 # adapters and hosts whose fields are all dependencies; see settings
+    - exhaustruct_v5 # adapters, actions, tasks and hosts whose fields are all dependencies; see settings
     - nolintlint # enforces proper //nolint directive usage
+    - gochecknoinits # no init functions: what a program does at its start stands in internal/app
+    - makezero # an append to a slice that was made with a length, which then starts with empty values
+    - recvcheck # methods of one type with pointer and value receivers
 
   disable:
-    - lll # line length — handled by gofmt/gofumpt
+    - lll # line length: a table of cases reads better on long lines; gofmt does not limit them either
     - prealloc # high false-positive rate; enable only after performance profiling
     - wrapcheck # forces wrapping all external errors — too noisy as a default
     - err113 # forces package-level sentinel errors — too opinionated, breaks common patterns
@@ -94,13 +94,10 @@ linters:
     - varnamelen # variable name length — too opinionated, Go favors short names
     - exhaustruct # deprecated; exhaustruct_v5 checks the few types that need it
     - gochecknoglobals # no global variables — too strict, many valid uses
-    - gochecknoinits # no init() functions — too strict, many valid uses
-    - makezero # flags make([]T, n) — noisy, often wrong about intent
     - testpackage # forces _test package — valid but too opinionated as a default
     - embeddedstructfieldcheck # embedded type placement — minor style, not worth enforcing
     - iotamixing # iota in mixed const blocks — very rare issue
     - unqueryvet # SELECT * detection — too niche for a default config
-    - recvcheck # receiver type consistency — overlaps with gocritic
     - protogetter # proto field access via getters — only for protobuf users
     - spancheck # OpenTelemetry span checks — only for OTel users
     - zerologlint # zerolog usage — only for zerolog users
@@ -111,11 +108,6 @@ linters:
       # nothing but its own fixtures.
       - path: (_test\.go|^tests/|^internal/ship/testdump/)
         linters: [exhaustruct_v5, gosec]
-    paths:
-      - vendor$
-      - third_party$
-      - testutils$
-      - examples$
 
   settings:
     dupl:
@@ -147,7 +139,7 @@ linters:
       explicit-mode: true
       enforce-patterns:
         - '.+/containers/.+/ui/(http|mcp|cli)\.(Handler|Tools|Commands?)'
-        - '.+/containers/\w+\.Actions'
+        - '.+/containers/\w+\.(Actions|Ports|\w+Action|\w+Task)'
         - '.+/containers/connect\.Config'
         - '.+/ship/clix\.Output'
         - '.+/internal/app/container\.(Host|Command)'
@@ -159,6 +151,11 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    recvcheck:
+      exclusions:
+        - 'Dict.Get' # it must work on a Dict pulled out of an interface, and Set has to append
+    usetesting:
+      context-background: true
     wsl_v5:
       allow-first-in-block: true
       allow-whole-block: false
@@ -181,7 +178,3 @@ formatters:
         group-params: true
   exclusions:
     generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$

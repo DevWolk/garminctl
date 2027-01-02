@@ -26,7 +26,7 @@ type SoftwareUpdate struct {
 }
 
 // ToInstall tells whether the update still has to be brought to the watch.
-func (u SoftwareUpdate) ToInstall() bool { return !u.IsProductInstalled && !u.OnWatch }
+func (u *SoftwareUpdate) ToInstall() bool { return !u.IsProductInstalled && !u.OnWatch }
 
 // InstallResult reports an installed update.
 type InstallResult struct {

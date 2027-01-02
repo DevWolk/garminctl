@@ -378,16 +378,16 @@ func TestStrengthSetsFromFIT(t *testing.T) {
 func TestHistoryMergeUsesConnectUTC(t *testing.T) {
 	t.Parallel()
 
-	start := time.Date(2026, 11, 11, 15, 59, 0, 0, time.UTC)
-	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: act("w.fit", "walking", start, 978, 774, 60, 97, 0), Source: "watch"}}}
+	start := time.Date(2000, 1, 2, 12, 0, 0, 0, time.UTC)
+	h := &ActivityHistory{Activities: []HistoryEntry{{ActivitySummary: act("w.fit", "walking", start, 600, 500, 90, 110, 0), Source: "watch"}}}
 
-	h.mergeConnect([]ConnectActivity{{ID: 9, Type: "walking", Start: "2026-11-11 15:59:00", StartGMT: "2026-11-11 15:59:00", DurationSec: 978}})
+	h.mergeConnect([]ConnectActivity{{ID: 9, Type: "walking", Start: "2000-01-02 12:00:00", StartGMT: "2000-01-02 12:00:00", DurationSec: 600}})
 
 	if h.Connect != 0 || len(h.Activities) != 1 || h.Activities[0].ConnectID != 9 {
 		t.Fatalf("history = %+v", h)
 	}
 
-	if got := connectSummary(ConnectActivity{ID: 1, Start: "2026-11-11 16:59:00", StartGMT: "2026-11-11 15:59:00"}).Start; !got.Equal(start) {
+	if got := connectSummary(ConnectActivity{ID: 1, Start: "2000-01-02 13:00:00", StartGMT: "2000-01-02 12:00:00"}).Start; !got.Equal(start) {
 		t.Fatalf("start = %v", got)
 	}
 }
